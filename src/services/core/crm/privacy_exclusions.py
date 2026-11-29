@@ -10,6 +10,19 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
+class PrivacyExcluded(Exception):
+    """Stop the entire bridge operation, including media preparation."""
+
+
+def is_private_merge(decision, **identities):
+    if is_private_contact(**identities):
+        return True
+    return any(is_private_contact(
+        lead_id=getattr(decision, f"{side}_lead_id", None),
+        contact_id=getattr(decision, f"{side}_contact_id", None),
+    ) for side in ("source", "target"))
+
+
 def is_private_contact(*, user_id=None, phone=None, username=None, lead_id=None, contact_id=None):
     """Reload on every check so operational exclusions take effect immediately.
 

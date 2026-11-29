@@ -11,7 +11,7 @@ from . import media as media_mod
 from .accounts import Account
 from .amojo_client import AmoJoClient, STATUS_DELIVERED
 from .store import MessageStore
-from ..privacy_exclusions import is_private_contact
+from ..privacy_exclusions import PrivacyExcluded, is_private_contact
 
 logger = logging.getLogger("TgAmoBridge.inbound")
 
@@ -94,8 +94,12 @@ async def _maybe_link_before_send(
             username=client_username,
             source_external_id=source_ext,
         )
+        if getattr(outcome, "reason", "") == "privacy_exclusion":
+            raise PrivacyExcluded()
         if getattr(outcome, "phone", ""):
             return f"+{outcome.phone}"
+    except PrivacyExcluded:
+        raise
     except Exception as exc:
         logger.warning("[TG-AMO] auto-merge check failed: %s", type(exc).__name__)
     return resolved_phone
@@ -202,16 +206,21 @@ async def handle_message(
 
     source_ext = account.source_external_id if _sources_enabled() else None
     raw_text = (getattr(message, "raw_text", None) or "").strip()
-    resolved_phone = await _maybe_link_before_send(
-        None if skip_automerge else merger,
-        peer_id=peer_id,
-        client_name=client_name,
-        client_phone=client_phone,
-        client_username=getattr(peer_entity, "username", None),
-        text=raw_text,
-        is_manager=is_manager,
-        source_ext=source_ext,
-    )
+    try:
+        resolved_phone = await _maybe_link_before_send(
+            None if skip_automerge else merger,
+            peer_id=peer_id,
+            client_name=client_name,
+            client_phone=client_phone,
+            client_username=getattr(peer_entity, "username", None),
+            text=raw_text,
+            is_manager=is_manager,
+            source_ext=source_ext,
+        )
+    except PrivacyExcluded:
+        return False
+    if is_private_contact(phone=resolved_phone):
+        return False
     media_ref, text = await _prepare_media_payload(message, peer_id, text)
     return await _send_and_record(
         amojo=amojo, store=store, account=account, peer_id=peer_id, tg_msg_id=message.id,
