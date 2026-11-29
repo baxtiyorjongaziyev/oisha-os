@@ -3181,3 +3181,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/command_center/daily_closing.py`, `src/services/command_center/daily_closing_db.py`, `src/services/command_center/daily_closing_query.py`, `src/services/command_center/live_db_bridge.py`, `src/services/command_center/autonomous_engine.py`, `src/schedulers/cockpit_autopilot_scheduler.py`, `tests/test_daily_closing_wrapup.py`, `tests/test_autonomous_cockpit_engine.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `pytest` (29/29 passed fokus testlarda), `ruff check` (0 xato), `bandit -r src/ -ll` (0 muammo), `check_uzbek_text.py --staged` (toza) va `<=400` qator / `<=60` qator modul standartlari toza oʻtdi.
 - **Qolgan ish/Bloker:** PR #1210 merge va Hetzner deploy (`oracle-deploy.yml`) holatini tekshirish.
+
+## 2026-11-29 — Codex: personal CRM privacy exclusions
+
+- Owner requested exclusion of a family conversation from amoCRM ingestion.
+- Added server-only privacy policy lookup before bridge forwarding in both directions, media upload and automatic relinking; shared sender/lead guards check before cached decisions. Actual private identities are absent from git and tests.
+- Files: `privacy_exclusions.py`, `non_client_filter.py`, bridge `inbound.py` and `automerge.py`, `.gitignore`, privacy operations guide and synthetic regression tests.
+- Evidence: isolated Linux full preflight 4968 passed, 14 skipped; focused Windows regression checks 61 passed; full Bandit zero medium/high findings; changed-file Ruff and staged Uzbek guard passed. Initial Windows full run had 8 environment failures (missing jq and POSIX permissions); Linux rerun resolved them.
+- Operational policy saved atomically on Hetzner with mode 600; systemd explicit policy path configured (missing policy fails closed). No historical CRM messages deleted and no test messages sent.
+- Remaining at commit: PR checks, merge, production deploy and live mocked-event verification. Existing dirty owner checkout preserved via isolated worktree `codex/family-crm-privacy`.

@@ -32,6 +32,7 @@ from .executor import (
 )
 from .phone_enrichment import _matches_username as _contact_matches_username, enrich_contact_phone_from_context
 from .store import MessageStore
+from ..privacy_exclusions import is_private_contact
 
 logger = logging.getLogger("TgAmoBridge.automerge")
 
@@ -312,6 +313,8 @@ class TelegramDealAutoMerger:
         force_recheck: bool = False,
     ) -> LinkOutcome:
         """Link chat to existing phone contact before send_event; merge if already split."""
+        if is_private_contact(user_id=peer_id, phone=sender_phone, username=username):
+            return LinkOutcome("not_resolved", reason="privacy_exclusion")
         if not self.crm:
             return LinkOutcome("not_resolved", reason="crm_unavailable")
         if is_internal_team_member(tg_user_id=peer_id):
@@ -382,6 +385,8 @@ class TelegramDealAutoMerger:
         username: Optional[str] = None,
     ) -> str:
         """Delegate decision execution to the idempotent executor module."""
+        if is_private_contact(user_id=tg_user_id, phone=phone, username=username):
+            return "skipped"
         return await execute_pair_decision(
             self.crm,
             self.store,

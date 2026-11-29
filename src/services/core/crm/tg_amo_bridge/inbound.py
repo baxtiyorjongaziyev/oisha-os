@@ -11,6 +11,7 @@ from . import media as media_mod
 from .accounts import Account
 from .amojo_client import AmoJoClient, STATUS_DELIVERED
 from .store import MessageStore
+from ..privacy_exclusions import is_private_contact
 
 logger = logging.getLogger("TgAmoBridge.inbound")
 
@@ -186,6 +187,8 @@ async def handle_message(
     client_name = _format_client_name(peer_entity, peer_id)
     client_phone = getattr(peer_entity, "phone", None)
     client_username = getattr(peer_entity, "username", None)
+    if is_private_contact(user_id=peer_id, phone=client_phone, username=client_username):
+        return False
     skip_automerge = False
     if is_non_client is not None and (not is_manager or merger is not None):
         skip, reason = await is_non_client(
