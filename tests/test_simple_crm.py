@@ -248,3 +248,33 @@ def test_unknown_stage_rejected(monkeypatch, amo):
     r = _client(monkeypatch).post("/api/simple-crm/leads/5/stage", json={"stage": "zzz"})
     assert r.status_code == 422
     assert amo.status_updates == []
+
+
+def test_duplicate_enum_mapping_fails_closed(monkeypatch, amo):
+    monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", json.dumps({"42": SELLER_ENUM, "43": SELLER_ENUM}))
+    assert _client(monkeypatch).get("/api/simple-crm/board").status_code == 403
+    assert amo.lead_queries == []
+
+
+def test_board_follows_next_page(monkeypatch, amo):
+    pages = {
+        1: {"_embedded": {"leads": [{"id": 1, "name": "A", "custom_fields_values": _owned(SELLER_ENUM)}]}, "_links": {"next": {"href": "x"}}},
+        2: {"_embedded": {"leads": [{"id": 9, "name": "B", "custom_fields_values": _owned(SELLER_ENUM)}]}},
+    }
+
+    async def paged(method, url, params=None, timeout=None):
+        amo.lead_queries.append(params)
+        if params["filter[statuses][0][status_id]"] != SALES_NEW_STATUS_ID:
+            return FakeResponse(204)
+        return FakeResponse(200, pages[params["page"]])
+
+    monkeypatch.setattr(amo, "_request_with_auth", paged)
+    d = _client(monkeypatch).get("/api/simple-crm/board").json()
+    assert [l["id"] for l in d["columns"][0]["leads"]] == [1, 9]
+
+
+def test_bad_field_id_env_falls_back(monkeypatch):
+    from src.services.core.crm import seller_field
+
+    monkeypatch.setenv("OISHA_CRM_SELLER_FIELD_ID", "abc")
+    assert seller_field._field_id() == seller_field.DEFAULT_SELLER_FIELD_ID
