@@ -28,54 +28,69 @@
     );
   }
 
-  async function loadOverviewAndCards() {
+  function loadOverviewAndCards() {
     var baseUrl = document.body.getAttribute("data-conversion-endpoint") || "/api/sales-quality/conversion-overview";
-    try {
-      var res = await fetch(baseUrl + "?days=" + encodeURIComponent(state.days), { credentials: "same-origin" });
-      if (res.ok) {
-        var data = await res.json();
-        R().renderOverviewKpis($("#overviewApp"), data);
-      }
-    } catch (_e) {
-      R().renderOverviewKpis($("#overviewApp"), null);
-    }
-    try {
-      var cRes = await fetch("/api/sales-quality/manager-cards", { credentials: "same-origin" });
-      if (cRes.ok) {
-        var cData = await cRes.json();
-        R().renderManagerCards($("#mgrCardsApp"), cData);
-      }
-    } catch (_e2) {
-      R().renderManagerCards($("#mgrCardsApp"), null);
-    }
-  }
-
-  async function loadLeaderboard() {
-    updateCsvHref();
-    try {
-      var url = "/api/sales-quality/leaderboard?days=" + encodeURIComponent(state.days) +
-        "&sort_by=" + encodeURIComponent(state.sortBy);
-      var res = await fetch(url, { credentials: "same-origin" });
-      var payload = res.ok ? await res.json() : null;
-      R().renderLeaderboard($("#leaderboardApp"), $("#leaderboardMeta"), payload, function (mgrName) {
-        state.selectedManager = mgrName;
-        loadChecklist(mgrName);
+    fetch(baseUrl + "?days=" + encodeURIComponent(state.days), { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.ok) {
+          return res.json().then(function (data) {
+            R().renderOverviewKpis($("#overviewApp"), data);
+          });
+        }
+        R().renderOverviewKpis($("#overviewApp"), null);
+      })
+      .catch(function () {
+        R().renderOverviewKpis($("#overviewApp"), null);
       });
-    } catch (_e) {
-      R().renderLeaderboard($("#leaderboardApp"), $("#leaderboardMeta"), null, function () {});
-    }
+
+    fetch("/api/sales-quality/manager-cards", { credentials: "same-origin" })
+      .then(function (cRes) {
+        if (cRes.ok) {
+          return cRes.json().then(function (cData) {
+            R().renderManagerCards($("#mgrCardsApp"), cData);
+          });
+        }
+        R().renderManagerCards($("#mgrCardsApp"), null);
+      })
+      .catch(function () {
+        R().renderManagerCards($("#mgrCardsApp"), null);
+      });
   }
 
-  async function loadChecklist(mgrName) {
-    try {
-      var q = "/api/sales-quality/checklist?days=" + encodeURIComponent(state.days);
-      if (mgrName) q += "&manager_name=" + encodeURIComponent(mgrName);
-      var res = await fetch(q, { credentials: "same-origin" });
-      var data = res.ok ? await res.json() : null;
-      R().renderChecklist($("#checklistApp"), $("#checklistTitle"), data);
-    } catch (_e) {
-      R().renderChecklist($("#checklistApp"), $("#checklistTitle"), null);
-    }
+  function loadLeaderboard() {
+    updateCsvHref();
+    var url = "/api/sales-quality/leaderboard?days=" + encodeURIComponent(state.days) +
+      "&sort_by=" + encodeURIComponent(state.sortBy);
+    fetch(url, { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.ok) return res.json();
+        return null;
+      })
+      .then(function (payload) {
+        R().renderLeaderboard($("#leaderboardApp"), $("#leaderboardMeta"), payload, function (mgrName) {
+          state.selectedManager = mgrName;
+          loadChecklist(mgrName);
+        });
+      })
+      .catch(function () {
+        R().renderLeaderboard($("#leaderboardApp"), $("#leaderboardMeta"), null, function () {});
+      });
+  }
+
+  function loadChecklist(mgrName) {
+    var q = "/api/sales-quality/checklist?days=" + encodeURIComponent(state.days);
+    if (mgrName) q += "&manager_name=" + encodeURIComponent(mgrName);
+    fetch(q, { credentials: "same-origin" })
+      .then(function (res) {
+        if (res.ok) return res.json();
+        return null;
+      })
+      .then(function (data) {
+        R().renderChecklist($("#checklistApp"), $("#checklistTitle"), data);
+      })
+      .catch(function () {
+        R().renderChecklist($("#checklistApp"), $("#checklistTitle"), null);
+      });
   }
 
   function appendChatReply(questionText, reply) {
@@ -104,7 +119,7 @@
     stream.scrollTop = stream.scrollHeight;
   }
 
-  async function sendChatQuestion(prefilled) {
+  function sendChatQuestion(prefilled) {
     var input = $("#chatQuestionInput");
     var q = (prefilled || (input ? input.value : "")).trim();
     if (!q) return;
@@ -112,27 +127,30 @@
     var statusEl = $("#chatStatus");
     if (statusEl) statusEl.textContent = "Oisha AI bazadan tekshirmoqda...";
 
-    try {
-      var res = await fetch("/api/sales-quality/chat", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, days: state.days, history: state.chatHistory })
+    fetch("/api/sales-quality/chat", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: q, days: state.days, history: state.chatHistory })
+    })
+      .then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok) {
+            appendChatReply(q, { answer: "Xatolik: " + (data.reason || data.error || res.status), actions: [] });
+          } else {
+            appendChatReply(q, data);
+            state.chatHistory.push({ role: "user", content: q });
+            state.chatHistory.push({ role: "assistant", content: data.answer || "", focus_manager: data.focus_manager || "" });
+            if (state.chatHistory.length > 8) state.chatHistory = state.chatHistory.slice(-8);
+          }
+        });
+      })
+      .catch(function (err) {
+        appendChatReply(q, { answer: "Ulanish xatosi: " + err.message, actions: [] });
+      })
+      .finally(function () {
+        if (statusEl) statusEl.textContent = "";
       });
-      var data = await res.json();
-      if (!res.ok) {
-        appendChatReply(q, { answer: "Xatolik: " + (data.reason || data.error || res.status), actions: [] });
-      } else {
-        appendChatReply(q, data);
-        state.chatHistory.push({ role: "user", content: q });
-        state.chatHistory.push({ role: "assistant", content: data.answer || "", focus_manager: data.focus_manager || "" });
-        if (state.chatHistory.length > 8) state.chatHistory = state.chatHistory.slice(-8);
-      }
-    } catch (err) {
-      appendChatReply(q, { answer: "Ulanish xatosi: " + err.message, actions: [] });
-    } finally {
-      if (statusEl) statusEl.textContent = "";
-    }
   }
 
   function submitRecordedBlob(blob, statusEl) {
@@ -169,7 +187,7 @@
     reader.readAsDataURL(blob);
   }
 
-  async function toggleVoiceRecording() {
+  function toggleVoiceRecording() {
     var btn = $("#chatMicBtn");
     var statusEl = $("#chatStatus");
     if (mediaRecorder && mediaRecorder.state === "recording") {
@@ -180,28 +198,29 @@
       if (statusEl) statusEl.textContent = "Brauzerda mikrofon ruxsati mavjud emas.";
       return;
     }
-    try {
-      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioChunks = [];
-      mediaRecorder = new MediaRecorder(stream);
-      if (btn) btn.classList.add("recording");
-      if (statusEl) statusEl.textContent = "Yozilmoqda... Tugatish uchun mikrofonni qayta bosing.";
-      mediaRecorder.ondataavailable = function (ev) { if (ev.data.size > 0) audioChunks.push(ev.data); };
-      mediaRecorder.onstop = function () {
-        if (btn) btn.classList.remove("recording");
-        stream.getTracks().forEach(function (t) { t.stop(); });
-        submitRecordedBlob(new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" }), statusEl);
-      };
-      mediaRecorder.start();
-    } catch (_e) {
-      if (statusEl) statusEl.textContent = "Mikrofonga ruxsat berilmadi.";
-    }
+    navigator.mediaDevices.getUserMedia({ audio: true })
+      .then(function (stream) {
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        if (btn) btn.classList.add("recording");
+        if (statusEl) statusEl.textContent = "Yozilmoqda... Tugatish uchun mikrofonni qayta bosing.";
+        mediaRecorder.ondataavailable = function (ev) { if (ev.data.size > 0) audioChunks.push(ev.data); };
+        mediaRecorder.onstop = function () {
+          if (btn) btn.classList.remove("recording");
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          submitRecordedBlob(new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" }), statusEl);
+        };
+        mediaRecorder.start();
+      })
+      .catch(function () {
+        if (statusEl) statusEl.textContent = "Mikrofonga ruxsat berilmadi.";
+      });
   }
 
   function refreshAll() {
-    loadOverviewAndCards().catch(function () {});
-    loadLeaderboard().catch(function () {});
-    loadChecklist(state.selectedManager).catch(function () {});
+    loadOverviewAndCards();
+    loadLeaderboard();
+    loadChecklist(state.selectedManager);
   }
 
   window.addEventListener("DOMContentLoaded", function () {
@@ -212,23 +231,23 @@
       btn.addEventListener("click", function () {
         state.sortBy = btn.getAttribute("data-sort-btn") || "natija";
         document.querySelectorAll("[data-sort-btn]").forEach(function (b) { b.classList.toggle("active", b === btn); });
-        loadLeaderboard().catch(function () {});
+        loadLeaderboard();
       });
     });
     var daysSel = $("#daysSelect");
     if (daysSel) daysSel.addEventListener("change", function () { state.days = Number(daysSel.value) || 30; refreshAll(); });
     var teamChkBtn = $("#resetTeamChecklistBtn");
-    if (teamChkBtn) teamChkBtn.addEventListener("click", function () { state.selectedManager = ""; loadChecklist("").catch(function () {}); });
+    if (teamChkBtn) teamChkBtn.addEventListener("click", function () { state.selectedManager = ""; loadChecklist(""); });
     var sendBtn = $("#chatSendBtn");
-    if (sendBtn) sendBtn.addEventListener("click", function () { sendChatQuestion().catch(function () {}); });
+    if (sendBtn) sendBtn.addEventListener("click", function () { sendChatQuestion(); });
     var input = $("#chatQuestionInput");
-    if (input) input.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChatQuestion().catch(function () {}); } });
+    if (input) input.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChatQuestion(); } });
     var newChatBtn = $("#newChatBtn");
     if (newChatBtn) newChatBtn.addEventListener("click", function () { state.chatHistory = []; R().clearNode($("#chatStream")); });
     var micBtn = $("#chatMicBtn");
-    if (micBtn) micBtn.addEventListener("click", function () { toggleVoiceRecording().catch(function () {}); });
+    if (micBtn) micBtn.addEventListener("click", function () { toggleVoiceRecording(); });
     document.querySelectorAll("[data-prompt-chip]").forEach(function (chip) {
-      chip.addEventListener("click", function () { switchMainView("view-chat"); sendChatQuestion(chip.getAttribute("data-prompt-chip")).catch(function () {}); });
+      chip.addEventListener("click", function () { switchMainView("view-chat"); sendChatQuestion(chip.getAttribute("data-prompt-chip")); });
     });
     if (window.location.pathname.indexOf("sales-chat") !== -1 || window.location.hash === "#chat") switchMainView("view-chat");
     refreshAll();
