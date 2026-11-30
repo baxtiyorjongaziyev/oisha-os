@@ -148,6 +148,7 @@ from src.api.routes.parallel_crm import router as parallel_crm_router
 from src.api.routes.payme import router as payme_router
 from src.api.routes.product_suite import router as product_router
 from src.api.routes.sales_quality import router as sales_quality_router
+from src.services.sales_quality.console_routes import router as sales_quality_console_router
 from src.api.routes.simple_crm import router as simple_crm_router
 from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router
@@ -163,6 +164,7 @@ app.include_router(telegram_router)
 app.include_router(telegram_mcp_router)
 app.include_router(system_router)
 app.include_router(sales_quality_router)
+app.include_router(sales_quality_console_router)
 app.include_router(chat_router)
 app.include_router(amocrm_router)
 app.include_router(amocrm_chats_router)
