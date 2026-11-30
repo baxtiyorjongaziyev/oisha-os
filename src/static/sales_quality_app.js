@@ -135,38 +135,36 @@
     }
   }
 
-  async function submitRecordedBlob(blob, statusEl) {
+  function submitRecordedBlob(blob, statusEl) {
     var reader = new FileReader();
     reader.onloadend = function () {
       var raw = String(reader.result || "");
       var b64 = raw.indexOf(",") >= 0 ? raw.split(",")[1] : raw;
       if (statusEl) statusEl.textContent = "Ovoz tahlil qilinmoqda...";
-      (async function () {
-        try {
-          var res = await fetch("/api/sales-quality/chat/voice", {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              audio_base64: b64,
-              mime_type: blob.type || "audio/webm",
-              days: state.days,
-              history: state.chatHistory
-            })
+      fetch("/api/sales-quality/chat/voice", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audio_base64: b64,
+          mime_type: blob.type || "audio/webm",
+          days: state.days,
+          history: state.chatHistory
+        })
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            if (res.ok) {
+              appendChatReply("🎙️ " + (data.transcript || "Ovozli savol"), data);
+              if (statusEl) statusEl.textContent = "";
+            } else if (statusEl) {
+              statusEl.textContent = data.reason || data.error || "Ovoz aniqlanmadi";
+            }
           });
-          var data = await res.json();
-          if (res.ok) {
-            appendChatReply("🎙️ " + (data.transcript || "Ovozli savol"), data);
-            if (statusEl) statusEl.textContent = "";
-          } else if (statusEl) {
-            statusEl.textContent = data.reason || data.error || "Ovoz aniqlanmadi";
-          }
-        } catch (_err) {
+        })
+        .catch(function () {
           if (statusEl) statusEl.textContent = "Ovoz yuborishda xatolik.";
-        }
-      })().catch(function () {
-        if (statusEl) statusEl.textContent = "Ovoz yuborishda xatolik.";
-      });
+        });
     };
     reader.readAsDataURL(blob);
   }
