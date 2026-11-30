@@ -187,3 +187,5 @@ data/telegram_history_digest.md
 data/.userbot.lock
 data/tg-amo-merge-locks/
 data/new_userbot_session.txt
+# Private operational identities must never be committed.
+data/crm_privacy_exclusions.json

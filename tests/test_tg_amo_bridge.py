@@ -282,3 +282,109 @@ def test_amojo_profile_phone_gets_plus_prefix():
         conversation_id="1", sender_id="1", sender_name="X", text="hi", phone="998973355900"
     )
     assert ev["payload"]["sender"]["profile"]["phone"] == "+998973355900"
+
+
+def test_media_upload_retries_transient_ssl_error(monkeypatch, tmp_path):
+    import ssl
+    import sys
+    import types
+
+    from src.services.core.crm.tg_amo_bridge import media as m
+
+    http_mod = types.ModuleType("googleapiclient.http")
+    http_mod.MediaFileUpload = lambda *a, **k: object()
+    monkeypatch.setitem(sys.modules, "googleapiclient.http", http_mod)
+
+    calls = {"n": 0, "clients": 0}
+
+    class _Req:
+        def execute(self):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise ssl.SSLEOFError("EOF occurred in violation of protocol")
+            return {"id": "drive123"}
+
+    class _Empty:
+        def execute(self):
+            return {"files": []}
+
+    class _Files:
+        def create(self, **_):
+            return _Req()
+
+        def list(self, **_):
+            return _Empty()
+
+    class _Svc:
+        def files(self):
+            return _Files()
+
+    def fake_drive():
+        if getattr(m._drive_local, "sync", None) is None:
+            calls["clients"] += 1
+            m._drive_local.sync = types.SimpleNamespace(service=_Svc())
+        return m._drive_local.sync
+
+    monkeypatch.setattr(m, "_drive", fake_drive)
+    monkeypatch.setattr(m, "_find_or_create_folder", lambda *a, **k: "folder")
+    monkeypatch.setattr(m.time, "sleep", lambda *_: None)
+    monkeypatch.setenv("TG_AMO_MEDIA_FOLDER_ID", "root")
+    m._drive_local.sync = None
+
+    f = tmp_path / "v.ogg"
+    f.write_bytes(b"x")
+    assert m._upload_sync(str(f), "v.ogg", "audio/ogg", 42) == "drive123"
+    assert calls["n"] == 2 and calls["clients"] == 2
+
+
+def test_media_upload_reuses_file_committed_before_lost_response(monkeypatch, tmp_path):
+    import ssl
+    import sys
+    import types
+
+    from src.services.core.crm.tg_amo_bridge import media as m
+
+    http_mod = types.ModuleType("googleapiclient.http")
+    http_mod.MediaFileUpload = lambda *a, **k: object()
+    monkeypatch.setitem(sys.modules, "googleapiclient.http", http_mod)
+    creates = {"n": 0}
+
+    class _Create:
+        def execute(self):
+            creates["n"] += 1
+            raise ssl.SSLEOFError("response lost after commit")
+
+    class _Found:
+        def execute(self):
+            return {"files": [{"id": "already"}]}
+
+    class _Files:
+        def create(self, **_):
+            return _Create()
+
+        def list(self, **_):
+            return _Found()
+
+    svc = types.SimpleNamespace(files=lambda: _Files())
+    monkeypatch.setattr(m, "_drive", lambda: types.SimpleNamespace(service=svc))
+    monkeypatch.setattr(m, "_find_or_create_folder", lambda *a, **k: "folder")
+    monkeypatch.setattr(m.time, "sleep", lambda *_: None)
+    monkeypatch.setenv("TG_AMO_MEDIA_FOLDER_ID", "root")
+
+    f = tmp_path / "v.ogg"
+    f.write_bytes(b"x")
+    assert m._upload_sync(str(f), "v.ogg", "audio/ogg", 42) == "already"
+    assert creates["n"] == 1
+
+
+def test_drive_retry_treats_dns_errors_as_transient():
+    import socket
+
+    from src.services.core.crm.tg_amo_bridge.drive_retry import is_transient
+
+    class ServerNotFoundError(Exception):
+        pass
+
+    assert is_transient(socket.gaierror("temporary failure"))
+    assert is_transient(ServerNotFoundError("dns"))
+    assert not is_transient(ValueError("bad"))

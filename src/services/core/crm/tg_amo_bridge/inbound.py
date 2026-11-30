@@ -9,8 +9,9 @@ from typing import Any, Optional, Tuple
 
 from . import media as media_mod
 from .accounts import Account
-from .amojo_client import AmoJoClient, STATUS_DELIVERED
+from .amojo_client import AmoJoClient
 from .store import MessageStore
+from ..privacy_exclusions import PrivacyExcluded, is_private_contact
 
 logger = logging.getLogger("TgAmoBridge.inbound")
 
@@ -93,8 +94,12 @@ async def _maybe_link_before_send(
             username=client_username,
             source_external_id=source_ext,
         )
+        if getattr(outcome, "reason", "") == "privacy_exclusion":
+            raise PrivacyExcluded()
         if getattr(outcome, "phone", ""):
             return f"+{outcome.phone}"
+    except PrivacyExcluded:
+        raise
     except Exception as exc:
         logger.warning("[TG-AMO] auto-merge check failed: %s", type(exc).__name__)
     return resolved_phone
@@ -137,8 +142,8 @@ async def _send_and_record(
         logger.warning("[TG-AMO] amoCRM rejected/failed message from tg msg %s", tg_msg_id)
         return False
     await store.record(amo_msg_id, tg_msg_id, account.key, peer_id, "tg_out" if is_manager else "tg_in")
-    if is_manager:
-        await amojo.send_status(amo_msg_id, STATUS_DELIVERED)
+    # No delivery_status here: amoJo only accepts it for messages amoCRM itself
+    # sent (outbound webhook). Imported manager messages get 400 "message not found".
     return True
 
 
@@ -186,6 +191,8 @@ async def handle_message(
     client_name = _format_client_name(peer_entity, peer_id)
     client_phone = getattr(peer_entity, "phone", None)
     client_username = getattr(peer_entity, "username", None)
+    if is_private_contact(user_id=peer_id, phone=client_phone, username=client_username):
+        return False
     skip_automerge = False
     if is_non_client is not None and (not is_manager or merger is not None):
         skip, reason = await is_non_client(
@@ -199,16 +206,21 @@ async def handle_message(
 
     source_ext = account.source_external_id if _sources_enabled() else None
     raw_text = (getattr(message, "raw_text", None) or "").strip()
-    resolved_phone = await _maybe_link_before_send(
-        None if skip_automerge else merger,
-        peer_id=peer_id,
-        client_name=client_name,
-        client_phone=client_phone,
-        client_username=getattr(peer_entity, "username", None),
-        text=raw_text,
-        is_manager=is_manager,
-        source_ext=source_ext,
-    )
+    try:
+        resolved_phone = await _maybe_link_before_send(
+            None if skip_automerge else merger,
+            peer_id=peer_id,
+            client_name=client_name,
+            client_phone=client_phone,
+            client_username=getattr(peer_entity, "username", None),
+            text=raw_text,
+            is_manager=is_manager,
+            source_ext=source_ext,
+        )
+    except PrivacyExcluded:
+        return False
+    if is_private_contact(phone=resolved_phone):
+        return False
     media_ref, text = await _prepare_media_payload(message, peer_id, text)
     return await _send_and_record(
         amojo=amojo, store=store, account=account, peer_id=peer_id, tg_msg_id=message.id,

@@ -15,6 +15,8 @@ import re
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from .privacy_exclusions import is_private_contact
+
 logger = logging.getLogger("NonClientFilter")
 
 # Cache to prevent repeated AmoCRM API round-trips: key -> (is_non_client, reason, expiry_time)
@@ -91,6 +93,8 @@ async def is_lead_marked_as_non_client(
     Returns (True, reason) if non-client, (False, "") if valid customer.
     """
     cache_key = f"lead_{lead_id}"
+    if is_private_contact(lead_id=lead_id):
+        return True, "privacy_exclusion"
     cached = _check_cache(cache_key)
     if cached is not None:
         return cached
@@ -194,6 +198,8 @@ async def is_sender_marked_as_non_client(
     Checks if an incoming sender is marked as non-client.
     Prevents opening new CRM deals and pushing messages into CRM chat.
     """
+    if is_private_contact(user_id=user_id, phone=phone, username=username):
+        return True, "privacy_exclusion"
     # 0. Check team roster (internal staff / assistant must never be treated as inbound leads)
     try:
         from src.services.core.crm.team_roster import find_staff

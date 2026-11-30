@@ -377,3 +377,27 @@ def test_register_wires_dispatcher_only_when_configured():
     assert isinstance(service, HamrohService)
     assert len(dp.message.handlers) == 1
     assert len(dp.message.outer_middleware) == 1
+
+
+async def test_hamroh_sanitizes_transcript_continuation():
+    from src.services.core.jamoa_ritm.brain import _sanitize_hamroh_reply
+
+    hallucinated = (
+        "Reja bo'yicha ishlar davom etmoqda.\n"
+        "Mon 11:21 Shahnoza: Ha\n"
+        "Mon 11:22 Shahnoza: Shunday"
+    )
+    cleaned = _sanitize_hamroh_reply(hallucinated)
+    assert cleaned == "Reja bo'yicha ishlar davom etmoqda."
+
+
+def test_free_ai_router_repetition_trim():
+    from src.services.utils.free_ai_router import _clean_llm_text
+
+    repeated = (
+        "2-3 qator. Emojilar. Markdown belgilaridan foydalanilsa, o'zi foydalanilsa, "
+        "o'zi foydalanilsa, o'zi foydalanilsa, o'zi foydalanilsa"
+    )
+    cleaned = _clean_llm_text(repeated)
+    assert "foydalanilsa" in cleaned
+    assert cleaned.count("foydalanilsa") < 3

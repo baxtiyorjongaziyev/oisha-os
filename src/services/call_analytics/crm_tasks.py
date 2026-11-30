@@ -8,6 +8,7 @@ from src.services.core.sales_playbook import (
     outcome_converted,
 )
 from src.services.call_analytics.helpers import *
+from src.services.call_analytics.followup_date import infer_followup_due
 
 logger = structlog.get_logger()
 
@@ -230,7 +231,10 @@ class CallCrmTasksMixin:
             logger.warning("[CALL] AmoCRM client has no create_task method")
             return ""
 
-        if agreed_datetime is not None:
+        inferred_due = None if agreed_datetime else infer_followup_due(next_steps)
+        if inferred_due is not None:
+            complete_till = int(inferred_due.astimezone(timezone.utc).timestamp())
+        elif agreed_datetime is not None:
             complete_till = int(agreed_datetime.astimezone(timezone.utc).timestamp())
             logger.info(
                 "[CALL] Vazifa suhbatda kelishilgan vaqtga qo'yildi: %s",
