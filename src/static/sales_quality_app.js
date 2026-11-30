@@ -32,13 +32,19 @@
     var baseUrl = document.body.getAttribute("data-conversion-endpoint") || "/api/sales-quality/conversion-overview";
     try {
       var res = await fetch(baseUrl + "?days=" + encodeURIComponent(state.days), { credentials: "same-origin" });
-      if (res.ok) R().renderOverviewKpis($("#overviewApp"), await res.json());
+      if (res.ok) {
+        var data = await res.json();
+        R().renderOverviewKpis($("#overviewApp"), data);
+      }
     } catch (_e) {
       R().renderOverviewKpis($("#overviewApp"), null);
     }
     try {
       var cRes = await fetch("/api/sales-quality/manager-cards", { credentials: "same-origin" });
-      if (cRes.ok) R().renderManagerCards($("#mgrCardsApp"), await cRes.json());
+      if (cRes.ok) {
+        var cData = await cRes.json();
+        R().renderManagerCards($("#mgrCardsApp"), cData);
+      }
     } catch (_e2) {
       R().renderManagerCards($("#mgrCardsApp"), null);
     }
@@ -130,32 +136,36 @@
 
   async function submitRecordedBlob(blob, statusEl) {
     var reader = new FileReader();
-    reader.onloadend = async function () {
+    reader.onloadend = function () {
       var raw = String(reader.result || "");
       var b64 = raw.indexOf(",") >= 0 ? raw.split(",")[1] : raw;
       if (statusEl) statusEl.textContent = "Ovoz tahlil qilinmoqda...";
-      try {
-        var res = await fetch("/api/sales-quality/chat/voice", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audio_base64: b64,
-            mime_type: blob.type || "audio/webm",
-            days: state.days,
-            history: state.chatHistory
-          })
-        });
-        var data = await res.json();
-        if (res.ok) {
-          appendChatReply("🎙️ " + (data.transcript || "Ovozli savol"), data);
-          if (statusEl) statusEl.textContent = "";
-        } else if (statusEl) {
-          statusEl.textContent = data.reason || data.error || "Ovoz aniqlanmadi";
+      (async function () {
+        try {
+          var res = await fetch("/api/sales-quality/chat/voice", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio_base64: b64,
+              mime_type: blob.type || "audio/webm",
+              days: state.days,
+              history: state.chatHistory
+            })
+          });
+          var data = await res.json();
+          if (res.ok) {
+            appendChatReply("🎙️ " + (data.transcript || "Ovozli savol"), data);
+            if (statusEl) statusEl.textContent = "";
+          } else if (statusEl) {
+            statusEl.textContent = data.reason || data.error || "Ovoz aniqlanmadi";
+          }
+        } catch (_err) {
+          if (statusEl) statusEl.textContent = "Ovoz yuborishda xatolik.";
         }
-      } catch (_err) {
+      })().catch(function () {
         if (statusEl) statusEl.textContent = "Ovoz yuborishda xatolik.";
-      }
+      });
     };
     reader.readAsDataURL(blob);
   }

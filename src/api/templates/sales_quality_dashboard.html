@@ -10,6 +10,7 @@
     --text: #e8eefc; --muted: #8ba0c4; --accent: #2f6bff;
     --good: #22c55e; --warn: #f59e0b; --bad: #ef4444;
   }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -197,6 +198,7 @@
       </div>
       <div id="chatStatus" class="note" style="padding:0 18px 8px"></div>
       <div class="chat-bar">
+        <label for="chatQuestionInput" class="sr-only">Savolingiz</label>
         <input id="chatQuestionInput" type="text" class="chat-input" placeholder="Xabar yozing... (masalan: Eng yaxshi sotuvchining kuchsiz tomonlari nima?)">
         <button type="button" id="chatMicBtn" class="mini-btn mic-btn" title="Ovozli soʻrash">🎙️</button>
         <button type="button" id="chatSendBtn" class="pill-btn active">↵ Yuborish</button>
