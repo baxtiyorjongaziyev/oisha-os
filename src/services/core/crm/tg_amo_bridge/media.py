@@ -14,14 +14,13 @@ import json
 import logging
 import os
 import shutil
-import ssl
 import tempfile
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
 
-from . import config, outbound_media, sticker_preview
+from . import config, drive_retry, outbound_media, sticker_preview
 
 logger = logging.getLogger("TgAmoBridge.media")
 
@@ -155,26 +154,25 @@ def _is_not_found(exc: Exception) -> bool:
     return status == 404
 
 
-_UPLOAD_ATTEMPTS = 3
-
-
-def _is_transient(exc: Exception) -> bool:
-    """Network-level failures (stale TLS socket, reset, timeout) worth a retry."""
-    return isinstance(exc, (ssl.SSLError, ConnectionError, TimeoutError))
-
-
 def _upload_sync(path: str, name: str, mime: str, peer_id: int) -> str:
     from googleapiclient.http import MediaFileUpload
 
     custom_root = os.getenv("TG_AMO_MEDIA_FOLDER_ID", "").strip()
     peer_name = f"tg_{int(peer_id)}"
     not_found_retried = False
-    for attempt in range(_UPLOAD_ATTEMPTS):
+    create_maybe_committed = False
+    attempts = drive_retry.UPLOAD_ATTEMPTS
+    for attempt in range(attempts):
         root: str | None = None
-        service = _drive().service
         try:
+            service = _drive().service
             root = custom_root or _find_or_create_folder(service, "Oisha_TG_Media", None)
             folder = _find_or_create_folder(service, peer_name, root)
+            if create_maybe_committed:
+                existing = drive_retry.find_existing(service, name, folder)
+                if existing:
+                    return existing
+            create_maybe_committed = True
             media_body = MediaFileUpload(path, mimetype=mime, resumable=True)
             created = (
                 service.files()
@@ -183,7 +181,7 @@ def _upload_sync(path: str, name: str, mime: str, peer_id: int) -> str:
             )
             return created["id"]
         except Exception as exc:
-            last = attempt == _UPLOAD_ATTEMPTS - 1
+            last = attempt == attempts - 1
             if not last and not not_found_retried and _is_not_found(exc):
                 not_found_retried = True
                 with _folder_lock:
@@ -192,7 +190,7 @@ def _upload_sync(path: str, name: str, mime: str, peer_id: int) -> str:
                     if not custom_root:
                         _folder_cache.pop("None/Oisha_TG_Media", None)
                 continue
-            if not last and _is_transient(exc):
+            if not last and drive_retry.is_transient(exc):
                 # Stale keep-alive socket: drop the thread-local client and reconnect.
                 logger.info("[TG-AMO] drive upload retry %d after %s", attempt + 1, type(exc).__name__)
                 _drive_local.sync = None
