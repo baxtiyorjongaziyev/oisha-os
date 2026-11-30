@@ -1,3 +1,4 @@
+import re
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -229,6 +230,14 @@ class CallCrmTasksMixin:
         if not callable(create_task):
             logger.warning("[CALL] AmoCRM client has no create_task method")
             return ""
+
+        if agreed_datetime is None:
+            # AI kelishilgan vaqtni bermasa ham, sana koʻpincha keyingi qadam
+            # matnida turadi ("2027-01-01 sanasidan keyin ...") — ertangi
+            # kunga qoʻyib yubormaslik uchun shuni olamiz (10:00 ga).
+            date_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", next_steps or "")
+            if date_match:
+                agreed_datetime = _parse_agreed_datetime(f"{date_match.group(1)} 10:00")
 
         if agreed_datetime is not None:
             complete_till = int(agreed_datetime.astimezone(timezone.utc).timestamp())
