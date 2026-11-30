@@ -16,6 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
+import re
+import time
+from datetime import date
 from typing import Any, Dict, List, Optional
 
 from src.services.core.psychological_coach import (
@@ -41,21 +45,123 @@ class PsychologicalAutomationService:
         self.airtable = airtable
         self.bot_client = bot_client
 
-    def generate_morning_boost(self) -> str:
-        """Ertalabki 09:15 jamoaviy psixologik impuls."""
-        return (
-            "🔥 **OISHA KUNLIK PSIXOLOGIK IMPULS (MINDSET BOOST)**\n"
-            "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-            "Assalomu alaykum, Jon Branding jamoasi! 🚀\n\n"
-            "💡 **Bugungi oltin qoida:**\n"
-            "• *'Mijozning rad javobi — bu shaxsiy mag'lubiyat emas, bu shunchaki keyingi qadamga oydinlik!'*\n"
-            "• *'Eng yomon qaror — qo'ng'iroq qilmaslik va kechiktirishdir. Noaniqlik energiyani yeydi, harakat esa qo'rquvni yo'qotadi!'*\n\n"
-            "🎯 **Bugungi 3 ta vazifangiz:**\n"
-            "1. Telefonni olishga ikkilanyapsizmi? Raqamni tering va faqat 1 ta do'stona savol bering.\n"
-            "2. Kechikayotgan loyiha bormi? Proaktiv bo'lib, mijozga yechim bilan birga chiqing.\n"
-            "3. Narx aytishdan uyalmang — siz mijoz biznesiga 10x qiymat beryapsiz!\n\n"
-            "⚡️ **Keling, bugun natijalar rekordini yangilaymiz! Olg'a!**"
+    _FALLBACK_BOOSTS = (
+        "Xayrli tong, jamoa!\n\nRad javobi shaxsiy magʻlubiyat emas, u keyingi qadamni aniqlashtiradi. "
+        "Bugun bitta qiyin qoʻngʻiroqni tushlikdan oldin qilib qoʻying, qolgani yengil ketadi.",
+        "Assalomu alaykum, jamoa!\n\nKechiktirilgan ish har soatda ogʻirlashadi. "
+        "Roʻyxatingizdagi eng noqulay vazifani birinchi boʻlib bajaring va oʻzingizni erkin his qiling.",
+        "Xayrli tong!\n\nMijoz narxdan emas, noaniqlikdan qoʻrqadi. "
+        "Bugun har bir suhbatda keyingi aniq qadamni kelishib oling: sana, vaqt, natija.",
+        "Assalomu alaykum!\n\nKechikayotgan loyiha haqida mijozga birinchi boʻlib siz yozing, yechim bilan. "
+        "Ochiqlik ishonchni oshiradi, sukut esa uni yeydi.",
+        "Xayrli tong, jamoa!\n\nBugun bitta eski mijozga shunchaki holini soʻrab yozing. "
+        "Eng yaxshi bitimlar koʻpincha shunday oddiy xabardan boshlanadi.",
+        "Assalomu alaykum!\n\nNarxni aytishdan uyalmang: siz xarajat emas, natija sotyapsiz. "
+        "Ovozingiz ishonchli boʻlsa, mijoz ham ishonadi.",
+        "Xayrli tong!\n\nKechagi natija kechada qoldi. Bugun bitta narsani yaxshiroq qiling: "
+        "bitta qoʻshimcha qoʻngʻiroq, bitta tezroq javob yoki bitta toza hisobot.",
+    )
+
+    _SYSTEM_PROMPT = (
+        "Sen Oisha — Jon Branding agentligining jamoa yetakchisi. Har kuni ertalab jamoaga "
+        "(sotuv menejerlari va loyiha menejerlari) Telegramda qisqa motivatsion xabar yozasan. "
+        "Odamdek, samimiy, tabiiy oʻzbek tilida (lotin) yoz. 3-6 qator, 400 belgidan oshmasin. "
+        "Har safar mavzu va tuzilishni oʻzgartir: baʼzan bitta fikr, baʼzan kichik hikoya, "
+        "baʼzan savol, baʼzan bugungi bitta amaliy vazifa. Shablon sarlavhalar, roʻyxatlar, "
+        "'MINDSET BOOST' kabi yozuvlar ishlatma. Markdown belgilari (*, _, #, `) MUTLAQO ishlatma. "
+        "Koʻpi bilan 1-2 emoji. Faqat xabar matnini qaytar."
+    )
+
+    _TOPICS = (
+        "rad javobidan qoʻrqmaslik", "qoʻngʻiroqni kechiktirmaslik", "narxni ishonch bilan aytish",
+        "mijozga proaktiv yozish", "kechikayotgan loyihani ochiq muhokama qilish", "jamoaviy yordam",
+        "kichik gʻalabalarni nishonlash", "eski mijozlarni qayta faollashtirish", "tez javob berish",
+        "intizom va kun rejasi", "mijozni tinglash", "dushanba energiyasi", "hafta yakunini kuchli tugatish",
+        "xatodan oʻrganish", "fokus va chalgʻimaslik",
+    )
+
+    @staticmethod
+    def _clean_plain(text: str) -> str:
+        """Telegramda yulduzcha/markdown koʻrinib qolmasligi uchun tozalash."""
+        text = re.sub(r"[*_`#]+", "", text or "")
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        return text.strip().strip('"').strip()
+
+    def generate_morning_boost(self, today: Optional[date] = None) -> str:
+        """AI ishlamasa: sana boʻyicha aylanadigan oddiy (markdownsiz) matn."""
+        today = today or date.today()
+        return self._FALLBACK_BOOSTS[today.toordinal() % len(self._FALLBACK_BOOSTS)]
+
+    async def _collect_facts(self) -> List[str]:
+        """Bugungi haqiqiy holat: AmoCRM lidlari va Airtable loyihalari (xatoda boʻsh)."""
+        facts: List[str] = []
+        if self.amocrm and hasattr(self.amocrm, "get_all_leads"):
+            try:
+                leads = await asyncio.to_thread(self.amocrm.get_all_leads, limit=250) or []
+                open_leads = [l for l in leads if str(l.get("status_id")) not in {"142", "143"}]
+                won = [l for l in leads if str(l.get("status_id")) == "142"]
+                cutoff = time.time() - 3 * 86400
+                stale = [l for l in open_leads if (l.get("updated_at") or 0) and l["updated_at"] < cutoff]
+                total = sum(float(l.get("price") or 0) for l in open_leads)
+                facts.append(f"Ochiq lidlar: {len(open_leads)} ta, umumiy qiymati {total:,.0f}.")
+                if stale:
+                    names = ", ".join(str(l.get("name") or l.get("id")) for l in stale[:3])
+                    facts.append(f"3 kundan beri harakatsiz lidlar: {len(stale)} ta (masalan: {names}).")
+                top = sorted(open_leads, key=lambda l: float(l.get("price") or 0), reverse=True)[:3]
+                if top and float(top[0].get("price") or 0) > 0:
+                    facts.append("Eng katta ochiq bitimlar: " + ", ".join(
+                        f"{l.get('name') or l.get('id')} ({float(l.get('price') or 0):,.0f})" for l in top
+                    ) + ".")
+                recent_won = [l for l in won if (l.get("closed_at") or 0) >= time.time() - 7 * 86400]
+                if recent_won:
+                    facts.append(f"Oxirgi 7 kunda yopilgan bitimlar: {len(recent_won)} ta.")
+            except Exception as exc:
+                logger.warning("[PSYCH_AUTO] AmoCRM faktlari olinmadi: %s", exc)
+        if self.airtable and hasattr(self.airtable, "get_overdue_projects"):
+            try:
+                overdue = await asyncio.to_thread(self.airtable.get_overdue_projects) or []
+                if overdue:
+                    names = []
+                    for p in overdue[:3]:
+                        f = p.get("fields", {}) if isinstance(p, dict) else {}
+                        names.append(str(f.get("Loyiha nomi") or f.get("Name") or f.get("Loyiha") or "nomsiz"))
+                    facts.append(f"Muddati oʻtgan loyihalar: {len(overdue)} ta ({', '.join(names)}).")
+                else:
+                    facts.append("Muddati oʻtgan loyiha yoʻq.")
+            except Exception as exc:
+                logger.warning("[PSYCH_AUTO] Airtable faktlari olinmadi: %s", exc)
+        return facts
+
+    async def generate_daily_boost(self, today: Optional[date] = None) -> str:
+        """Ertalabki 09:15 jamoaviy impuls — har kuni AI bilan yangi matn."""
+        today = today or date.today()
+        weekdays = ["dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba"]
+        topic = random.choice(self._TOPICS)  # nosec B311 - not security related
+        prompt = (
+            f"Bugun {today.isoformat()}, {weekdays[today.weekday()]}. "
+            f"Bugungi mavzu: {topic}. Jamoaga bugungi ertalabki xabarni yoz."
         )
+        facts = await self._collect_facts()
+        if facts:
+            prompt += (
+                "\n\nBugungi haqiqiy holat (faqat shu raqam va nomlarga tayan, oʻylab topma):\n- "
+                + "\n- ".join(facts)
+                + "\nXabarni shu holatdan kelib chiqib yoz: aniq raqam yoki mijoz/loyiha nomini tilga ol "
+                "va bugun nima qilish kerakligini ayt. Mavzu ikkinchi darajali."
+            )
+        try:
+            from src.services.utils.free_ai_router import get_free_ai_router
+
+            result = await get_free_ai_router().generate_text(
+                prompt, system=self._SYSTEM_PROMPT, max_tokens=400, temperature=0.95
+            )
+            text = self._clean_plain(getattr(result, "text", "") or "")
+            if 40 <= len(text) <= 1500:
+                return text
+            logger.warning("[PSYCH_AUTO] AI boost uzunligi yaroqsiz (%d)", len(text))
+        except Exception as exc:
+            logger.warning("[PSYCH_AUTO] AI boost xatosi, fallback: %s", exc)
+        return self.generate_morning_boost(today)
 
     async def scan_and_generate_sales_reluctance_interventions(
         self, limit: int = 5
