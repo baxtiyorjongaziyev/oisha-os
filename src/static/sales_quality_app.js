@@ -71,7 +71,8 @@
       var q = "/api/sales-quality/checklist?days=" + encodeURIComponent(state.days);
       if (mgrName) q += "&manager_name=" + encodeURIComponent(mgrName);
       var res = await fetch(q, { credentials: "same-origin" });
-      R().renderChecklist($("#checklistApp"), $("#checklistTitle"), res.ok ? await res.json() : null);
+      var data = res.ok ? await res.json() : null;
+      R().renderChecklist($("#checklistApp"), $("#checklistTitle"), data);
     } catch (_e) {
       R().renderChecklist($("#checklistApp"), $("#checklistTitle"), null);
     }
@@ -200,9 +201,9 @@
   }
 
   function refreshAll() {
-    loadOverviewAndCards();
-    loadLeaderboard();
-    loadChecklist(state.selectedManager);
+    loadOverviewAndCards().catch(function () {});
+    loadLeaderboard().catch(function () {});
+    loadChecklist(state.selectedManager).catch(function () {});
   }
 
   window.addEventListener("DOMContentLoaded", function () {
@@ -213,23 +214,23 @@
       btn.addEventListener("click", function () {
         state.sortBy = btn.getAttribute("data-sort-btn") || "natija";
         document.querySelectorAll("[data-sort-btn]").forEach(function (b) { b.classList.toggle("active", b === btn); });
-        loadLeaderboard();
+        loadLeaderboard().catch(function () {});
       });
     });
     var daysSel = $("#daysSelect");
     if (daysSel) daysSel.addEventListener("change", function () { state.days = Number(daysSel.value) || 30; refreshAll(); });
     var teamChkBtn = $("#resetTeamChecklistBtn");
-    if (teamChkBtn) teamChkBtn.addEventListener("click", function () { state.selectedManager = ""; loadChecklist(""); });
+    if (teamChkBtn) teamChkBtn.addEventListener("click", function () { state.selectedManager = ""; loadChecklist("").catch(function () {}); });
     var sendBtn = $("#chatSendBtn");
-    if (sendBtn) sendBtn.addEventListener("click", function () { sendChatQuestion(); });
+    if (sendBtn) sendBtn.addEventListener("click", function () { sendChatQuestion().catch(function () {}); });
     var input = $("#chatQuestionInput");
-    if (input) input.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChatQuestion(); } });
+    if (input) input.addEventListener("keydown", function (ev) { if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); sendChatQuestion().catch(function () {}); } });
     var newChatBtn = $("#newChatBtn");
     if (newChatBtn) newChatBtn.addEventListener("click", function () { state.chatHistory = []; R().clearNode($("#chatStream")); });
     var micBtn = $("#chatMicBtn");
-    if (micBtn) micBtn.addEventListener("click", toggleVoiceRecording);
+    if (micBtn) micBtn.addEventListener("click", function () { toggleVoiceRecording().catch(function () {}); });
     document.querySelectorAll("[data-prompt-chip]").forEach(function (chip) {
-      chip.addEventListener("click", function () { switchMainView("view-chat"); sendChatQuestion(chip.getAttribute("data-prompt-chip")); });
+      chip.addEventListener("click", function () { switchMainView("view-chat"); sendChatQuestion(chip.getAttribute("data-prompt-chip")).catch(function () {}); });
     });
     if (window.location.pathname.indexOf("sales-chat") !== -1 || window.location.hash === "#chat") switchMainView("view-chat");
     refreshAll();
