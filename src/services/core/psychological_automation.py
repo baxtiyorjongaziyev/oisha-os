@@ -18,6 +18,7 @@ import asyncio
 import logging
 import random
 import re
+import time
 from datetime import date
 from typing import Any, Dict, List, Optional
 
@@ -91,6 +92,46 @@ class PsychologicalAutomationService:
         today = today or date.today()
         return self._FALLBACK_BOOSTS[today.toordinal() % len(self._FALLBACK_BOOSTS)]
 
+    async def _collect_facts(self) -> List[str]:
+        """Bugungi haqiqiy holat: AmoCRM lidlari va Airtable loyihalari (xatoda boʻsh)."""
+        facts: List[str] = []
+        if self.amocrm and hasattr(self.amocrm, "get_all_leads"):
+            try:
+                leads = await asyncio.to_thread(self.amocrm.get_all_leads, limit=250) or []
+                open_leads = [l for l in leads if str(l.get("status_id")) not in {"142", "143"}]
+                won = [l for l in leads if str(l.get("status_id")) == "142"]
+                cutoff = time.time() - 3 * 86400
+                stale = [l for l in open_leads if (l.get("updated_at") or 0) and l["updated_at"] < cutoff]
+                total = sum(float(l.get("price") or 0) for l in open_leads)
+                facts.append(f"Ochiq lidlar: {len(open_leads)} ta, umumiy qiymati {total:,.0f}.")
+                if stale:
+                    names = ", ".join(str(l.get("name") or l.get("id")) for l in stale[:3])
+                    facts.append(f"3 kundan beri harakatsiz lidlar: {len(stale)} ta (masalan: {names}).")
+                top = sorted(open_leads, key=lambda l: float(l.get("price") or 0), reverse=True)[:3]
+                if top and float(top[0].get("price") or 0) > 0:
+                    facts.append("Eng katta ochiq bitimlar: " + ", ".join(
+                        f"{l.get('name') or l.get('id')} ({float(l.get('price') or 0):,.0f})" for l in top
+                    ) + ".")
+                recent_won = [l for l in won if (l.get("closed_at") or 0) >= time.time() - 7 * 86400]
+                if recent_won:
+                    facts.append(f"Oxirgi 7 kunda yopilgan bitimlar: {len(recent_won)} ta.")
+            except Exception as exc:
+                logger.warning("[PSYCH_AUTO] AmoCRM faktlari olinmadi: %s", exc)
+        if self.airtable and hasattr(self.airtable, "get_overdue_projects"):
+            try:
+                overdue = await asyncio.to_thread(self.airtable.get_overdue_projects) or []
+                if overdue:
+                    names = []
+                    for p in overdue[:3]:
+                        f = p.get("fields", {}) if isinstance(p, dict) else {}
+                        names.append(str(f.get("Loyiha nomi") or f.get("Name") or f.get("Loyiha") or "nomsiz"))
+                    facts.append(f"Muddati oʻtgan loyihalar: {len(overdue)} ta ({', '.join(names)}).")
+                else:
+                    facts.append("Muddati oʻtgan loyiha yoʻq.")
+            except Exception as exc:
+                logger.warning("[PSYCH_AUTO] Airtable faktlari olinmadi: %s", exc)
+        return facts
+
     async def generate_daily_boost(self, today: Optional[date] = None) -> str:
         """Ertalabki 09:15 jamoaviy impuls — har kuni AI bilan yangi matn."""
         today = today or date.today()
@@ -100,6 +141,14 @@ class PsychologicalAutomationService:
             f"Bugun {today.isoformat()}, {weekdays[today.weekday()]}. "
             f"Bugungi mavzu: {topic}. Jamoaga bugungi ertalabki xabarni yoz."
         )
+        facts = await self._collect_facts()
+        if facts:
+            prompt += (
+                "\n\nBugungi haqiqiy holat (faqat shu raqam va nomlarga tayan, oʻylab topma):\n- "
+                + "\n- ".join(facts)
+                + "\nXabarni shu holatdan kelib chiqib yoz: aniq raqam yoki mijoz/loyiha nomini tilga ol "
+                "va bugun nima qilish kerakligini ayt. Mavzu ikkinchi darajali."
+            )
         try:
             from src.services.utils.free_ai_router import get_free_ai_router
 

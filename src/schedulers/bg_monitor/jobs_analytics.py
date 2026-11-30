@@ -211,7 +211,17 @@ class JobsAnalyticsMixin:
         try:
             from src.services.core.psychological_automation import PsychologicalAutomationService
 
-            service = PsychologicalAutomationService(bot_client=self.bot_client)
+            airtable = None
+            try:
+                if self.settings and getattr(self.settings, "AIRTABLE_API_KEY", None):
+                    from src.services.core.airtable_sync import AirtableSync
+
+                    airtable = AirtableSync()
+            except Exception as exc:
+                logger.warning("[PSYCH_AUTO][MINDSET] Airtable init: %s", exc)
+            service = PsychologicalAutomationService(
+                amocrm=self._get_amocrm_client(), airtable=airtable, bot_client=self.bot_client
+            )
             boost_text = await service.generate_daily_boost()
             send_kwargs = {}
             if self.settings and getattr(self.settings, "TOPIC_REPORTS_ID", None):
