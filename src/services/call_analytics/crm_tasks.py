@@ -231,15 +231,19 @@ class CallCrmTasksMixin:
             logger.warning("[CALL] AmoCRM client has no create_task method")
             return ""
 
+        # AI kelishilgan vaqtni bermasa ham, sana koʻpincha keyingi qadam
+        # matnida turadi ("2027-01-01 sanasidan keyin ...") — ertangi kunga
+        # qoʻyib yubormaslik uchun muddatni shundan olamiz. Bu kelishilgan
+        # vaqt emas, shuning uchun vazifa matniga "Kelishilgan vaqt" yozilmaydi.
+        inferred_due: Optional[datetime] = None
         if agreed_datetime is None:
-            # AI kelishilgan vaqtni bermasa ham, sana koʻpincha keyingi qadam
-            # matnida turadi ("2027-01-01 sanasidan keyin ...") — ertangi
-            # kunga qoʻyib yubormaslik uchun shuni olamiz (10:00 ga).
             date_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", next_steps or "")
             if date_match:
-                agreed_datetime = _parse_agreed_datetime(f"{date_match.group(1)} 10:00")
+                inferred_due = _parse_agreed_datetime(f"{date_match.group(1)} 10:00")
 
-        if agreed_datetime is not None:
+        if inferred_due is not None:
+            complete_till = int(inferred_due.astimezone(timezone.utc).timestamp())
+        elif agreed_datetime is not None:
             complete_till = int(agreed_datetime.astimezone(timezone.utc).timestamp())
             logger.info(
                 "[CALL] Vazifa suhbatda kelishilgan vaqtga qo'yildi: %s",
