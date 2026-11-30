@@ -41,8 +41,21 @@ def _clean_llm_text(raw: Any) -> str:
         text = text[:idx].strip()
     marker = "<|channel|>final<|message|>"
     if marker in text:
-        return text.split(marker, 1)[1].split("<|return|>", 1)[0].strip()
-    return "" if "<|channel|>" in text else text
+        text = text.split(marker, 1)[1].split("<|return|>", 1)[0].strip()
+    if "<|channel|>" in text:
+        return ""
+
+    # Token/phrase repetition halqasini tozalash (masalan: "foydalanilsa, oʻzi foydalanilsa...")
+    # 1. Ketma-ket 3 yoki undan koʻp marta takrorlangan iboralar (2-8 soʻzli)
+    repetition_pattern = re.compile(r"(\b.+?\b)(?:[\s,;.!?-]+\1){3,}", re.IGNORECASE)
+    match = repetition_pattern.search(text)
+    if match:
+        # Birinchi takrorlanish boshlangan joygacha qoldiramiz yoki xavfsiz qisqartiramiz
+        cut_pos = match.start() + len(match.group(1))
+        logger.warning("[FREE_AI] Token repetition loop detected and trimmed at pos %d", cut_pos)
+        text = text[:cut_pos].strip()
+
+    return text
 
 
 def _text(value: Any) -> str:
