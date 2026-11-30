@@ -212,10 +212,16 @@ async def process_elite_intake(
             f"Telegram ID: {sender.id}",
             f"Manba: tg_auto ({lead_mode}/{gate_reason})",
         ]
+        clean_username = (
+            None
+            if (not username or "yo" in username.lower())
+            else username
+        )
         crm_sync = await msg_controller.crm.sync_lead(
             user_id=sender.id,
             name=f"DM Lead: {sender_name}",
             phone=phone,
+            username=clean_username,
             note="\n".join(note_lines),
         )
         if crm_sync.get("success"):

@@ -83,6 +83,7 @@ class Candidate:
     name: str
     kind: str = INBOUND
     phone: Optional[str] = None
+    username: Optional[str] = None
     external_id: Optional[str] = None
     note: str = ""
     custom_fields: Optional[List[Dict[str, Any]]] = None
@@ -108,11 +109,23 @@ def normalize_phone(raw: Optional[str]) -> Optional[str]:
     return None
 
 
+def normalize_username(raw: Optional[str]) -> Optional[str]:
+    """Telegram username tozalash (@ belgisiz, kichik harfda)."""
+    clean = re.sub(r"[\s@]", "", str(raw or "")).lower()
+    clean = clean.replace("'", "").replace("ʻ", "").replace("ʼ", "").replace("`", "")
+    if not clean or clean in {"none", "null", "raqamyoq", "usernameyoq", "na", "unknown"}:
+        return None
+    return clean if len(clean) >= 3 else None
+
+
 def identity_keys(candidate: Candidate) -> List[str]:
     keys = []
     phone = normalize_phone(candidate.phone)
     if phone:
         keys.append(f"phone:{phone}")
+    username = normalize_username(candidate.username)
+    if username:
+        keys.append(f"user:{username}")
     if candidate.external_id:
         keys.append(f"ext:{candidate.external_id}")
     return keys
@@ -149,10 +162,15 @@ class HunterWriter:
             return WriteResult(False, FAILED, error="no_phone_or_external_id")
         name = (candidate.name or "").strip() or "Nomsiz"
         phone = normalize_phone(candidate.phone)
+        username = normalize_username(candidate.username)
         day = get_local_now().date().isoformat()
         log = lambda state, lead_id=None, error=None: self._log(  # noqa: E731
             candidate, keys[0], name, phone, state, lead_id, error, day
         )
+
+        if not (phone or username):
+            await log(FAILED, error="no_contact_channel")
+            return WriteResult(False, FAILED, error="no_contact_channel")
 
         known = await self._known_lead(keys)
         if known is not None:
@@ -177,7 +195,7 @@ class HunterWriter:
             await log(BUSY, error="in_flight")
             return WriteResult(False, BUSY, error="in_flight")
         try:
-            lead_id, error = await self._create(candidate, name, phone)
+            lead_id, error = await self._create(candidate, name, phone, username)
         finally:
             await self._release(keys, None)
         if not lead_id:
@@ -262,9 +280,20 @@ class HunterWriter:
         await log(DUPLICATE, lead_id)
         return WriteResult(True, DUPLICATE, lead_id)
 
-    async def _create(self, candidate: Candidate, name: str, phone: Optional[str]):
+    async def _create(
+        self,
+        candidate: Candidate,
+        name: str,
+        phone: Optional[str],
+        username: Optional[str] = None,
+    ):
         tag = f"hunter:{candidate.source}"
+        tags = [tag]
+        if username:
+            tags.append(f"tg:@{username}")
         note = f"[Hunter] Manba: {candidate.source}."
+        if username:
+            note += f"\nUsername: @{username}"
         if candidate.note:
             note += f"\n{candidate.note}"
         try:
@@ -279,15 +308,17 @@ class HunterWriter:
                 )
                 if lead_id and not await self.amocrm.add_lead_tag(int(lead_id), tag):
                     logger.warning("[HUNTER] teg qo'yilmadi: lead=%s", lead_id)
-            else:
+            elif username:
                 lead_id = await self.amocrm.create_standalone_lead(
                     name=name,
                     pipeline_id=SALES_PIPELINE_ID,
                     status_id=SALES_NEW_STATUS_ID,
-                    tags=[tag],
+                    tags=tags,
                     note=note,
                     custom_fields=candidate.custom_fields,
                 )
+            else:
+                return None, "no_contact_channel"
         except Exception as exc:  # amoCRM klienti tarmoq xatosini ko'tarishi mumkin
             logger.warning("[HUNTER] amoCRM yozuv xatosi: %s", exc)
             return None, type(exc).__name__
