@@ -9,7 +9,7 @@ from typing import Any, Optional, Tuple
 
 from . import media as media_mod
 from .accounts import Account
-from .amojo_client import AmoJoClient, STATUS_DELIVERED
+from .amojo_client import AmoJoClient
 from .store import MessageStore
 from ..privacy_exclusions import PrivacyExcluded, is_private_contact
 
@@ -142,8 +142,8 @@ async def _send_and_record(
         logger.warning("[TG-AMO] amoCRM rejected/failed message from tg msg %s", tg_msg_id)
         return False
     await store.record(amo_msg_id, tg_msg_id, account.key, peer_id, "tg_out" if is_manager else "tg_in")
-    if is_manager:
-        await amojo.send_status(amo_msg_id, STATUS_DELIVERED)
+    # No delivery_status here: amoJo only accepts it for messages amoCRM itself
+    # sent (outbound webhook). Imported manager messages get 400 "message not found".
     return True
 
 
