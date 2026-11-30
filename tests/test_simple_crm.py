@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from src.api import security
 from src.api.rbac import Principal, Role
 from src.api.routes import simple_crm
+from src.services.core.crm import seller_field
 from src.api.routes.state import api_state
 from src.services.core.crm.amocrm_pipeline_config import (
     SALES_NEW_STATUS_ID,
@@ -22,7 +23,7 @@ OTHER_ENUM = 1390507
 
 
 def _owned(enum_id):
-    return [{"field_id": simple_crm.SELLER_FIELD_ID, "values": [{"value": "x", "enum_id": enum_id}]}]
+    return [{"field_id": seller_field.SELLER_FIELD_ID, "values": [{"value": "x", "enum_id": enum_id}]}]
 
 
 class FakeResponse:
@@ -161,7 +162,7 @@ def test_create_lead_goes_to_sales_new(monkeypatch, amo):
     assert amo.created[0]["name"] == "Ali"
     assert amo.created[0]["phone"] == "+998901234567"
     assert amo.created[0]["custom_fields"] == [
-        {"field_id": simple_crm.SELLER_FIELD_ID, "values": [{"enum_id": SELLER_ENUM}]}
+        {"field_id": seller_field.SELLER_FIELD_ID, "values": [{"enum_id": SELLER_ENUM}]}
     ]
     assert "logo kerak" in amo.notes[0][1]
 

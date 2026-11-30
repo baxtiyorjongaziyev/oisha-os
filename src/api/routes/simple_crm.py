@@ -45,7 +45,6 @@ from src.services.core.crm.amocrm_pipeline_config import (
     STATUS_WON,
 )
 from src.services.core.crm.seller_field import (
-    SELLER_FIELD_ID,
     lead_seller_enum,
     seller_enum,
     seller_field_payload,
