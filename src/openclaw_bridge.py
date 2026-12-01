@@ -235,6 +235,10 @@ async def handle_openclaw_message(
     context = _build_context(channel, sender, {**metadata, "session": session}, persona=resolved_persona)
 
     logger.info("[OpenClawBridge:%s] %s/%s (uid=%d): %s", resolved_persona, channel, sender, user_id, text[:80])
+    if resolved_persona == "mrjon":
+        from src.services.core.systematizer.observations import record_observation
+
+        record_observation("mrjon", text, f"{channel}:{sender_id}", role="client")
     try:
         try:
             orchestrator = await _get_orchestrator(db, persona=resolved_persona)

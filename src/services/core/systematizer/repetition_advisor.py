@@ -61,6 +61,7 @@ class Pattern:
     senders: set = field(default_factory=set)
     samples: list = field(default_factory=list)
     role: str = "team"
+    sources: set = field(default_factory=set)
 
 
 def signature(text: str) -> str:
@@ -93,6 +94,7 @@ def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
             signature=sig, count=len(items), days=len(days),
             chats={m.get("chat", "?") for m in items},
             senders={m.get("sender_id") for m in items},
+            sources={m.get("source", "oisha") for m in items},
             samples=[(m["text"] or "")[:SAMPLE_CHARS] for m in items[:3]],
         ))
     return sorted(found, key=lambda p: (p.count, p.days), reverse=True)
@@ -164,6 +166,7 @@ def format_proposal(pattern: Pattern, p: dict) -> str:
         "🔁 <b>Mijozlar takror soʻrayapti</b>" if pattern.role == "client" else "🔁 <b>Takroriy ish topildi</b>",
         f"<b>{'Savol' if pattern.role == 'client' else 'Ish'}:</b> {e(p['task'])}",
         f"<b>Qanchalik:</b> {pattern.count} marta, {pattern.days} kunda, {len(pattern.chats)} ta chatda",
+        f"<b>Kim koʻrdi:</b> {e(', '.join(_BOT_NAMES.get(s, s) for s in sorted(pattern.sources)))}",
         "",
         f"⚙️ <b>Avtomatlashtirish:</b> {e(p.get('automation', ''))}",
     ]
@@ -174,6 +177,9 @@ def format_proposal(pattern: Pattern, p: dict) -> str:
         lines += ["", f"⏱ <b>Tejaydi:</b> haftasiga ~{e(p['weekly_minutes'])} daqiqa"]
     lines += ["", f"<i>ID: {pattern.key} · Oisha faqat taklif qiladi, oʻzi hech narsani oʻzgartirmaydi.</i>"]
     return "\n".join(lines)
+
+
+_BOT_NAMES = {"oisha": "Oisha", "amina": "Amina", "mrjon": "Mr.Jon"}
 
 
 class ProposalStore:
@@ -213,6 +219,7 @@ def _group_id() -> int:
 
 async def run_repetition_advisor(client: Any, bot: Any, router: Any = None,
                                  store: ProposalStore | None = None,
+                                 obs_store: Any = None,
                                  now: datetime | None = None) -> int:
     """One daily pass. Returns the number of proposals posted."""
     from src.time_utils import get_local_now, is_quiet_hours
@@ -225,7 +232,11 @@ async def run_repetition_advisor(client: Any, bot: Any, router: Any = None,
 
         router = get_free_ai_router()
     store = store or ProposalStore()
-    patterns = find_repetitions(await collect_messages(client, _staff_ids()))
+    from src.services.core.systematizer.observations import ObservationStore
+
+    messages = await collect_messages(client, _staff_ids())
+    messages += (obs_store or ObservationStore()).recent()
+    patterns = find_repetitions(messages)
     posted = 0
     for pattern in patterns:
         if posted >= MAX_PER_RUN:

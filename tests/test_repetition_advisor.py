@@ -1,4 +1,5 @@
 import asyncio
+import pytest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -129,3 +130,72 @@ def test_disabled_flag(monkeypatch, tmp_path):
     assert asyncio.run(ra.run_repetition_advisor(FakeClient([]), bot, FakeRouter("{}"),
                                                  ra.ProposalStore(tmp_path / "s.json"),
                                                  now=datetime(2026, 12, 1, 10, 30))) == 0
+
+
+@pytest.fixture(autouse=True)
+def _isolated_observations(tmp_path, monkeypatch):
+    from src.services.core.systematizer import observations
+
+    monkeypatch.setattr(observations.ObservationStore.__init__, "__defaults__", (tmp_path / "obs.jsonl",))
+
+
+def test_observation_store_roundtrip_and_validation(tmp_path):
+    from src.services.core.systematizer.observations import ObservationStore
+
+    store = ObservationStore(tmp_path / "o.jsonl")
+    store.add("amina", "SOP qayerda", "Jamoa", role="team")
+    store.add("mrjon", "Narx qancha", "telegram:42")
+    with pytest.raises(ValueError):
+        store.add("hacker", "x", "y")
+    with pytest.raises(ValueError):
+        store.add("amina", "x", "y", role="boss")
+    rows = store.recent()
+    assert [(r["source"], r["role"]) for r in rows] == [("amina", "team"), ("mrjon", "client")]
+
+
+def test_observation_store_prunes_old_rows(tmp_path):
+    from src.services.core.systematizer.observations import ObservationStore
+
+    store = ObservationStore(tmp_path / "o.jsonl")
+    store.add("amina", "eski savol bor edi", "J", date=datetime.now(timezone.utc) - timedelta(days=20))
+    store.add("amina", "yangi savol bor", "J")
+    assert len(store.recent()) == 1
+    assert len((tmp_path / "o.jsonl").read_text().splitlines()) == 1
+
+
+def test_advisor_merges_amina_and_mrjon_observations(tmp_path, monkeypatch):
+    from src.services.core.systematizer.observations import ObservationStore
+
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    obs = ObservationStore(tmp_path / "o.jsonl")
+    now = datetime.now(timezone.utc)
+    obs.add("amina", "Logotip fayllari qayerda saqlanadi", "Jamoa", "team", date=now - timedelta(days=2))
+    obs.add("mrjon", "Logotip fayllari qayerda saqlanadi", "tg:1", "team", date=now - timedelta(days=1))
+    oisha_msgs = [_tg("Logotip fayllari qayerda saqlanadi", 1, out=True)]
+    router = FakeRouter('{"task": "Fayl joyi", "automation": "Drive havola bot", "missing": [], '
+                        '"weekly_minutes": 20, "worth_it": true}')
+    bot = FakeBot()
+    n = asyncio.run(ra.run_repetition_advisor(FakeClient(oisha_msgs), bot, router,
+                                              ra.ProposalStore(tmp_path / "s.json"), obs_store=obs,
+                                              now=datetime(2026, 12, 1, 10, 30)))
+    assert n == 1 and "Amina, Mr.Jon, Oisha" in bot.sent[0][1]
+
+
+def test_observation_api_uses_token_identity(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes.observation_routes import router
+    from src.services.core.systematizer.observations import ObservationStore
+
+    monkeypatch.setenv("TASK_REGISTRY_TOKENS", "amina:tok-a,mrjon:tok-m")
+    app = FastAPI()
+    app.include_router(router)
+    c = TestClient(app)
+    body = {"items": [{"text": "SOP qayerda", "chat": "Jamoa", "role": "team"}]}
+    assert c.post("/api/observations", json=body).status_code == 401
+    r = c.post("/api/observations", json=body, headers={"Authorization": "Bearer tok-a"})
+    assert r.status_code == 200 and r.json()["bot"] == "amina"
+    assert ObservationStore().recent()[0]["source"] == "amina"
+    monkeypatch.delenv("TASK_REGISTRY_TOKENS")
+    assert c.post("/api/observations", json=body, headers={"Authorization": "Bearer tok-a"}).status_code == 503
