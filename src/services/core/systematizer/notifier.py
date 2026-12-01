@@ -48,6 +48,8 @@ def _pattern_key(pattern_id: str) -> str:
 def _parse_ts(value: Any) -> Optional[dt.datetime]:
     if isinstance(value, dt.datetime):
         ts = value
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
+        return dt.datetime.fromtimestamp(value, tz=dt.timezone.utc)
     elif isinstance(value, str) and value:
         try:
             ts = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -96,11 +98,17 @@ class RepeatWorkNotifier:
                 out.append(item)
         return out
 
+    async def _commit(self) -> None:
+        commit = getattr(self.db, "commit", None)
+        if commit is not None:
+            await commit()
+
     async def _ensure_table(self) -> None:
         await self.db.execute(
             "CREATE TABLE IF NOT EXISTS systematizer_sent ("
             "pattern_id TEXT PRIMARY KEY, sent_at TEXT NOT NULL)"
         )
+        await self._commit()
 
     async def _already_sent(self, pattern_id: str) -> bool:
         rows = await self.db.execute(
@@ -113,6 +121,7 @@ class RepeatWorkNotifier:
             "INSERT OR IGNORE INTO systematizer_sent (pattern_id, sent_at) VALUES (?, ?)",
             [pattern_id, self.now_fn().isoformat()],
         )
+        await self._commit()
 
     async def run(
         self,

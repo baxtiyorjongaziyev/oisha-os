@@ -76,3 +76,45 @@ async def test_send_failure_retries_later():
     n = RepeatWorkNotifier(FakeDB(), flaky, now_fn=lambda: NOON)
     assert await n.run(messages=_msgs(4)) == []
     assert len(await n.run(messages=_msgs(4))) == 1
+
+
+class FakeStore:
+    def __init__(self, items):
+        self.items = items
+
+    async def recent_messages(self, chat_id, since_ts, limit=300):
+        return [m for m in self.items if m["created_at"] >= since_ts]
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, **kw):
+        self.sent.append((chat_id, text))
+
+
+@pytest.mark.asyncio
+async def test_scheduler_run_once_sends_to_team_group():
+    from src.schedulers.repeat_work_scheduler import run_once
+
+    ts = int((NOON - dt.timedelta(days=2)).timestamp())
+    items = [{"text": "portfolio bormi", "role": "azo", "created_at": ts} for _ in range(4)]
+    items += [{"text": "portfolio", "role": "ritm", "created_at": ts} for _ in range(9)]
+    bot = FakeBot()
+    db = FakeDB()
+    db.conn.execute("CREATE TABLE tasks (title, description, assigned_to, created_at)")
+    sent = await run_once(bot, now=NOON, db=db, store=FakeStore(items), group_id=-100123)
+    assert len(sent) == 1 and bot.sent[0][0] == -100123
+    assert "4 marta" in bot.sent[0][1]  # bot xabarlari hisoblanmadi
+    # ertasi kuni qayta yuborilmaydi
+    assert await run_once(bot, now=NOON + dt.timedelta(days=1), db=db,
+                          store=FakeStore(items), group_id=-100123) == []
+
+
+def test_run_due_once_per_day_after_10():
+    from src.schedulers.repeat_work_scheduler import run_due
+
+    assert not run_due(NOON.replace(hour=9), None)
+    assert run_due(NOON, None)
+    assert not run_due(NOON, NOON.date())
