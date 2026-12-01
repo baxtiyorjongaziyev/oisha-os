@@ -18,13 +18,17 @@ async def run_repetition_job(now: datetime, task: Any) -> None:
     """Once a day at 10:30 start the scan in the background (it reads many dialogs)."""
     if not _is_due(now, 10, 30) or getattr(task, "_repetition_day", None) == now.date():
         return
-    task._repetition_day = now.date()
+    running = getattr(task, "_repetition_task", None)
+    if running is not None and not running.done():
+        return
     # Clients live on app_ctx (telegram_session bootstrap), not on src.main globals.
     client = getattr(app_ctx, "client", None)
     bot = getattr(app_ctx, "bot_runtime", None) or getattr(app_ctx, "bot_client", None)
     if not (client and bot):
-        logger.warning("[SCHEDULE][REPETITION_ADVISOR] skipped: userbot or bot runtime not ready")
+        # Not marked: the next tick inside the 10:30 window tries again.
+        logger.warning("[SCHEDULE][REPETITION_ADVISOR] userbot or bot runtime not ready; will retry")
         return
+    task._repetition_day = now.date()
     from src.services.core.systematizer.repetition_advisor import run_repetition_advisor
 
     async def _run() -> None:

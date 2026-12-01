@@ -8,8 +8,12 @@ from src.services.core.systematizer import repetition_advisor as ra
 D0 = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
 
 
+_tick = iter(range(10**6))
+
+
 def _msg(text, day, sender=1, chat="A"):
-    return {"text": text, "date": D0 + timedelta(days=day), "sender_id": sender, "chat": chat}
+    # each message gets its own minute, so they are distinct events
+    return {"text": text, "date": D0 + timedelta(days=day, minutes=next(_tick)), "sender_id": sender, "chat": chat}
 
 
 def test_signature_drops_numbers_links_mentions():
@@ -17,6 +21,10 @@ def test_signature_drops_numbers_links_mentions():
     b = ra.signature("Kunlik hisobot: 7 ta lid, @rayxona https://x.uz/2 Sheetsga yozildi")
     assert a and a == b
     assert ra.signature("ok") == ""
+    # same opening words, different request -> different signatures
+    x = ra.signature("Iltimos logotip faylini yuboring PNG formatda oq fonda kerak")
+    y = ra.signature("Iltimos logotip faylini yuboring PDF formatda brendbuk uchun kerak")
+    assert x != y
 
 
 def test_needs_count_and_distinct_days():
@@ -133,7 +141,16 @@ def test_not_worth_it_or_bad_json_is_not_posted(tmp_path, monkeypatch):
 def test_disabled_flag(monkeypatch, tmp_path):
     monkeypatch.setenv("REPETITION_ADVISOR_ENABLED", "0")
     bot = FakeBot()
-    assert asyncio.run(ra.run_repetition_advisor(FakeClient([]), bot, FakeRouter("{}"),
+
+    class ExplodingClient(FakeClient):
+        async def __call__(self, request):
+            raise AssertionError("advisor scanned Telegram while disabled")
+
+        async def iter_dialogs(self, limit=None):
+            raise AssertionError("advisor scanned Telegram while disabled")
+            yield  # pragma: no cover
+
+    assert asyncio.run(ra.run_repetition_advisor(ExplodingClient([]), bot, FakeRouter("{}"),
                                                  ra.ProposalStore(tmp_path / "s.json"),
                                                  now=datetime(2026, 12, 1, 10, 30))) == 0
 
@@ -194,8 +211,11 @@ def test_observation_api_uses_token_identity(tmp_path, monkeypatch):
     body = {"items": [{"text": "SOP qayerda", "chat": "Jamoa", "role": "team"}]}
     assert c.post("/api/observations", json=body).status_code == 401
     r = c.post("/api/observations", json=body, headers={"Authorization": "Bearer tok-a"})
-    assert r.status_code == 200 and r.json()["bot"] == "amina"
-    assert ObservationStore().recent()[0]["source"] == "amina"
+    assert r.status_code == 200 and r.json()["bot"] == "amina" and r.json()["stored"] == 1
+    r = c.post("/api/observations", json={"items": [{"text": "Narx qancha boʻladi", "chat": "tg:1"}]},
+               headers={"Authorization": "Bearer tok-m"})
+    assert r.json()["bot"] == "mrjon"
+    assert [row["source"] for row in ObservationStore().recent()] == ["amina", "mrjon"]
     monkeypatch.delenv("TASK_REGISTRY_TOKENS")
     assert c.post("/api/observations", json=body, headers={"Authorization": "Bearer tok-a"}).status_code == 503
 
@@ -280,3 +300,97 @@ def test_job_reads_clients_from_app_ctx(monkeypatch):
 
     asyncio.run(go())
     assert calls == [("USERBOT", "RUNTIME")]
+
+
+def _proposal(**kw):
+    base = {"task": "Logotip narxi", "automation": "FAQ bot", "missing": [], "weekly_minutes": 30,
+            "worth_it": True}
+    base.update(kw)
+    import json as _json
+    return _json.dumps(base)
+
+
+def _client_pattern():
+    return ra.Pattern(key="k", signature="s", count=3, days=2, role="client",
+                      samples=["Logotip narxi qancha boʻladi aka"])
+
+
+@pytest.mark.parametrize("reply,expected", [
+    (_proposal(worth_it="false"), "reject"),
+    (_proposal(task=["not", "a", "string"]), "reject"),
+    (_proposal(task="Logotip narxi qancha boʻladi deb soʻrashadi"), "reject"),  # 4-word client quote
+    (_proposal(), "ok"),
+])
+def test_proposal_validation_and_quote_guard(reply, expected):
+    status, _ = asyncio.run(ra.propose(_client_pattern(), FakeRouter(reply)))
+    assert status == expected
+
+
+def test_prompt_marks_samples_as_untrusted():
+    router = FakeRouter(_proposal())
+    seen = {}
+
+    async def capture(prompt, **kw):
+        seen["prompt"] = prompt
+        return SimpleNamespace(text=_proposal())
+
+    router.generate_text = capture
+    asyncio.run(ra.propose(_client_pattern(), router))
+    assert "UNTRUSTED" in seen["prompt"] and "<samples>" in seen["prompt"]
+
+
+def test_personal_data_is_redacted_before_storage(tmp_path):
+    from src.services.core.systematizer.observations import ObservationStore, redact
+
+    text = "Tel +998 90 123 45 67, mail ali@mail.uz, karta 8600 1234 5678 9012, @alivali https://x.uz/a"
+    out = redact(text)
+    for secret in ("998 90", "ali@mail.uz", "8600 1234", "@alivali", "https://"):
+        assert secret not in out
+    store = ObservationStore(tmp_path / "o.jsonl")
+    store.add("amina", text, "J")
+    assert "ali@mail.uz" not in (tmp_path / "o.jsonl").read_text()
+
+
+def test_api_retries_are_not_double_counted(tmp_path):
+    from src.services.core.systematizer.observations import ObservationStore
+
+    store = ObservationStore(tmp_path / "o.jsonl")
+    store.add("amina", "SOP qayerda turadi", "J")
+    store.add("amina", "SOP qayerda turadi", "J")  # retried POST seconds later
+    assert len(store.recent()) == 1
+
+
+def test_days_are_counted_in_tashkent_time():
+    utc = timezone.utc
+    # 18:30, 19:30, 20:30 UTC on one UTC day = 23:30 (1 Dec), 00:30 and 01:30 (2 Dec) in Tashkent
+    a = {"text": "Kunlik hisobot lid Sheetsga yozildi", "date": datetime(2026, 12, 1, 18, 30, tzinfo=utc)}
+    b = {"text": "Kunlik hisobot lid Sheetsga yozildi", "date": datetime(2026, 12, 1, 19, 30, tzinfo=utc)}
+    c = {"text": "Kunlik hisobot lid Sheetsga yozildi", "date": datetime(2026, 12, 1, 20, 30, tzinfo=utc)}
+    (p,) = ra.find_repetitions([a, b, c])
+    assert p.days == 2
+
+
+def test_same_message_from_two_assistants_counts_once():
+    when = datetime(2026, 12, 1, 9, 0, tzinfo=timezone.utc)
+    msgs = [{"text": "Kunlik hisobot lid Sheetsga yozildi", "date": when + timedelta(days=d), "source": src}
+            for d in range(3) for src in ("oisha", "amina")]
+    (p,) = ra.find_repetitions(msgs)
+    assert p.count == 3
+
+
+def test_job_waits_for_clients_without_burning_the_day(monkeypatch):
+    from src.context import app_ctx
+    from src.schedulers.main_loop import repetition_job
+
+    monkeypatch.setattr(app_ctx, "client", None, raising=False)
+    task = SimpleNamespace()
+    asyncio.run(repetition_job.run_repetition_job(datetime(2026, 12, 1, 10, 31), task))
+    assert getattr(task, "_repetition_day", None) is None
+
+
+def test_production_monitor_runs_the_job():
+    import inspect
+
+    from src.schedulers.bg_monitor.monitor import BackgroundMonitor
+
+    assert "run_repetition_job" in inspect.getsource(BackgroundMonitor._run_daytime_jobs)

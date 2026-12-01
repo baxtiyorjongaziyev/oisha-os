@@ -29,6 +29,7 @@ class ObservationBatch(BaseModel):
 @router.post("")
 async def add_observations(batch: ObservationBatch, bot: str = Depends(current_bot)) -> dict:
     store = ObservationStore()
-    for item in batch.items:
-        store.add(bot, item.text, item.chat, item.role)
-    return {"ok": True, "bot": bot, "accepted": len(batch.items)}
+    stored = sum(bool(store.add(bot, item.text, item.chat, item.role)) for item in batch.items)
+    # `stored` counts only rows actually written (empty text is dropped; long text is
+    # truncated and personal data redacted before storage).
+    return {"ok": True, "bot": bot, "received": len(batch.items), "stored": stored}
