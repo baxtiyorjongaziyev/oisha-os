@@ -146,9 +146,8 @@ def test_disabled_flag(monkeypatch, tmp_path):
         async def __call__(self, request):
             raise AssertionError("advisor scanned Telegram while disabled")
 
-        async def iter_dialogs(self, limit=None):
+        def iter_dialogs(self, limit=None):  # plain function: raises as soon as it is called
             raise AssertionError("advisor scanned Telegram while disabled")
-            yield  # pragma: no cover
 
     assert asyncio.run(ra.run_repetition_advisor(ExplodingClient([]), bot, FakeRouter("{}"),
                                                  ra.ProposalStore(tmp_path / "s.json"),
