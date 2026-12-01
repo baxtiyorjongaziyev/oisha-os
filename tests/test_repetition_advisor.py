@@ -63,11 +63,31 @@ def _tg(text, hours_ago, out=False, sender=999):
                            date=datetime.now(timezone.utc) - timedelta(hours=hours_ago))
 
 
-def test_collect_keeps_only_owner_and_staff():
+def test_collect_tags_team_and_client_and_skips_old():
     client = FakeClient([_tg("owner text here now", 1, out=True), _tg("staff text here now", 2, sender=7),
-                         _tg("client secret text here", 3), _tg("too old owner text", 24 * 30, out=True)])
+                         _tg("client question here", 3), _tg("too old owner text", 24 * 30, out=True)])
     got = asyncio.run(ra.collect_messages(client, staff_ids={7}, days=7))
-    assert [m["text"] for m in got] == ["owner text here now", "staff text here now"]
+    assert [(m["text"], m["role"]) for m in got] == [
+        ("owner text here now", "team"), ("staff text here now", "team"), ("client question here", "client")]
+
+
+def test_team_and_client_patterns_are_separate():
+    msgs = [dict(_msg("Narxlar qancha logotip uchun", i % 3), role="client") for i in range(3)]
+    msgs += [dict(_msg("Narxlar qancha logotip uchun", i % 3), role="team") for i in range(3)]
+    roles = sorted(p.role for p in ra.find_repetitions(msgs))
+    assert roles == ["client", "team"]
+
+
+def test_client_proposal_wording_and_no_raw_quote(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    msgs = [_tg(f"Logotip narxi qancha boʻladi {i}", 30 * i) for i in range(4)]
+    router = FakeRouter('{"task": "Logotip narxi", "automation": "FAQ bot", "missing": [], '
+                        '"weekly_minutes": 30, "worth_it": true}')
+    bot = FakeBot()
+    asyncio.run(ra.run_repetition_advisor(FakeClient(msgs), bot, router,
+                                          ra.ProposalStore(tmp_path / "s.json"), now=datetime(2026, 12, 1, 10, 30)))
+    text = bot.sent[0][1]
+    assert "Mijozlar takror" in text and "boʻladi" not in text
 
 
 def test_run_posts_once_and_respects_quiet_hours(tmp_path, monkeypatch):

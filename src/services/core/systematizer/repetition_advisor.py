@@ -3,9 +3,11 @@ Repetition advisor: spots work the owner and team repeat by hand in Telegram
 and proposes automating it in the "Biznes asisstant" group.
 
 Flow (once a day):
-  1. collect  - read-only scan of every dialog the userbot is in (last N days),
-                keeping only messages sent by the owner or staff. Client
-                messages are never collected, so client text never leaves.
+  1. collect  - read-only scan of every dialog the userbot is in (last N days).
+                Each message is tagged "team" (owner/staff) or "client".
+                Team repeats = manual work; client repeats = the same question
+                asked again and again. Raw client text is only sent (truncated)
+                to the AI router; the group message never quotes it.
   2. detect   - group messages by a normalized signature; a pattern counts
                 when it appears >= MIN_COUNT times on >= MIN_DAYS distinct days.
   3. propose  - the AI router turns each new pattern into: what the task is,
@@ -58,6 +60,7 @@ class Pattern:
     chats: set = field(default_factory=set)
     senders: set = field(default_factory=set)
     samples: list = field(default_factory=list)
+    role: str = "team"
 
 
 def signature(text: str) -> str:
@@ -74,19 +77,19 @@ def signature(text: str) -> str:
 
 def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
                      min_days: int = MIN_DAYS) -> list[Pattern]:
-    """messages: dicts with text, date (datetime), chat, sender_id."""
-    groups: dict[str, list[dict]] = defaultdict(list)
+    """messages: dicts with text, date (datetime), chat, sender_id, role."""
+    groups: dict[tuple, list[dict]] = defaultdict(list)
     for m in messages:
         sig = signature(m.get("text") or "")
         if sig:
-            groups[sig].append(m)
+            groups[(m.get("role", "team"), sig)].append(m)
     found = []
-    for sig, items in groups.items():
+    for (role, sig), items in groups.items():
         days = {m["date"].date() for m in items}
         if len(items) < min_count or len(days) < min_days:
             continue
         found.append(Pattern(
-            key=hashlib.sha256(sig.encode()).hexdigest()[:12],
+            key=hashlib.sha256(f"{role}|{sig}".encode()).hexdigest()[:12], role=role,
             signature=sig, count=len(items), days=len(days),
             chats={m.get("chat", "?") for m in items},
             senders={m.get("sender_id") for m in items},
@@ -97,7 +100,7 @@ def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
 
 async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
                            max_dialogs: int = 150, per_dialog: int = 300) -> list[dict]:
-    """Read-only scan. Keeps only outgoing (owner) and staff-sent text."""
+    """Read-only scan of all text messages, tagged team (owner/staff) or client."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     out: list[dict] = []
     async for dialog in client.iter_dialogs(limit=max_dialogs):
@@ -108,16 +111,19 @@ async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
             async for msg in client.iter_messages(dialog, limit=per_dialog):
                 if msg.date and msg.date < since:
                     break
-                if msg.text and (msg.out or msg.sender_id in staff_ids):
-                    out.append({"text": msg.text, "date": msg.date,
-                                "chat": dialog.name or str(dialog.id), "sender_id": msg.sender_id})
+                if not msg.text:
+                    continue
+                role = "team" if (msg.out or msg.sender_id in staff_ids) else "client"
+                out.append({"text": msg.text, "date": msg.date, "role": role,
+                            "chat": dialog.name or str(dialog.id), "sender_id": msg.sender_id})
         except Exception as exc:  # one bad dialog must not stop the scan
             logger.debug("[REPETITION] skip dialog %s: %s", getattr(dialog, "id", "?"), exc)
     return out
 
 
 _PROMPT = """You help a branding agency remove manual, repeated work.
-A team member sent near-identical messages {count} times on {days} different days in {chats} chat(s).
+{who} sent near-identical messages {count} times on {days} different days in {chats} chat(s).
+{hint}
 Samples:
 {samples}
 
@@ -130,7 +136,11 @@ Return ONLY JSON:
 
 
 async def propose(pattern: Pattern, router: Any) -> dict | None:
-    prompt = _PROMPT.format(count=pattern.count, days=pattern.days, chats=len(pattern.chats),
+    if pattern.role == "client":
+        who, hint = "Clients", "Clients keep asking the same thing: propose an auto-answer, FAQ, bot flow or form."
+    else:
+        who, hint = "The owner/team", "The team does this by hand: propose how to automate the work itself."
+    prompt = _PROMPT.format(who=who, hint=hint, count=pattern.count, days=pattern.days, chats=len(pattern.chats),
                             samples="\n".join(f"- {s}" for s in pattern.samples))
     try:
         res = await router.generate_text(prompt, system="Faqat valid JSON qaytaring.",
@@ -151,8 +161,8 @@ def format_proposal(pattern: Pattern, p: dict) -> str:
     if isinstance(missing, str):
         missing = [missing]
     lines = [
-        "🔁 <b>Takroriy ish topildi</b>",
-        f"<b>Ish:</b> {e(p['task'])}",
+        "🔁 <b>Mijozlar takror soʻrayapti</b>" if pattern.role == "client" else "🔁 <b>Takroriy ish topildi</b>",
+        f"<b>{'Savol' if pattern.role == 'client' else 'Ish'}:</b> {e(p['task'])}",
         f"<b>Qanchalik:</b> {pattern.count} marta, {pattern.days} kunda, {len(pattern.chats)} ta chatda",
         "",
         f"⚙️ <b>Avtomatlashtirish:</b> {e(p.get('automation', ''))}",
