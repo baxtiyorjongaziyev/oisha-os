@@ -45,13 +45,16 @@ def main():
 
     # Stage 1: Standards Check (Max 400 lines)
     print("\n[1/7] 📏 Checking Modular Code Standards (400-line limit)...")
-    diff_code, diff_out = run_cmd(["git", "diff", "--name-only", "origin/main...HEAD", "--", "src/"])
+    diff_code, diff_out = run_cmd(["git", "diff", "--name-only", "--diff-filter=d", "origin/main...HEAD", "--", "src/"])
     changed_src = [f for f in diff_out.splitlines() if f.strip().endswith(".py")]
     if diff_code == 0 and not changed_src:
         print("  ✅ Standards Check: PASSED (no changed src/*.py files)")
         stages.append(("Code Standards", True, "No changed src/*.py files."))
     else:
-        code, out = run_cmd([str(PYTHON_EXE), "scripts/harness/verify_standards.py", "--markdown", "--warn-legacy-functions"])
+        # Ratchet: when the diff is known, only changed files are checked, so
+        # legacy oversized files on main do not turn every src/ PR red.
+        targets = changed_src if diff_code == 0 else []
+        code, out = run_cmd([str(PYTHON_EXE), "scripts/harness/verify_standards.py", "--markdown", "--warn-legacy-functions", *targets])
         if code == 0:
             print("  ✅ Standards Check: PASSED")
             stages.append(("Code Standards", True, out))
