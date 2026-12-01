@@ -254,9 +254,8 @@ class DeadlineNegotiator:
             found = await self._exec("SELECT MAX(id) FROM agent_handoffs")
         hid = int(row_values(found[0], 1)[0])
         row = (await self._rows("by_id", [hid]))[0]
-        if row["status"] != QUEUED:
-            return hid
-        await self._send_ask(row)
+        if row["status"] == QUEUED:  # allaqachon soʻralgan boʻlsa qayta yubormaymiz
+            await self._send_ask(row)
         return hid
 
     async def handle_reply(self, assignee_id: int, text: str) -> Optional[str]:
