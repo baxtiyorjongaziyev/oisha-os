@@ -229,12 +229,11 @@ class DeadlineNegotiator:
         await self._set(row["id"], PROPOSED)
         return True
 
-    async def _escalate(self, row: Dict[str, Any], reason: str) -> str:
+    async def _escalate(self, row: Dict[str, Any], reason: str) -> None:
         # Holat avval yoziladi, xabar esa _say orqali: yetmasa outboxdan qayta yuboriladi.
         await self._set(row["id"], ESCALATED, note=reason)
         await self._say("owner", f"⚠️ Muddat kelishilmadi: «{row['title']}» — {row['assignee_name']}\n"
                                  f"Sabab: {reason}\nQaror sizda.")
-        return ESCALATED
 
     # --- Ommaviy API ------------------------------------------------------
     async def propose(self, *, title: str, assignee_id: int, assignee_name: str,
@@ -274,14 +273,16 @@ class DeadlineNegotiator:
             date = proposed
         if kind == "decline":
             await self._say("group", "Tushunarli, Baxtiyorjonga yetkazaman. 🙏")
-            return await self._escalate(row, "aʼzo bu muddatga ulgurmasligini aytdi")
+            await self._escalate(row, "aʼzo bu muddatga ulgurmasligini aytdi")
+            return ESCALATED
         shift = (date - proposed).days
         if shift <= self.max_shift_days:
             await self._accept(row, date)
             await self._say("group", f"✅ Kelishildi: «{row['title']}» — {fmt_date(date)}")
             return ACCEPTED
         await self._say("group", f"{fmt_date(date)} — Baxtiyorjon bilan kelishib, javob beraman. 🙏")
-        return await self._escalate(row, f"aʼzo {fmt_date(date)} ni taklif qildi (+{shift} kun)")
+        await self._escalate(row, f"aʼzo {fmt_date(date)} ni taklif qildi (+{shift} kun)")
+        return ESCALATED
 
     async def _accept(self, row: Dict[str, Any], date: dt.date) -> None:
         if row.get("task_id"):
