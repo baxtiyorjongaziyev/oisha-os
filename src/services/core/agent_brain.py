@@ -125,13 +125,9 @@ class OishaBrain:
             types = sorted({str(f.get("action_type")) for f in failures})
             key = hashlib.sha256(f"{component}|{'|'.join(types)}".encode()).hexdigest()[:10]
             evidence = f"failure@{max(str(f.get('created_at')) for f in failures)}"
-            path = self.lessons_path or ledger.RUNTIME_LEDGER
-            items = ledger.load(path)
-            before = next((i["status"] for i in items if i["id"] == key), None)
-            item = ledger.add(items, component, str(result.get("proposed_fix") or ""), evidence, key=key)
-            ledger.save(items, path)
-            return {"id": key, "status": item["status"],
-                    "newly_adopted": before != "adopted" and item["status"] == "adopted"}
+            item = ledger.record(component, str(result.get("proposed_fix") or ""), evidence,
+                                 key=key, source="oisha", path=self.lessons_path or ledger.RUNTIME_LEDGER)
+            return {"id": key, "status": item["status"], "newly_adopted": item["newly_adopted"]}
         except Exception as e:
             logger.error(f"[OishaBrain] lesson ledger error: {e}")
             return None

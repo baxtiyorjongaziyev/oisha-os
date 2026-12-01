@@ -19,6 +19,7 @@ import hashlib
 import json
 import re
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +28,9 @@ LEDGER = ROOT / ".agents" / "lessons.jsonl"
 RUNTIME_LEDGER = ROOT / "data" / "lessons.jsonl"
 RENDERED = ROOT / ".agents" / "LESSONS.md"
 ADOPT_THRESHOLD = 2
+BOTS = ("oisha", "amina", "mrjon")
+SHARED = "shared"  # scope every assistant reads
+_lock = threading.Lock()
 SECRET_RE = re.compile(
     r"(sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|\d{8,10}:[A-Za-z0-9_-]{30,}|1[A-Za-z0-9_-]{300,})"
 )
@@ -51,7 +55,8 @@ def save(items: list[dict], path: Path = LEDGER) -> None:
     )
 
 
-def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None = None) -> dict:
+def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None = None,
+        source: str | None = None) -> dict:
     if not evidence.strip():
         raise ValueError("evidence is required")
     if SECRET_RE.search(rule) or SECRET_RE.search(evidence):
@@ -64,6 +69,8 @@ def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None
                 "evidence": [], "status": "proposed", "created": now}
         items.append(item)
     item["rule"] = rule.strip()
+    if source and source not in item.setdefault("sources", []):
+        item["sources"].append(source)
     if evidence not in item["evidence"]:
         item["evidence"].append(evidence)
     item["updated"] = now
@@ -72,15 +79,47 @@ def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None
     return item
 
 
-def adopted_rules(path: Path = RUNTIME_LEDGER, scope: str | None = None, limit: int = 10) -> list[str]:
-    """Adopted rules for prompt injection. Never raises."""
-    try:
+def record(scope: str, rule: str, evidence: str, *, source: str | None = None,
+           key: str | None = None, path: Path | None = None) -> dict:
+    """Thread-safe load + add + save on the shared runtime ledger. Returns a copy with
+    `newly_adopted` set when this call moved the lesson to adopted."""
+    path = path or RUNTIME_LEDGER
+    with _lock:
         items = load(path)
+        lid = key or lesson_id(scope, rule)
+        before = next((i["status"] for i in items if i["id"] == lid), None)
+        item = add(items, scope, rule, evidence, key=key, source=source)
+        save(items, path)
+    return {**item, "newly_adopted": before != "adopted" and item["status"] == "adopted"}
+
+
+def adopted_rules(path: Path | None = None, scope: str | None = None, limit: int = 10,
+                  scopes: tuple[str, ...] | None = None) -> list[str]:
+    """Adopted rules for prompt injection. Never raises.
+    `scope` filters one scope; `scopes` filters several (e.g. ("shared", "mrjon"))."""
+    try:
+        items = load(path or RUNTIME_LEDGER)
     except Exception:
         return []
+    wanted = {s.lower() for s in scopes} if scopes else ({scope.lower()} if scope else None)
     rules = [i["rule"] for i in items
-             if i.get("status") == "adopted" and (scope is None or i.get("scope") == scope.lower())]
+             if i.get("status") == "adopted" and (wanted is None or i.get("scope") in wanted)]
     return rules[-limit:]
+
+
+def prompt_block(bot: str, path: Path | None = None) -> str:
+    """Shared + bot-specific adopted lessons, ready to append to a system prompt."""
+    rules = adopted_rules(path, scopes=(SHARED, bot))
+    if not rules:
+        return ""
+    return "\n\n## Tasdiqlangan saboqlar (jamoa tajribasi)\n" + "\n".join(f"- {r}" for r in rules)
+
+
+def ledger_mtime(path: Path | None = None) -> float | None:
+    try:
+        return (path or RUNTIME_LEDGER).stat().st_mtime
+    except OSError:
+        return None
 
 
 def render(items: list[dict]) -> str:

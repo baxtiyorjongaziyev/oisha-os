@@ -64,3 +64,69 @@ def test_brain_skips_llm_failure_diagnosis(tmp_path):
     out = brain._record_lesson([{"action_type": "x", "created_at": "t"}],
                                {"diagnosis": "Gemini call failed: quota"})
     assert out is None and not brain.lessons_path.exists()
+
+
+def test_record_tracks_sources_and_cross_bot_adoption(tmp_path):
+    from src.services.core import lessons_ledger as ledger
+
+    path = tmp_path / "l.jsonl"
+    a = ledger.record("shared", "Logo fayllarini Drive papkaga qoy", "amina:retro-1", source="amina", path=path)
+    assert a["status"] == "proposed" and not a["newly_adopted"]
+    b = ledger.record("shared", "Logo fayllarini Drive papkaga qoy", "mrjon:chat-7", source="mrjon", path=path)
+    assert b["status"] == "adopted" and b["newly_adopted"] and b["sources"] == ["amina", "mrjon"]
+
+
+def test_prompt_block_scopes(tmp_path):
+    from src.services.core import lessons_ledger as ledger
+
+    path = tmp_path / "l.jsonl"
+    for ev in ("e1", "e2"):
+        ledger.record("shared", "Narxni faqat Ownerdan keyin ayt", ev, path=path)
+        ledger.record("amocrm_sync", "Retry on 429 with backoff", ev, path=path)
+        ledger.record("amina", "Juma retro 16:00 da", ev, path=path)
+    mrjon = ledger.prompt_block("mrjon", path)
+    assert "Narxni faqat" in mrjon and "Retry on 429" not in mrjon and "retro" not in mrjon
+    assert "retro" in ledger.prompt_block("amina", path)
+    assert ledger.prompt_block("mrjon", tmp_path / "none.jsonl") == ""
+
+
+def test_lessons_api_scope_and_identity(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes.lessons_routes import router
+    from src.services.core import lessons_ledger as ledger
+
+    monkeypatch.setattr(ledger, "RUNTIME_LEDGER", tmp_path / "l.jsonl")
+    monkeypatch.setenv("TASK_REGISTRY_TOKENS", "amina:ta,mrjon:tm")
+    app = FastAPI()
+    app.include_router(router)
+    c = TestClient(app)
+    A, M = {"Authorization": "Bearer ta"}, {"Authorization": "Bearer tm"}
+    body = {"rule": "Brief formani har doim yubor", "evidence": "chat 1"}
+    assert c.post("/api/lessons", json=body).status_code == 401
+    assert c.post("/api/lessons", json=body, headers=A).json()["status"] == "proposed"
+    r = c.post("/api/lessons", json={**body, "evidence": "chat 2"}, headers=M).json()
+    assert r["status"] == "adopted" and r["sources"] == ["amina", "mrjon"]
+    c.post("/api/lessons", json={"rule": "Faqat Amina uchun qoida", "evidence": "retro-1", "scope": "self"}, headers=A)
+    c.post("/api/lessons", json={"rule": "Faqat Amina uchun qoida", "evidence": "retro-2", "scope": "self"}, headers=A)
+    assert c.get("/api/lessons", headers=M).json()["rules"] == ["Brief formani har doim yubor"]
+    assert "Faqat Amina uchun qoida" in c.get("/api/lessons", headers=A).json()["rules"]
+
+
+def test_mrjon_prompt_includes_shared_lessons(tmp_path, monkeypatch):
+    from src import openclaw_bridge
+    from src.services.core import lessons_ledger as ledger
+
+    path = tmp_path / "l.jsonl"
+    for ev in ("e1", "e2"):
+        ledger.record("shared", "Narxni faqat Ownerdan keyin ayt", ev, path=path)
+    monkeypatch.setattr(ledger, "RUNTIME_LEDGER", path)
+    key1 = openclaw_bridge._current_soul_mtime()
+    assert key1[1] is not None  # ledger mtime is part of the cache key
+    assert "Narxni faqat" in ledger.prompt_block("mrjon")
+    soul = tmp_path / "SOUL.md"
+    soul.write_text("Sen Mr.Jonsan.", encoding="utf-8")
+    monkeypatch.setattr(openclaw_bridge, "_MRJON_SOUL_PATH", soul)
+    base = openclaw_bridge.load_mrjon_system_instruction() + ledger.prompt_block("mrjon")
+    assert base.startswith("Sen Mr.Jonsan.") and "Narxni faqat" in base

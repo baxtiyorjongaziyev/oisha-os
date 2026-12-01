@@ -62,11 +62,15 @@ def load_mrjon_system_instruction(soul_path: Optional[pathlib.Path] = None) -> s
     return MRJON_DEFAULT_INSTRUCTION
 
 
-def _current_soul_mtime() -> Optional[float]:
+def _current_soul_mtime() -> Optional[tuple]:
+    """Cache key for the Mr.Jon orchestrator: SOUL.md + shared lesson ledger."""
+    from src.services.core.lessons_ledger import ledger_mtime
+
     try:
-        return _MRJON_SOUL_PATH.stat().st_mtime if _MRJON_SOUL_PATH.is_file() else None
+        soul = _MRJON_SOUL_PATH.stat().st_mtime if _MRJON_SOUL_PATH.is_file() else None
     except OSError:
-        return None
+        soul = None
+    return (soul, ledger_mtime())
 
 
 def _get_numeric_user_id(sender_id: str, channel: str) -> int:
@@ -158,7 +162,9 @@ def _register_core_agents(
 
         base = load_oisha_soul() or getattr(settings, "SYSTEM_INSTRUCTION", "Siz JonBranding yordamchisisiz.")
     else:
-        base = load_mrjon_system_instruction()
+        from src.services.core.lessons_ledger import prompt_block
+
+        base = load_mrjon_system_instruction() + prompt_block("mrjon")
 
     manager.register_agent(SalesAgent("sales", base, api_keys, executor, db))
     manager.register_agent(PMAgent("strategist", base + "\n\nBrending strategiyasi va loyiha rejasi uchun masʼulsiz.", api_keys, executor, db))
