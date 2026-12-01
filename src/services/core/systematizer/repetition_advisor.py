@@ -1,0 +1,231 @@
+"""
+Repetition advisor: spots work the owner and team repeat by hand in Telegram
+and proposes automating it in the "Biznes asisstant" group.
+
+Flow (once a day):
+  1. collect  - read-only scan of every dialog the userbot is in (last N days),
+                keeping only messages sent by the owner or staff. Client
+                messages are never collected, so client text never leaves.
+  2. detect   - group messages by a normalized signature; a pattern counts
+                when it appears >= MIN_COUNT times on >= MIN_DAYS distinct days.
+  3. propose  - the AI router turns each new pattern into: what the task is,
+                how to automate it, what developers are missing, time saved.
+  4. post     - at most MAX_PER_RUN proposals to the group, never in quiet
+                hours, never the same pattern twice within RESEND_DAYS.
+
+Advisory only: nothing is automated without a human.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import logging
+import os
+import re
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_GROUP_ID = -1003792973489  # "Biznes asisstant" forum supergroup
+STORE_PATH = Path(__file__).resolve().parents[4] / "data" / "repetition_proposals.json"
+MIN_COUNT = 3
+MIN_DAYS = 2
+MIN_TOKENS = 3
+SIGNATURE_TOKENS = 6
+MAX_PER_RUN = 3
+RESEND_DAYS = 30
+SAMPLE_CHARS = 160
+
+_URL_RE = re.compile(r"https?://\S+|www\.\S+")
+_MENTION_RE = re.compile(r"[@#]\w+")
+_NUM_RE = re.compile(r"\d+")
+_NON_WORD_RE = re.compile(r"[^\w\s]")
+
+
+@dataclass
+class Pattern:
+    key: str
+    signature: str
+    count: int
+    days: int
+    chats: set = field(default_factory=set)
+    senders: set = field(default_factory=set)
+    samples: list = field(default_factory=list)
+
+
+def signature(text: str) -> str:
+    """Normalize a message to the part that repeats (numbers, links, names dropped)."""
+    t = _URL_RE.sub(" ", text.lower())
+    t = _MENTION_RE.sub(" ", t)
+    t = _NUM_RE.sub(" ", t)
+    t = _NON_WORD_RE.sub(" ", t.replace("ʻ", "").replace("ʼ", "").replace("'", ""))
+    tokens = [w for w in t.split() if len(w) > 1]
+    if len(tokens) < MIN_TOKENS:
+        return ""
+    return " ".join(tokens[:SIGNATURE_TOKENS])
+
+
+def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
+                     min_days: int = MIN_DAYS) -> list[Pattern]:
+    """messages: dicts with text, date (datetime), chat, sender_id."""
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for m in messages:
+        sig = signature(m.get("text") or "")
+        if sig:
+            groups[sig].append(m)
+    found = []
+    for sig, items in groups.items():
+        days = {m["date"].date() for m in items}
+        if len(items) < min_count or len(days) < min_days:
+            continue
+        found.append(Pattern(
+            key=hashlib.sha256(sig.encode()).hexdigest()[:12],
+            signature=sig, count=len(items), days=len(days),
+            chats={m.get("chat", "?") for m in items},
+            senders={m.get("sender_id") for m in items},
+            samples=[(m["text"] or "")[:SAMPLE_CHARS] for m in items[:3]],
+        ))
+    return sorted(found, key=lambda p: (p.count, p.days), reverse=True)
+
+
+async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
+                           max_dialogs: int = 150, per_dialog: int = 300) -> list[dict]:
+    """Read-only scan. Keeps only outgoing (owner) and staff-sent text."""
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    out: list[dict] = []
+    async for dialog in client.iter_dialogs(limit=max_dialogs):
+        entity = getattr(dialog, "entity", None)
+        if getattr(entity, "bot", False) or getattr(entity, "broadcast", False):
+            continue
+        try:
+            async for msg in client.iter_messages(dialog, limit=per_dialog):
+                if msg.date and msg.date < since:
+                    break
+                if msg.text and (msg.out or msg.sender_id in staff_ids):
+                    out.append({"text": msg.text, "date": msg.date,
+                                "chat": dialog.name or str(dialog.id), "sender_id": msg.sender_id})
+        except Exception as exc:  # one bad dialog must not stop the scan
+            logger.debug("[REPETITION] skip dialog %s: %s", getattr(dialog, "id", "?"), exc)
+    return out
+
+
+_PROMPT = """You help a branding agency remove manual, repeated work.
+A team member sent near-identical messages {count} times on {days} different days in {chats} chat(s).
+Samples:
+{samples}
+
+Return ONLY JSON:
+{{"task": "what is being done by hand (short, Uzbek)",
+  "automation": "concrete automation: tool + trigger + action (Uzbek)",
+  "missing": ["what developers need to build it: access, API key, data, decision (Uzbek)"],
+  "weekly_minutes": <int, realistic minutes saved per week>,
+  "worth_it": <true if automating is clearly worth it>}}"""
+
+
+async def propose(pattern: Pattern, router: Any) -> dict | None:
+    prompt = _PROMPT.format(count=pattern.count, days=pattern.days, chats=len(pattern.chats),
+                            samples="\n".join(f"- {s}" for s in pattern.samples))
+    try:
+        res = await router.generate_text(prompt, system="Faqat valid JSON qaytaring.",
+                                         max_tokens=500, temperature=0.2)
+        raw = (getattr(res, "text", "") or "").strip()
+        data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
+    except Exception as exc:
+        logger.warning("[REPETITION] proposal failed for %s: %s", pattern.key, exc)
+        return None
+    if not isinstance(data, dict) or not data.get("worth_it") or not data.get("task"):
+        return None
+    return data
+
+
+def format_proposal(pattern: Pattern, p: dict) -> str:
+    e = lambda v: html.escape(str(v))
+    missing = p.get("missing") or []
+    if isinstance(missing, str):
+        missing = [missing]
+    lines = [
+        "🔁 <b>Takroriy ish topildi</b>",
+        f"<b>Ish:</b> {e(p['task'])}",
+        f"<b>Qanchalik:</b> {pattern.count} marta, {pattern.days} kunda, {len(pattern.chats)} ta chatda",
+        "",
+        f"⚙️ <b>Avtomatlashtirish:</b> {e(p.get('automation', ''))}",
+    ]
+    if missing:
+        lines += ["", "🧩 <b>Dasturchilarga yetishmayapti:</b>"]
+        lines += [f"• {e(x)}" for x in missing[:5]]
+    if p.get("weekly_minutes"):
+        lines += ["", f"⏱ <b>Tejaydi:</b> haftasiga ~{e(p['weekly_minutes'])} daqiqa"]
+    lines += ["", f"<i>ID: {pattern.key} · Oisha faqat taklif qiladi, oʻzi hech narsani oʻzgartirmaydi.</i>"]
+    return "\n".join(lines)
+
+
+class ProposalStore:
+    """Remembers which patterns were already posted, so none is repeated."""
+
+    def __init__(self, path: Path = STORE_PATH):
+        self.path = path
+        try:
+            self.data: dict = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            self.data = {}
+
+    def is_fresh(self, key: str, now: datetime) -> bool:
+        ts = self.data.get(key)
+        if not ts:
+            return True
+        return now - datetime.fromisoformat(ts) > timedelta(days=RESEND_DAYS)
+
+    def mark(self, key: str, now: datetime) -> None:
+        self.data[key] = now.isoformat()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, indent=1), encoding="utf-8")
+
+
+def _staff_ids() -> set[int]:
+    from src.services.core.crm.team_roster import CANONICAL_STAFF
+
+    return {s.tg_user_id for s in CANONICAL_STAFF if s.tg_user_id}
+
+
+def _group_id() -> int:
+    try:
+        return int(os.getenv("BUSINESS_ASSISTANT_GROUP_ID", DEFAULT_GROUP_ID))
+    except ValueError:
+        return DEFAULT_GROUP_ID
+
+
+async def run_repetition_advisor(client: Any, bot: Any, router: Any = None,
+                                 store: ProposalStore | None = None,
+                                 now: datetime | None = None) -> int:
+    """One daily pass. Returns the number of proposals posted."""
+    from src.time_utils import get_local_now, is_quiet_hours
+
+    now = now or get_local_now()
+    if os.getenv("REPETITION_ADVISOR_ENABLED", "1") != "1" or is_quiet_hours(now):
+        return 0
+    if router is None:
+        from src.services.utils.free_ai_router import get_free_ai_router
+
+        router = get_free_ai_router()
+    store = store or ProposalStore()
+    patterns = find_repetitions(await collect_messages(client, _staff_ids()))
+    posted = 0
+    for pattern in patterns:
+        if posted >= MAX_PER_RUN:
+            break
+        if not store.is_fresh(pattern.key, now):
+            continue
+        proposal = await propose(pattern, router)
+        store.mark(pattern.key, now)  # judged once, even if not worth it
+        if proposal:
+            await bot.send_message(_group_id(), format_proposal(pattern, proposal), parse_mode="html")
+            posted += 1
+    logger.info("[REPETITION] %d patterns, %d proposals posted", len(patterns), posted)
+    return posted

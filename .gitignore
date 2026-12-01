@@ -189,3 +189,4 @@ data/tg-amo-merge-locks/
 data/new_userbot_session.txt
 # Private operational identities must never be committed.
 data/crm_privacy_exclusions.json
+data/repetition_proposals.json

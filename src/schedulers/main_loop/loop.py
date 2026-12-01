@@ -10,6 +10,7 @@ from src.time_utils import get_local_now, is_quiet_hours
 from src.schedulers.main_loop.crm_and_tasks import run_stagnation_and_tasks
 from src.schedulers.main_loop.periodic_reports import run_periodic_reports
 from src.schedulers.main_loop.coaching_and_mindset import run_coaching_and_mindset
+from src.schedulers.main_loop.repetition_job import run_repetition_job
 
 logger = logging.getLogger("OishaScheduler")
 
@@ -27,7 +28,7 @@ async def background_monitor_task() -> None:
             now = get_local_now()
 
             # _sent_jobs kalitlari sana bilan tugaydi — kun almashganda eski
-            # kalitlarni tozalaymiz (aks holda to'plam cheksiz o'sadi)
+            # kalitlarni tozalaymiz (aks holda toʻplam cheksiz oʻsadi)
             _today = now.strftime("%Y-%m-%d")
             if getattr(background_monitor_task, "_sent_jobs_day", None) != _today:
                 background_monitor_task._sent_jobs = set()
@@ -43,6 +44,7 @@ async def background_monitor_task() -> None:
             await run_stagnation_and_tasks(now, background_monitor_task)
             await run_periodic_reports(now, background_monitor_task)
             await run_coaching_and_mindset(now, background_monitor_task)
+            await run_repetition_job(now, background_monitor_task)
 
         except Exception as e:
             logger.error("[MONITOR] Xatolik: %s", e, exc_info=True)
