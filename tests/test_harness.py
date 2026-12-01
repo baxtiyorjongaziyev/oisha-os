@@ -35,6 +35,20 @@ class HarnessTests(unittest.TestCase):
                     runner.main()
                 return command.call_args_list, result.exception.code, feedback.exists()
 
+    def test_standards_gate_checks_only_changed_src_files(self):
+        runner = load_script("run_harness")
+        outputs = [(0, "src/a.py\nsrc/b.txt\nsrc/pkg/c.py")] + [(0, "ok")] * 7
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            runner, "FEEDBACK_FILE", Path(directory) / "feedback.md"
+        ), patch.object(runner, "run_cmd", side_effect=outputs) as command, patch(
+            "sys.argv", ["run_harness.py"]
+        ), contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                runner.main()
+        diff_cmd, standards_cmd = command.call_args_list[0].args[0], command.call_args_list[1].args[0]
+        self.assertIn("--diff-filter=d", diff_cmd)
+        self.assertEqual(standards_cmd[-2:], ["src/a.py", "src/pkg/c.py"])
+
     def test_default_runs_full_pytest_discovery(self):
         call, code, _ = self.run_harness([])
         self.assertEqual(call[-1].args[0][1:], ["-m", "pytest", "-q", "--tb=short"])
