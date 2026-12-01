@@ -26,8 +26,8 @@ _lock = threading.Lock()
 
 
 class ObservationStore:
-    def __init__(self, path: Path = OBS_PATH):
-        self.path = path
+    def __init__(self, path: Path | None = None):
+        self.path = path or OBS_PATH
 
     def add(self, bot: str, text: str, chat: str, role: str = "client",
             date: datetime | None = None) -> None:

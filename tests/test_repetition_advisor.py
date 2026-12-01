@@ -132,13 +132,6 @@ def test_disabled_flag(monkeypatch, tmp_path):
                                                  now=datetime(2026, 12, 1, 10, 30))) == 0
 
 
-@pytest.fixture(autouse=True)
-def _isolated_observations(tmp_path, monkeypatch):
-    from src.services.core.systematizer import observations
-
-    monkeypatch.setattr(observations.ObservationStore.__init__, "__defaults__", (tmp_path / "obs.jsonl",))
-
-
 def test_observation_store_roundtrip_and_validation(tmp_path):
     from src.services.core.systematizer.observations import ObservationStore
 
