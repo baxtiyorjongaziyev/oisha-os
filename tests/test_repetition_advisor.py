@@ -45,14 +45,20 @@ class FakeBot:
 
 
 class FakeClient:
-    """Two dialogs: one with owner/staff/client messages, one bot dialog."""
+    """Two dialogs: one with owner/staff/client messages, one bot dialog.
+    `folders` are returned for GetDialogFiltersRequest; `folders_error` makes it raise."""
 
-    def __init__(self, msgs):
-        self.msgs = msgs
+    def __init__(self, msgs, folders=(), folders_error=False):
+        self.msgs, self.folders, self.folders_error = msgs, list(folders), folders_error
+
+    async def __call__(self, request):
+        if self.folders_error:
+            raise RuntimeError("flood wait")
+        return SimpleNamespace(filters=self.folders)
 
     async def iter_dialogs(self, limit=None):
-        yield SimpleNamespace(id=1, name="Mijoz A", entity=SimpleNamespace(bot=False, broadcast=False))
-        yield SimpleNamespace(id=2, name="Bot", entity=SimpleNamespace(bot=True, broadcast=False))
+        yield SimpleNamespace(id=1, name="Mijoz A", entity=SimpleNamespace(id=1, bot=False, broadcast=False))
+        yield SimpleNamespace(id=2, name="Bot", entity=SimpleNamespace(id=2, bot=True, broadcast=False))
 
     async def iter_messages(self, dialog, limit=None):
         for m in self.msgs:
@@ -198,3 +204,79 @@ def test_api_middleware_lets_observations_bearer_through():
     from src.api.security import is_protected_path
 
     assert is_protected_path("/api/observations") is False
+
+
+def _run(client, bot, router, store, day=datetime(2026, 12, 1, 10, 30)):
+    return asyncio.run(ra.run_repetition_advisor(client, bot, router, store, now=day))
+
+
+GOOD = ('{"task": "Hisobot", "automation": "AmoCRM -> Sheets", "missing": [], '
+        '"weekly_minutes": 60, "worth_it": true}')
+
+
+def _repeats():
+    return [_tg(f"Kunlik hisobot {i} lid Sheetsga yozildi", 30 * i, out=True) for i in range(4)]
+
+
+def test_personal_folder_dialogs_are_never_scanned(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    family = SimpleNamespace(title="Oila", include_peers=[SimpleNamespace(user_id=1)], pinned_peers=[])
+    bot = FakeBot()
+    assert _run(FakeClient(_repeats(), folders=[family]), bot, FakeRouter(GOOD),
+                ra.ProposalStore(tmp_path / "s.json")) == 0
+    assert bot.sent == []
+
+
+def test_fails_closed_when_folders_cannot_be_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    router = FakeRouter(GOOD)
+    assert _run(FakeClient(_repeats(), folders_error=True), FakeBot(), router,
+                ra.ProposalStore(tmp_path / "s.json")) == 0
+    assert router.calls == 0
+
+
+def test_generation_error_and_delivery_failure_are_retried(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    store = ra.ProposalStore(tmp_path / "s.json")
+    assert _run(FakeClient(_repeats()), FakeBot(), FakeRouter("not json"), store) == 0
+    assert store.data == {}
+
+    class BrokenBot(FakeBot):
+        async def send_message(self, *a, **k):
+            raise RuntimeError("telegram down")
+
+    assert _run(FakeClient(_repeats()), BrokenBot(), FakeRouter(GOOD), store) == 0
+    assert store.data == {}
+    bot = FakeBot()
+    assert _run(FakeClient(_repeats()), bot, FakeRouter(GOOD), store) == 1 and len(store.data) == 1
+
+
+def test_rejected_pattern_is_remembered(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    store = ra.ProposalStore(tmp_path / "s.json")
+    router = FakeRouter('{"task": "x", "worth_it": false}')
+    _run(FakeClient(_repeats()), FakeBot(), router, store)
+    _run(FakeClient(_repeats()), FakeBot(), router, store)
+    assert router.calls == 1 and len(store.data) == 1
+
+
+def test_job_reads_clients_from_app_ctx(monkeypatch):
+    from src.context import app_ctx
+    from src.schedulers.main_loop import repetition_job
+
+    calls = []
+
+    async def fake_run(client, bot, now=None):
+        calls.append((client, bot))
+
+    monkeypatch.setattr("src.services.core.systematizer.repetition_advisor.run_repetition_advisor", fake_run)
+    monkeypatch.setattr(app_ctx, "client", "USERBOT", raising=False)
+    monkeypatch.setattr(app_ctx, "bot_runtime", "RUNTIME", raising=False)
+    task = SimpleNamespace()
+
+    async def go():
+        await repetition_job.run_repetition_job(datetime(2026, 12, 1, 10, 31), task)
+        await task._repetition_task
+
+    asyncio.run(go())
+    assert calls == [("USERBOT", "RUNTIME")]

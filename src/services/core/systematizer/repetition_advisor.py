@@ -100,14 +100,56 @@ def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
     return sorted(found, key=lambda p: (p.count, p.days), reverse=True)
 
 
+async def personal_entity_ids(client: Any) -> set[int] | None:
+    """IDs of users/chats/channels in personal folders (oila, shaxsiy, ...).
+
+    Uses the same switch and keywords as the userbot's folder guard
+    (src/entrypoint/filters.py). Returns None if the folders cannot be read, so
+    the caller can fail closed instead of scanning private chats.
+    """
+    from src.entrypoint.filters import (
+        _dialog_filter_title,
+        _excluded_folder_keywords,
+        _folder_exclusion_enabled,
+    )
+
+    if not _folder_exclusion_enabled():
+        return set()
+    try:
+        from telethon import functions
+
+        raw = await client(functions.messages.GetDialogFiltersRequest())
+    except Exception as exc:
+        logger.warning("[REPETITION] cannot read Telegram folders: %s", type(exc).__name__)
+        return None
+    keywords = _excluded_folder_keywords()
+    ids: set[int] = set()
+    for folder in getattr(raw, "filters", raw) or []:
+        title = _dialog_filter_title(folder).lower()
+        if not title or not any(k in title for k in keywords):
+            continue
+        for attr in ("include_peers", "pinned_peers"):
+            for peer in getattr(folder, attr, []) or []:
+                for field_name in ("user_id", "chat_id", "channel_id"):
+                    value = getattr(peer, field_name, None)
+                    if value:
+                        ids.add(int(value))
+    return ids
+
+
 async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
-                           max_dialogs: int = 150, per_dialog: int = 300) -> list[dict]:
-    """Read-only scan of all text messages, tagged team (owner/staff) or client."""
+                           max_dialogs: int = 150, per_dialog: int = 300,
+                           exclude_ids: set[int] | None = None) -> list[dict]:
+    """Read-only scan of all text messages, tagged team (owner/staff) or client.
+    Dialogs whose entity id is in `exclude_ids` (personal folders) are skipped."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
+    exclude_ids = exclude_ids or set()
     out: list[dict] = []
     async for dialog in client.iter_dialogs(limit=max_dialogs):
         entity = getattr(dialog, "entity", None)
         if getattr(entity, "bot", False) or getattr(entity, "broadcast", False):
+            continue
+        if getattr(entity, "id", None) in exclude_ids:
             continue
         try:
             async for msg in client.iter_messages(dialog, limit=per_dialog):
@@ -137,7 +179,9 @@ Return ONLY JSON:
   "worth_it": <true if automating is clearly worth it>}}"""
 
 
-async def propose(pattern: Pattern, router: Any) -> dict | None:
+async def propose(pattern: Pattern, router: Any) -> tuple[str, dict | None]:
+    """Returns ("ok", proposal), ("reject", None) when the AI judged it not worth
+    automating, or ("error", None) when generation failed (retry next day)."""
     if pattern.role == "client":
         who, hint = "Clients", "Clients keep asking the same thing: propose an auto-answer, FAQ, bot flow or form."
     else:
@@ -151,10 +195,12 @@ async def propose(pattern: Pattern, router: Any) -> dict | None:
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
     except Exception as exc:
         logger.warning("[REPETITION] proposal failed for %s: %s", pattern.key, exc)
-        return None
-    if not isinstance(data, dict) or not data.get("worth_it") or not data.get("task"):
-        return None
-    return data
+        return "error", None
+    if not isinstance(data, dict):
+        return "error", None
+    if not data.get("worth_it") or not data.get("task"):
+        return "reject", None
+    return "ok", data
 
 
 def format_proposal(pattern: Pattern, p: dict) -> str:
@@ -234,7 +280,11 @@ async def run_repetition_advisor(client: Any, bot: Any, router: Any = None,
     store = store or ProposalStore()
     from src.services.core.systematizer.observations import ObservationStore
 
-    messages = await collect_messages(client, _staff_ids())
+    exclude = await personal_entity_ids(client)
+    if exclude is None:  # fail closed: never scan without the personal-folder guard
+        logger.warning("[REPETITION] skipped: personal-folder guard unavailable")
+        return 0
+    messages = await collect_messages(client, _staff_ids(), exclude_ids=exclude)
     messages += (obs_store or ObservationStore()).recent()
     patterns = find_repetitions(messages)
     posted = 0
@@ -243,10 +293,18 @@ async def run_repetition_advisor(client: Any, bot: Any, router: Any = None,
             break
         if not store.is_fresh(pattern.key, now):
             continue
-        proposal = await propose(pattern, router)
-        store.mark(pattern.key, now)  # judged once, even if not worth it
-        if proposal:
+        status, proposal = await propose(pattern, router)
+        if status == "error":
+            continue  # transient: retry on the next run
+        if status == "reject":
+            store.mark(pattern.key, now)  # judged not worth it; do not ask again for 30 days
+            continue
+        try:
             await bot.send_message(_group_id(), format_proposal(pattern, proposal), parse_mode="html")
-            posted += 1
+        except Exception as exc:
+            logger.warning("[REPETITION] delivery failed for %s: %s", pattern.key, exc)
+            continue  # not marked: retried next run
+        store.mark(pattern.key, now)
+        posted += 1
     logger.info("[REPETITION] %d patterns, %d proposals posted", len(patterns), posted)
     return posted
