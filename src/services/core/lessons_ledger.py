@@ -32,8 +32,12 @@ BOTS = ("oisha", "amina", "mrjon")
 SHARED = "shared"  # scope every assistant reads
 _lock = threading.Lock()
 SECRET_RE = re.compile(
-    r"(sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|\d{8,10}:[A-Za-z0-9_-]{30,}|1[A-Za-z0-9_-]{300,})"
+    r"(sk-[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9]{20,}|xox[abp]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{20,}|\d{8,10}:[A-Za-z0-9_-]{30,}|1[A-Za-z0-9_-]{300,})"
 )
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
 def lesson_id(scope: str, rule: str) -> str:
@@ -68,7 +72,10 @@ def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None
         item = {"id": lid, "scope": scope.strip().lower(), "rule": rule.strip(),
                 "evidence": [], "status": "proposed", "created": now}
         items.append(item)
-    item["rule"] = rule.strip()
+    if _norm(item["rule"]) != _norm(rule):
+        # Same key, different rule (e.g. OishaBrain proposes a new fix for the same
+        # failure): earlier evidence confirmed the old rule, not this one.
+        item.update(rule=rule.strip(), evidence=[], sources=[], status="proposed")
     if source and source not in item.setdefault("sources", []):
         item["sources"].append(source)
     if evidence not in item["evidence"]:

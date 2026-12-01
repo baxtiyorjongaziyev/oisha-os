@@ -34,7 +34,9 @@ async def list_lessons(bot: str = Depends(current_bot)) -> dict:
 async def add_lesson(body: NewLesson, bot: str = Depends(current_bot)) -> dict:
     scope = ledger.SHARED if body.scope == "shared" else bot
     try:
-        item = ledger.record(scope, body.rule, f"{bot}:{body.evidence}", source=bot)
+        # Evidence is deduplicated on its own text: the same observation reported by
+        # two bots is still one piece of evidence. Contributors go to `sources`.
+        item = ledger.record(scope, body.rule, body.evidence.strip(), source=bot)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"id": item["id"], "status": item["status"], "sources": item.get("sources", []),

@@ -122,11 +122,71 @@ def test_mrjon_prompt_includes_shared_lessons(tmp_path, monkeypatch):
     for ev in ("e1", "e2"):
         ledger.record("shared", "Narxni faqat Ownerdan keyin ayt", ev, path=path)
     monkeypatch.setattr(ledger, "RUNTIME_LEDGER", path)
-    key1 = openclaw_bridge._current_soul_mtime()
-    assert key1[1] is not None  # ledger mtime is part of the cache key
     assert "Narxni faqat" in ledger.prompt_block("mrjon")
     soul = tmp_path / "SOUL.md"
     soul.write_text("Sen Mr.Jonsan.", encoding="utf-8")
     monkeypatch.setattr(openclaw_bridge, "_MRJON_SOUL_PATH", soul)
-    base = openclaw_bridge.load_mrjon_system_instruction() + ledger.prompt_block("mrjon")
-    assert base.startswith("Sen Mr.Jonsan.") and "Narxni faqat" in base
+    assert openclaw_bridge.load_mrjon_system_instruction() == "Sen Mr.Jonsan."
+
+
+def test_keyed_rule_change_resets_confirmation(tmp_path):
+    from src.services.core import lessons_ledger as ledger
+
+    path = tmp_path / "l.jsonl"
+    ledger.record("crm", "Retry on 429", "f@1", key="k1", path=path)
+    assert ledger.record("crm", "Retry on 429", "f@2", key="k1", path=path)["status"] == "adopted"
+    changed = ledger.record("crm", "Switch to batch API", "f@2", key="k1", path=path)
+    assert changed["status"] == "proposed" and changed["evidence"] == ["f@2"]
+    assert ledger.adopted_rules(path) == []
+
+
+def test_same_evidence_from_two_bots_counts_once(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes.lessons_routes import router
+    from src.services.core import lessons_ledger as ledger
+
+    monkeypatch.setattr(ledger, "RUNTIME_LEDGER", tmp_path / "l.jsonl")
+    monkeypatch.setenv("TASK_REGISTRY_TOKENS", "amina:ta,mrjon:tm")
+    app = FastAPI()
+    app.include_router(router)
+    c = TestClient(app)
+    body = {"rule": "Brief formani har doim yubor", "evidence": "PR#123"}
+    c.post("/api/lessons", json=body, headers={"Authorization": "Bearer ta"})
+    r = c.post("/api/lessons", json=body, headers={"Authorization": "Bearer tm"}).json()
+    assert r["status"] == "proposed" and r["sources"] == ["amina", "mrjon"]
+
+
+@pytest.mark.parametrize("secret", [
+    "sk-proj-" + "a" * 48, "sk-ant-api03-" + "b" * 48, "gsk_" + "c" * 40, "xoxb-1234567890-abcdef",
+])
+def test_rejects_hyphenated_provider_keys(secret):
+    with pytest.raises(ValueError):
+        lessons.add([], "ai", f"use {secret}", "PR#9")
+
+
+def test_mrjon_lessons_swap_in_place_keeps_agent_state(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from src import openclaw_bridge
+    from src.services.core import lessons_ledger as ledger
+
+    monkeypatch.setattr(ledger, "RUNTIME_LEDGER", tmp_path / "l.jsonl")
+    monkeypatch.setattr(openclaw_bridge, "_mrjon_lessons_block", "")
+    agent = SimpleNamespace(system_prompt="SOUL\\n\\nSuffix", memories={42: ["suhbat"]})
+    mgr = SimpleNamespace(agents={"sales": agent})
+    openclaw_bridge._sync_mrjon_lessons(mgr)
+    assert agent.system_prompt == "SOUL\\n\\nSuffix"
+    for ev in ("e1", "e2"):
+        ledger.record("shared", "Narxni faqat Ownerdan keyin ayt", ev)
+    openclaw_bridge._sync_mrjon_lessons(mgr)
+    assert agent.system_prompt.startswith("SOUL\\n\\nSuffix") and "Narxni faqat" in agent.system_prompt
+    ledger.record("amocrm_sync", "Retry on 429 with backoff", "e1")  # not visible to Mr.Jon
+    before = agent.system_prompt
+    openclaw_bridge._sync_mrjon_lessons(mgr)
+    assert agent.system_prompt == before and agent.memories == {42: ["suhbat"]}
+    for ev in ("e1", "e2"):
+        ledger.record("shared", "Brief formani yubor", ev)
+    openclaw_bridge._sync_mrjon_lessons(mgr)
+    assert agent.system_prompt.count("Tasdiqlangan saboqlar") == 1 and "Brief formani" in agent.system_prompt
