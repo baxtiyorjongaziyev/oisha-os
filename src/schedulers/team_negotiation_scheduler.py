@@ -94,29 +94,44 @@ async def propose_new_tasks(negotiator: Any, db: Any, after_id: int, today: dt.d
     for raw in rows or []:
         t = _row(raw, ("id", "title", "assigned_to", "deadline", "status"))
         last = max(last, int(t["id"]))
-        if not t["assigned_to"] or not t["deadline"] or (t["status"] or "Pending") != "Pending":
-            continue
-        from src.services.core.team_negotiation.negotiator import split_deadline
-
         try:
-            deadline, time_part = split_deadline(t["deadline"])
-        except ValueError:
-            continue
-        if deadline < today:
-            continue
-        name = await _member_name(db, int(t["assigned_to"]))
-        await negotiator.propose(title=t["title"] or "Vazifa", assignee_id=int(t["assigned_to"]),
-                                 assignee_name=name, deadline=deadline, task_id=int(t["id"]),
-                                 deadline_time=time_part)
+            await _propose_one(negotiator, db, t, today)
+        except Exception:  # bitta yomon qator butun skanni toʻxtatmasin
+            logger.warning("[NEGOTIATION] Vazifa %s oʻtkazib yuborildi.", t["id"], exc_info=True)
     return last
+
+
+async def _propose_one(negotiator: Any, db: Any, t: dict, today: dt.date) -> None:
+    try:
+        assignee = int(t["assigned_to"])
+    except (TypeError, ValueError):
+        return  # Telegram ID emas (masalan, ism) — soʻrab boʻlmaydi
+    if not t["deadline"] or (t["status"] or "Pending") != "Pending":
+        return
+    from src.services.core.team_negotiation.negotiator import split_deadline
+
+    try:
+        deadline, time_part = split_deadline(t["deadline"])
+    except ValueError:
+        return
+    if deadline < today:
+        return
+    name = await _member_name(db, assignee)
+    await negotiator.propose(title=t["title"] or "Vazifa", assignee_id=assignee,
+                             assignee_name=name, deadline=deadline, task_id=int(t["id"]),
+                             deadline_time=time_part)
 
 
 async def team_negotiation_loop(bot_runtime: Any, *, interval_seconds: int = 300) -> None:
     from src.database_pool import db_pool as db
     from src.time_utils import get_local_now
 
-    await asyncio.sleep(45)
     last_id: Optional[int] = None
+    try:
+        last_id = await max_task_id(db)  # baseline: kechikishdan OLDIN, shu orada qoʻshilganlar ham soʻraladi
+    except Exception:
+        logger.warning("[NEGOTIATION] Baseline olinmadi.", exc_info=True)
+    await asyncio.sleep(45)
     logger.info("[NEGOTIATION] Loop ishga tushdi.")
     while True:
         try:

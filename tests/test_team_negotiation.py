@@ -13,8 +13,9 @@ FRI = dt.date(2026, 12, 4)
 class FakeDB:
     def __init__(self):
         self.conn = sqlite3.connect(":memory:")
-        self.conn.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, deadline TEXT)")
-        self.conn.execute("INSERT INTO tasks (id, deadline) VALUES (7, NULL)")
+        self.conn.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, deadline TEXT, "
+                          "assigned_to INTEGER, status TEXT DEFAULT 'Pending')")
+        self.conn.execute("INSERT INTO tasks (id, deadline, assigned_to) VALUES (7, NULL, 11)")
 
     async def execute(self, q, p=None):
         # Production DatabasePool kabi SmartRow qaytaradi (tuple() ustun nomlarini beradi!)
@@ -97,12 +98,13 @@ async def test_small_counter_auto_accepted():
 
 @pytest.mark.asyncio
 async def test_big_counter_and_decline_escalate():
-    n, _, owner, _, _ = make()
+    n, _, owner, _, db = make()
+    db.conn.execute("INSERT INTO tasks (id, deadline, assigned_to) VALUES (8, NULL, 11)")
     await _propose(n)
     assert await n.handle_reply(11, "20.12") == "escalated"
     assert "Qaror sizda" in owner[0]
-    await _propose(n)
-    assert await n.handle_reply(11, "yo‘q") == "escalated"
+    await n.propose(title="Banner", assignee_id=11, assignee_name="Ali", deadline=FRI, task_id=8)
+    assert await n.handle_reply(11, "yoʻq") == "escalated"
     assert len(owner) == 2
 
 
@@ -137,6 +139,7 @@ async def test_quiet_hours_queue_then_send():
     assert (await n.tick())["sent"] == 0
     clock.now = TUE.replace(hour=9) + dt.timedelta(days=1)
     assert (await n.tick())["sent"] == 1
+    assert len(group) == 1 and group[0].startswith("Ali, «Logo eskizi»")
     assert await n.handle_reply(11, "ok") == "accepted"
 
 
@@ -149,10 +152,13 @@ from src.schedulers.team_negotiation_scheduler import max_task_id, propose_new_t
 GROUP = -100500
 
 
-def _msg(text, uid=11, chat=GROUP, reply_bot=False, is_bot=False):
-    reply = NS(from_user=NS(is_bot=True)) if reply_bot else None
+OISHA_ID = 777
+
+
+def _msg(text, uid=11, chat=GROUP, reply_bot=False, is_bot=False, reply_bot_id=OISHA_ID):
+    reply = NS(from_user=NS(id=reply_bot_id, is_bot=True)) if reply_bot else None
     return NS(text=text, chat=NS(id=chat), from_user=NS(id=uid, is_bot=is_bot),
-              reply_to_message=reply)
+              reply_to_message=reply, bot=NS(id=OISHA_ID))
 
 
 @pytest.mark.asyncio
@@ -164,6 +170,7 @@ async def test_reply_router_filters():
     assert not await try_handle_reply(_msg("ha", uid=99), n, GROUP)        # boshqa aʼzo
     long_text = "ha " + "juda uzun gap " * 5
     assert not await try_handle_reply(_msg(long_text), n, GROUP)           # uzun, reply emas
+    assert not await try_handle_reply(_msg(long_text, reply_bot=True, reply_bot_id=999), n, GROUP)  # boshqa bot
     assert await try_handle_reply(_msg(long_text, reply_bot=True), n, GROUP)
     assert "Kelishildi" in group[-1]
 
@@ -191,7 +198,7 @@ async def test_new_tasks_trigger_proposals_only_after_baseline():
 @pytest.mark.asyncio
 async def test_one_open_question_per_member():
     n, group, _, _, db = make()
-    db.conn.execute("INSERT INTO tasks (id, deadline) VALUES (8, NULL)")
+    db.conn.execute("INSERT INTO tasks (id, deadline, assigned_to) VALUES (8, NULL, 11)")
     await _propose(n)
     await n.propose(title="Banner", assignee_id=11, assignee_name="Ali",
                     deadline=FRI, task_id=8)
@@ -245,3 +252,36 @@ def test_disabled_without_hamroh(monkeypatch):
     assert sch.is_enabled() is False
     monkeypatch.setattr(cfg, "load_config", lambda: type("C", (), {"hamroh_active": True})())
     assert sch.is_enabled() is True
+
+
+@pytest.mark.asyncio
+async def test_propose_is_idempotent_per_task():
+    n, group, _, _, db = make()
+    a = await _propose(n)
+    b = await _propose(n)
+    assert a == b and len(group) == 1
+    assert db.conn.execute("SELECT COUNT(*) FROM agent_handoffs").fetchone()[0] == 1
+
+
+@pytest.mark.asyncio
+async def test_closed_or_reassigned_task_cancels_negotiation():
+    n, group, owner, clock, db = make()
+    await _propose(n)
+    db.conn.execute("UPDATE tasks SET status='Completed' WHERE id=7")
+    clock.now = TUE + dt.timedelta(hours=5)
+    await n.tick()
+    assert len(group) == 1 and owner == []  # eslatma ham, koʻtarish ham yoʻq
+    assert await n.handle_reply(11, "ha") is None
+
+
+@pytest.mark.asyncio
+async def test_non_numeric_assignee_does_not_block_scan():
+    n, group, _, _, db = make()
+    db.conn.execute("DROP TABLE tasks")
+    db.conn.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT, assigned_to, "
+                    "deadline TEXT, status TEXT DEFAULT 'Pending')")
+    db.conn.execute("CREATE TABLE jamoa_xabarlar (id INTEGER PRIMARY KEY, user_id INTEGER, user_name TEXT)")
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Ism', 'Ali', '2026-12-04')")
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Logo', 11, '2026-12-04')")
+    assert await propose_new_tasks(n, db, 0, TUE.date()) == 2
+    assert len(group) == 1 and "«Logo»" in group[0]

@@ -118,3 +118,18 @@ def test_run_due_once_per_day_after_10():
     assert not run_due(NOON.replace(hour=9), None)
     assert run_due(NOON, None)
     assert not run_due(NOON, NOON.date())
+
+
+@pytest.mark.asyncio
+async def test_claim_blocks_second_sender():
+    db = FakeDB()
+    sent = []
+
+    async def send(t):
+        sent.append(t)
+
+    a = RepeatWorkNotifier(db, send, now_fn=lambda: NOON)
+    b = RepeatWorkNotifier(db, send, now_fn=lambda: NOON)
+    await a.run(messages=_msgs(4))
+    await b.run(messages=_msgs(4))
+    assert len(sent) == 1

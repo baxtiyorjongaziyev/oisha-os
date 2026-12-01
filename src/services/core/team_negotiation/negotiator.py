@@ -24,12 +24,12 @@ logger = structlog.get_logger()
 SendFn = Callable[[str], Awaitable[Any]]
 
 QUEUED, PROPOSED, REMINDED = "queued", "proposed", "reminded"
-ACCEPTED, ESCALATED = "accepted", "escalated"
+ACCEPTED, ESCALATED, CANCELLED = "accepted", "escalated", "cancelled"
 OPEN = (QUEUED, PROPOSED, REMINDED)
 ASKED = (PROPOSED, REMINDED)  # aʼzo hozir javob berishi kutilayotganlar
 
 WEEKDAYS = ("dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba")
-# Apostroflar olib tashlangan holda solishtiriladi: "xo‘p" -> "xop", "yo‘q" -> "yoq"
+# Apostroflar olib tashlangan holda solishtiriladi: "xoʻp" -> "xop", "yoʻq" -> "yoq"
 ACCEPT_WORDS = {"ha", "xa", "xop", "mayli", "ok", "okay", "boladi", "albatta", "+", "da", "ага"}
 DECLINE_WORDS = {"yoq", "band", "ulgurmayman", "olmayman", "qila olmayman", "net", "-"}
 
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS negotiation_outbox (
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS agent_handoffs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    task_id INTEGER,
+    task_id INTEGER UNIQUE,
     title TEXT NOT NULL,
     from_agent TEXT NOT NULL,
     assignee_id INTEGER NOT NULL,
@@ -213,7 +213,7 @@ class DeadlineNegotiator:
     def _ask_text(name: str, title: str, deadline: dt.date) -> str:
         return (
             f"{name}, «{title}» ni {fmt_date(deadline)} gacha topshira olasizmi?\n"
-            "Javob: ha / yo‘q / boshqa kun (masalan: dushanba)"
+            "Javob: ha / yoʻq / boshqa kun (masalan: dushanba)"
         )
 
     async def _send_ask(self, row: Dict[str, Any]) -> bool:
@@ -243,14 +243,20 @@ class DeadlineNegotiator:
         await self._init()
         now = self.now_fn().isoformat()
         await self._exec(
-            "INSERT INTO agent_handoffs (task_id, title, from_agent, assignee_id, assignee_name, "
+            "INSERT OR IGNORE INTO agent_handoffs (task_id, title, from_agent, assignee_id, assignee_name, "
             "deadline, deadline_time, status, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [task_id, title, from_agent, int(assignee_id), assignee_name,
              deadline.isoformat(), deadline_time, QUEUED, now, now], write=True,
         )
-        hid = int(row_values((await self._exec("SELECT MAX(id) FROM agent_handoffs"))[0], 1)[0])
+        if task_id is not None:  # bitta vazifa — bitta kelishuv (qayta skan/ikki worker)
+            found = await self._exec("SELECT id FROM agent_handoffs WHERE task_id = ?", [int(task_id)])
+        else:
+            found = await self._exec("SELECT MAX(id) FROM agent_handoffs")
+        hid = int(row_values(found[0], 1)[0])
         row = (await self._rows("by_id", [hid]))[0]
+        if row["status"] != QUEUED:
+            return hid
         await self._send_ask(row)
         return hid
 
@@ -278,12 +284,27 @@ class DeadlineNegotiator:
         return await self._escalate(row, f"aʼzo {fmt_date(date)} ni taklif qildi (+{shift} kun)")
 
     async def _accept(self, row: Dict[str, Any], date: dt.date) -> None:
-        await self._set(row["id"], ACCEPTED, deadline=date.isoformat())
         if row.get("task_id"):
-            # Vazifadagi vaqt qismi (masalan " 18:00") saqlanadi.
+            # Avval vazifa: xato boʻlsa handoff ochiq qoladi va qayta urinish mumkin.
+            # Vaqt qismi (masalan " 18:00") saqlanadi; faqat shu aʼzoniki va Pending boʻlsa.
             full = date.isoformat() + (row.get("deadline_time") or "")
-            await self._exec("UPDATE tasks SET deadline = ? WHERE id = ?",
-                             [full, int(row["task_id"])], write=True)
+            await self._exec("UPDATE tasks SET deadline = ? WHERE id = ? AND assigned_to = ? "
+                             "AND COALESCE(status, 'Pending') = 'Pending'",
+                             [full, int(row["task_id"]), int(row["assignee_id"])], write=True)
+        await self._set(row["id"], ACCEPTED, deadline=date.isoformat())
+
+    async def _still_relevant(self, row: Dict[str, Any]) -> bool:
+        """Vazifa yopilgan yoki boshqaga berilgan boʻlsa — kelishuv bekor."""
+        if not row.get("task_id"):
+            return True
+        try:
+            found = await self._exec(
+                "SELECT 1 FROM tasks WHERE id = ? AND assigned_to = ? "
+                "AND COALESCE(status, 'Pending') = 'Pending'",
+                [int(row["task_id"]), int(row["assignee_id"])])
+        except Exception:
+            return True  # tasks jadvali yoʻq/oʻqilmasa — kelishuvni toʻxtatmaymiz
+        return bool(found)
 
     async def tick(self) -> Dict[str, int]:
         """Outbox, navbatdagi savollar, eslatma va egaga koʻtarish."""
@@ -294,6 +315,9 @@ class DeadlineNegotiator:
         await self._init()
         stats["outbox"] = await self._flush_outbox()
         for row in await self._rows("open", list(OPEN)):
+            if not await self._still_relevant(row):
+                await self._set(row["id"], CANCELLED, note="vazifa yopildi yoki boshqaga berildi")
+                continue
             if row["status"] == QUEUED:
                 stats["sent"] += int(await self._send_ask(row))
                 continue

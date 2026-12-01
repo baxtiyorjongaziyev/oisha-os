@@ -28,7 +28,10 @@ async def try_handle_reply(message: Any, negotiator: Any, group_id: Optional[int
             return False
         reply = getattr(message, "reply_to_message", None)
         reply_user = getattr(reply, "from_user", None) if reply is not None else None
-        to_bot = bool(reply_user is not None and getattr(reply_user, "is_bot", False))
+        bot = getattr(message, "bot", None)
+        own_id = getattr(bot, "id", None)
+        # Faqat Oishaning oʻz xabariga reply hisoblanadi (boshqa botlarga emas)
+        to_bot = bool(reply_user is not None and own_id is not None and getattr(reply_user, "id", None) == own_id)
         if not to_bot and len(text) > MAX_SHORT:
             return False
         return await negotiator.handle_reply(int(user.id), text) is not None

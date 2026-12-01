@@ -4,7 +4,7 @@ Manba: jamoa guruhi transkripti (``jamoa_xabarlar``) va ``tasks`` jadvali, oxirg
 Faqat taklif yuboriladi. Har naqsh bir marta, tun soatlarida yuborilmaydi
 (qoidalar ``RepeatWorkNotifier`` ichida).
 
-O‘chirish: ``SYSTEMATIZER_NOTIFY_ENABLED=0`` yoki ``DISABLE_UNSOLICITED_REPORTS=1``.
+Oʻchirish: ``SYSTEMATIZER_NOTIFY_ENABLED=0`` yoki ``DISABLE_UNSOLICITED_REPORTS=1``.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ async def load_tasks(db: Any, since: datetime) -> List[Dict[str, Any]]:
             [since.strftime("%Y-%m-%d %H:%M:%S")],
         )
     except Exception:
-        logger.warning("[REPEAT-WORK] tasks jadvalini o‘qib bo‘lmadi.", exc_info=True)
+        logger.warning("[REPEAT-WORK] tasks jadvalini oʻqib boʻlmadi.", exc_info=True)
         return []
     out = []
     for r in rows or []:
@@ -61,7 +61,7 @@ async def run_once(bot: Any, *, now: datetime, db: Any = None, store: Any = None
         from src.database_pool import db_pool as db
     group_id = group_id or load_config().group_id
     if not group_id or bot is None:
-        logger.info("[REPEAT-WORK] Jamoa guruhi yoki bot yo‘q, o‘tkazib yuborildi.")
+        logger.info("[REPEAT-WORK] Jamoa guruhi yoki bot yoʻq, oʻtkazib yuborildi.")
         return []
 
     since = now - timedelta(days=WINDOW_DAYS)
