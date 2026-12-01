@@ -176,8 +176,8 @@ def start_background_schedulers(bot_runtime: Any) -> None:
         logger.warning("[JAMOA-RITM] scheduler unavailable: %s", exc)
 
     try:
-        from src.schedulers.repeat_work_scheduler import repeat_work_loop
-        asyncio.create_task(repeat_work_loop(bot_runtime), name="repeat_work_loop")
+        from src.schedulers.repeat_work_scheduler import start_repeat_work_loop
+        start_repeat_work_loop(bot_runtime)
     except ImportError as exc:
         logger.warning("[REPEAT-WORK] scheduler unavailable: %s", exc)
 

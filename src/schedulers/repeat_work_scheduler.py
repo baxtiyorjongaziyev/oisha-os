@@ -16,6 +16,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
+_TASKS: set = set()  # GC dan himoya: ishlayotgan taskka kuchli havola
+
 RUN_HOUR = 10  # Toshkent, 10:00 dan keyin kuniga bir marta
 WINDOW_DAYS = 7
 
@@ -96,3 +98,11 @@ async def repeat_work_loop(bot_runtime: Any, *, interval_seconds: int = 300,
         except Exception:
             logger.error("[REPEAT-WORK] Loop xatosi.", exc_info=True)
         await asyncio.sleep(interval_seconds)
+
+
+def start_repeat_work_loop(bot_runtime: Any) -> "asyncio.Task":
+    """Loopni ishga tushiradi va taskka havolani saqlaydi."""
+    task = asyncio.create_task(repeat_work_loop(bot_runtime), name="repeat_work_loop")
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+    return task
