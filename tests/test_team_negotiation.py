@@ -126,3 +126,51 @@ async def test_quiet_hours_queue_then_send():
     clock.now = TUE.replace(hour=9) + dt.timedelta(days=1)
     assert (await n.tick())["sent"] == 1
     assert await n.handle_reply(11, "ok") == "accepted"
+
+
+# --- Telegram ulanishi -------------------------------------------------------
+from types import SimpleNamespace as NS
+
+from src.handlers.team_negotiation_reply import try_handle_reply
+from src.schedulers.team_negotiation_scheduler import max_task_id, propose_new_tasks
+
+GROUP = -100500
+
+
+def _msg(text, uid=11, chat=GROUP, reply_bot=False, is_bot=False):
+    reply = NS(from_user=NS(is_bot=True)) if reply_bot else None
+    return NS(text=text, chat=NS(id=chat), from_user=NS(id=uid, is_bot=is_bot),
+              reply_to_message=reply)
+
+
+@pytest.mark.asyncio
+async def test_reply_router_filters():
+    n, group, _, _, _ = make()
+    await _propose(n)
+    assert not await try_handle_reply(_msg("ha", chat=-1), n, GROUP)       # boshqa chat
+    assert not await try_handle_reply(_msg("ha", is_bot=True), n, GROUP)   # bot
+    assert not await try_handle_reply(_msg("ha", uid=99), n, GROUP)        # boshqa aʼzo
+    long_text = "ha " + "juda uzun gap " * 5
+    assert not await try_handle_reply(_msg(long_text), n, GROUP)           # uzun, reply emas
+    assert await try_handle_reply(_msg(long_text, reply_bot=True), n, GROUP)
+    assert "Kelishildi" in group[-1]
+
+
+@pytest.mark.asyncio
+async def test_new_tasks_trigger_proposals_only_after_baseline():
+    n, group, _, _, db = make()
+    db.conn.execute("DROP TABLE tasks")
+    db.conn.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT, assigned_to INTEGER, "
+                    "deadline TEXT, status TEXT DEFAULT 'Pending')")
+    db.conn.execute("CREATE TABLE jamoa_xabarlar (id INTEGER PRIMARY KEY, user_id INTEGER, user_name TEXT)")
+    db.conn.execute("INSERT INTO jamoa_xabarlar (user_id, user_name) VALUES (11, 'Ali')")
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Eski', 11, '2026-12-04')")
+    base = await max_task_id(db)
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Logo', 11, '2026-12-04 18:00')")
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Egasiz', NULL, '2026-12-04')")
+    db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Oʻtgan', 11, '2026-11-01')")
+    last = await propose_new_tasks(n, db, base, TUE.date())
+    assert last == base + 3
+    assert len(group) == 1 and group[0].startswith("Ali, «Logo»")
+    assert await propose_new_tasks(n, db, last, TUE.date()) == last
+    assert len(group) == 1

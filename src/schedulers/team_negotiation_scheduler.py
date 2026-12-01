@@ -1,0 +1,124 @@
+"""Muddat kelishuvi: yangi vazifalar uchun aʼzodan soʻrash + eslatma/koʻtarish.
+
+Har ``interval_seconds`` da:
+1. ``tasks`` jadvalidagi YANGI vazifalar (loop ishga tushgandan keyin qoʻshilgan,
+   ``assigned_to`` va ``deadline`` bor, holati Pending) uchun aʼzoga soʻrov yuboradi.
+2. ``DeadlineNegotiator.tick`` — eslatma va egaga koʻtarish.
+
+Oʻchirish: ``TEAM_NEGOTIATION_ENABLED=0``.
+"""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import logging
+import os
+from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
+
+_TASKS: set = set()
+_NEGOTIATOR: Any = None
+DEFAULT_NAME = "Hurmatli hamkasb"
+
+
+def is_enabled() -> bool:
+    return (os.getenv("TEAM_NEGOTIATION_ENABLED") or "1").strip() != "0"
+
+
+def get_negotiator(bot: Any, *, db: Any = None, group_id: Optional[int] = None,
+                   owner_id: Optional[int] = None) -> Any:
+    """Handler va loop bitta obyektdan foydalanadi."""
+    global _NEGOTIATOR
+    if _NEGOTIATOR is not None:
+        return _NEGOTIATOR
+    from src.services.core.jamoa_ritm.config import load_config
+    from src.services.core.team_negotiation import DeadlineNegotiator
+
+    if db is None:
+        from src.database_pool import db_pool as db
+    cfg = load_config()
+    group_id = group_id or cfg.group_id
+    owner_id = owner_id or cfg.owner_id
+
+    async def to_group(text: str) -> None:
+        await bot.send_message(int(group_id), text, disable_web_page_preview=True)
+
+    async def to_owner(text: str) -> None:
+        await bot.send_message(int(owner_id or group_id), text, disable_web_page_preview=True)
+
+    _NEGOTIATOR = DeadlineNegotiator(db, to_group, to_owner)
+    return _NEGOTIATOR
+
+
+def _row(r: Any, keys: tuple) -> dict:
+    return dict(zip(keys, tuple(r)))
+
+
+async def _member_name(db: Any, user_id: int) -> str:
+    try:
+        rows = await db.execute(
+            "SELECT user_name FROM jamoa_xabarlar WHERE user_id = ? AND user_name != '' "
+            "ORDER BY id DESC LIMIT 1", [int(user_id)],
+        )
+    except Exception:
+        return DEFAULT_NAME
+    return (tuple(rows[0])[0] if rows else None) or DEFAULT_NAME
+
+
+async def max_task_id(db: Any) -> int:
+    rows = await db.execute("SELECT COALESCE(MAX(id), 0) FROM tasks")
+    return int(tuple(rows[0])[0]) if rows else 0
+
+
+async def propose_new_tasks(negotiator: Any, db: Any, after_id: int, today: dt.date) -> int:
+    """``after_id`` dan keyingi vazifalar uchun soʻrov yuboradi. Oxirgi koʻrilgan id ni qaytaradi."""
+    rows = await db.execute(
+        "SELECT id, title, assigned_to, deadline, status FROM tasks WHERE id > ? ORDER BY id",
+        [int(after_id)],
+    )
+    last = after_id
+    for raw in rows or []:
+        t = _row(raw, ("id", "title", "assigned_to", "deadline", "status"))
+        last = max(last, int(t["id"]))
+        if not t["assigned_to"] or not t["deadline"] or (t["status"] or "Pending") != "Pending":
+            continue
+        try:
+            deadline = dt.date.fromisoformat(str(t["deadline"])[:10])
+        except ValueError:
+            continue
+        if deadline < today:
+            continue
+        name = await _member_name(db, int(t["assigned_to"]))
+        await negotiator.propose(title=t["title"] or "Vazifa", assignee_id=int(t["assigned_to"]),
+                                 assignee_name=name, deadline=deadline, task_id=int(t["id"]))
+    return last
+
+
+async def team_negotiation_loop(bot_runtime: Any, *, interval_seconds: int = 300) -> None:
+    from src.database_pool import db_pool as db
+    from src.time_utils import get_local_now
+
+    await asyncio.sleep(45)
+    last_id: Optional[int] = None
+    logger.info("[NEGOTIATION] Loop ishga tushdi.")
+    while True:
+        try:
+            if is_enabled() and bot_runtime is not None:
+                negotiator = get_negotiator(bot_runtime)
+                if last_id is None:
+                    last_id = await max_task_id(db)  # eski vazifalar boʻyicha soʻramaymiz
+                last_id = await propose_new_tasks(negotiator, db, last_id, get_local_now().date())
+                await negotiator.tick()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.error("[NEGOTIATION] Loop xatosi.", exc_info=True)
+        await asyncio.sleep(interval_seconds)
+
+
+def start_team_negotiation_loop(bot_runtime: Any) -> "asyncio.Task":
+    task = asyncio.create_task(team_negotiation_loop(bot_runtime), name="team_negotiation_loop")
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+    return task
