@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/lessons", tags=["lessons"])
 
 
 class NewLesson(BaseModel):
-    rule: str = Field(min_length=5, max_length=500)
+    rule: str = Field(min_length=5, max_length=300)
     evidence: str = Field(min_length=3, max_length=300)
     scope: Literal["shared", "self"] = "shared"
 

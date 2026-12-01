@@ -194,7 +194,9 @@ class OishaBrain:
     def _lessons_block(self) -> str:
         from src.services.core import lessons_ledger as ledger
 
-        rules = ledger.adopted_rules(self.lessons_path or ledger.RUNTIME_LEDGER)
+        # Shared + Oisha's own + technical component scopes; never another bot's private ones.
+        rules = [r for r in ledger.adopted_rules(self.lessons_path or ledger.RUNTIME_LEDGER,
+                                                  exclude_scopes=("amina", "mrjon"))]
         return "\n".join(f"- {r}" for r in rules) or "(none yet)"
 
     async def _notify_owner(self, result: Dict[str, Any]) -> None:
