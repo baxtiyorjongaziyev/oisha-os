@@ -23,7 +23,12 @@ DEFAULT_NAME = "Hurmatli hamkasb"
 
 
 def is_enabled() -> bool:
-    return (os.getenv("TEAM_NEGOTIATION_ENABLED") or "1").strip() != "0"
+    """Javoblar Hamroh middleware orqali ushlanadi: Hamroh oʻchiq boʻlsa savol ham bermaymiz."""
+    if (os.getenv("TEAM_NEGOTIATION_ENABLED") or "1").strip() == "0":
+        return False
+    from src.services.core.jamoa_ritm.config import load_config
+
+    return bool(load_config().hamroh_active)
 
 
 def get_negotiator(bot: Any, *, db: Any = None, group_id: Optional[int] = None,
@@ -52,7 +57,15 @@ def get_negotiator(bot: Any, *, db: Any = None, group_id: Optional[int] = None,
 
 
 def _row(r: Any, keys: tuple) -> dict:
-    return dict(zip(keys, tuple(r)))
+    from src.services.core.team_negotiation.negotiator import row_values
+
+    return dict(zip(keys, row_values(r, len(keys))))
+
+
+def _first(rows: Any) -> Any:
+    from src.services.core.team_negotiation.negotiator import row_values
+
+    return row_values(rows[0], 1)[0] if rows else None
 
 
 async def _member_name(db: Any, user_id: int) -> str:
@@ -63,12 +76,12 @@ async def _member_name(db: Any, user_id: int) -> str:
         )
     except Exception:
         return DEFAULT_NAME
-    return (tuple(rows[0])[0] if rows else None) or DEFAULT_NAME
+    return _first(rows) or DEFAULT_NAME
 
 
 async def max_task_id(db: Any) -> int:
     rows = await db.execute("SELECT COALESCE(MAX(id), 0) FROM tasks")
-    return int(tuple(rows[0])[0]) if rows else 0
+    return int(_first(rows) or 0)
 
 
 async def propose_new_tasks(negotiator: Any, db: Any, after_id: int, today: dt.date) -> int:
@@ -83,15 +96,18 @@ async def propose_new_tasks(negotiator: Any, db: Any, after_id: int, today: dt.d
         last = max(last, int(t["id"]))
         if not t["assigned_to"] or not t["deadline"] or (t["status"] or "Pending") != "Pending":
             continue
+        from src.services.core.team_negotiation.negotiator import split_deadline
+
         try:
-            deadline = dt.date.fromisoformat(str(t["deadline"])[:10])
+            deadline, time_part = split_deadline(t["deadline"])
         except ValueError:
             continue
         if deadline < today:
             continue
         name = await _member_name(db, int(t["assigned_to"]))
         await negotiator.propose(title=t["title"] or "Vazifa", assignee_id=int(t["assigned_to"]),
-                                 assignee_name=name, deadline=deadline, task_id=int(t["id"]))
+                                 assignee_name=name, deadline=deadline, task_id=int(t["id"]),
+                                 deadline_time=time_part)
     return last
 
 

@@ -17,8 +17,12 @@ class FakeDB:
         self.conn.execute("INSERT INTO tasks (id, deadline) VALUES (7, NULL)")
 
     async def execute(self, q, p=None):
+        # Production DatabasePool kabi SmartRow qaytaradi (tuple() ustun nomlarini beradi!)
+        from src.database_pool import SmartRow
+
         cur = self.conn.execute(q, p or [])
-        return cur.fetchall()
+        cols = [d[0] for d in cur.description] if cur.description else []
+        return [SmartRow(r, cols) for r in cur.fetchall()]
 
     async def commit(self):
         self.conn.commit()
@@ -32,13 +36,17 @@ class Clock:
         return self.now
 
 
-def make(now=TUE):
+def make(now=TUE, owner_fail=0):
     group, owner = [], []
+    fails = {"n": owner_fail}
 
     async def g(t):
         group.append(t)
 
     async def o(t):
+        if fails["n"] > 0:
+            fails["n"] -= 1
+            raise RuntimeError("telegram down")
         owner.append(t)
 
     clock = Clock(now)
@@ -58,6 +66,10 @@ def test_parse_and_classify():
     assert parse_date("ertaga", today) == dt.date(2026, 12, 2)
     assert parse_date("3 kun", today) == dt.date(2026, 12, 4)
     assert parse_date("15.12", today) == dt.date(2026, 12, 15)
+    from src.database_pool import SmartRow
+    from src.services.core.team_negotiation.negotiator import row_values
+
+    assert row_values(SmartRow((5, "x"), ["a", "b"]), 2) == (5, "x")
     assert classify_reply("Xo‘p", today) == ("accept", None)
     assert classify_reply("yo‘q, bandman", today)[0] == "decline"
     assert classify_reply("band", today)[0] == "decline"
@@ -174,3 +186,62 @@ async def test_new_tasks_trigger_proposals_only_after_baseline():
     assert len(group) == 1 and group[0].startswith("Ali, «Logo»")
     assert await propose_new_tasks(n, db, last, TUE.date()) == last
     assert len(group) == 1
+
+
+@pytest.mark.asyncio
+async def test_one_open_question_per_member():
+    n, group, _, _, db = make()
+    db.conn.execute("INSERT INTO tasks (id, deadline) VALUES (8, NULL)")
+    await _propose(n)
+    await n.propose(title="Banner", assignee_id=11, assignee_name="Ali",
+                    deadline=FRI, task_id=8)
+    assert len(group) == 1  # ikkinchisi navbatda
+    assert await n.handle_reply(11, "ha") == "accepted"
+    assert "Logo eskizi" in group[-1]  # javob birinchi vazifaga tegishli
+    await n.tick()
+    assert "«Banner»" in group[-1]  # endi ikkinchisi soʻraladi
+    assert await n.handle_reply(11, "ha") == "accepted"
+    assert db.conn.execute("SELECT deadline FROM tasks WHERE id=8").fetchone()[0] == "2026-12-04"
+
+
+@pytest.mark.asyncio
+async def test_time_of_day_preserved():
+    n, _, _, _, db = make()
+    await n.propose(title="Logo", assignee_id=11, assignee_name="Ali", deadline=FRI,
+                    task_id=7, deadline_time=" 18:00")
+    assert await n.handle_reply(11, "ha") == "accepted"
+    assert db.conn.execute("SELECT deadline FROM tasks WHERE id=7").fetchone()[0] == "2026-12-04 18:00"
+
+
+@pytest.mark.asyncio
+async def test_night_reply_queued_until_morning():
+    n, group, owner, clock, _ = make()
+    await _propose(n)
+    clock.now = TUE.replace(hour=23, minute=40)
+    assert await n.handle_reply(11, "yoq") == "escalated"
+    assert len(group) == 1 and owner == []  # tunda hech narsa yuborilmadi
+    clock.now = TUE.replace(hour=8) + dt.timedelta(days=1)
+    assert (await n.tick())["outbox"] == 2
+    assert "yetkazaman" in group[-1] and "Qaror sizda" in owner[0]
+
+
+@pytest.mark.asyncio
+async def test_owner_escalation_retried_after_failure():
+    n, _, owner, clock, _ = make(owner_fail=1)
+    await _propose(n)
+    assert await n.handle_reply(11, "band") == "escalated"
+    assert owner == []
+    clock.now = TUE + dt.timedelta(minutes=10)
+    assert (await n.tick())["outbox"] == 1
+    assert owner and "Qaror sizda" in owner[0]
+
+
+def test_disabled_without_hamroh(monkeypatch):
+    from src.schedulers import team_negotiation_scheduler as sch
+    from src.services.core.jamoa_ritm import config as cfg
+
+    monkeypatch.setenv("TEAM_NEGOTIATION_ENABLED", "1")
+    monkeypatch.setattr(cfg, "load_config", lambda: type("C", (), {"hamroh_active": False})())
+    assert sch.is_enabled() is False
+    monkeypatch.setattr(cfg, "load_config", lambda: type("C", (), {"hamroh_active": True})())
+    assert sch.is_enabled() is True
