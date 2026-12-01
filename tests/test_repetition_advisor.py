@@ -192,3 +192,9 @@ def test_observation_api_uses_token_identity(tmp_path, monkeypatch):
     assert ObservationStore().recent()[0]["source"] == "amina"
     monkeypatch.delenv("TASK_REGISTRY_TOKENS")
     assert c.post("/api/observations", json=body, headers={"Authorization": "Bearer tok-a"}).status_code == 503
+
+
+def test_api_middleware_lets_observations_bearer_through():
+    from src.api.security import is_protected_path
+
+    assert is_protected_path("/api/observations") is False
