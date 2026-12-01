@@ -20,6 +20,9 @@ logger = logging.getLogger(__name__)
 _DIAGNOSE_PROMPT = """
 You are OishaBrain, the self-improvement engine of Oisha-OS.
 
+Already adopted lessons (confirmed by repeated evidence; build on them):
+{lessons}
+
 Recent agent failures (last {n} errors):
 {failures_json}
 
@@ -45,6 +48,7 @@ class OishaBrain:
         self.bot_token = bot_token
         self.owner_id = owner_id
         self.gemini_model = os.getenv("GEMINI_BRAIN_MODEL", settings.GEMINI_CALL_MODEL)
+        self.lessons_path = None  # None -> lessons_ledger.RUNTIME_LEDGER
         self._client: Optional[genai.Client] = None
         if gemini_api_key:
             self._client = genai.Client(api_key=gemini_api_key)
@@ -74,9 +78,10 @@ class OishaBrain:
             return result
 
         result = await self._diagnose(failures, task)
+        result["lesson"] = self._record_lesson(failures, result)
         await self._log(result)
 
-        if result.get("priority") in ("critical", "high"):
+        if result.get("priority") in ("critical", "high") or (result["lesson"] or {}).get("newly_adopted"):
             await self._notify_owner(result)
 
         return result
@@ -101,6 +106,35 @@ class OishaBrain:
         except Exception as e:
             logger.error(f"[OishaBrain] fetch failures error: {e}")
             return []
+
+    def _record_lesson(self, failures: list, result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Record the diagnosis in the lesson ledger (advisory only, never auto-applied).
+
+        Key = component + failing action types, so the same failure pattern maps to
+        one lesson. Evidence = newest failure timestamp, so re-reading the same
+        failures adds nothing; only a new occurrence counts as a second proof.
+        """
+        if result.get("diagnosis", "").startswith("Gemini call failed"):
+            return None
+        try:
+            import hashlib
+
+            from src.services.core import lessons_ledger as ledger
+
+            component = str(result.get("affected_component") or "unknown").strip().lower()
+            types = sorted({str(f.get("action_type")) for f in failures})
+            key = hashlib.sha256(f"{component}|{'|'.join(types)}".encode()).hexdigest()[:10]
+            evidence = f"failure@{max(str(f.get('created_at')) for f in failures)}"
+            path = self.lessons_path or ledger.RUNTIME_LEDGER
+            items = ledger.load(path)
+            before = next((i["status"] for i in items if i["id"] == key), None)
+            item = ledger.add(items, component, str(result.get("proposed_fix") or ""), evidence, key=key)
+            ledger.save(items, path)
+            return {"id": key, "status": item["status"],
+                    "newly_adopted": before != "adopted" and item["status"] == "adopted"}
+        except Exception as e:
+            logger.error(f"[OishaBrain] lesson ledger error: {e}")
+            return None
 
     async def _call_diagnose_llm(self, prompt: str) -> str:
         if self._client is not None:
@@ -134,6 +168,7 @@ class OishaBrain:
             _DIAGNOSE_PROMPT
             .replace("{n}", str(len(failures)))
             .replace("{failures_json}", failures_dump)
+            .replace("{lessons}", self._lessons_block())
         )
 
         try:
@@ -160,13 +195,21 @@ class OishaBrain:
                 "analyzed_at": datetime.now().isoformat(),
             }
 
+    def _lessons_block(self) -> str:
+        from src.services.core import lessons_ledger as ledger
+
+        rules = ledger.adopted_rules(self.lessons_path or ledger.RUNTIME_LEDGER)
+        return "\n".join(f"- {r}" for r in rules) or "(none yet)"
+
     async def _notify_owner(self, result: Dict[str, Any]) -> None:
         if not self.bot_token or not self.owner_id:
             return
         import html as std_html
 
         text = (
-            "🧠 <b>OishaBrain Alert</b>\n"
+            ("📌 <b>Yangi qoida qabul qilindi</b> (xato 2+ marta takrorlandi)\n"
+             if (result.get("lesson") or {}).get("newly_adopted") else "")
+            + "🧠 <b>OishaBrain Alert</b>\n"
             f"Priority: <code>{std_html.escape(str(result.get('priority', 'unknown')))}</code>\n\n"
             f"<b>Diagnosis</b>\n{std_html.escape(str(result.get('diagnosis', '')))}\n\n"
             f"<b>Component</b>: <code>{std_html.escape(str(result.get('affected_component', '')))}</code>\n"
