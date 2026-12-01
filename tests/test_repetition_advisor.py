@@ -142,16 +142,24 @@ def test_disabled_flag(monkeypatch, tmp_path):
     monkeypatch.setenv("REPETITION_ADVISOR_ENABLED", "0")
     bot = FakeBot()
 
-    class ExplodingClient(FakeClient):
+    class SpyClient(FakeClient):
+        """Records every Telegram call; the disabled advisor must make none."""
+
+        calls = 0
+
         async def __call__(self, request):
-            raise AssertionError("advisor scanned Telegram while disabled")
+            SpyClient.calls += 1
+            return await super().__call__(request)
 
-        def iter_dialogs(self, limit=None):  # plain function: raises as soon as it is called
-            raise AssertionError("advisor scanned Telegram while disabled")
+        def iter_dialogs(self, limit=None):
+            SpyClient.calls += 1
+            return super().iter_dialogs(limit)
 
-    assert asyncio.run(ra.run_repetition_advisor(ExplodingClient([]), bot, FakeRouter("{}"),
+    client = SpyClient(_repeats())
+    assert asyncio.run(ra.run_repetition_advisor(client, bot, FakeRouter("{}"),
                                                  ra.ProposalStore(tmp_path / "s.json"),
                                                  now=datetime(2026, 12, 1, 10, 30))) == 0
+    assert SpyClient.calls == 0 and bot.sent == []
 
 
 def test_observation_store_roundtrip_and_validation(tmp_path):
