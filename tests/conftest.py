@@ -39,6 +39,14 @@ def _no_real_attendance_messages(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_lesson_ledger(tmp_path, monkeypatch):
+    """Tests must never write the shared runtime ledger (data/lessons.jsonl)."""
+    from src.services.core import lessons_ledger
+
+    monkeypatch.setattr(lessons_ledger, "RUNTIME_LEDGER", tmp_path / "lessons.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def _force_local_sqlite(monkeypatch):
     """Strip Turso env for every test so Database falls back to aiosqlite."""
     # Clear env (covers subprocess + re-read paths)
