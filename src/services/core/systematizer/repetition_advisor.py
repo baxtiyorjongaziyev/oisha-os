@@ -124,6 +124,7 @@ def find_repetitions(messages: Iterable[dict], min_count: int = MIN_COUNT,
 
 from src.services.core.systematizer.collector import (  # noqa: E402  (re-exported)
     collect_messages,
+    collect_team_sources,
     personal_entity_ids,
 )
 
@@ -304,6 +305,7 @@ async def _run_once(client: Any, bot: Any, router: Any, store: ProposalStore | N
         logger.warning("[REPETITION] skipped: personal-folder guard unavailable")
         return 0
     messages = await collect_messages(client, _staff_ids(), exclude_ids=exclude)
+    messages += await collect_team_sources()
     messages += (obs_store or ObservationStore()).recent()
     patterns = find_repetitions(messages)
     posted = 0

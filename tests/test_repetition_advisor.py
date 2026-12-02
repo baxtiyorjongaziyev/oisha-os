@@ -8,6 +8,15 @@ from src.services.core.systematizer import repetition_advisor as ra
 D0 = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_team_sources(monkeypatch):
+    """Unit tests never touch the real jamoa_xabarlar/tasks tables."""
+    async def none(*a, **k):
+        return []
+
+    monkeypatch.setattr(ra, "collect_team_sources", none)
+
+
 _tick = iter(range(10**6))
 
 
@@ -401,3 +410,79 @@ def test_production_monitor_runs_the_job():
     from src.schedulers.bg_monitor.monitor import BackgroundMonitor
 
     assert "run_repetition_job" in inspect.getsource(BackgroundMonitor._run_daytime_jobs)
+
+
+class _FakeJamoaStore:
+    def __init__(self, rows):
+        self.rows = rows
+
+    async def recent_messages(self, chat_id, since_ts, limit=300):
+        return [r for r in self.rows if r["created_at"] >= since_ts]
+
+
+class _FakeDB:
+    def __init__(self, rows):
+        self.rows, self.sql = rows, []
+
+    async def execute(self, sql, params=None):
+        self.sql.append((sql, params))
+        return self.rows
+
+
+def test_team_sources_read_members_and_tasks_only():
+    from src.services.core.systematizer import collector
+
+    now = datetime.now(timezone.utc)
+    ts = int((now - timedelta(days=1)).timestamp())
+    store = _FakeJamoaStore([
+        {"user_name": "Ali", "text": "Hisobotni Sheetsga yozdim +998 90 111 22 33", "role": "azo", "created_at": ts},
+        {"user_name": "Oisha", "text": "Bot javobi", "role": "bot", "created_at": ts},
+    ])
+    local = (now - timedelta(days=1)).astimezone(collector._tashkent()).strftime("%Y-%m-%d %H:%M:%S")
+    db = _FakeDB([{"title": "KP tayyorlash", "description": "Mijoz uchun", "created_at": local}])
+    rows = asyncio.run(collector.collect_team_sources(db=db, store=store, group_id=-100))
+    assert [(r["chat"], r["role"]) for r in rows] == [("Jamoa guruhi", "team"), ("Vazifalar", "team")]
+    assert "998 90" not in rows[0]["text"] and rows[1]["text"] == "KP tayyorlash Mijoz uchun"
+
+
+def test_team_sources_fail_soft():
+    from src.services.core.systematizer import collector
+
+    class Broken:
+        async def recent_messages(self, *a, **k):
+            raise RuntimeError("no table")
+
+        async def execute(self, *a, **k):
+            raise RuntimeError("no table")
+
+    assert asyncio.run(collector.collect_team_sources(db=Broken(), store=Broken(), group_id=-100)) == []
+
+
+def test_team_transcript_feeds_the_single_detector(tmp_path, monkeypatch):
+    monkeypatch.setattr(ra, "_staff_ids", lambda: set())
+    now = datetime.now(timezone.utc)
+
+    async def team(*a, **k):
+        return [{"text": "Kunlik lidlar hisobotini Sheetsga qoʻlda koʻchirdim", "role": "team",
+                 "chat": "Jamoa guruhi", "date": now - timedelta(days=d, minutes=d), "sender_id": None,
+                 "source": "oisha"} for d in range(1, 4)]
+
+    monkeypatch.setattr(ra, "collect_team_sources", team)
+    bot = FakeBot()
+    n = asyncio.run(ra.run_repetition_advisor(FakeClient([]), bot, FakeRouter(GOOD),
+                                              ra.ProposalStore(tmp_path / "s.json"),
+                                              obs_store=ra_obs_store(tmp_path), now=datetime(2026, 12, 1, 10, 30)))
+    assert n == 1 and bot.sent[0][0] == ra.DEFAULT_GROUP_ID
+
+
+def ra_obs_store(tmp_path):
+    from src.services.core.systematizer.observations import ObservationStore
+
+    return ObservationStore(tmp_path / "o.jsonl")
+
+
+def test_only_one_repetition_detector_is_scheduled():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[1] / "src/bootstrap/orchestration/schedulers.py").read_text()
+    assert "start_repeat_work_loop" not in src and "repeat_work_scheduler" not in src

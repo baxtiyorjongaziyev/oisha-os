@@ -96,3 +96,69 @@ async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
     if skipped:
         logger.warning("[REPETITION] %d dialog(s) could not be read; results may be incomplete", skipped)
     return out
+
+
+def _local_dt(value: Any) -> datetime | None:
+    """tasks.created_at is stored as naive Tashkent local time ("%Y-%m-%d %H:%M:%S")."""
+    from zoneinfo import ZoneInfo
+
+    if isinstance(value, datetime):
+        dt = value
+    elif isinstance(value, str) and value:
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=ZoneInfo("Asia/Tashkent"))
+
+
+async def collect_team_sources(days: int = 7, db: Any = None, store: Any = None,
+                               group_id: int | None = None) -> list[dict]:
+    """Team-side sources (merged from the former repeat_work detector):
+
+    - jamoa_xabarlar: the team group transcript, members only (role "azo");
+    - tasks: titles/descriptions of tasks created in the window.
+    Each source is fail-soft: a missing table or config yields no rows, never an error.
+    """
+    from src.services.core.systematizer.observations import redact
+
+    since = datetime.now(timezone.utc) - timedelta(days=days)
+    out: list[dict] = []
+    try:
+        from src.services.core.jamoa_ritm.config import load_config
+        from src.services.core.jamoa_ritm.store import ROLE_MEMBER, JamoaStore
+
+        gid = group_id or load_config().group_id
+        if gid:
+            rows = await (store or JamoaStore()).recent_messages(int(gid), int(since.timestamp()), limit=2000)
+            for r in rows:
+                if r.get("role") == ROLE_MEMBER and r.get("text"):
+                    out.append({"text": redact(r["text"]), "role": "team", "chat": "Jamoa guruhi",
+                                "date": datetime.fromtimestamp(int(r["created_at"]), tz=timezone.utc),
+                                "sender_id": None, "source": "oisha"})
+    except Exception as exc:
+        logger.warning("[REPETITION] team transcript unavailable: %s", type(exc).__name__)
+    try:
+        if db is None:
+            from src.database_pool import db_pool as db
+        local_since = since.astimezone(_tashkent()).strftime("%Y-%m-%d %H:%M:%S")
+        rows = await db.execute("SELECT title, description, created_at FROM tasks WHERE created_at >= ?",
+                                [local_since])
+        for r in rows or []:
+            get = r.get if hasattr(r, "get") else (lambda k, _r=r: None)
+            text = " ".join(str(get(k) or "") for k in ("title", "description")).strip()
+            when = _local_dt(get("created_at"))
+            if text and when:
+                out.append({"text": redact(text), "role": "team", "chat": "Vazifalar",
+                            "date": when, "sender_id": None, "source": "oisha"})
+    except Exception as exc:
+        logger.warning("[REPETITION] tasks table unavailable: %s", type(exc).__name__)
+    return out
+
+
+def _tashkent():
+    from zoneinfo import ZoneInfo
+
+    return ZoneInfo("Asia/Tashkent")
