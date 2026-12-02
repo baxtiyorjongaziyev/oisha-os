@@ -345,6 +345,7 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
   `G="$(git rev-parse --path-format=absolute --git-common-dir)/../graphify-out/graph.json"`, keyin
   `graphify affected "fayl.py" --graph "$G"` yoki `graphify explain "funksiya" --graph "$G"`.
   `graphify query` va `GRAPH_REPORT.md` koʻp token oladi, faqat keng arxitektura savolida ishlating.
+  `$G` fayli yoki `graphify` boʻlmasa (yangi clone, bulut), graf qurmang, `grep` bilan davom eting.
   Graf eskirishi mumkin: natijani kodda tasdiqlang. Yangilash (LLM tokensiz, ~4 daqiqa): `main` dagi toza
   checkoutda `graphify update . --force`, soʻng `graph.json` ni asosiy checkoutga nusxalang.
 
