@@ -175,6 +175,18 @@ def start_background_schedulers(bot_runtime: Any) -> None:
     except ImportError as exc:
         logger.warning("[JAMOA-RITM] scheduler unavailable: %s", exc)
 
+    try:
+        from src.schedulers.repeat_work_scheduler import start_repeat_work_loop
+        start_repeat_work_loop(bot_runtime)
+    except ImportError as exc:
+        logger.warning("[REPEAT-WORK] scheduler unavailable: %s", exc)
+
+    try:
+        from src.schedulers.team_negotiation_scheduler import start_team_negotiation_loop
+        start_team_negotiation_loop(bot_runtime)
+    except ImportError as exc:
+        logger.warning("[NEGOTIATION] scheduler unavailable: %s", exc)
+
     # Soatlik guruh check-in oʻchirilgan; oʻrniga kunlik "eng muhim ish" kun tartibi.
     try:
         from src.schedulers.daily_priority_checkin import daily_priority_checkin_loop

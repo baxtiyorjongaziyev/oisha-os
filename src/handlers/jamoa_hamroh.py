@@ -130,6 +130,21 @@ class HamrohService:
         return answer
 
 
+async def _negotiation_handled(message: Any, group_id: Optional[int]) -> bool:
+    from src.handlers.team_negotiation_reply import try_handle_reply
+    from src.schedulers.team_negotiation_scheduler import get_negotiator, is_enabled
+
+    bot = getattr(message, "bot", None)
+    if not is_enabled() or bot is None:
+        return False
+    try:
+        negotiator = get_negotiator(bot)
+    except Exception:
+        logger.error("[NEGOTIATION] Negotiator yaratilmadi.", exc_info=True)
+        return False
+    return await try_handle_reply(message, negotiator, group_id)
+
+
 def register_jamoa_hamroh_handlers(
     dispatcher: Any,
     *,
@@ -146,6 +161,8 @@ def register_jamoa_hamroh_handlers(
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:
         await service.observe(event)
+        if await _negotiation_handled(event, cfg.group_id):
+            return None  # muddat kelishuviga javob: Hamroh va boshqalar javob bermaydi
         return await handler(event, data)
 
     async def _addressed(message: Any) -> bool:
