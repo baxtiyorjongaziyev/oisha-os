@@ -14,7 +14,6 @@ DEFAULT_FALLBACK_MODELS = (
     "gemini-3.6-flash",
     "gemini-3.1-flash-lite",
     "gemini-flash-latest",
-    "gemini-2.5-flash-lite",
 )
 
 _MODEL_QUOTA_BLOCKED_UNTIL: dict[str, float] = {}
@@ -87,6 +86,12 @@ def is_transient_error(error: Exception) -> bool:
             "internal",
         )
     )
+
+
+def is_model_not_found_error(error: Exception) -> bool:
+    """Google yopgan yoki shu API versiyasida yoʻq model (404)."""
+    text = str(error).lower()
+    return "404" in text and ("not_found" in text or "not found" in text)
 
 
 def model_candidates(

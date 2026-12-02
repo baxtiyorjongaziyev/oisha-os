@@ -50,7 +50,7 @@ async def _gemini_call(prompt: str) -> str:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY environment variable yo'q")
     client = genai.Client(api_key=api_key)
-    model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-2.5-flash")
+    model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-3.8-flash")
     if model_name.startswith("models/"):
         model_name = model_name.replace("models/", "", 1)
     loop = asyncio.get_event_loop()

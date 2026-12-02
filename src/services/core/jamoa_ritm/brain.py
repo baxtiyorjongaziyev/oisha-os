@@ -47,17 +47,36 @@ _TRANSCRIPT_LINE_RE = re.compile(
 )
 
 
+_PROMPT_ECHO_RE = re.compile(
+    r"(Boshqa shaxs nomidan|Suhbat davomini|Javobingizni (shaxsiy chatga|shu guruhga)|"
+    r"Koʻrsatma:|Guruhdagi oxirgi suhbat|senga murojaat qildi)",
+    re.IGNORECASE,
+)
+_ROLE_PREFIX_RE = re.compile(r"^(?:Javob:\s*)?(?:Oisha(?: \(ritm\))?|Hamroh):\s*", re.IGNORECASE)
+
+
 def _sanitize_hamroh_reply(text: str) -> str:
-    """LLM transkript formatini davom ettirib soxta suhbat toʻqishini tozalaydi."""
+    """LLM transkript davomi, prompt aks-sadosi va takrorlarini tozalaydi."""
     lines = (text or "").strip().splitlines()
     clean_lines: list[str] = []
+    seen: set[str] = set()
     for line in lines:
         stripped = line.strip()
         if _TRANSCRIPT_LINE_RE.match(stripped):
             # Model transkript davomini simulyatsiya qilishni boshladi, shu yerdan toʻxtatamiz
             logger.warning("[HAMROH] Transcript continuation detected and trimmed: %s", stripped[:60])
             break
-        clean_lines.append(line)
+        if _PROMPT_ECHO_RE.search(stripped):
+            # Model koʻrsatmani qaytarib yozmoqda — javob ishonchsiz, shu yerdan kesamiz
+            logger.warning("[HAMROH] Prompt echo detected and trimmed: %s", stripped[:60])
+            break
+        stripped = _ROLE_PREFIX_RE.sub("", stripped)
+        key = " ".join(stripped.lower().split())
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        clean_lines.append(stripped if stripped != line.strip() else line)
     return "\n".join(clean_lines).strip()
 
 

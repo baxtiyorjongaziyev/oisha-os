@@ -18,6 +18,7 @@ from src.services.core.jamoa_ritm.brain import HamrohBrain
 from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
 from src.services.core.jamoa_ritm.guard import ReplyLimiter, extract_question, is_addressed
 from src.services.core.jamoa_ritm.store import ROLE_HAMROH, ROLE_MEMBER, JamoaStore
+from src.services.core.jamoa_ritm.texts import REPLY_HINT as _RITM_PROMPT_MARK
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,15 @@ class HamrohService:
         me = await message.bot.me()
         reply = getattr(message, "reply_to_message", None)
         reply_user = getattr(reply, "from_user", None) if reply is not None else None
+        text = _text_of(message)
+        if (
+            reply_user is not None
+            and getattr(reply_user, "id", None) == getattr(me, "id", None)
+            and _RITM_PROMPT_MARK in (_text_of(reply) or "")
+            and f"@{getattr(me, 'username', '') or ''}".lower() not in text.lower()
+        ):
+            # Ritm savoliga (ertalab/kechki) reply — bu hisobot, Hamroh javob bermaydi
+            return False
         return is_addressed(
             _text_of(message),
             bot_username=getattr(me, "username", None),

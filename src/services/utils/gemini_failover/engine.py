@@ -11,6 +11,7 @@ from src.services.utils.gemini_failover.models import (
     _maybe_await,
     _model_quota_cooling_down,
     _pause_model_for_quota,
+    is_model_not_found_error,
     is_quota_error,
     is_transient_error,
     model_candidates,
@@ -55,7 +56,7 @@ async def generate_content_with_fallback(
             last_error = exc
             if is_quota_error(exc):
                 _pause_model_for_quota(model, exc)
-            if not is_transient_error(exc):
+            if not (is_transient_error(exc) or is_model_not_found_error(exc)):
                 raise
             logger.warning(
                 "%s model=%s unavailable (%s); trying fallback",
