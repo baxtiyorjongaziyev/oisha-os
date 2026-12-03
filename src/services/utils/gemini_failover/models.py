@@ -91,7 +91,9 @@ def is_transient_error(error: Exception) -> bool:
 def is_model_not_found_error(error: Exception) -> bool:
     """Google yopgan yoki shu API versiyasida yoʻq model (404)."""
     text = str(error).lower()
-    return "404" in text and ("not_found" in text or "not found" in text)
+    # Yoʻq fayl ham 404 beradi; unda boshqa model yordam bermaydi
+    names_model = "models/" in text or "this model" in text
+    return names_model and "404" in text and ("not_found" in text or "not found" in text)
 
 
 def model_candidates(

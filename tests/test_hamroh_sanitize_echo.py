@@ -17,3 +17,8 @@ def test_pure_echo_becomes_empty():
 def test_duplicate_lines_and_role_prefix_removed():
     raw = "Oisha: Yaxshi ish!\nYaxshi ish!\nDavom eting."
     assert _sanitize_hamroh_reply(raw) == "Yaxshi ish!\nDavom eting."
+
+
+def test_valid_answer_with_similar_words_is_kept():
+    raw = "Suhbat davomini ertaga koʻramiz.\nMijozga boshqa shaxs nomidan yozmang."
+    assert _sanitize_hamroh_reply(raw) == raw

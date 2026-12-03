@@ -48,8 +48,9 @@ _TRANSCRIPT_LINE_RE = re.compile(
 
 
 _PROMPT_ECHO_RE = re.compile(
-    r"(Boshqa shaxs nomidan|Suhbat davomini|Javobingizni (shaxsiy chatga|shu guruhga)|"
-    r"Koʻrsatma:|Guruhdagi oxirgi suhbat|senga murojaat qildi)",
+    r"(Boshqa shaxs nomidan javob yozma|Suhbat davomini yoki boshqa xodimlar|"
+    r"Javobingizni (shaxsiy chatga yuboring|shu guruhga oddiy xabar)|"
+    r"^Koʻrsatma: Faqat oʻzingning|^Guruhdagi oxirgi suhbat:|senga murojaat qildi:)",
     re.IGNORECASE,
 )
 _ROLE_PREFIX_RE = re.compile(r"^(?:Javob:\s*)?(?:Oisha(?: \(ritm\))?|Hamroh):\s*", re.IGNORECASE)
