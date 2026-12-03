@@ -182,3 +182,9 @@ data/brain_digest_state.txt
 # Media downloads (video reels, ad creatives)
 media/
 data/telegram_history_digest.md
+
+# Graphify local runtime & cache (machine-specific; keep .graphify_root tracked)
+graphify-out/cache/
+graphify-out/.graphify_*
+!graphify-out/.graphify_root
+graphify-out/graph.html
