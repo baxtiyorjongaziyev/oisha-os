@@ -272,8 +272,7 @@ async def _handle(message: Any, principal: Principal) -> dict | None:
         return _rpc(rid, _tool_text({"error": "source_unavailable", "source": source}, error=True))
 
 
-@router.post("")
-async def agency_mcp(request: Request, principal: Principal = _MCP_AUTH):
+async def _serve(request: Request, principal: Principal, handler):
     _RATE_LIMITER.check(f"agency-mcp:{principal.subject}")
     body = await request.body()
     if len(body) > _MAX_REQUEST_BYTES:
@@ -284,5 +283,40 @@ async def agency_mcp(request: Request, principal: Principal = _MCP_AUTH):
         return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
     if not isinstance(message, dict):
         return JSONResponse(_error(None, -32600, "Invalid Request"), status_code=400)
-    response = await _handle(message, principal)
+    response = await handler(message, principal)
     return JSONResponse(response) if response is not None else Response(status_code=202)
+
+
+@router.post("")
+async def agency_mcp(request: Request, principal: Principal = _MCP_AUTH):
+    return await _serve(request, principal, _handle)
+
+
+async def _unified(message: dict, principal: Principal):
+    from src.api.routes.tg_connect_routes import _me, _ready_db
+    from src.services.core.tg_connect import mcp_server, write_ops
+
+    method = message.get("method")
+    params = message.get("params", {})
+    can_connect = principal.subject.isdigit() and has_permission(principal, Permission.TELEGRAM_CONNECT_SELF)
+    can_write = has_permission(principal, Permission.MCP_WRITE)
+    tools = [tool for tool in mcp_server.TOOLS if can_connect and (can_write or tool["name"] not in write_ops.KINDS)]
+    if method == "tools/call" and isinstance(params, dict) and params.get("name") in [tool["name"] for tool in tools]:
+        if message.get("jsonrpc") != "2.0" or "id" not in message or not isinstance(params.get("arguments", {}), dict):
+            return await _handle(message, principal)
+        db = await _ready_db()
+        tg, _ = await _me(db, principal)
+        return await mcp_server.handle(db, tg, message, require_approval=True)
+    result = await _handle(message, principal)
+    if result and "result" in result:
+        if method == "tools/list":
+            result["result"]["tools"] = [*_TOOL_LIST, *tools]
+        elif method == "initialize":
+            result["result"]["serverInfo"]["name"] = "oisha"
+            result["result"]["instructions"] = "Business data and personal Telegram tools according to your permissions. Telegram writes require approval."
+    return result
+
+
+@router.post("/unified")
+async def unified_mcp(request: Request, principal: Principal = _MCP_AUTH):
+    return await _serve(request, principal, _unified)
