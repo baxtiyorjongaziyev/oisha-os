@@ -86,6 +86,27 @@ async def enrich_contact_phone_from_context(
         crm, cached=cached, amo_chat_id=amo_chat_id, username=username
     )
     if not contact_id:
+        if not dry_run and hasattr(crm, "link_contact_to_lead_async") and hasattr(crm, "create_contact"):
+            from src.database_pool import db_pool
+            from src.services.core.crm.phone_hunter.amo_binder import (
+                bind_phone_to_lead,
+                find_sender_open_deal,
+            )
+
+            found_lid = lead_id or (
+                await find_sender_open_deal(
+                    crm, sender_id=peer_id, username=username, sender_name=client_name,
+                    db_pool=db_pool, bridge_store=store,
+                )
+            )[0]
+            if found_lid:
+                bound = await bind_phone_to_lead(
+                    crm, lead_id=int(found_lid), phone=f"+{norm}", person_name=client_name,
+                    source=f"tg_bridge:{phone_source}", sender_id=peer_id, username=username,
+                    db_pool=db_pool, bridge_store=store,
+                )
+                if bound.ok:
+                    return True, bound.contact_id, bound.lead_id
         return False, None, None
 
     if hasattr(crm, "get_contact_details_async"):

@@ -213,6 +213,12 @@ def start_background_schedulers(bot_runtime: Any) -> None:
         logger.warning("COCKPIT AUTOPILOT scheduler unavailable: %s", exc)
 
     try:
+        from src.schedulers.missing_phone_scheduler import missing_phone_hunter_loop
+        asyncio.create_task(missing_phone_hunter_loop(bot_runtime), name="missing_phone_hunter_loop")
+    except ImportError as exc:
+        logger.warning("[PHONE-HUNTER] scheduler unavailable: %s", exc)
+
+    try:
         from src.handlers.metasell_menu import configure_telegram_menu_button
         asyncio.create_task(configure_telegram_menu_button(), name="configure_telegram_menu_button")
     except (ImportError, RuntimeError, OSError) as exc:
