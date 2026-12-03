@@ -251,3 +251,20 @@ def test_approval_text_shows_full_message():
     assert long in write_ops.describe("send_message", p, {})
     with pytest.raises(write_ops.WriteError):
         write_ops.validate("send_message", {"chat_id": 1, "text": "y" * 3501})
+
+def test_browser_navigation_help_preserves_mcp_get():
+    from src.api.routes import tg_connect_mcp
+
+    app = FastAPI()
+    app.include_router(tg_connect_mcp.router)
+    client = TestClient(app)
+    for path in ("/api/connect/mcp", "/api/connect/mcp/synthetic-token"):
+        page = client.get(path, headers={"Accept": "text/html"})
+        assert page.status_code == 200
+        assert "MCP server" in page.text
+        assert "synthetic-token" not in page.text
+        assert page.headers["cache-control"] == "no-store"
+        assert page.headers["referrer-policy"] == "no-referrer"
+        probe = client.get(path, headers={"Accept": "text/event-stream"})
+        assert probe.status_code == 405
+        assert probe.headers["allow"] == "POST"

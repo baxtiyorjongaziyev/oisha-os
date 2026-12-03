@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.routes.attendance_routes import _RateLimiter
 from src.api.routes.tg_connect_routes import _ready_db
@@ -59,6 +59,17 @@ async def mcp_path(token: str, request: Request):
 
 @router.get("")
 @router.get("/{token}")
-async def mcp_get():
-    # Server-initiated SSE oqimi yoʻq (holatsiz server).
-    return Response(status_code=405, headers={"Allow": "POST"})
+async def mcp_get(request: Request):
+    # Browser navigation gets help; MCP SSE probes retain the protocol response.
+    headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+               "X-Content-Type-Options": "nosniff"}
+    if "text/html" in request.headers.get("accept", ""):
+        return HTMLResponse(
+            "<!doctype html><html lang=uz><meta charset=utf-8>"
+            "<meta name=viewport content=width=device-width,initial-scale=1>"
+            "<title>Oisha MCP</title><h1>Oisha MCP ulanish manzili</h1>"
+            "<p>Bu manzilni ilovangizdagi MCP server ulash maydoniga kiriting.</p>"
+            "<p>MCP sorovlari POST orqali yuboriladi.</p></html>",
+            headers=headers,
+        )
+    return Response(status_code=405, headers={**headers, "Allow": "POST"})
