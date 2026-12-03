@@ -1,0 +1,7 @@
+# Graf faqat mahsulot kodi uchun: skill nusxalari va hujjatlar natijani ifloslantiradi.
+.agents/
+.claude/
+.gemini/
+.github/
+.Jules/
+*.md

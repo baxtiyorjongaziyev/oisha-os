@@ -340,6 +340,15 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
   on recent work before starting.
 - **Skills:** Telegram community/networking lidlarini CRM va Obsidianga sinxronlashda `.agents/skills/community-lead-sync/SKILL.md` hamda O'zbekiston soliq hisobotlari (JShDS 11101_20, Aylanma 10104_36, solishtirma va qaytarish) bo'yicha `.agents/skills/soliq-ops/SKILL.md` dan foydalaning.
 
+- **Kod grafi (graphify):** "buni nima chaqiradi", "oʻzgartirsam nima buziladi" savollarida avval graf,
+  aniq matn yoki fayl qidirishda `grep`. Graf faqat asosiy checkoutda turadi, worktree dan ham shu yoʻl ishlaydi:
+  `G="$(git rev-parse --path-format=absolute --git-common-dir)/../graphify-out/graph.json"`, keyin
+  `graphify affected "fayl.py" --graph "$G"` yoki `graphify explain "funksiya" --graph "$G"`.
+  `graphify query` va `GRAPH_REPORT.md` koʻp token oladi, faqat keng arxitektura savolida ishlating.
+  `$G` fayli yoki `graphify` boʻlmasa (yangi clone, bulut), graf qurmang, `grep` bilan davom eting.
+  Graf eskirishi mumkin: natijani kodda tasdiqlang. Yangilash (LLM tokensiz, ~4 daqiqa): `main` dagi toza
+  checkoutda `graphify update . --force`, soʻng `graph.json` ni asosiy checkoutga nusxalang.
+
 ## VS Code: uch agent
 
 Ish boshida `AGENTS.md`, `docs/oisha-prd.md` va `docs/agents/three-agent-workflow.md` ni o'qing. Bir checkoutda bitta implementer yozadi; reviewer va analyst shu fayllarga yozmaydi.
