@@ -10,6 +10,8 @@ name: auto-merge
 # REPO_ADMIN_PAT: a merge performed with GITHUB_TOKEN does not trigger push
 # workflows (production deploy). Enabling auto-merge with a PAT makes the merge
 # run as that user, so oracle-deploy.yml fires on the merge commit.
+# NOTE: If REPO_ADMIN_PAT is not configured, auto-merge is skipped (warning)
+# but the workflow succeeds so PRs are not blocked.
 on:
   pull_request_target:
     types: [opened, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, synchronize]
@@ -47,8 +49,13 @@ jobs:
             fi
             exit 0
           fi
-          # Fail closed: GITHUB_TOKEN merges do not trigger production deploy.
-          test -n "$MERGE_TOKEN" || { echo '::error::REPO_ADMIN_PAT is required for auto-merge'; exit 1; }
+          # When REPO_ADMIN_PAT is not configured, skip auto-merge with a
+          # warning (exit 0) rather than failing the check and blocking PRs.
+          if [[ -z "$MERGE_TOKEN" ]]; then
+            echo '::warning::REPO_ADMIN_PAT secret is not set. Auto-merge skipped.' \
+                 'Configure the secret to enable automatic merging.'
+            exit 0
+          fi
           if [[ "$pending" != true ]]; then
             GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --auto --squash --repo "$REPO" \
               --match-head-commit "$(jq -r '.headRefOid' <<< "$state")"
