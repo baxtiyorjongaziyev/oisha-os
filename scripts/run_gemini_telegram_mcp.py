@@ -1,7 +1,7 @@
 """OAuth-protected Gemini access to the sales Task topic."""
 
 import argparse
-import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -42,6 +42,12 @@ GOOGLE_CALLBACKS = {
 }
 
 
+def _lookup_key(key):
+    # Keys are high-entropy random tokens / client IDs, not user passwords;
+    # a keyed digest is enough to avoid storing them in plaintext.
+    return hmac.new(b"oisha-gemini-oauth-store", key.encode(), "sha256").hexdigest()
+
+
 def valid_callback(uri):
     parts = urlsplit(str(uri))
     return (parts.scheme == "https" and parts.netloc in GOOGLE_CALLBACKS
@@ -74,13 +80,13 @@ class OAuthStore:
         now = int(time.time())
         conn.execute("DELETE FROM oauth WHERE expires <= ?", (now,))
         conn.execute("INSERT INTO oauth VALUES (?, ?, ?, ?)",
-                     (kind, hashlib.sha256(key.encode()).hexdigest(), json.dumps(value), now + ttl))
+                     (kind, _lookup_key(key), json.dumps(value), now + ttl))
 
     def read(self, kind, key, *, consume=False, conn=None):
         if conn is None:
             with self.db() as connection:
                 return self.read(kind, key, consume=consume, conn=connection)
-        args = (kind, hashlib.sha256(key.encode()).hexdigest(), int(time.time()))
+        args = (kind, _lookup_key(key), int(time.time()))
         if consume:
             row = conn.execute(
                 "DELETE FROM oauth WHERE kind = ? AND key = ? AND expires > ? RETURNING value", args
