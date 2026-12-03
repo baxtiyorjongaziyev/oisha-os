@@ -3249,3 +3249,15 @@ ext (Alerts #280, #279, #278 - critical/high): pnpm-workspace.yaml va salescoach
 - **Oʻzgargan fayllar:** `src/api/routes/tg_media.py`, `src/services/core/crm/tg_amo_bridge/{media.py,inbound.py,outbound.py}`, `src/api/security.py`, `src/services/core/crm/drive_oauth_onboarding.py`, `deploy/nginx-oisha.conf`, `docs/agents/state-and-history.md`, `tests/test_tg_amo_media.py`, `docs/agents/handoff-log.md`.
 - **Hetzner jonli tekshiruvi:** `oisha.jonbranding.uz` A-record → `2.29.198.0`, Letʻs Encrypt ECDSA TLS (2027-02-14 gacha), `/etc/nginx/sites-available/oisha.conf` da `client_max_body_size 55m` va alohida `location ^~ /tg-media/` (`proxy_buffering off`, `proxy_read_timeout 300s`) qoʻshildi va `nginx -t && systemctl reload nginx` oʻtdi; `/readyz` `200 OK` (`ready: true`).
 - **Qolgan ish / Owner harakati:** Google Drive 5 TB shaxsiy akkaunt OAuth ruxsatini bir marta tasdiqlash (`gdrive_oauth_token.json` Hetzner `/home/deploy/oisha-os/data/` ga oʻrnatish), keyin `GDRIVE_AUTH_MODE=oauth` + `TG_AMO_MEDIA_ENABLED=1` yoqib amoCRMʻdan bitta sinov fayl yuborish va `journalctl` da `[TG-AMO] outbound shape` ni tasdiqlash.
+
+## 2026-12-03 — Antigravity — Graphify kod bazasi xaritasi va barcha agentlar uchun token-tejash qoidasi (`graphify_token_efficiency`)
+- **Sabab:** Eski `graphify-out/GRAPH_REPORT.md` `19c67fb8` (2026-07-02) da qolib 1,803 ta commit orqada edi va `graphify-out/graph.json` `.gitignore` (`*.json`) sababli mavjud emasdi, natijada `graphify query` ishlamayotgan edi.
+- **Oʻzgargan fayllar:** `.graphifyignore`, `graphify-out/GRAPH_REPORT.md`, `graphify-out/manifest.json`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/handoff-log.md` (lokal gitignored: `graphify-out/graph.json`, `graphify-out/cache/`).
+- **Bajarilgan ish:**
+  1. `.graphifyignore` qoʻshildi (`.agents/`, `.claude/`, `.codex/`, `docs/`, `prototypes/`, `patches/`, `data/`, `*.md`, `*.txt`, `*.pdf`, rasmlar chiqarib tashlandi) — graf faqat kod va konfiguratsiya uchun **0 LLM token** bilan yangilanadi.
+  2. AST-graf qayta qurildi: **2,359 ta fayl** (~993,638 soʻz, shundan 2,342 ta kod fayli) → **26,793 node**, **63,992 edge**, **916 community**.
+  3. `AGENTS.md` (14-qoida) va `CLAUDE.md` ga barcha AI agentlar (Claude, Codex, Antigravity) uchun `graphify query` / `graphify path` va `graphify update .` qoidalari kiritildi, hamda har bir agent oʻz ishini `docs/agents/handoff-log.md` ga yozishi **shart va majburiy** etib kuchaytirildi (6-qoida va `CLAUDE.md`).
+- **Tekshiruv dalillari:**
+  - `graphify query "NegotiationEngine" --budget 800`: muvaffaqiyatli ishladi (57 ta bogʻliq tugundan top-30 tasini aniq fayl va qator bilan qaytardi).
+  - Graph health check: `missing_endpoint_edges: 0`, `unverified_code_nodes: 0` (5 ta `.sql` fayl `tree_sitter_sql` yoʻqligi sabab oʻtkazildi).
+- **Qolgan ish / Eslatma:** `graphify-out/graph.json` `.gitignore` dagi `*.json` qoidasi tufayli git’ga kirmaydi; yangi worktree/checkout da bir marta `0` tokenli AST build/update qilish kifoya.
