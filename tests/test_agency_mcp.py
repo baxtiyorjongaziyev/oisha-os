@@ -153,3 +153,14 @@ def test_stateless_handshake_and_get_not_supported(monkeypatch):
     response = client.post("/api/agency-mcp", json=_rpc("initialize"))
     assert response.json()["result"]["protocolVersion"] == "2025-06-18"
     assert client.get("/api/agency-mcp").status_code == 405
+
+
+def test_unified_tools_require_personal_identity(monkeypatch):
+    owner = Principal(subject="123", role=Role.OWNER, auth_type="session")
+    client = _app_with_principal(monkeypatch, owner)
+    tools = client.post("/api/agency-mcp/unified", json=_rpc("tools/list")).json()["result"]["tools"]
+    assert {"read_business_source", "read_chat", "send_message"} <= {t["name"] for t in tools}
+    svc = Principal(subject="agency", role=Role.SERVICE, auth_type="bearer", scopes=frozenset({"mcp:read"}))
+    client = _app_with_principal(monkeypatch, svc)
+    result = client.post("/api/agency-mcp/unified", json=_rpc("tools/call", {"name": "send_message"}))
+    assert result.json()["error"]["code"] == -32602
