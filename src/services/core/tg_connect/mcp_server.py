@@ -103,26 +103,26 @@ async def _allowed_chat(db, tg: int, chat_id: Any) -> dict:
     raise ToolError("chat not allowed: the manager has not shared this chat with Oisha")
 
 
-async def _write(db, tg: int, name: str, args: dict, notify, executor) -> Any:
+async def _write(db, tg: int, name: str, args: dict, notify, executor, require_approval=False) -> Any:
     try:
         payload = write_ops.validate(name, args)
     except write_ops.WriteError as e:
         raise ToolError(str(e))
     targets = [await _allowed_chat(db, tg, cid) for cid in write_ops.chats_of(name, payload)]
-    autonomous = all(c.get("autonomous") for c in targets)
+    autonomous = not require_approval and all(c.get("autonomous") for c in targets)
     titles = {c["id"]: c["title"] for c in targets}
     kw = {"notify": notify} if notify else {}
     return await actions.submit(db, tg, name, payload, autonomous=autonomous, titles=titles,
                                 executor=executor or write_ops.execute, **kw)
 
 
-async def _call(db, tg: int, name: str, args: dict, reader: Reader, notify=None, executor=None) -> Any:
+async def _call(db, tg: int, name: str, args: dict, reader: Reader, notify=None, executor=None, require_approval=False) -> Any:
     if name == "list_chats":
         await store.audit(db, tg, "mcp_list_chats", "mcp")
         everything = await store.all_chats(db, tg)
         return [c for c in await store.chats(db, tg) if c["allowed"] or everything]
     if name in write_ops.KINDS:
-        return await _write(db, tg, name, args, notify, executor)
+        return await _write(db, tg, name, args, notify, executor, require_approval)
     if name == "get_action_status":
         res = await actions.get(db, tg, int(args.get("action_id") or 0))
         if res is None:
@@ -144,7 +144,7 @@ async def _call(db, tg: int, name: str, args: dict, reader: Reader, notify=None,
 
 
 async def handle(db, tg: int, msg: Any, reader: Optional[Reader] = None,
-                 notify=None, executor=None) -> Optional[dict]:
+                 notify=None, executor=None, *, require_approval=False) -> Optional[dict]:
     """Bitta JSON-RPC xabarini qayta ishlaydi; notification uchun ``None``."""
     if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
         return _err(None, -32600, "Invalid Request")
@@ -161,7 +161,7 @@ async def handle(db, tg: int, msg: Any, reader: Optional[Reader] = None,
     if method == "tools/call":
         try:
             data = await _call(db, tg, str(params.get("name")), params.get("arguments") or {},
-                               reader or session_ops.read_messages, notify, executor)
+                               reader or session_ops.read_messages, notify, executor, require_approval)
         except ToolError as e:
             return _ok(rid, _text({"error": str(e)}, is_error=True))
         except Exception as e:  # noqa: BLE001 - Telegram xatosi matni tashqariga chiqarilmaydi
