@@ -32,13 +32,11 @@ async def parse_receipt_image(client: Any, image_path: str) -> Optional[dict]:
 
     try:
         upload = client.files.upload(path=image_path)
-        fallbacks = ("gemini-1.5-flash", "gemini-1.5-pro")
         response, model = await generate_content_with_fallback(
             client=client,
             primary_model=getattr(settings, "GEMINI_VISION_MODEL", None) or settings.GEMINI_CALL_MODEL,
             contents=[system_prompt, upload],
             env_name="GEMINI_VISION_FALLBACK_MODELS",
-            extra_models=fallbacks,
             log_prefix="[HISOBCHI-VISION]",
         )
         if response and response.text:

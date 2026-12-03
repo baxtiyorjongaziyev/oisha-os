@@ -401,3 +401,16 @@ def test_free_ai_router_repetition_trim():
     cleaned = _clean_llm_text(repeated)
     assert "foydalanilsa" in cleaned
     assert cleaned.count("foydalanilsa") < 3
+
+
+async def test_reply_to_ritm_prompt_is_report_not_question():
+    from src.services.core.jamoa_ritm.texts import REPLY_HINT
+
+    service = HamrohService(make_cfg(), JamoaStore(FakeDB()), make_brain(), quiet_check=lambda: False)
+    bot_user = SimpleNamespace(id=999)
+    ritm = SimpleNamespace(from_user=bot_user, text=f"Kun yakunlanmoqda.\n\n{REPLY_HINT}", caption=None)
+    answer = SimpleNamespace(from_user=bot_user, text="Payshanba kuni.", caption=None)
+
+    assert not await service.is_for_me(make_message("Bugun uchrashuv oʻtdi", reply_to=ritm)[0])
+    assert await service.is_for_me(make_message("@jonairobot yordam kerak", reply_to=ritm)[0])
+    assert await service.is_for_me(make_message("Nega?", reply_to=answer)[0])

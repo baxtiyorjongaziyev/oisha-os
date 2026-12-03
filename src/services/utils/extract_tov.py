@@ -17,7 +17,7 @@ SESSION_NAME = "userbot_session"
 
 # Configure Gemini with modern SDK
 client_ai = genai.Client(api_key=settings.GEMINI_API_KEY.get_secret_value())
-model_name = getattr(settings, "GEMINI_CALL_MODEL", "gemini-2.5-flash")
+model_name = getattr(settings, "GEMINI_CALL_MODEL", "gemini-3.8-flash")
 
 # Business Folders/Folders to Study Tone of Voice
 TARGET_FOLDERS = [

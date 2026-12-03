@@ -123,7 +123,7 @@ class Customer360QueryEngine:
                 client = genai.Client(api_key=self.gemini_api_key)
                 response = await asyncio.to_thread(
                     client.models.generate_content,
-                    model="gemini-2.5-flash",
+                    model="gemini-3.8-flash",
                     contents=f"{SYSTEM_PROMPT_UZ}\n\n{prompt}",
                 )
                 if response and response.text:

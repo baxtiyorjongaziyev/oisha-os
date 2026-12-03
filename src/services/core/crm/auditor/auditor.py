@@ -54,7 +54,7 @@ class CRMContactsAuditor(
         if hasattr(raw_key, "get_secret_value"):
             raw_key = raw_key.get_secret_value()
         self.gemini_key = str(raw_key or "").strip()
-        self.model_name = model_name or os.getenv("GEMINI_CRM_AUDIT_MODEL") or "gemini-2.5-flash"
+        self.model_name = model_name or os.getenv("GEMINI_CRM_AUDIT_MODEL") or "gemini-3.8-flash"
         self.genai_client = None
         if self.gemini_key and genai is not None:
             try:

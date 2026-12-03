@@ -74,9 +74,9 @@ class AppSettings(BaseSettings):
     API_ID: int = 0
     API_HASH: str = ""
     GEMINI_API_KEY: SecretStr = SecretStr("")
-    GEMINI_CALL_MODEL: str = "gemini-2.5-flash"
-    GEMINI_VISION_MODEL: str = "gemini-2.0-flash"
-    FREE_AI_GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_CALL_MODEL: str = "gemini-3.8-flash"
+    GEMINI_VISION_MODEL: str = "gemini-3.8-flash"
+    FREE_AI_GEMINI_MODEL: str = "gemini-3.8-flash"
     GROQ_API_KEY: Optional[SecretStr] = None
     GROQ_TEXT_MODEL: str = "llama-3.3-70b-versatile"
     GROQ_WHISPER_MODEL: str = "whisper-large-v3-turbo"
