@@ -31,8 +31,7 @@
 3. **Pre-flight har PR dan oldin** (pastga qarang). Qizil bo'lsa — PR yo'q.
 4. **git:** commit → push → keyingi agent `pull --rebase`. `main` ga to'g'ridan-to'g'ri push yo'q. PR merge: CI to'liq yashil (barcha checks pass), konflikt yo'q va pre-flight tekshirilgan bo'lsa, AI agentlar (Coordinator) `gh pr merge <pr> --squash` orqali merge qilish vakolatiga ega.
 5. **Kod hajmi:** production fayl ≤ 400 qator, funksiya ≤ 60 qator → `docs/agents/code-standards.md`.
-6. **Handoff majburiy:** ish tugagach `docs/agents/handoff-log.md` OXIRIGA yozing:
-   sana/agent, bajarilgan ish, o'zgargan fayllar, tekshiruv dalili, qolgan ish/bloker.
+6. **Handoff SHART VA MAJBURIY (barcha agentlar: Claude, Codex, Gemini, Jules, Antigravity):** foydalanuvchi eslatishini kutmasdan, har bir bajarilgan ish yakunida `docs/agents/handoff-log.md` OXIRIGA yozing (sana/agent, bajarilgan ish, oʻzgargan fayllar, tekshiruv dalili, qolgan ish/bloker). Handoff yozilmagan ish tugallanmagan hisoblanadi.
 7. **Airtable o'zgarishi** → darhol Obsidian `20-Areas/Airtable_Operatsion_Tizimi_va_Ozgarishlar.md`
    va `brain_log` ga muhrlanadi (Owner qoidasi, 2026-09-15).
 8. **Sirlar hech qayerga yozilmaydi:** token, parol, session string, API key.
@@ -45,6 +44,7 @@
 
 13. **Code Mode (kontekstni asrash — Cloudflare pattern):** koʻp bosqichli API/MCP operatsiyalarida yoki katta maʼlumotlarni tahlil qilishda barcha agentlar (Claude, Codex, Antigravity) xom JSON bilan kontekstni toʻldirmasdan, ixcham skript yozib (`execute`) lokal filtrlaydi va faqat yakuniy natijani oladi. Batafsil: `docs/agents/code-mode.md` va `.agents/skills/code-mode/SKILL.md`.
 14. **24/7 Online Full Automation (hech narsa lokalda qolmasin):** lokalda qolib ketgan kod — ishlamayotgan kod. Har bir yakunlangan oʻzgarish `commit → push → PR → CI yashil → merge → Contabo VPS deploy` zanjiridan oʻtib, online 24/7 ishlashi shart; faqat lokalda qoldirib "tayyor" deyish taqiqlanadi.
+15. **Graphify (kod bazasi xaritasi — token tejash):** arxitektura, chaqiruv zanjiri yoki fayllar bogʻliqligini qidirishda `graphify-out/graph.json` mavjud boʻlsa, barcha agentlar (Claude, Codex, Antigravity) koʻp fayl oʻqishdan oldin `graphify query "<savol>" --budget 1500` yoki `graphify path "<A>" "<B>"` orqali kerakli tugunlarni topadi. Kod oʻzgarganda `graphify update .` (`0` LLM token; `.graphifyignore` faqat kod fayllarini qamrab oladi) bilan yangilanadi.
 
 ## Dalil va tekshiruv (owner, 2026-10-10)
 
