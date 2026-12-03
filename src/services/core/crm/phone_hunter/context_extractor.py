@@ -33,10 +33,16 @@ _LOCAL_PHONE_RE = re.compile(
     r"[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}(?!\d)"
 )
 _INTL_PHONE_RE = re.compile(r"(?<!\d)\+[1-9]\d[\d\s\-()]{7,15}\d(?!\d)")
-_NON_PHONE_PREFIX_RE = re.compile(
-    r"(?:stir|inn|mfo|h/r|hisob|karta|card|summa|narx|chek|id|lead|sdelka|bitim|#)\s*[:=\-]?\s*$",
-    re.IGNORECASE,
+_NON_PHONE_KEYWORDS = (
+    "stir", "inn", "mfo", "h/r", "hisob", "karta", "card", "summa", "narx",
+    "chek", "id", "lead", "sdelka", "bitim", "#",
 )
+
+
+def _looks_like_non_phone_prefix(window: str) -> bool:
+    """True when the text right before a number is a label such as STIR/karta/#."""
+    tail = window.rstrip().rstrip(":=-").rstrip().lower()
+    return tail.endswith(_NON_PHONE_KEYWORDS)
 _PHONE_ASK_RE = re.compile(
     r"(?:telefon|raqam|nomer|aloqa|bogʻlan|bogʼlan|bog\x27lan|qoʻngʻiroq|qongiroq)",
     re.IGNORECASE,
@@ -46,10 +52,18 @@ _THIRD_PARTY_CUE_RE = re.compile(
     r"buxgalter\w*|marketolog\w*|masʼul|masʻul|masul|boshqa\s+loyiha|boshqa\s+mijoz)\b",
     re.IGNORECASE,
 )
-_SELF_ONLY_RE = re.compile(
-    r"^[\s+0-9()\-.,:;]*(?:mening\s+raqamim|raqamim|tel|telefon|nomerim|shu\s+raqam\w*|mana)?[\s+0-9()\-.,:;]*$",
+_SELF_FILLER_RE = re.compile(
+    r"mening raqamim|raqamim|telefon|nomerim|shu raqam\w*|tel|mana",
     re.IGNORECASE,
 )
+_SELF_DIGITS_ONLY_RE = re.compile(r"[\s+0-9()\-.,:;]*")
+
+
+def _is_self_only_text(text: str) -> bool:
+    """True for a bare number message, optionally with a short filler like `raqamim`."""
+    collapsed = " ".join((text or "").split())
+    stripped = _SELF_FILLER_RE.sub("", collapsed, count=1)
+    return _SELF_DIGITS_ONLY_RE.fullmatch(stripped) is not None
 _JSON_OBJ_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
@@ -136,7 +150,7 @@ def extract_candidate_phones(text: str) -> List[str]:
     for pattern in (_EXPLICIT_PHONE_RE, _LOCAL_PHONE_RE, _INTL_PHONE_RE):
         for match in pattern.finditer(scrubbed):
             prefix_window = scrubbed[max(0, match.start() - 24) : match.start()]
-            if _NON_PHONE_PREFIX_RE.search(prefix_window):
+            if _looks_like_non_phone_prefix(prefix_window):
                 continue
             formatted = format_e164_uz(match.group(0))
             if not formatted:
@@ -170,7 +184,7 @@ def _heuristic_classify(
             return None
 
     stripped = (current_text or "").strip()
-    if _SELF_ONLY_RE.match(stripped) and not _THIRD_PARTY_CUE_RE.search(stripped):
+    if _is_self_only_text(stripped) and not _THIRD_PARTY_CUE_RE.search(stripped):
         asked = any(t.role == "manager" and _PHONE_ASK_RE.search(t.text or "") for t in recent_turns[-4:])
         conf = "high" if asked or len(re.sub(r"\D+", "", stripped)) >= 9 else "medium"
         return PhoneOwnership(

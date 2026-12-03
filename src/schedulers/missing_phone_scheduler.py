@@ -77,7 +77,7 @@ async def missing_phone_hunter_loop(bot_runtime: Any = None) -> None:
         try:
             await run_missing_phone_pass_once(bot_runtime=bot_runtime)
         except asyncio.CancelledError:
-            break
+            raise
         except Exception as exc:
             logger.error("[PHONE-HUNTER] Loop xatosi: %s", type(exc).__name__, exc_info=True)
         await asyncio.sleep(interval)

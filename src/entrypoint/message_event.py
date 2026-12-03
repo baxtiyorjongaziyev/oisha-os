@@ -20,6 +20,7 @@ from src.entrypoint.crm_push import (
 )
 
 logger = logging.getLogger("OishaMsgEvent")
+_PHONE_TASKS: set = set()
 
 
 async def _broadcast_incoming_message(event: Any) -> tuple[Any, str, str]:
@@ -247,7 +248,7 @@ async def handle_new_message(event):
             process_dm_phone_event,
         )
         if has_potential_phone_signal(message_text, event.message):
-            asyncio.create_task(
+            phone_task = asyncio.create_task(
                 process_dm_phone_event(
                     event,
                     sender=sender,
@@ -257,6 +258,8 @@ async def handle_new_message(event):
                     client=client,
                 )
             )
+            _PHONE_TASKS.add(phone_task)
+            phone_task.add_done_callback(_PHONE_TASKS.discard)
 
     await _handle_media_and_voice(event, sender, sender_name)
     if not _should_block_private_userbot_reply(event):
