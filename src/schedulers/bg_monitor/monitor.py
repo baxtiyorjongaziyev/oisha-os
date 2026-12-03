@@ -54,6 +54,11 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
         if now.hour == 17 and now.minute == 0:
             await self._job_overdue_nudges(now)
 
+        # Takroriy ishlar → avtomatlashtirish taklifi (10:30, fon vazifasi)
+        from src.schedulers.main_loop.repetition_job import run_repetition_job
+
+        await run_repetition_job(now, self)
+
         if now.hour in [13, 17, 21] and now.minute == 0:
             await self._job_status_notify(now)
 

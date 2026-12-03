@@ -277,6 +277,9 @@ def is_protected_path(path: str) -> bool:
     # Shared lesson ledger uses the same per-bot TASK_REGISTRY_TOKENS bearer guard.
     if normalized == "/api/lessons" or normalized.startswith("/api/lessons/"):
         return False
+    # Observation inbox (Amina/Mr.Jon) uses the same per-bot bearer guard.
+    if normalized == "/api/observations" or normalized.startswith("/api/observations/"):
+        return False
     if "/telephony/webhook" in normalized:
         return False
     if normalized == "/api/moizvonki/webhook":

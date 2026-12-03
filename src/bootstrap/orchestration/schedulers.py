@@ -175,11 +175,9 @@ def start_background_schedulers(bot_runtime: Any) -> None:
     except ImportError as exc:
         logger.warning("[JAMOA-RITM] scheduler unavailable: %s", exc)
 
-    try:
-        from src.schedulers.repeat_work_scheduler import start_repeat_work_loop
-        start_repeat_work_loop(bot_runtime)
-    except ImportError as exc:
-        logger.warning("[REPEAT-WORK] scheduler unavailable: %s", exc)
+    # Takroriy ish detektori: bitta detektor — systematizer/repetition_advisor.py
+    # (BackgroundMonitor orqali, 10:30). Jamoa transkripti va tasks manbalari unga
+    # qoʻshilgan; alohida repeat_work loop olib tashlandi (ikki marta yubormaslik uchun).
 
     try:
         from src.schedulers.team_negotiation_scheduler import start_team_negotiation_loop
