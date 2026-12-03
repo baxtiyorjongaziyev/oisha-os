@@ -63,3 +63,19 @@ Oisha-OS da skill yaratishni avtomatlashtirish uchun `scripts/harness/skill_gene
 ```powershell
 rtk proxy python scripts/harness/skill_generator.py --name "amocrm-dedup" --desc "AmoCRM dublikatlarini tozalash"
 ```
+
+---
+
+## 5. Dalilli saboqlar reestri (Harness² uslubida)
+
+Skill yozishga hali erta boʻlgan kichik saboqlar `.agents/lessons.jsonl` ga yoziladi. Har bir saboq dalilga (PR, CI run, commit, log) tayanishi shart. Saboq birinchi marta `proposed` boʻladi. Ikkinchi, boshqa dalil kelgandagina `adopted` ga oʻtadi va `.agents/LESSONS.md` ga chiqadi. Agentlar ishni boshlashdan oldin shu faylni oʻqiydi.
+
+```bash
+python scripts/harness/lessons.py add --scope crm --rule "..." --evidence "PR#123"
+python scripts/harness/lessons.py list --status adopted
+python scripts/harness/lessons.py render
+```
+
+Sirlar (API kalit, bot token, session string) avtomatik rad etiladi.
+
+Ikki reestr bor: `.agents/lessons.jsonl` — kod yozuvchi agentlar (Claude, Codex) uchun, git'da saqlanadi; `data/lessons.jsonl` — Oisha, Amina va Mr.Jon uchun runtime reestr (`/api/lessons`), serverda turadi. Runtime reestr bilan ishlash: `python scripts/harness/lessons.py --runtime list`.

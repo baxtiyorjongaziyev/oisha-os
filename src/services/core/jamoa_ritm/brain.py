@@ -6,6 +6,7 @@ AI javob bermasa, har bir funksiya xavfsiz zaxira matnini qaytaradi.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, tzinfo
 from typing import Awaitable, Callable, Optional
 
@@ -38,6 +39,46 @@ async def _router_generate(prompt: str, *, system: str, max_tokens: int, tempera
 def _clip(text: str, limit: int = TELEGRAM_LIMIT) -> str:
     text = (text or "").strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+_TRANSCRIPT_LINE_RE = re.compile(
+    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Du|Se|Chor|Pay|Jum|Shan|Yak)\s+\d{1,2}:\d{2}\s+[^:\n]+:",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+_PROMPT_ECHO_RE = re.compile(
+    r"(Boshqa shaxs nomidan javob yozma|Suhbat davomini yoki boshqa xodimlar|"
+    r"Javobingizni (shaxsiy chatga yuboring|shu guruhga oddiy xabar)|"
+    r"^Koʻrsatma: Faqat oʻzingning|^Guruhdagi oxirgi suhbat:|senga murojaat qildi:)",
+    re.IGNORECASE,
+)
+_ROLE_PREFIX_RE = re.compile(r"^(?:Javob:\s*)?(?:Oisha(?: \(ritm\))?|Hamroh):\s*", re.IGNORECASE)
+
+
+def _sanitize_hamroh_reply(text: str) -> str:
+    """LLM transkript davomi, prompt aks-sadosi va takrorlarini tozalaydi."""
+    lines = (text or "").strip().splitlines()
+    clean_lines: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        stripped = line.strip()
+        if _TRANSCRIPT_LINE_RE.match(stripped):
+            # Model transkript davomini simulyatsiya qilishni boshladi, shu yerdan toʻxtatamiz
+            logger.warning("[HAMROH] Transcript continuation detected and trimmed: %s", stripped[:60])
+            break
+        if _PROMPT_ECHO_RE.search(stripped):
+            # Model koʻrsatmani qaytarib yozmoqda — javob ishonchsiz, shu yerdan kesamiz
+            logger.warning("[HAMROH] Prompt echo detected and trimmed: %s", stripped[:60])
+            break
+        stripped = _ROLE_PREFIX_RE.sub("", stripped)
+        key = " ".join(stripped.lower().split())
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        clean_lines.append(stripped if stripped != line.strip() else line)
+    return "\n".join(clean_lines).strip()
 
 
 def format_transcript(messages: list[dict], max_chars: int = 12000, tz: Optional[tzinfo] = None) -> str:
@@ -107,9 +148,13 @@ class HamrohBrain:
 
         prompt = (
             f"Guruhdagi oxirgi suhbat:\n{transcript}\n\n---\n"
-            f"{who}{asker_context} senga murojaat qildi:\n{question.strip()}"
+            f"{who}{asker_context} senga murojaat qildi:\n{question.strip()}\n\n"
+            "Koʻrsatma: Faqat oʻzingning (Oishaning) toʻgʻridan-toʻgʻri javobingni yoz. "
+            "Suhbat davomini yoki boshqa xodimlar dialogini aslo toʻqima."
         )
-        return await self._ask(prompt, max_tokens=600, temperature=0.3) or ANSWER_FALLBACK
+        raw_answer = await self._ask(prompt, max_tokens=600, temperature=0.3)
+        clean = _sanitize_hamroh_reply(raw_answer)
+        return clean or ANSWER_FALLBACK
 
     async def weekly_retro(self, messages: list[dict]) -> str:
         members = [m for m in messages if m.get("role", ROLE_MEMBER) == ROLE_MEMBER]

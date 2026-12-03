@@ -30,18 +30,14 @@ from .executor import (
     execute_pair_decision,
     note_text,
 )
+from .phone_enrichment import _matches_username as _contact_matches_username, enrich_contact_phone_from_context
 from .store import MessageStore
+from ..privacy_exclusions import is_private_contact, is_private_merge
 
 logger = logging.getLogger("TgAmoBridge.automerge")
 
-__all__ = [
-    "LinkOutcome",
-    "MERGED_SOURCE_TAG",
-    "MERGED_TARGET_TAG",
-    "REVIEW_CONFLICT_TAG",
-    "TelegramDealAutoMerger",
-    "_note_text",
-]
+__all__ = ["LinkOutcome", "MERGED_SOURCE_TAG", "MERGED_TARGET_TAG",
+           "REVIEW_CONFLICT_TAG", "TelegramDealAutoMerger", "_note_text"]
 _note_text = note_text
 
 
@@ -55,20 +51,6 @@ class LinkOutcome:
     target_lead_id: Optional[int] = None
     merged_source_lead_id: Optional[int] = None
     reason: str = ""
-
-
-def _contact_matches_username(contact: Dict[str, Any], username: str) -> bool:
-    needle = username.lstrip("@").strip().lower()
-    if len(needle) < 4:
-        return False
-    if needle in str(contact.get("name") or "").lower():
-        return True
-    for fld in contact.get("custom_fields_values") or []:
-        for val in fld.get("values") or []:
-            text = str(val.get("value") or "").lower()
-            if f"@{needle}" in text or f"t.me/{needle}" in text or text.strip("@ ") == needle:
-                return True
-    return False
 
 
 class TelegramDealAutoMerger:
@@ -325,6 +307,8 @@ class TelegramDealAutoMerger:
         force_recheck: bool = False,
     ) -> LinkOutcome:
         """Link chat to existing phone contact before send_event; merge if already split."""
+        if is_private_contact(user_id=peer_id, phone=sender_phone, username=username):
+            return LinkOutcome("not_resolved", reason="privacy_exclusion")
         if not self.crm:
             return LinkOutcome("not_resolved", reason="crm_unavailable")
         if is_internal_team_member(tg_user_id=peer_id):
@@ -334,6 +318,8 @@ class TelegramDealAutoMerger:
         phone, phone_source = await self.resolve_client_phone(
             peer_id=peer_id, sender_phone=sender_phone, message_text=message_text, username=username
         )
+        if is_private_contact(phone=phone, contact_id=(cached or {}).get("linked_contact_id"), lead_id=(cached or {}).get("linked_lead_id")):
+            return LinkOutcome("not_resolved", reason="privacy_exclusion")
         if not phone:
             await self.store.upsert_chat_link(peer_id, username=username)
             return LinkOutcome("not_resolved", reason="phone_not_found")
@@ -343,12 +329,26 @@ class TelegramDealAutoMerger:
             return fast
         contacts = await self.crm.find_contacts_by_phone_async(phone)
         if not contacts:
+            enriched, ecid, elid = await enrich_contact_phone_from_context(
+                self.crm, self.store, peer_id=peer_id, phone=phone, phone_source=phone_source,
+                cached=cached, amo_chat_id=(cached or {}).get("amo_chat_id"),
+                username=username, client_name=client_name, dry_run=self.dry_run,
+            )
+            if enriched and ecid:
+                return LinkOutcome(
+                    "phone_enriched", phone=phone, phone_source=phone_source,
+                    amo_chat_id=(cached or {}).get("amo_chat_id"),
+                    target_contact_id=ecid, target_lead_id=elid,
+                    reason="contact_phone_added_from_context",
+                )
             await self.store.upsert_chat_link(peer_id, phone=phone, username=username)
             return LinkOutcome("not_resolved", phone=phone, phone_source=phone_source, reason="no_crm_contact")
         target_contact, target_lead, phone_profiles = await self._pick_target(contacts)
         if not target_contact:
             return LinkOutcome("not_resolved", phone=phone, phone_source=phone_source, reason="no_target")
         target_cid, target_lid = int(target_contact["id"]), (target_lead.lead_id if target_lead else None)
+        if is_private_contact(contact_id=target_cid, lead_id=target_lid):
+            return LinkOutcome("not_resolved", reason="privacy_exclusion")
 
         amo_chat_id = await self._ensure_amo_chat_id(
             peer_id=peer_id, cached_chat_id=(cached or {}).get("amo_chat_id"),
@@ -383,6 +383,8 @@ class TelegramDealAutoMerger:
         username: Optional[str] = None,
     ) -> str:
         """Delegate decision execution to the idempotent executor module."""
+        if is_private_merge(decision, user_id=tg_user_id, phone=phone, username=username):
+            return "skipped"
         return await execute_pair_decision(
             self.crm,
             self.store,

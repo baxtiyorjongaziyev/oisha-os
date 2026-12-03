@@ -49,7 +49,7 @@ class SalesCoachLLM:
         try:
             response = await router.generate_content(
                 prompt=prompt_template,
-                model_name="gemini-1.5-flash",
+                model_name="gemini-3.8-flash",
                 streaming=False,
                 variables=variables,
                 json_mode=True,

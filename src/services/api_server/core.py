@@ -148,6 +148,7 @@ from src.api.routes.parallel_crm import router as parallel_crm_router
 from src.api.routes.payme import router as payme_router
 from src.api.routes.product_suite import router as product_router
 from src.api.routes.sales_quality import router as sales_quality_router
+from src.services.sales_quality.console_routes import router as sales_quality_console_router
 from src.api.routes.simple_crm import router as simple_crm_router
 from src.api.routes.system_dashboard import router as system_router
 from src.api.routes.telegram_mcp import router as telegram_mcp_router
@@ -157,12 +158,15 @@ from src.api.routes.twenty_calls import router as twenty_calls_router
 from src.api.routes.twenty_moizvonki import router as twenty_moizvonki_router
 from src.api.routes.oisha_crm_routes import router as oisha_crm_router
 from src.api.routes.task_registry_routes import router as task_registry_router
+from src.api.routes.observation_routes import router as observation_router
+from src.api.routes.lessons_routes import router as lessons_router
 
 app.include_router(health_router)
 app.include_router(telegram_router)
 app.include_router(telegram_mcp_router)
 app.include_router(system_router)
 app.include_router(sales_quality_router)
+app.include_router(sales_quality_console_router)
 app.include_router(chat_router)
 app.include_router(amocrm_router)
 app.include_router(amocrm_chats_router)
@@ -204,6 +208,8 @@ app.include_router(crm_enterprise_router)
 app.include_router(twenty_moizvonki_router)
 app.include_router(oisha_crm_router)
 app.include_router(task_registry_router)
+app.include_router(observation_router)
+app.include_router(lessons_router)
 app.include_router(metasell_dashboard_router)
 app.include_router(metasell_dashboard_router, prefix="/api/dashboard")
 app.include_router(metasell_dashboard_router, prefix="/api/cockpit")
@@ -226,8 +232,8 @@ _CORS_ORIGINS = [
     "*",
 ]
 
-# allow_credentials=False: "*" bilan credentials=True bo'lsa Starlette so'rov
-# Origin'ini qaytaradi — istalgan sayt admin cookie bilan API javobini o'qiy
+# allow_credentials=False: "*" bilan credentials=True boʻlsa Starlette soʻrov
+# Originʼini qaytaradi — istalgan sayt admin cookie bilan API javobini oʻqiy
 # oladi. Vidjetlar cookie ishlatmaydi, dashboard esa Nginx orqali same-origin.
 app.add_middleware(
     CORSMiddleware,

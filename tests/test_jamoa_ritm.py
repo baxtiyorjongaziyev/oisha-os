@@ -377,3 +377,40 @@ def test_register_wires_dispatcher_only_when_configured():
     assert isinstance(service, HamrohService)
     assert len(dp.message.handlers) == 1
     assert len(dp.message.outer_middleware) == 1
+
+
+async def test_hamroh_sanitizes_transcript_continuation():
+    from src.services.core.jamoa_ritm.brain import _sanitize_hamroh_reply
+
+    hallucinated = (
+        "Reja bo'yicha ishlar davom etmoqda.\n"
+        "Mon 11:21 Shahnoza: Ha\n"
+        "Mon 11:22 Shahnoza: Shunday"
+    )
+    cleaned = _sanitize_hamroh_reply(hallucinated)
+    assert cleaned == "Reja bo'yicha ishlar davom etmoqda."
+
+
+def test_free_ai_router_repetition_trim():
+    from src.services.utils.free_ai_router import _clean_llm_text
+
+    repeated = (
+        "2-3 qator. Emojilar. Markdown belgilaridan foydalanilsa, o'zi foydalanilsa, "
+        "o'zi foydalanilsa, o'zi foydalanilsa, o'zi foydalanilsa"
+    )
+    cleaned = _clean_llm_text(repeated)
+    assert "foydalanilsa" in cleaned
+    assert cleaned.count("foydalanilsa") < 3
+
+
+async def test_reply_to_ritm_prompt_is_report_not_question():
+    from src.services.core.jamoa_ritm.texts import REPLY_HINT
+
+    service = HamrohService(make_cfg(), JamoaStore(FakeDB()), make_brain(), quiet_check=lambda: False)
+    bot_user = SimpleNamespace(id=999)
+    ritm = SimpleNamespace(from_user=bot_user, text=f"Kun yakunlanmoqda.\n\n{REPLY_HINT}", caption=None)
+    answer = SimpleNamespace(from_user=bot_user, text="Payshanba kuni.", caption=None)
+
+    assert not await service.is_for_me(make_message("Bugun uchrashuv oʻtdi", reply_to=ritm)[0])
+    assert await service.is_for_me(make_message("@jonairobot yordam kerak", reply_to=ritm)[0])
+    assert await service.is_for_me(make_message("Nega?", reply_to=answer)[0])

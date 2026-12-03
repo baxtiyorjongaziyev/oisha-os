@@ -159,7 +159,6 @@ async def background_monitor_task() -> None:
         settings=settings,
         get_surgical_integration=getattr(app_ctx, "get_surgical_integration", None),
         TN5_GROUP_ID=TN5_GROUP_ID,
-        hisobchi_analyst=app_ctx.hisobchi_analyst,
     )
     await monitor.run()
 
@@ -183,5 +182,14 @@ async def _brain_evolution_loop():
     from src.schedulers.brain_evolution import brain_evolution_loop as _impl
     from src.services.core.agent_brain import oisha_brain
 
-    await _impl(oisha_brain=getattr(app_ctx, "oisha_brain", None) or oisha_brain)
+    brain = getattr(app_ctx, "oisha_brain", None) or oisha_brain
+    # The module singleton is created without a DB; without one evolve() never sees
+    # any failures. Attach the runtime DB and owner alert settings once.
+    if getattr(brain, "db", None) is None:
+        brain.db = getattr(getattr(app_ctx, "msg_controller", None), "db", None)
+    if not getattr(brain, "bot_token", None):
+        brain.bot_token = getattr(settings, "BOT_TOKEN", None)
+    if not getattr(brain, "owner_id", None):
+        brain.owner_id = getattr(settings, "OWNER_ID", None)
+    await _impl(oisha_brain=brain)
 

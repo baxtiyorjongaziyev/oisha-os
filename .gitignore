@@ -34,6 +34,7 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 HARNESS_FEEDBACK.md
+graphify-out/
 
 # Credentials & Secrets
 # We ignore all JSON files by default except for specific known non-secret ones
@@ -183,8 +184,20 @@ data/brain_digest_state.txt
 media/
 data/telegram_history_digest.md
 
+# userbot host guard
+data/.userbot.lock
+data/tg-amo-merge-locks/
+data/new_userbot_session.txt
+# Private operational identities must never be committed.
+data/crm_privacy_exclusions.json
+data/repetition_proposals.json
+data/observations.jsonl
+data/lessons.jsonl
+
 # Graphify local runtime & cache (machine-specific; keep .graphify_root tracked)
 graphify-out/cache/
 graphify-out/.graphify_*
 !graphify-out/.graphify_root
 graphify-out/graph.html
+graphify-out/GRAPH_REPORT.md
+graphify-out/manifest.json

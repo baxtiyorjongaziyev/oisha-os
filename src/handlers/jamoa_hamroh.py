@@ -18,6 +18,7 @@ from src.services.core.jamoa_ritm.brain import HamrohBrain
 from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
 from src.services.core.jamoa_ritm.guard import ReplyLimiter, extract_question, is_addressed
 from src.services.core.jamoa_ritm.store import ROLE_HAMROH, ROLE_MEMBER, JamoaStore
+from src.services.core.jamoa_ritm.texts import REPLY_HINT as _RITM_PROMPT_MARK
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,17 @@ def _display_name(user: Any) -> str:
 
 
 def _text_of(message: Any) -> str:
-    return getattr(message, "text", None) or getattr(message, "caption", None) or ""
+    text = getattr(message, "text", None) or getattr(message, "caption", None) or ""
+    if text:
+        return text
+    contact = getattr(message, "contact", None)
+    if contact is not None:
+        parts = [getattr(contact, "first_name", "") or "", getattr(contact, "last_name", "") or ""]
+        full_name = " ".join(p.strip() for p in parts if p and p.strip())
+        phone = getattr(contact, "phone_number", "") or ""
+        if full_name or phone:
+            return f"[Kontakt: {full_name} {phone}]".strip()
+    return ""
 
 
 def _default_quiet_check() -> bool:
@@ -91,6 +102,15 @@ class HamrohService:
         me = await message.bot.me()
         reply = getattr(message, "reply_to_message", None)
         reply_user = getattr(reply, "from_user", None) if reply is not None else None
+        text = _text_of(message)
+        if (
+            reply_user is not None
+            and getattr(reply_user, "id", None) == getattr(me, "id", None)
+            and _RITM_PROMPT_MARK in (_text_of(reply) or "")
+            and f"@{getattr(me, 'username', '') or ''}".lower() not in text.lower()
+        ):
+            # Ritm savoliga (ertalab/kechki) reply — bu hisobot, Hamroh javob bermaydi
+            return False
         return is_addressed(
             _text_of(message),
             bot_username=getattr(me, "username", None),
@@ -120,6 +140,21 @@ class HamrohService:
         return answer
 
 
+async def _negotiation_handled(message: Any, group_id: Optional[int]) -> bool:
+    from src.handlers.team_negotiation_reply import try_handle_reply
+    from src.schedulers.team_negotiation_scheduler import get_negotiator, is_enabled
+
+    bot = getattr(message, "bot", None)
+    if not is_enabled() or bot is None:
+        return False
+    try:
+        negotiator = get_negotiator(bot)
+    except Exception:
+        logger.error("[NEGOTIATION] Negotiator yaratilmadi.", exc_info=True)
+        return False
+    return await try_handle_reply(message, negotiator, group_id)
+
+
 def register_jamoa_hamroh_handlers(
     dispatcher: Any,
     *,
@@ -129,13 +164,15 @@ def register_jamoa_hamroh_handlers(
 ) -> Optional[HamrohService]:
     """Legacy catch-all (``AiogramTelethonCompatClient.attach``) dan OLDIN chaqirilishi kerak."""
     cfg = config_loader()
-    if not cfg.hamroh_active:
+    if not cfg.hamroh_active or getattr(dispatcher, "message", None) is None:
         logger.info("[HAMROH] O'chiq (JAMOA_GROUP_ID yo'q yoki JAMOA_HAMROH_ENABLED=0).")
         return None
     service = HamrohService(cfg, store or JamoaStore(), brain or HamrohBrain())
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:
         await service.observe(event)
+        if await _negotiation_handled(event, cfg.group_id):
+            return None  # muddat kelishuviga javob: Hamroh va boshqalar javob bermaydi
         return await handler(event, data)
 
     async def _addressed(message: Any) -> bool:

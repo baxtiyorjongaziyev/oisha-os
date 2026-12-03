@@ -386,7 +386,7 @@ class SalesQualityCoach:
 
             response, _model = await generate_content_with_fallback(
                 client,
-                primary_model="gemini-1.5-pro",  # sintez — murakkab fikrlash
+                primary_model="gemini-3.8-flash",  # sintez — murakkab fikrlash
                 contents=prompt,
                 log_prefix=f"[COACH:{tag}]",
             )

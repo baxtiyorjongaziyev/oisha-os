@@ -7,7 +7,7 @@ import pytest
 
 from src.services.core.crm.amocrm_pipeline_config import SALES_NEW_STATUS_ID, SALES_PIPELINE_ID, STATUS_WON
 from src.services.core.leads import hunter
-from src.services.core.leads.hunter import Candidate, HunterWriter, normalize_phone
+from src.services.core.leads.hunter import Candidate, HunterWriter, normalize_phone, normalize_username
 
 
 class MemPool:
@@ -86,6 +86,23 @@ def test_normalize_phone(raw, expected):
     assert normalize_phone(raw) == expected
 
 
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("@ali_dev", "ali_dev"),
+        ("ali_dev", "ali_dev"),
+        ("  @ALI_DEV  ", "ali_dev"),
+        ("@ab", None),
+        ("Username yo'q", None),
+        ("Raqam yo'q", None),
+        ("None", None),
+        (None, None),
+    ],
+)
+def test_normalize_username(raw, expected):
+    assert normalize_username(raw) == expected
+
+
 async def test_new_lead_goes_to_sales_new(setup):
     amo, pool, w = setup
     r = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567", note="logo"))
@@ -107,13 +124,49 @@ async def test_same_phone_twice_adds_note_not_lead(setup):
     assert amo.notes[0][0] == 501 and "meta" in amo.notes[0][1]
 
 
-async def test_no_phone_uses_external_id(setup):
+async def test_no_phone_uses_username(setup):
     amo, pool, w = setup
-    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="Raqam yo'q", external_id="tg:7"))
-    r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", external_id="tg:7"))
+    r1 = await w.submit(
+        Candidate(
+            source="telegram_dm",
+            name="Ali",
+            phone="Raqam yo'q",
+            username="@ali_dev",
+            external_id="tg:7",
+        )
+    )
+    r2 = await w.submit(
+        Candidate(
+            source="telegram_dm",
+            name="Ali",
+            username="ali_dev",
+            external_id="tg:7",
+        )
+    )
     assert r1.state == "sent" and r2.state == "duplicate"
     assert len(amo.standalone) == 1
-    assert amo.standalone[0]["tags"] == ["hunter:telegram_dm"]
+    assert "hunter:telegram_dm" in amo.standalone[0]["tags"]
+    assert "tg:@ali_dev" in amo.standalone[0]["tags"]
+    assert "Username: @ali_dev" in amo.standalone[0]["note"]
+
+
+async def test_no_phone_and_no_username_rejected(setup):
+    amo, pool, w = setup
+    r = await w.submit(
+        Candidate(
+            source="telegram_dm",
+            name="Ali",
+            phone="Raqam yo'q",
+            username="Username yo'q",
+            external_id="tg:7",
+        )
+    )
+    assert not r.ok
+    assert r.state == "failed"
+    assert r.error == "no_contact_channel"
+    assert amo.ensured == []
+    assert amo.standalone == []
+    assert states(pool) == ["failed"]
 
 
 async def test_no_key_rejected(setup):
@@ -161,7 +214,7 @@ async def test_in_flight_key_blocks_second_writer(setup):
 
 async def test_phone_learned_later_matches_telegram_identity(setup):
     amo, pool, w = setup
-    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", external_id="tg:7"))
+    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", username="ali_dev", external_id="tg:7"))
     r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567", external_id="tg:7"))
     r3 = await w.submit(Candidate(source="meta", name="Ali", phone="+998901234567"))
     assert (r1.state, r2.state, r3.state) == ("sent", "duplicate", "duplicate")
@@ -230,7 +283,7 @@ async def test_custom_fields_passed_through(setup):
     amo, pool, w = setup
     cf = [{"field_id": 1, "values": [{"value": "x"}]}]
     await w.submit(Candidate(source="meta_lead_ads", name="A", phone="901234567", custom_fields=cf))
-    await w.submit(Candidate(source="meta_lead_ads", name="B", external_id="leadgen:9", custom_fields=cf))
+    await w.submit(Candidate(source="meta_lead_ads", name="B", username="b_lead", external_id="leadgen:9", custom_fields=cf))
     assert amo.ensured[0]["custom_fields"] == cf
     assert amo.standalone[0]["custom_fields"] == cf
 

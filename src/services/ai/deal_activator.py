@@ -117,7 +117,7 @@ class DealActivator:
             from google.genai import types
             response, _model = await generate_content_with_fallback(
                 client,
-                primary_model="gemini-2.5-flash",
+                primary_model="gemini-3.8-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",

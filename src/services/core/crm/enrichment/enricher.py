@@ -25,6 +25,9 @@ from src.services.core.crm.enrichment.models import (
 logger = logging.getLogger("AmoCRMLeadEnrichment")
 
 
+_IN_FLIGHT: set = set()
+
+
 class AmoCRMLeadEnricher(HistoryCollectorMixin, AiSynthesizerMixin):
     """Enriches AmoCRM leads with Telegram private conversation history and AI analysis."""
 
@@ -73,6 +76,19 @@ class AmoCRMLeadEnricher(HistoryCollectorMixin, AiSynthesizerMixin):
         phone: Optional[str] = None,
         force: bool = False,
     ) -> LeadEnrichmentResult:
+        # amoCRM fires several webhooks per lead at once (status + update);
+        # without this guard each passes the "recently enriched" check before
+        # the first one finishes and notes/tasks/tags get written twice.
+        key = int(lead_id)
+        if key in _IN_FLIGHT:
+            return LeadEnrichmentResult(status="skipped", lead_id=key, reason="in_flight")
+        _IN_FLIGHT.add(key)
+        try:
+            return await self._enrich_lead(key, lead_data, phone, force)
+        finally:
+            _IN_FLIGHT.discard(key)
+
+    async def _enrich_lead(self, lead_id, lead_data, phone, force) -> LeadEnrichmentResult:
         lead_data = lead_data or {}
         normalized_phone = normalize_phone(phone)
         if not normalized_phone:
@@ -128,7 +144,11 @@ class AmoCRMLeadEnricher(HistoryCollectorMixin, AiSynthesizerMixin):
                     amocrm=self.amocrm,
                     db=self.db,
                     tg_client=self.user_client,
+                    model_name=self.model_name,
                 )
+                if self.genai_client is not None and auditor.genai_client is None:
+                    auditor.genai_client = self.genai_client
+                await auditor.init_db()
                 category = await auditor.audit_lead_by_data(lead_data, force=force)
                 if category and category != "skipped":
                     tags_added.append(category)

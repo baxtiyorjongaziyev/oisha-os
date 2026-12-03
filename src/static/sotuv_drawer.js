@@ -2,25 +2,29 @@
 // Optimistic 0ms Render, Background Enrichment, Fail-Safe DOM Manipulation (<= 400 lines)
 const _esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const _safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? _esc(String(u).trim()) : "#");
-const _safeTel = (p) => `tel:${String(p || "").replace(/[^\d+]/g, "")}`;
+const _posInt = (v) => { const s = String(v ?? "").trim(); const n = /^\d+$/.test(s) ? Number(s) : 0; return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 
 function renderCustomFieldsForm() {
   const container = document.getElementById("drawerBantFieldsContainer");
   if (!container || !crmCatalog) return;
-  container.innerHTML = "";
+  container.replaceChildren();
   (crmCatalog.custom_fields_schema || []).forEach((f) => {
-    const row = document.createElement("div");
-    row.className = "amo-field-row";
-    let inputHtml = "";
+    const row = document.createElement("div"); row.className = "amo-field-row";
+    const lbl = document.createElement("div"); lbl.className = "amo-field-label"; lbl.title = String(f.label || ""); lbl.textContent = String(f.label || "");
+    const valBox = document.createElement("div"); valBox.className = "amo-field-val";
+    let ctrl;
     if (f.type === "select") {
-      const opts = [`<option value="">Tanlash</option>`].concat((f.options || []).map((o) => `<option value="${o}">${o}</option>`)).join("");
-      inputHtml = `<select data-cf-key="${f.key}" class="cf-input w-full bg-transparent text-[15px] font-semibold text-[#2e3640] focus:outline-none focus:bg-[#f8fafc] rounded py-1">${opts}</select>`;
+      ctrl = document.createElement("select");
+      ctrl.className = "cf-input w-full bg-transparent text-[15px] font-semibold text-[#2e3640] focus:outline-none focus:bg-[#f8fafc] rounded py-1";
+      ["", ...(f.options || [])].forEach((o, idx) => { const opt = document.createElement("option"); opt.value = idx === 0 ? "" : String(o); opt.textContent = idx === 0 ? "Tanlash" : String(o); ctrl.appendChild(opt); });
     } else {
-      const itype = f.type === "number" ? "number" : f.type === "date" ? "date" : "text";
-      inputHtml = `<input type="${itype}" data-cf-key="${f.key}" placeholder="..." class="cf-input w-full bg-transparent text-[15px] font-semibold text-[#2e3640] placeholder-[#b0b8c0] focus:outline-none border-b border-transparent focus:border-[#4c8bf7]">`;
+      ctrl = document.createElement("input");
+      ctrl.type = f.type === "number" ? "number" : f.type === "date" ? "date" : "text";
+      ctrl.placeholder = "...";
+      ctrl.className = "cf-input w-full bg-transparent text-[15px] font-semibold text-[#2e3640] placeholder-[#b0b8c0] focus:outline-none border-b border-transparent focus:border-[#4c8bf7]";
     }
-    row.innerHTML = `<div class="amo-field-label" title="${f.label}">${f.label}</div><div class="amo-field-val">${inputHtml}</div>`;
-    container.appendChild(row);
+    ctrl.dataset.cfKey = String(f.key || "");
+    valBox.appendChild(ctrl); row.append(lbl, valBox); container.appendChild(row);
   });
 }
 
@@ -38,26 +42,23 @@ function getAuthHeaders() {
 }
 
 async function openDealDrawer(leadIdOrObj) {
-  const drawerEl = document.getElementById("dealDrawer");
-  if (drawerEl) drawerEl.classList.remove("hidden");
   const isObj = typeof leadIdOrObj === "object" && leadIdOrObj !== null;
-  const leadId = isObj ? leadIdOrObj.id : leadIdOrObj;
-
-  // 1. OPTIMISTIC RENDER (0ms latency): render card data immediately on click
+  const leadId = _posInt(isObj ? leadIdOrObj.id : leadIdOrObj);
+  if (!leadId) return;
+  document.getElementById("dealDrawer")?.classList.remove("hidden");
+  activeDrawerLead = isObj ? { ...leadIdOrObj, id: leadId } : { id: leadId };
   if (isObj) {
-    activeDrawerLead = { ...leadIdOrObj };
     try { renderDrawer(activeDrawerLead); } catch (e) { console.warn("Drawer render warning:", e); }
   }
 
-  // 2. Non-blocking asynchronous background enrichment
   try {
     const res = await fetch(`/api/crm/dialer/lead/${leadId}`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
-      if (data?.lead) {
-        activeDrawerLead = { ...(activeDrawerLead || {}), ...data.lead };
+      if (data?.lead && activeDrawerLead && _posInt(activeDrawerLead.id) === leadId) {
+        activeDrawerLead = { ...activeDrawerLead, ...data.lead, id: leadId };
         renderDrawer(activeDrawerLead);
-        if (typeof loadLeadCallHistory === "function") loadLeadCallHistory(activeDrawerLead.id);
+        if (typeof loadLeadCallHistory === "function") loadLeadCallHistory(leadId);
       }
     }
   } catch (err) {
@@ -82,14 +83,14 @@ function renderDrawer(lead) {
 
   const callBtn = document.getElementById("drawerCallBtn");
   if (callBtn) {
-    const digits = (String(lead.phone || "").replace(/[^\d]/g, "").match(/^\d+$/) || [""])[0];
-    callBtn.setAttribute("href", digits ? `tel:+${encodeURIComponent(digits)}` : "#");
+    const digits = String(lead.phone || "").replace(/\D/g, "");
+    callBtn.setAttribute("href", /^\d{5,15}$/.test(digits) ? `tel:+${digits}` : "#");
   }
 
   const stageSelect = document.getElementById("drawerStageSelect");
   const pipe = (crmCatalog?.pipelines || []).find((p) => p.id === lead.pipeline_id) || crmCatalog?.pipelines?.[0];
   if (pipe && stageSelect) {
-    stageSelect.innerHTML = (pipe.statuses || []).map((st) => `<option value="${st.slug}">${st.title}</option>`).join("");
+    stageSelect.replaceChildren(...(pipe.statuses || []).map((st) => { const o = document.createElement("option"); o.value = String(st.slug || ""); o.textContent = String(st.title || ""); return o; }));
     stageSelect.value = lead.status_slug || pipe.statuses?.[0]?.slug || "";
     const stIdx = Math.max(0, (pipe.statuses || []).findIndex((s) => s.slug === stageSelect.value));
     const pct = Math.min(100, Math.max(15, Math.round(((stIdx + 1) / Math.max(pipe.statuses.length, 1)) * 100)));
@@ -152,8 +153,8 @@ function triggerDrawer1ClickCall() {
   const phone = document.getElementById("drawerContactPhone")?.value || activeDrawerLead.phone;
   if (typeof trigger1ClickCall === "function") trigger1ClickCall(activeDrawerLead.id, phone);
   else {
-    const digits = (String(phone || "").replace(/[^\d]/g, "").match(/^\d+$/) || [""])[0];
-    if (digits) window.open(`tel:+${encodeURIComponent(digits)}`, "_self");
+    const digits = String(phone || "").replace(/\D/g, "");
+    if (/^\d{5,15}$/.test(digits)) window.open(`tel:+${digits}`, "_self");
   }
 }
 
@@ -296,28 +297,26 @@ function setDrawerChatMode(mode) {
 function renderDrawerTimeline(lead) {
   const timeline = document.getElementById("drawerTimelineList");
   if (!timeline) return;
-  const items = [`<div class="text-[13px] text-[#64748b] flex items-center gap-2 py-1 flex-wrap"><span class="text-[#92989b]">Bugun</span><strong class="text-[#2e3640]">amoCRM</strong><span>Bitim #${lead.id} ochildi</span>${(lead.tags || []).map((t) => `<span class="bg-[#dce1e7] text-[#475569] text-[11px] px-2 py-0.5 rounded font-semibold">${t}</span>`).join("")}</div>`];
-
+  const safeLeadId = Number.parseInt(lead.id, 10) || 0;
+  const items = [`<div class="text-[13px] text-[#64748b] flex items-center gap-2 py-1 flex-wrap"><span class="text-[#92989b]">Bugun</span><strong class="text-[#2e3640]">amoCRM</strong><span>Bitim #${safeLeadId} ochildi</span>${(lead.tags || []).map((t) => `<span class="bg-[#dce1e7] text-[#475569] text-[11px] px-2 py-0.5 rounded font-semibold">${_esc(t)}</span>`).join("")}</div>`];
   (lead.call_logs || []).forEach((log) => {
-    items.push(`<div class="text-[13px] text-[#64748b] flex items-center gap-2 py-1"><span class="text-[#92989b]">${(log.created_at || "Bugun").slice(11, 16) || "14:15"}</span><strong class="text-[#2e3640]">${log.seller_name || "Sotuvchi"}</strong><span>Yangi bosqich:</span><span class="bg-[#dbeafe] text-[#1d4ed8] text-[12px] font-semibold px-2 py-0.5 rounded">${log.new_status}</span></div>`);
+    items.push(`<div class="text-[13px] text-[#64748b] flex items-center gap-2 py-1"><span class="text-[#92989b]">${_esc((log.created_at || "Bugun").slice(11, 16) || "14:15")}</span><strong class="text-[#2e3640]">${_esc(log.seller_name || "Sotuvchi")}</strong><span>Yangi bosqich:</span><span class="bg-[#dbeafe] text-[#1d4ed8] text-[12px] font-semibold px-2 py-0.5 rounded">${_esc(log.new_status)}</span></div>`);
   });
-
   (lead.notes || []).slice().reverse().forEach((n, idx) => {
     const isTg = n.note_type === "telegram_out" || (n.text || "").includes("[Telegram]");
     const isIg = n.note_type === "instagram_out" || (n.text || "").includes("[Instagram]");
     const isIncoming = n.note_type === "chat_in" || (n.text || "").startsWith("Mijoz:");
     const isCallOrAudio = n.note_type === "call" || n.note_type === "audio" || !!n.audio_url || (n.text || "").includes("MoiZvonki");
-
     if (isCallOrAudio && typeof buildAudioPlayerHtml === "function") {
-      items.push(buildAudioPlayerHtml({ by: n.by || "Sotuvchi", time: n.time || "Bugun", duration: n.duration || 0, audio_url: n.audio_url || "", direction: (n.text || "").includes("Kiruvchi") ? "in" : "out" }, `timeline_call_${lead.id}_${idx}`));
+      items.push(buildAudioPlayerHtml({ by: n.by || "Sotuvchi", time: n.time || "Bugun", duration: n.duration || 0, audio_url: n.audio_url || "", direction: (n.text || "").includes("Kiruvchi") ? "in" : "out" }, `timeline_call_${safeLeadId}_${idx}`));
     } else if (isTg) {
-      items.push(`<div class="bg-[#f0f9ff] border-l-4 border-[#0284c7] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#0284c7] font-bold"><span>Telegram • ${n.by || "Sotuvchi"}</span><span class="text-[#64748b] font-normal">${n.time || "Hozir"}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${(n.text || "").replace(/^(?:\u1F4AC\s*)?\[Telegram\]\s*/, "")}</div></div>`);
+      items.push(`<div class="bg-[#f0f9ff] border-l-4 border-[#0284c7] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#0284c7] font-bold"><span>Telegram • ${_esc(n.by || "Sotuvchi")}</span><span class="text-[#64748b] font-normal">${_esc(n.time || "Hozir")}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${_esc((n.text || "").replace(/^(?:\u1F4AC\s*)?\[Telegram\]\s*/, ""))}</div></div>`);
     } else if (isIg) {
-      items.push(`<div class="bg-[#fdf2f8] border-l-4 border-[#ec4899] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#ec4899] font-bold"><span>Instagram Direct • ${n.by || "Sotuvchi"}</span><span class="text-[#64748b] font-normal">${n.time || "Hozir"}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${(n.text || "").replace(/^(?:\u1F4AC\s*)?\[Instagram Direct\]\s*/, "")}</div></div>`);
+      items.push(`<div class="bg-[#fdf2f8] border-l-4 border-[#ec4899] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#ec4899] font-bold"><span>Instagram Direct • ${_esc(n.by || "Sotuvchi")}</span><span class="text-[#64748b] font-normal">${_esc(n.time || "Hozir")}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${_esc((n.text || "").replace(/^(?:\u1F4AC\s*)?\[Instagram Direct\]\s*/, ""))}</div></div>`);
     } else if (isIncoming) {
-      items.push(`<div class="bg-white border-l-4 border-[#22c55e] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#16a34a] font-bold"><span>Mijoz javobi</span><span class="text-[#64748b] font-normal">${n.time || "Hozir"}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${n.text}</div></div>`);
+      items.push(`<div class="bg-white border-l-4 border-[#22c55e] p-3 rounded-r shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-xs text-[#16a34a] font-bold"><span>Mijoz javobi</span><span class="text-[#64748b] font-normal">${_esc(n.time || "Hozir")}</span></div><div class="text-[#0f172a] text-[14px] leading-relaxed whitespace-pre-line">${_esc(n.text || "")}</div></div>`);
     } else {
-      items.push(`<div class="bg-white p-3 rounded border border-[#e5e7eb] text-[14px] shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-[#92989b] text-xs"><b>${n.by || "Jon Branding"}</b><span>${n.time || "Bugun"}</span></div><div class="text-[#2e3640] whitespace-pre-line">${n.text || ""}</div></div>`);
+      items.push(`<div class="bg-white p-3 rounded border border-[#e5e7eb] text-[14px] shadow-xs flex flex-col gap-1"><div class="flex items-center justify-between text-[#92989b] text-xs"><b>${_esc(n.by || "Jon Branding")}</b><span>${_esc(n.time || "Bugun")}</span></div><div class="text-[#2e3640] whitespace-pre-line">${_esc(n.text || "")}</div></div>`);
     }
   });
   timeline.innerHTML = items.join("");
@@ -331,18 +330,12 @@ function switchDrawerTab(tabName) {
   });
 }
 
-function closeDealDrawer() {
-  stopDrawerAutoRefresh();
-  document.getElementById("dealDrawer")?.classList.add("hidden");
-}
+function closeDealDrawer() { stopDrawerAutoRefresh(); document.getElementById("dealDrawer")?.classList.add("hidden"); }
 
 async function saveDrawerLeadChanges(closeAfter = true) {
   if (!activeDrawerLead) return;
   const cfValues = {};
-  document.querySelectorAll(".cf-input").forEach((el) => {
-    const val = el.value.trim();
-    if (val) cfValues[el.dataset.cfKey] = val;
-  });
+  document.querySelectorAll(".cf-input").forEach((el) => { const val = el.value.trim(); if (val) cfValues[el.dataset.cfKey] = val; });
   const stVal = document.getElementById("drawerStageSelect")?.value;
   if (stVal === "rad" && activeDrawerLead.status_slug !== "rad" && typeof openLossModal === "function") {
     openLossModal(activeDrawerLead.id, "rad", "Rad etildi", parseFloat(document.getElementById("drawerPriceInput")?.value) || activeDrawerLead.price, activeDrawerLead.name);
@@ -356,7 +349,7 @@ async function saveDrawerLeadChanges(closeAfter = true) {
     contact_name: document.getElementById("drawerContactName")?.value.trim() || "",
     phone: document.getElementById("drawerContactPhone")?.value.trim() || "",
     price: parseFloat(document.getElementById("drawerPriceInput")?.value) || 0,
-    status_slug: document.getElementById("drawerStageSelect")?.value || "yangi",
+    status_slug: stVal || "yangi",
     responsible_name: repSelect ? repSelect.options[repSelect.selectedIndex].text : "Shahnoza Abdijabborova",
     tags: activeDrawerLead.tags || [], custom_fields: cfValues,
   };
@@ -369,49 +362,39 @@ async function saveDrawerLeadChanges(closeAfter = true) {
 async function submitDrawerChat() {
   const input = document.getElementById("drawerChatInput");
   const text = (input?.value || "").trim();
-  if (!text || !activeDrawerLead) return;
-
+  const targetId = _posInt(activeDrawerLead?.id);
+  if (!text || !targetId) return;
   const chan = currentDrawerChatMode === "telegram" ? "Telegram" : currentDrawerChatMode === "instagram" ? "Instagram Direct" : "note";
   input.value = "";
-
   const res = await fetch("/api/crm/dialer/inbox/send", {
     method: "POST", headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-    body: JSON.stringify({ lead_id: activeDrawerLead.id, text, channel: chan, sender_name: "Shahnoza Abdijabborova" }),
+    body: JSON.stringify({ lead_id: targetId, text, channel: chan, sender_name: "Shahnoza Abdijabborova" }),
   });
   const data = await res.json();
-  if (data?.lead) {
-    activeDrawerLead = data.lead;
-    renderDrawerTimeline(activeDrawerLead);
-  }
-  if (typeof showToast === "function") {
-    showToast(chan === "Telegram" ? "Xabar mijozning Telegramiga yuborildi!" : chan === "Instagram Direct" ? "Xabar mijozning Instagramiga yuborildi!" : "Ichki izoh lentaga qo'shildi");
-  }
+  if (data?.lead && _posInt(activeDrawerLead?.id) === targetId) { activeDrawerLead = data.lead; renderDrawerTimeline(activeDrawerLead); }
+  if (typeof showToast === "function") showToast(chan === "Telegram" ? "Xabar mijozning Telegramiga yuborildi!" : chan === "Instagram Direct" ? "Xabar mijozning Instagramiga yuborildi!" : "Ichki izoh lentaga qoʻshildi");
 }
 
 function submitDrawerNote() { submitDrawerChat(); }
 
 function startDrawerAutoRefresh(leadId) {
   stopDrawerAutoRefresh();
+  const safeId = Number.parseInt(leadId, 10);
+  if (!Number.isInteger(safeId) || safeId <= 0) return;
   drawerRefreshTimer = setInterval(async () => {
-    if (!activeDrawerLead || activeDrawerLead.id !== leadId) { stopDrawerAutoRefresh(); return; }
+    if (!activeDrawerLead || Number.parseInt(activeDrawerLead.id, 10) !== safeId) { stopDrawerAutoRefresh(); return; }
     try {
-      const res = await fetch(`/api/crm/dialer/lead/${leadId}`, { headers: getAuthHeaders() });
+      const res = await fetch(`/api/crm/dialer/lead/${safeId}`, { headers: getAuthHeaders() });
       const data = await res.json();
       if (data?.lead && (data.lead.notes || []).length !== (activeDrawerLead.notes || []).length) {
         activeDrawerLead = data.lead;
         renderDrawerTimeline(activeDrawerLead);
       }
-    } catch (e) {}
+    } catch (_) {}
   }, 4000);
 }
-
-function stopDrawerAutoRefresh() {
-  if (drawerRefreshTimer) { clearInterval(drawerRefreshTimer); drawerRefreshTimer = null; }
-}
-
+function stopDrawerAutoRefresh() { if (drawerRefreshTimer) { clearInterval(drawerRefreshTimer); drawerRefreshTimer = null; } }
 function copyDrawerPhone() {
   const p = document.getElementById("drawerContactPhone")?.value;
-  if (!p) return;
-  navigator.clipboard.writeText(p);
-  if (typeof showToast === "function") showToast("Raqam nusxalandi!");
+  if (p) { navigator.clipboard.writeText(p); if (typeof showToast === "function") showToast("Raqam nusxalandi!"); }
 }

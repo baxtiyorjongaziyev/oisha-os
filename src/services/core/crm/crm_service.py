@@ -33,6 +33,7 @@ class CRMService:
                     kind=kwargs.get("kind", "inbound"),
                     name=name,
                     phone=phone,
+                    username=kwargs.get("username"),
                     external_id=f"tg:{user_id}" if user_id else None,
                     note=kwargs.get("note") or "",
                 )

@@ -46,6 +46,7 @@ _MRJON_INTENT_REMAP: Dict[str, str] = {
 _agent_manager = None
 _orchestrator = None
 _mrjon_soul_mtime: Optional[float] = None
+_mrjon_lessons_block = ""
 _oisha_fallback_orchestrator = None
 
 
@@ -67,6 +68,27 @@ def _current_soul_mtime() -> Optional[float]:
         return _MRJON_SOUL_PATH.stat().st_mtime if _MRJON_SOUL_PATH.is_file() else None
     except OSError:
         return None
+
+
+def _sync_mrjon_lessons(manager: Any) -> None:
+    """Swap the adopted-lessons tail of every Mr.Jon agent prompt in place.
+
+    Agents keep their in-memory conversation state; nothing is rebuilt, and an
+    update that does not change Mr.Jon's visible lessons is a no-op.
+    """
+    global _mrjon_lessons_block
+    from src.services.core.lessons_ledger import prompt_block
+
+    new = prompt_block("mrjon")
+    old = _mrjon_lessons_block
+    if new == old:
+        return
+    for agent in getattr(manager, "agents", {}).values():
+        prompt = agent.system_prompt
+        if old and prompt.endswith(old):
+            prompt = prompt[: -len(old)]
+        agent.system_prompt = prompt + new
+    _mrjon_lessons_block = new
 
 
 def _get_numeric_user_id(sender_id: str, channel: str) -> int:
@@ -185,7 +207,7 @@ def _resolve_api_keys(ctrl: Optional[Any], *, persona: str) -> Dict[str, str]:
 
 async def _get_orchestrator(db: Optional[Any], *, persona: str = "mrjon"):
     """Persona boʻyicha izolyatsiyalangan AgentOrchestrator qaytarish."""
-    global _agent_manager, _orchestrator, _mrjon_soul_mtime, _oisha_fallback_orchestrator
+    global _agent_manager, _orchestrator, _mrjon_soul_mtime, _oisha_fallback_orchestrator, _mrjon_lessons_block
     from src.agents.core import AgentManager
     from src.agents.orchestrator import AgentOrchestrator
 
@@ -203,6 +225,7 @@ async def _get_orchestrator(db: Optional[Any], *, persona: str = "mrjon"):
 
     soul_mtime = _current_soul_mtime()
     if _orchestrator is not None and soul_mtime == _mrjon_soul_mtime:
+        _sync_mrjon_lessons(_agent_manager)
         return _orchestrator
 
     resolved_db = db if db is not None else getattr(ctrl, "db", None)
@@ -212,6 +235,8 @@ async def _get_orchestrator(db: Optional[Any], *, persona: str = "mrjon"):
     _register_core_agents(_agent_manager, api_keys, resolved_db, executor=executor, persona="mrjon")
     _orchestrator = AgentOrchestrator(agent_manager=_agent_manager)
     _mrjon_soul_mtime = soul_mtime
+    _mrjon_lessons_block = ""
+    _sync_mrjon_lessons(_agent_manager)
     logger.info("[OpenClawBridge] Mr.Jon AgentOrchestrator tayyor (mtime=%s).", soul_mtime)
     return _orchestrator
 
@@ -235,6 +260,10 @@ async def handle_openclaw_message(
     context = _build_context(channel, sender, {**metadata, "session": session}, persona=resolved_persona)
 
     logger.info("[OpenClawBridge:%s] %s/%s (uid=%d): %s", resolved_persona, channel, sender, user_id, text[:80])
+    if resolved_persona == "mrjon":
+        from src.services.core.systematizer.observations import record_observation
+
+        record_observation("mrjon", text, f"{channel}:{sender_id}", role="client")
     try:
         try:
             orchestrator = await _get_orchestrator(db, persona=resolved_persona)

@@ -6,12 +6,40 @@ from src.services.core.psychological_automation import PsychologicalAutomationSe
 from src.schedulers.background_monitor import BackgroundMonitor
 
 
-def test_generate_morning_boost():
+def test_generate_morning_boost_fallback_rotates_and_plain():
+    from datetime import date
+
     service = PsychologicalAutomationService()
-    boost = service.generate_morning_boost()
-    assert "OISHA KUNLIK PSIXOLOGIK IMPULS" in boost
-    assert "Mijozning rad javobi" in boost
-    assert "Jon Branding" in boost
+    a = service.generate_morning_boost(date(2026, 11, 30))
+    b = service.generate_morning_boost(date(2026, 12, 1))
+    assert a != b
+    assert "*" not in a and "*" not in b
+
+
+@pytest.mark.asyncio
+async def test_generate_daily_boost_uses_ai_and_strips_markdown(monkeypatch):
+    import src.services.utils.free_ai_router as far
+
+    router = MagicMock()
+    router.generate_text = AsyncMock(
+        return_value=MagicMock(text="**Xayrli tong!** Bugun *bitta* qiyin qoʻngʻiroqni birinchi qiling.")
+    )
+    monkeypatch.setattr(far, "get_free_ai_router", lambda: router)
+    boost = await PsychologicalAutomationService().generate_daily_boost()
+    assert "*" not in boost
+    assert "Xayrli tong!" in boost
+
+
+@pytest.mark.asyncio
+async def test_generate_daily_boost_falls_back_on_error(monkeypatch):
+    import src.services.utils.free_ai_router as far
+
+    def boom():
+        raise RuntimeError("no provider")
+
+    monkeypatch.setattr(far, "get_free_ai_router", boom)
+    boost = await PsychologicalAutomationService().generate_daily_boost()
+    assert boost in PsychologicalAutomationService._FALLBACK_BOOSTS
 
 
 @pytest.mark.asyncio
@@ -98,3 +126,24 @@ async def test_background_monitor_psychological_jobs():
     # PM conflict job
     pm_now = datetime(2026, 8, 23, 11, 45)
     await monitor._job_pm_conflict_automation(pm_now)
+
+
+@pytest.mark.asyncio
+async def test_generate_daily_boost_includes_real_facts(monkeypatch):
+    import time as _t
+    import src.services.utils.free_ai_router as far
+
+    amocrm = MagicMock()
+    amocrm.get_all_leads.return_value = [
+        {"id": 1, "name": "Artel", "price": 5000, "status_id": 1, "updated_at": _t.time() - 5 * 86400},
+        {"id": 2, "name": "Korzinka", "price": 900, "status_id": 1, "updated_at": _t.time()},
+    ]
+    airtable = MagicMock()
+    airtable.get_overdue_projects.return_value = [{"fields": {"Name": "Logo Uzum"}}]
+    router = MagicMock()
+    router.generate_text = AsyncMock(return_value=MagicMock(text="Bugun Artel bilan gaplashing, Logo Uzum ham kutyapti."))
+    monkeypatch.setattr(far, "get_free_ai_router", lambda: router)
+
+    await PsychologicalAutomationService(amocrm=amocrm, airtable=airtable).generate_daily_boost()
+    prompt = router.generate_text.call_args.args[0]
+    assert "Artel" in prompt and "Logo Uzum" in prompt and "2 ta" in prompt

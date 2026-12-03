@@ -28,7 +28,7 @@ _GREETINGS = (
     "Xayrli tong! Ishga kirishamiz.",
 )
 
-_REPLY_HINT = "Javobingizni shu guruhga oddiy xabar qilib yozing (reply shart emas)."
+REPLY_HINT = "Javobingizni shu guruhga oddiy xabar qilib yozing (reply shart emas)."
 
 
 def _greeting(day: date) -> str:
@@ -46,7 +46,7 @@ def haftalik_start(day: date, bot_username: Optional[str] = None) -> str:
         f"{_greeting(day)}\n"
         "Yangi hafta boshlandi.\n\n"
         "Har biringiz shu haftaning 1–3 ta asosiy maqsadini yozing.\n\n"
-        f"{_REPLY_HINT}\n{_help_line(bot_username)}"
+        f"{REPLY_HINT}\n{_help_line(bot_username)}"
     )
 
 
@@ -56,7 +56,7 @@ def ertalabki_start(day: date, bot_username: Optional[str] = None) -> str:
         "1) Bugungi asosiy vazifangiz nima?\n"
         "2) Biror toʻsiq bormi?\n"
         "3) Kimdandir yordam kerakmi?\n\n"
-        f"{_REPLY_HINT}\n{_help_line(bot_username)}"
+        f"{REPLY_HINT}\n{_help_line(bot_username)}"
     )
 
 
@@ -64,7 +64,7 @@ def kun_yakuni(day: date, bot_username: Optional[str] = None) -> str:
     return (
         "Kun yakunlanmoqda.\n"
         "Har biringiz bitta qatorda yozing: bugun nima tugadi va ertaga nima davom etadi?\n\n"
-        f"{_REPLY_HINT}"
+        f"{REPLY_HINT}"
     )
 
 
@@ -73,7 +73,7 @@ RETRO_FALLBACK = (
     "1) Bu hafta nima yaxshi boʻldi?\n"
     "2) Nima qiyin boʻldi?\n"
     "3) Keyingi hafta nimani oʻzgartiramiz?\n\n"
-    f"{_REPLY_HINT}"
+    f"{REPLY_HINT}"
 )
 
 HAMROH_SYSTEM = """Sen — Oisha, Jon Branding agentligining Operatsion Direktori (COO) va AI boshqaruvchisisan.
@@ -91,6 +91,7 @@ Ohang va til:
 - Qisqa, odamdek loʻnda yoz: 1–4 gap. Rasmiy kirish, hamdu sano va xushomad ishlatma; avval amaliy javob yoki qisqa qabul.
 - 0–1 emoji yetarli. Markdown belgilarini ishlatma.
 - Guruhda soʻrovnoma, intervyu yoki test savollari (1..., 2..., 3...) berish taqiqlanadi.
+- Faqat oʻz nomingdan javob ber; suhbat davomini, vaqt belgilarini (Mon 10:00 kabi) yoki boshqa odamlar nomidan dialog toʻqima.
 
 Qoidalar:
 - Hech qachon oʻzingni oqlama, bahslashma va eʼtiroz bildirma. Agar rahbar yoki xodim uslub/xato haqida tuzatish bersa, xushomadsiz 1 gap bilan qabul qil ("Tushundim, hisobga oldim.") va soʻralmagan hisobot/skript qoʻshma.

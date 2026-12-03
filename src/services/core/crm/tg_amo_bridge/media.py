@@ -12,24 +12,21 @@ import hashlib
 import hmac
 import json
 import logging
-import mimetypes
 import os
 import shutil
 import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
-import httpx
-
-from . import config
+from . import config, drive_retry, outbound_media, sticker_preview
 
 logger = logging.getLogger("TgAmoBridge.media")
 
 _DEFAULT_TTL = 30 * 24 * 3600  # amoCRM re-reads media when a chat is reopened
 _FOLDER_MIME = "application/vnd.google-apps.folder"
-_folder_cache: Dict[str, str] = {}
+_folder_cache: dict[str, str] = {}
 _folder_lock = threading.Lock()
 _drive_local = threading.local()
 
@@ -76,7 +73,7 @@ def _unb64(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4))
 
 
-def make_token(file_id: str, mime: str, name: str, *, ttl: Optional[int] = None) -> str:
+def make_token(file_id: str, mime: str, name: str, *, ttl: int | None = None) -> str:
     key = _signing_key()
     if not key:
         raise RuntimeError("media signing key missing")
@@ -89,7 +86,7 @@ def make_token(file_id: str, mime: str, name: str, *, ttl: Optional[int] = None)
     return f"{body}.{sig}"
 
 
-def verify_token(token: str) -> Optional[dict]:
+def verify_token(token: str) -> dict | None:
     """Return {"f","m","n","e"} for a valid, unexpired token, else None."""
     key = _signing_key()
     if not key or not token or token.count(".") != 1:
@@ -126,7 +123,7 @@ def _drive():
     return inst
 
 
-def _find_or_create_folder(service: Any, name: str, parent: Optional[str]) -> str:
+def _find_or_create_folder(service: Any, name: str, parent: str | None) -> str:
     key = f"{parent}/{name}"
     with _folder_lock:
         if key in _folder_cache:
@@ -160,14 +157,22 @@ def _is_not_found(exc: Exception) -> bool:
 def _upload_sync(path: str, name: str, mime: str, peer_id: int) -> str:
     from googleapiclient.http import MediaFileUpload
 
-    service = _drive().service
     custom_root = os.getenv("TG_AMO_MEDIA_FOLDER_ID", "").strip()
     peer_name = f"tg_{int(peer_id)}"
-    for attempt in range(2):
-        root: Optional[str] = None
+    not_found_retried = False
+    create_maybe_committed = False
+    attempts = drive_retry.UPLOAD_ATTEMPTS
+    for attempt in range(attempts):
+        root: str | None = None
         try:
+            service = _drive().service
             root = custom_root or _find_or_create_folder(service, "Oisha_TG_Media", None)
             folder = _find_or_create_folder(service, peer_name, root)
+            if create_maybe_committed:
+                existing = drive_retry.find_existing(service, name, folder)
+                if existing:
+                    return existing
+            create_maybe_committed = True
             media_body = MediaFileUpload(path, mimetype=mime, resumable=True)
             created = (
                 service.files()
@@ -176,12 +181,20 @@ def _upload_sync(path: str, name: str, mime: str, peer_id: int) -> str:
             )
             return created["id"]
         except Exception as exc:
-            if attempt == 0 and _is_not_found(exc):
+            last = attempt == attempts - 1
+            if not last and not not_found_retried and _is_not_found(exc):
+                not_found_retried = True
                 with _folder_lock:
                     if root:
                         _folder_cache.pop(f"{root}/{peer_name}", None)
                     if not custom_root:
                         _folder_cache.pop("None/Oisha_TG_Media", None)
+                continue
+            if not last and drive_retry.is_transient(exc):
+                # Stale keep-alive socket: drop the thread-local client and reconnect.
+                logger.info("[TG-AMO] drive upload retry %d after %s", attempt + 1, type(exc).__name__)
+                _drive_local.sync = None
+                time.sleep(1.0 * (attempt + 1))
                 continue
             raise
     raise RuntimeError("drive upload exhausted retries")
@@ -224,13 +237,7 @@ class MediaRef:
     file_size: int
 
 
-def _sticker_emoji(message: Any) -> str:
-    doc = getattr(message, "sticker", None) or getattr(message, "document", None)
-    for attr in getattr(doc, "attributes", None) or []:
-        alt = getattr(attr, "alt", None)
-        if alt:
-            return alt
-    return ""
+_sticker_emoji = sticker_preview.sticker_emoji
 
 
 def describe_non_file(message: Any) -> str:
@@ -262,18 +269,17 @@ def describe_non_file(message: Any) -> str:
     return ""
 
 
-def classify(message: Any) -> Optional[Tuple[str, str, str]]:
+def classify(message: Any) -> tuple[str, str, str] | None:
     """(amo_type, mime, default_ext) for a downloadable Telegram message, else None."""
     if getattr(message, "web_preview", None) is not None:
         return None  # Link previews expose .photo/.document in Telethon; keep as text
     file = getattr(message, "file", None)
     mime = (getattr(file, "mime_type", None) or "").lower()
     if getattr(message, "sticker", None):
-        if mime == "image/webp":
-            return "picture", mime, ".webp"
-        if mime == "video/webm":
-            return "video", mime, ".webm"
-        return None  # animated .tgs: amoCRM cannot render it
+        static_exts = {"image/webp": ".webp", "image/png": ".png", "image/jpeg": ".jpg"}
+        if mime in static_exts:
+            return "picture", mime, static_exts[mime]
+        return None  # animated .tgs / video .webm -> handled via sticker_preview
     if getattr(message, "photo", None):
         return "picture", "image/jpeg", ".jpg"
     if getattr(message, "voice", None):
@@ -293,7 +299,7 @@ def _file_name(message: Any, ext: str) -> str:
     return f"tg_{getattr(message, 'id', 'x')}{ext}"
 
 
-async def prepare_inbound(message: Any, peer_id: int) -> Tuple[Optional[MediaRef], str]:
+async def prepare_inbound(message: Any, peer_id: int) -> tuple[MediaRef | None, str]:
     """Download a Telegram media message to Drive.
 
     Returns (MediaRef or None, fallback_text). fallback_text is used when the
@@ -302,7 +308,15 @@ async def prepare_inbound(message: Any, peer_id: int) -> Tuple[Optional[MediaRef
     kind = classify(message)
     if kind is None:
         if getattr(message, "sticker", None):
-            return None, f"[stiker {_sticker_emoji(message)}]".replace(" ]", "]")
+            return await sticker_preview.prepare_inbound_sticker(
+                message,
+                peer_id,
+                enabled=media_enabled(),
+                max_bytes=max_bytes(),
+                uploader=upload,
+                url_builder=proxy_url,
+                ref_factory=MediaRef,
+            )
         return None, describe_non_file(message)
     amo_type, mime, ext = kind
     name = _file_name(message, ext)
@@ -330,59 +344,16 @@ async def prepare_inbound(message: Any, peer_id: int) -> Tuple[Optional[MediaRef
 
 # ---------------------------------------------------------------- outbound
 
-_OUT_TYPES = {"picture", "file", "voice", "video", "sticker", "audio"}
+extract_outbound_media = outbound_media.extract_outbound_media
+_validate_outbound_url = outbound_media.validate_outbound_url
+cleanup = outbound_media.cleanup
 
 
-def extract_outbound_media(data: dict) -> Optional[dict]:
-    """{"type","url","name","size"} for an amoJo webhook carrying a file."""
-    message = data.get("message")
-    if not isinstance(message, dict):
-        return None
-    inner = message.get("message") if isinstance(message.get("message"), dict) else message
-    mtype = str(inner.get("type") or "").lower()
-    url = inner.get("media") or inner.get("media_url") or ""
-    if mtype not in _OUT_TYPES or not isinstance(url, str) or not url.startswith("https://"):
-        return None
-    name = os.path.basename(str(inner.get("file_name") or "")) or None
-    size = inner.get("file_size")
-    return {"type": mtype, "url": url, "name": name, "size": int(size) if str(size or "").isdigit() else 0}
-
-
-async def fetch_to_temp(url: str, name: Optional[str]) -> str:
-    """Stream an amoCRM media URL into a temp dir; returns the file path."""
-    limit = max_bytes()
-    tmpdir = tempfile.mkdtemp(prefix="amoout_")
-    suffix = os.path.splitext(name or "")[1] or mimetypes.guess_extension("application/octet-stream") or ""
-    path = os.path.join(tmpdir, os.path.basename(name or f"file{suffix}"))
-    total = 0
-    try:
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
-            async with client.stream("GET", url) as resp:
-                resp.raise_for_status()
-                with open(path, "wb") as fh:
-                    async for chunk in resp.aiter_bytes():
-                        total += len(chunk)
-                        if total > limit:
-                            raise ValueError("media too large")
-                        fh.write(chunk)
-    except Exception:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-        raise
-    return path
-
-
-def cleanup(path: Optional[str]) -> None:
-    if path:
-        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+async def fetch_to_temp(url: str, name: str | None) -> str:
+    """Stream a validated amoCRM media URL into a temp dir; returns the file path."""
+    return await outbound_media.fetch_to_temp(url, name, limit_bytes=max_bytes())
 
 
 async def archive_outbound(path: str, peer_id: int) -> None:
     """Best-effort copy of a manager-sent file into Drive."""
-    if not media_enabled():
-        return
-    try:
-        name = os.path.basename(path)
-        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
-        await upload(path, name, mime, peer_id)
-    except Exception as exc:
-        logger.warning("[TG-AMO] drive archive failed: %s", type(exc).__name__)
+    await outbound_media.archive_outbound(path, peer_id, enabled=media_enabled(), uploader=upload)

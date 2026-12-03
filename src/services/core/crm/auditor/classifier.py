@@ -64,6 +64,9 @@ def _rules_fallback(lowered_history: str, error: Exception) -> Tuple[str, str, s
     return category, explanation, detailed_summary, next_step_task, ""
 
 
+_AUDIT_IN_FLIGHT: set = set()
+
+
 class ClassifierMixin:
     """Handles contact classification and multi-channel audit execution."""
 
@@ -130,6 +133,16 @@ class ClassifierMixin:
         if not lead_id:
             return None
 
+        key = int(lead_id)
+        if key in _AUDIT_IN_FLIGHT:
+            return "skipped"
+        _AUDIT_IN_FLIGHT.add(key)
+        try:
+            return await self._audit_lead(lead, lead_id, force)
+        finally:
+            _AUDIT_IN_FLIGHT.discard(key)
+
+    async def _audit_lead(self, lead, lead_id, force):
         if not force and await self.is_lead_audited(int(lead_id)):
             return "skipped"
 

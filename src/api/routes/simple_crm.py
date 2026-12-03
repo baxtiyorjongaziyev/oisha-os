@@ -5,8 +5,14 @@ o'zgartirish. Hammasi amoCRM "Sotuv" voronkasiga yoziladi; Twenty'ga mavjud
 bir tomonlama amoCRM → Twenty sinxroni orqali tushadi.
 
 Sahifa `/api/` ostida: production proxy faqat `/api/*` ni FastAPI'ga yuboradi,
-`/crm` esa Next.js dashboardga tegishli. Sotuvchi faqat o'ziga biriktirilgan
-lidlarni ko'radi va o'zgartiradi (`OISHA_CRM_SELLER_MAP_JSON`, fail-closed).
+`/crm` esa Next.js dashboardga tegishli.
+
+Hamma sotuvchi bitta pullik amoCRM userʼda ishlaydi, shuning uchun
+"Ответственный" egani koʼrsatmaydi. Ega amoCRM "Sotuvchi" (select) maydonidan
+olinadi: har bir Oisha akkaunti oʼz enum qiymatiga bogʼlanadi
+(`OISHA_CRM_SELLER_ENUM_MAP_JSON`, masalan `{"<subject>": 1390509}`,
+fail-closed). Sotuvchi faqat oʼz lidlarini koʼradi va oʼzgartiradi, yangi
+lid ochsa maydon avtomatik oʼziga yoziladi.
 """
 from __future__ import annotations
 
@@ -23,10 +29,12 @@ from pydantic import BaseModel, Field
 from src.api.rbac import (
     Permission,
     Principal,
+    Role,
     require_any_permission,
     require_permissions,
 )
 from src.api.routes.state import api_state
+from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
 from src.services.core.crm.amocrm_pipeline_config import (
     SALES_CLOSING_STATUS_ID,
     SALES_CONTACT_STATUS_ID,
@@ -36,12 +44,18 @@ from src.services.core.crm.amocrm_pipeline_config import (
     SALES_QUALIFICATION_STATUS_ID,
     STATUS_WON,
 )
-from src.services.core.crm.parallel.runtime import seller_id
+from src.services.core.crm.seller_field import (
+    lead_seller_enum,
+    seller_enum,
+    seller_field_payload,
+)
 
 router = APIRouter(tags=["simple-crm"])
 logger = logging.getLogger(__name__)
 
 STATUS_LOST = 143
+# Bitta bosqich uchun maksimal sahifa (250 x 4 = 1000 lid).
+_MAX_STAGE_PAGES = 4
 
 # Tartib muhim: "Keyingi bosqich" tugmasi shu ro'yxat bo'yicha yuradi.
 STAGES: List[Dict[str, Any]] = [
@@ -98,44 +112,51 @@ def _who(principal: Principal) -> str:
 
 
 def _normalize_phone(raw: str) -> str:
-    phone = raw.strip()
+    phone = normalize_amocrm_phone(raw)
     digits = _NON_DIGIT.sub("", phone)
     if not 9 <= len(digits) <= 15:
-        raise HTTPException(status_code=422, detail="Telefon raqam noto'g'ri")
-    return ("+" if phone.startswith("+") else "") + digits
+        raise HTTPException(status_code=422, detail="Telefon raqam notoʻgʻri")
+    return phone if phone.startswith("+") else digits
 
 
 async def _fetch_stage(
     amocrm, status_id: int, owner: Optional[int]
 ) -> List[Dict[str, Any]]:
     """Bitta bosqich lidlari. amoCRM xatosi bo'sh ro'yxatga aylantirilmaydi."""
-    params: Dict[str, Any] = {
-        "filter[statuses][0][pipeline_id]": SALES_PIPELINE_ID,
-        "filter[statuses][0][status_id]": status_id,
-        "limit": 50,
-    }
-    if owner is not None:
-        params["filter[responsible_user_id]"] = owner
+    leads: List[Dict[str, Any]] = []
     if not getattr(amocrm, "access_token", None):
         amocrm._load_token()
-    response = await amocrm._request_with_auth(
-        requests.get, f"{amocrm.base_url}/api/v4/leads", params=params, timeout=30
-    )
-    if response.status_code == 204:
-        return []
-    if response.status_code != 200:
-        logger.warning("[simple-crm] amoCRM leads HTTP %s", response.status_code)
-        raise HTTPException(status_code=502, detail="amoCRM javob bermadi")
-    return response.json().get("_embedded", {}).get("leads", [])
+    for page in range(1, _MAX_STAGE_PAGES + 1):
+        params: Dict[str, Any] = {
+            "filter[statuses][0][pipeline_id]": SALES_PIPELINE_ID,
+            "filter[statuses][0][status_id]": status_id,
+            "limit": 250,
+            "page": page,
+        }
+        response = await amocrm._request_with_auth(
+            requests.get, f"{amocrm.base_url}/api/v4/leads", params=params, timeout=30
+        )
+        if response.status_code == 204:
+            break
+        if response.status_code != 200:
+            logger.warning("[simple-crm] amoCRM leads HTTP %s", response.status_code)
+            raise HTTPException(status_code=502, detail="amoCRM javob bermadi")
+        body = response.json()
+        leads.extend(body.get("_embedded", {}).get("leads", []))
+        if not (body.get("_links") or {}).get("next"):
+            break
+    if owner is None:
+        return leads
+    return [lead for lead in leads if lead_seller_enum(lead) == owner]
 
 
 async def _owned_sales_lead(amocrm, lead_id: int, principal: Principal) -> None:
-    owner = seller_id(principal)
+    owner = seller_enum(principal)
     lead = await amocrm.get_lead(lead_id)
     if (
         not lead
         or lead.get("pipeline_id") != SALES_PIPELINE_ID
-        or (owner is not None and lead.get("responsible_user_id") != owner)
+        or (owner is not None and lead_seller_enum(lead) != owner)
     ):
         raise HTTPException(status_code=404, detail="Mijoz topilmadi")
 
@@ -157,7 +178,7 @@ async def board(
         Permission.LEAD_READ_ALL, Permission.LEAD_READ_ASSIGNED
     ),
 ):
-    owner = seller_id(principal)
+    owner = seller_enum(principal)
     amocrm = _amocrm()
     try:
         results = await asyncio.wait_for(
@@ -195,12 +216,19 @@ async def create_lead(
     if not name:
         raise HTTPException(status_code=422, detail="Ismni yozing")
     phone = _normalize_phone(body.phone)
+    owner = seller_enum(principal) if principal.role == Role.SELLER else None
+    custom_fields = (
+        seller_field_payload(owner)
+        if owner is not None
+        else None
+    )
     amocrm = _amocrm()
     lead_id = await amocrm.create_lead(
         name=name,
         phone=phone,
         pipeline_id=SALES_PIPELINE_ID,
         status_id=SALES_NEW_STATUS_ID,
+        custom_fields=custom_fields,
     )
     if not lead_id:
         raise HTTPException(status_code=502, detail="amoCRM mijozni saqlamadi")
