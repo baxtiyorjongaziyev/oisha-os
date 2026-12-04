@@ -275,7 +275,7 @@ async def test_other_card_routes_phone_to_matching_amocrm_card():
 
 
 @pytest.mark.asyncio
-async def test_scanner_auto_recovers_and_prompts_assigned_seller_once():
+async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
     crm = FakeAmoCRM()
     pool = FakePool()
     # 1) Recoverable from deal title
@@ -310,15 +310,12 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once():
             sent_messages.append({"chat_id": chat_id, "text": text, **kwargs})
             return SimpleNamespace(message_id=4242)
 
-    with patch("src.services.core.crm.phone_hunter.scanner.is_quiet_hours", return_value=False), patch(
-        "src.services.core.crm.phone_hunter.seller_notify.is_quiet_hours", return_value=False
-    ):
-        summary1 = await scan_and_enrich_missing_phones(
-            crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
-        )
-        summary2 = await scan_and_enrich_missing_phones(
-            crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
-        )
+    summary1 = await scan_and_enrich_missing_phones(
+        crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
+    )
+    summary2 = await scan_and_enrich_missing_phones(
+        crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
+    )
 
     assert summary1.auto_recovered == 1
     assert (54736051, "+998916617778") in summary1.recovered_leads

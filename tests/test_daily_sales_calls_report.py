@@ -177,3 +177,16 @@ def test_day_bounds_accepts_today():
     assert before <= start.date() <= rpt.datetime.now(rpt.TASHKENT).date()
     assert (start.hour, start.minute) == (0, 0)
     assert end - start == rpt.timedelta(days=1)
+
+
+def test_evening_report_speaks_about_today_and_tomorrow():
+    from freezegun import freeze_time
+
+    rep = rpt.build_report([_call("junior@x.uz", 1, 1, 60)], "2026-12-05")
+    with freeze_time("2026-12-05 14:30:00"):  # 19:30 Toshkent
+        evening = rpt.format_report(rep, {})
+    with freeze_time("2026-12-06 01:00:00"):  # ertasi 06:00 Toshkent
+        morning = rpt.format_report(rep, {})
+    assert "Bugun birorta ham" in evening and "Ertangi asosiy vazifalar" in evening
+    assert "Kecha" not in evening and "Bugungi" not in evening
+    assert "Kecha birorta ham" in morning and "Bugungi asosiy vazifalar" in morning
