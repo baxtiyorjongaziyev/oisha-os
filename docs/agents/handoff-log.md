@@ -3301,3 +3301,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/leads/hunter.py`, `src/services/core/leads/scraper/dialog_sync.py`, `src/services/core/chat_manager/extractor.py`, `src/handlers/msg_pipeline/lead_intake.py`, testlar.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
+
+## 2026-12-04 — Claude — Notion Job Offer bonus matni tuzatildi (`docs/job-offer-bonus-handoff`)
+- **Bajarilgan ish:** egasi tasdigʻi bilan Notion «Sotuv menejeri — Job Offer» jadvalining 0–29,9 mln qatorida jami daromad «2,5 mln» → «2,5 mln + tushumdan 3%». Boshqa shartlarga tegilmadi, hech kimga yuborilmadi.
+- **Oʻzgargan fayllar:** faqat shu qayd.
+- **Tekshiruv dalili:** sahifa qayta oʻqildi; FIX, pogʻonalar va qoʻngʻiroq bonuslari `seller_panel.py` bilan mos.
+- **Qolgan ish:** eski «B2B Closer | Job Offer» sahifasida 0–40 mln uchun 2% turibdi; amaldaligini egasi aytadi.
