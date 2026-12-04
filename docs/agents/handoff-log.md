@@ -3296,7 +3296,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Qolgan ish:** SJ-02 va SJ-03 reellari chiqqach shortcode qoʻshish.
 
 - **2026-12-04 — Claude Code — Instagram izohlariga video mazmunidan AI javob va lead DM suhbati (flag oʻchiq):**
-  - **Bajarilgan ish:** reel bir marta STT qilinadi (`ig_reel_stt:<media_id>`); izoh savol/lead/fikr/spam/jamoa deb ajratiladi; lead DM suhbati Conversations API orqali davom etadi, telefon AmoCRM va CRM guruhiga tushadi; `CRM_TOPIC_ID=1` sabab yetmayotgan CRM xabari tuzatildi. Flag: `INSTAGRAM_COMMENT_AI_ENABLED` (standart 0).
+  - **Bajarilgan ish:** reel bir marta STT qilinadi (`ig_reel_stt:<media_id>`); izoh savol/lead/fikr/spam/jamoa deb ajratiladi; lead DM suhbati Conversations API orqali davom etadi, telefon AmoCRM va CRM guruhiga tushadi; `CRM_TOPIC_ID=1` sabab yetmayotgan CRM xabari tuzatildi. Flaglar (standart 0): `INSTAGRAM_COMMENT_AI_ENABLED` (izoh va birinchi DM), `INSTAGRAM_LEAD_DIALOG_ENABLED` (DM suhbati; Meta Advanced Access kerak).
   - **O'zgargan fayllar:** `src/services/core/instagram/{comment_ai,comment_brain,lead_dialog,reel_transcripts,backfill,webhook_processor,video_analyzer}.py`, `src/services/core/instagram_agent.py`, `src/schedulers/instagram_comment_backfill_scheduler.py`, `scripts/instagram_comment_ai_dry_run.py`, `tests/test_instagram_comment_ai.py`.
   - **Tekshiruv dalili:** PR tavsifida.
   - **Qolgan ish:** haqiqiy izohlarda dry-run va flagni yoqish owner ruxsatini kutadi.

@@ -14,10 +14,11 @@ from typing import Any, Optional
 import structlog
 
 from src.services.core.instagram import comment_brain as brain
-from src.services.core.instagram.lead_dialog import has_dialog, open_dialog
+from src.services.core.instagram.lead_dialog import has_dialog, lead_dialog_enabled, open_dialog
 from src.services.core.instagram.reel_campaigns import (
     _CLAIM_JOB,
     ReelCampaign,
+    _words,
     handle_reel_keyword,
     plan_reply,
 )
@@ -27,6 +28,7 @@ logger = structlog.get_logger("InstagramCommentAI")
 
 PUBLIC_ACK = "Rahmat! Directʼga yozdim."
 _PRIVATE_REPLY_WINDOW = timedelta(days=7)  # Meta qoidasi
+_FIRST_DM_JOB = "ig_lead_first_dm"  # bitta odamga bitta reel boʻyicha bitta DM
 _AI_RETRY_SEC = 600
 _ai_retry_at: dict[str, float] = {}
 
@@ -57,12 +59,13 @@ async def answer_comment(
     comment_id, text = str(comment["id"]), str(comment.get("text") or "").strip()
     user_id = str((comment.get("from") or {}).get("id") or "")
     plan = plan_reply(campaign, text) if campaign else None
-    if plan and plan[0]:
+    if plan and plan[0] and len(_words(text)) == 1:  # nom yoki savol ham yozilgan boʻlsa, AI ajratadi
         outcome = await handle_reel_keyword(
             campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
             commenter_name=commenter_name, access_token=token, db=db,
         )
         if outcome == "sent":
+            await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}")
             await open_dialog(db, user_id, commenter_name, media_id, caption, text, plan[0])
         return outcome or "held"
 
@@ -90,13 +93,15 @@ async def _send(
     comment_id, text, public = str(comment["id"]), str(comment.get("text") or ""), decision.public
     result, note = "held", ""
     if decision.kind == brain.LEAD:
-        if await has_dialog(db, user_id):
-            public, note = "", "Bu odam bilan DM suhbati ochiq, ikkinchi DM yuborilmadi."
+        if await has_dialog(db, user_id) or not await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}"):
+            public, note = "", "Bu odamga DM oldin yuborilgan yoki urinib koʻrilgan, qaytarilmadi. Directʼni tekshiring."
         elif _dm_allowed(comment.get("timestamp")) and await asyncio.to_thread(
             send_ig_private_reply, comment_id, decision.dm, token
         ):
             await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
             result, public, note = "sent", PUBLIC_ACK, decision.dm
+            if not lead_dialog_enabled():
+                note += "\n\nJavobini Directʼda odam kutib oladi."
         else:
             result, public, note = "failed", "", "DM YUBORILMADI. Izohga qoʻlda javob bering."
     elif decision.kind == brain.TEAM:

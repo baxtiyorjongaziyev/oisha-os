@@ -1,12 +1,15 @@
 """Izohdan boshlangan DM suhbati: qisqa javob, telefon raqami, CRM va jamoa.
 
 Xabarlar Conversations API orqali faqat shu yerda ochilgan suhbatlardan
-oʻqiladi. Boshqa Direct suhbatlariga tegilmaydi. Jamoadan kimdir oʻsha
+oʻqiladi. Boshqa Direct suhbatlariga tegilmaydi. Meta Advanced Access
+(instagram_manage_messages) boʻlmasa oʻqib boʻlmaydi, shuning uchun flag alohida:
+INSTAGRAM_LEAD_DIALOG_ENABLED. Jamoadan kimdir oʻsha
 suhbatga yozsa, avtomat toʻxtaydi.
 """
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import time
 from datetime import datetime, timezone
@@ -41,6 +44,10 @@ _PHONE = re.compile(r"(?<!\d)(?:\+?998[\s\-()]*)?\(?(20|33|5[05]|6[1-9]|7\d|8[78
 _FOREIGN_PHONE = re.compile(r"\+(?!998)[\d\s\-()]{9,18}")
 
 
+def lead_dialog_enabled() -> bool:
+    return os.getenv("INSTAGRAM_LEAD_DIALOG_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def extract_phone(text: str) -> str:
     match = _PHONE.search(text)
     if match:
@@ -72,6 +79,8 @@ async def has_dialog(db: Any, user_id: str) -> bool:
 async def open_dialog(
     db: Any, user_id: str, name: str, media_id: str, caption: str, comment: str, first_dm: str,
 ) -> None:
+    if not user_id or not lead_dialog_enabled():
+        return
     now = time.time()
     await _store(db, user_id, {
         "name": name, "media_id": media_id, "caption": caption[:1500], "comment": comment[:300],
@@ -211,7 +220,7 @@ async def _poll_one(db: Any, user_id: str, dialog: dict, token: str) -> None:
 
 async def poll_dialogs(db: Any, token: str) -> None:
     """Ochiq suhbatlarni oʻqiydi. Yangi suhbat tez-tez, jim turgani kamroq."""
-    if db is None or not token:
+    if db is None or not token or not lead_dialog_enabled():
         return
     polled = 0
     for user_id, dialog in sorted((await _load(db)).items(), key=lambda item: -item[1]["seen"]):

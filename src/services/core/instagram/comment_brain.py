@@ -35,12 +35,14 @@ _STYLE = (
 )
 _COMMENT_SYSTEM = _STYLE + (
     "Video ostidagi izohni turga ajrat va javob yoz. Turlar:\n"
-    f"- {LEAD}: xizmat, narx, brend nomi yoki patent kerakligini bildirgan odam. dm - izohiga bogʻliq bitta qisqa savol.\n"
+    f"- {LEAD}: xizmat, narx, brend nomi yoki patent kerakligini bildirgan odam. dm - izohiga bogʻliq bitta qisqa savol. "
+    "Izohda brend nomi yoki sohasi yozilgan boʻlsa, ularni alohida «nom» va «soha» ga aynan koʻchir "
+    "(«BRAND ATLAS qahvaxona»: nom ATLAS, soha qahvaxona). «Brand» soʻzining oʻzi nom emas.\n"
     f"- {QUESTION}: video mavzusidagi savol, javobi «video» maydonida bor. public - qisqa javob.\n"
     f"- {TEAM}: javobi «video» maydonida yoʻq savol, shikoyat yoki murakkab holat. Javob yozma.\n"
     f"- {OPINION}: oddiy fikr, maqtov, salom. public - izohga mos bitta qisqa gap.\n"
     f"- {SPAM}: reklama, haqorat, maʼnosiz matn. Javob yozma.\n"
-    'Faqat JSON qaytar: {"tur": "...", "public": "...", "dm": "..."}'
+    'Faqat JSON qaytar: {"tur": "...", "public": "...", "dm": "...", "nom": "", "soha": ""}'
 )
 _DM_SYSTEM = _STYLE + (
     "Instagram DM suhbatini davom ettir. Avval odam yozganiga javob ber. Bir-ikki xabardan keyin, "
@@ -96,6 +98,19 @@ async def _ask(system: str, payload: dict) -> Optional[dict]:
         return None
 
 
+def _lead_dm(data: dict, text: str) -> str:
+    """Nom va soha izohning oʻzida boʻlsagina qaytariladi, alohida-alohida."""
+    def quoted(key: str) -> str:
+        value = " ".join(str(data.get(key) or "").split())
+        return value if value and value.casefold() in " ".join(text.split()).casefold() else ""
+
+    name, field = quoted("nom"), quoted("soha")
+    if name and not _is_brand_keyword(name):
+        question = f"Brend nomi «{name}», sohasi {field}, toʻgʻrimi?" if field else f"«{name}» qaysi sohada ishlaydi?"
+        return clean_reply(f"Assalomu alaykum! {question}") or OPENER
+    return clean_reply(data.get("dm")) or OPENER
+
+
 async def decide_comment(text: str, context: str) -> Optional[Decision]:
     """None: AI hozir ishlamayapti, izoh keyin qayta koʻriladi."""
     mirror = get_mirror_emoji_reply(text)
@@ -108,7 +123,7 @@ async def decide_comment(text: str, context: str) -> Optional[Decision]:
         return None
     kind = str(data.get("tur") or "").strip().lower()
     if kind == LEAD:
-        return Decision(LEAD, dm=clean_reply(data.get("dm")) or OPENER)
+        return Decision(LEAD, dm=_lead_dm(data, text))
     if kind == SPAM:
         return Decision(SPAM)
     public = clean_reply(data.get("public"))

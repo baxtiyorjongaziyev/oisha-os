@@ -43,6 +43,7 @@ def ig(monkeypatch):
         ai=AsyncMock(), stt=AsyncMock(return_value=""), legacy=AsyncMock(return_value="eski AI"),
     )
     monkeypatch.setenv("INSTAGRAM_COMMENT_AI_ENABLED", "1")
+    monkeypatch.setenv("INSTAGRAM_LEAD_DIALOG_ENABLED", "1")
     monkeypatch.setattr(instagram_agent, "send_ig_private_reply", out.dm)
     monkeypatch.setattr(instagram_agent, "reply_to_comment", out.ack)
     monkeypatch.setattr(instagram_agent, "notify_crm", out.crm)
@@ -125,6 +126,46 @@ async def test_campaign_keyword_opens_dialog(monkeypatch, ig):
     await scan(monkeypatch, db, "BRAND", permalink=REEL)
     ig.dm.assert_called_once()
     assert (await db.get_state("ig_lead_dialogs"))["u1"]["sent"] == [ig.dm.call_args[0][1]]
+
+
+async def test_dialog_flag_off_sends_one_dm_and_reads_nothing(monkeypatch, ig):
+    monkeypatch.delenv("INSTAGRAM_LEAD_DIALOG_ENABLED")
+    db = FakeDB()
+    await scan(monkeypatch, db, "Bredn")
+    await scan(monkeypatch, db, "Brend", cid="c2")
+    ig.dm.assert_called_once()
+    assert "odam kutib oladi" in ig.crm.call_args_list[0][0][4]
+    assert not await lead_dialog.has_dialog(db, "u1")
+    read = await poll(monkeypatch, await dialog_db_raw(), ("b", True, "901234567", 60))
+    read.assert_not_called()
+
+
+async def test_comments_without_author_do_not_block_each_other(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
+    db = FakeDB()
+    await scan(monkeypatch, db, "Logo kerak", uid="")
+    await scan(monkeypatch, db, "Menga nom kerak", cid="c2", uid="")
+    assert ig.dm.call_count == 2
+    assert not await lead_dialog.has_dialog(db, "")
+
+
+async def dialog_db_raw():
+    db = FakeDB()
+    await db.set_state("ig_lead_dialogs", {"u1": {"seen": 0}})
+    return db
+
+
+@pytest.mark.parametrize("text,data,expected", [
+    ("BRAND ATLAS qahvaxona", {"nom": "ATLAS", "soha": "qahvaxona"},
+     "Assalomu alaykum! Brend nomi «ATLAS», sohasi qahvaxona, toʻgʻrimi?"),
+    ("BRAND ATLAS", {"nom": "ATLAS"}, "Assalomu alaykum! «ATLAS» qaysi sohada ishlaydi?"),
+    ("BRAND ATLAS", {"nom": "TOʻQIMA", "dm": ""}, comment_brain.OPENER),
+    ("BRAND qahvaxona", {"nom": "BRAND", "soha": "qahvaxona", "dm": "Qahvaxonaga nom bormi?"}, "Qahvaxonaga nom bormi?"),
+])
+async def test_name_and_field_are_separated(monkeypatch, ig, text, data, expected):
+    ig.ai.return_value = {"tur": "lead", **data}
+    await scan(monkeypatch, FakeDB(), text, permalink=REEL)
+    assert ig.dm.call_args[0][1] == expected
 
 
 async def test_unknown_legal_question_goes_to_team(monkeypatch, ig):

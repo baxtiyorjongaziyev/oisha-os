@@ -21,7 +21,7 @@ from src.services.core.instagram import comment_brain as brain  # noqa: E402
 from src.services.core.instagram.backfill import _fetch_media_comments  # noqa: E402
 from src.services.core.instagram.graph_client import InstagramGraphClient  # noqa: E402
 from src.services.core.instagram.lead_dialog import extract_phone  # noqa: E402
-from src.services.core.instagram.reel_campaigns import campaign_for_permalink, plan_reply, with_facts  # noqa: E402
+from src.services.core.instagram.reel_campaigns import _words, campaign_for_permalink, plan_reply, with_facts  # noqa: E402
 from src.services.core.instagram.reel_transcripts import reel_context  # noqa: E402
 
 _DM_SAMPLES = (
@@ -64,7 +64,7 @@ async def _run(limit: int) -> None:
             shown += 1
             context = await reel_context(media["id"], caption, client.access_token, db)
             plan = plan_reply(campaign, text) if campaign else None
-            decision = brain.Decision("lead (qoida)", plan[1], plan[0]) if plan and plan[0] else (
+            decision = brain.Decision("lead (qoida)", plan[1], plan[0]) if plan and plan[0] and len(_words(text)) == 1 else (
                 await brain.decide_comment(text, context)
             )
             print(f"\n{shown}. Izoh: {text[:200]}\n   Nutq matni bor: {'Videodagi nutq' in context}")
