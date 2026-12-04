@@ -35,6 +35,7 @@ _MAX_POLLS = 10
 _next_poll: dict[str, float] = {}
 
 THANKS = "Rahmat, raqamingizni oldim. Jamoamiz siz bilan bogʻlanadi."
+PHONE_HINT = "Mijoz raqam bersa, uni shu xabarga javob qilib yozing."
 TO_TEAM = "Savolingizni jamoaga yetkazdim. Shu yerda javob berishadi."
 NO_PRESSURE = "Mayli, tushunarli. Savol boʻlsa, shu yerga yozavering."
 
@@ -140,14 +141,22 @@ async def _send(user_id: str, text: str, token: str) -> bool:
     return await asyncio.to_thread(send_ig_message_payload, {"id": user_id}, text, token, "Lead DM")
 
 
-async def _save_lead(db: Any, user_id: str, dialog: dict, text: str, phone: str) -> None:
+async def _save_lead(user_id: str, dialog: dict, thread: list[dict], text: str, phone: str) -> None:
+    from src.database_pool import db_pool
     from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
-    details = f"Izoh: {dialog['comment']}\nDM: {text[:500]}\nInstagram: {dialog['name']}"
+    from src.services.core.leads.ready_leads import add_ready_lead
+    said = "\n".join(m["text"] for m in thread if m["client"] and m["text"] and m["ts"] >= dialog["opened"])
+    details = f"Izoh: {dialog['comment']}\nDM: {(said or text)[-500:]}\nInstagram: {dialog['name']}"
     lead_id = await asyncio.to_thread(
         sync_lead_to_amocrm, dialog["name"], phone, f"Instagram izoh: {dialog['name']}", details,
     )
     crm = f"AmoCRM lead: {lead_id}" if lead_id else "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"
-    await _notify(user_id, dialog, text, f"TELEFON: {phone}. {crm}")
+    try:
+        await add_ready_lead(
+            db_pool, client_id=user_id, name=dialog["name"], phone=phone, details=details, amo_id=lead_id)
+    except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, eski xabar ketadi
+        logger.error("[IG-DM] Tayyor lid saqlanmadi", error=type(exc).__name__)
+        await _notify(user_id, dialog, text, f"TELEFON: {phone}. {crm}")
 
 
 async def _close(db: Any, user_id: str, dialog: dict, text: str, note: str, reply: str, token: str) -> None:
@@ -183,7 +192,7 @@ async def _answer(db: Any, user_id: str, dialog: dict, thread: list[dict], new: 
         await _close(db, user_id, dialog, text, "AVTOMAT UZILDI. Suhbatni tekshiring.", "", token)
         return
     if phone:
-        await _save_lead(db, user_id, dialog, text, phone)
+        await _save_lead(user_id, dialog, thread, text, phone)
         await _close(db, user_id, dialog, text, "", THANKS, token)
         return
     action, reply = decision

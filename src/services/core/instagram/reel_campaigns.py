@@ -196,9 +196,15 @@ async def handle_reel_keyword(
         outcome = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
     if ack and not await asyncio.to_thread(reply_to_comment, comment_id, ack, access_token):
         outcome += "\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering."
-    await asyncio.to_thread(
-        notify_crm, f"Instagram {campaign.code}", commenter_name, commenter_id, comment_text, outcome,
-    )
+    from src.services.core.instagram.comment_ai import comment_ai_enabled
+    from src.services.core.instagram.lead_dialog import PHONE_HINT, lead_dialog_enabled
+    in_dialog = bool(commenter_id) and comment_ai_enabled() and lead_dialog_enabled()
+    if outcome == dm_text and not in_dialog:
+        outcome = f"{PHONE_HINT}\n\n{dm_text}"  # boshida: karta matni 300 belgida kesiladi
+    if outcome != dm_text:  # DM suhbati ochilsa, jamoaga faqat tayyor lid boradi
+        await asyncio.to_thread(
+            notify_crm, f"Instagram {campaign.code}", commenter_name, commenter_id, comment_text, outcome,
+        )
     if not dm_text:
         return "held"
     return "sent" if sent else "failed"

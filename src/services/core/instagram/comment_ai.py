@@ -14,7 +14,7 @@ from typing import Any, Optional
 import structlog
 
 from src.services.core.instagram import comment_brain as brain
-from src.services.core.instagram.lead_dialog import has_dialog, lead_dialog_enabled, open_dialog
+from src.services.core.instagram.lead_dialog import PHONE_HINT, has_dialog, lead_dialog_enabled, open_dialog
 from src.services.core.instagram.reel_campaigns import (
     _CLAIM_JOB,
     ReelCampaign,
@@ -146,9 +146,9 @@ async def _send(
             public = ""
         elif await asyncio.to_thread(send_ig_private_reply, comment_id, decision.dm, token):
             await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
-            result, public, note = "sent", PUBLIC_ACK, decision.dm
-            if not lead_dialog_enabled():
-                note += "\n\nJavobini Directʼda odam kutib oladi."
+            result, public = "sent", PUBLIC_ACK
+            if not (lead_dialog_enabled() and user_id):  # suhbat ochiq: jamoa tayyor lidni kutadi
+                note = f"Javobini Directʼda odam kutib oladi. {PHONE_HINT}\n\n{decision.dm}"
         else:
             result, public, note = "failed", "", "DM YUBORILMADI. Izohga qoʻlda javob bering."
     elif decision.kind == brain.TEAM:
