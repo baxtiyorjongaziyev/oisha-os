@@ -3251,3 +3251,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: seller_panel + simple_crm + api_server_security testlari 49 passed; oʻzbek matn guard toza; bandit -ll da yangi topilma koʻrinmadi (faqat mavjud nosec ogohlantirishlari). Koʻrinish Airtable surati bilan lokal HTML da skrinshot qilindi.
 - Qayta ishlatilmadi: `agency_dashboard.py` va `sales_targets.py` qattiq yozilgan namunaviy raqamlar beradi, manba sifatida yaroqsiz.
 - Qolgan / bloker: merge va deploy qilinmagan; amoCRM va Moizvonki jonli maʼlumot bilan sinalmagan; prod da sotuvchi akkauntlari enum xaritasiga bogʻlanganini tekshirish kerak; Airtable loyihalarining koʻpida «Sotuvchi» boʻsh; Notion sahifada 30 mln dan past bonus qatori ziddiyatli. Airtable ga yozilmadi, hech kimga yuborilmadi.
+
+## 2026-12-04 — Claude: sotuvchilar uchun dekabr rejasi
+- Bajarildi: egasi soʻrovi boʻyicha uch sotuvchiga daromad maqsadi, ustuvor mijozlar va gap skripti rejasi. Fayl maxfiy, repoga kiritilmagan.
+- Oʻzgargan fayllar: faqat shu qayd.
+- Tekshiruv: amoCRM, Airtable, Telegram faqat oʻqildi; hech narsa yozilmadi va yuborilmadi.
+- Qolgan: 1–4 dekabr qoʻngʻiroqlari tekshirilmagan; PR 1239 merge/deploy egasi qarorini kutyapti.
