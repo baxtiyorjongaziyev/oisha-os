@@ -3,6 +3,7 @@ from fastapi import HTTPException
 
 from src.api.rbac import Principal, Role
 from src.api.routes import seller_panel as route
+from src.api.security import is_protected_path
 from src.services.core.crm import seller_panel as panel
 
 RAYXON = {"recDbMupPcviBctAd"}
@@ -71,3 +72,23 @@ async def test_seller_sees_only_own_panel_and_failed_sources_are_not_zero(monkey
     )
     assert data["sellers"] == [{"key": "shahnoza", "name": "Shahnoza"}]
     assert len(data["errors"]) == 3
+
+
+def test_shared_unknown_and_duplicate_records():
+    mumtoz = panel.SELLERS["mumtozmaxal"]["jamoa"]
+    both = sorted(mumtoz)
+    tx = {"fields": {panel.T_DATE: "2026-12-01", panel.T_INCOME_UZS: 10, panel.T_SELLER: both}}
+    assert panel.revenue_by_month([tx], [], mumtoz) == {"2026-12": 10}
+    shared = {"id": "p", "fields": {panel.P_SELLER: [both[0], "recDbMupPcviBctAd"], panel.P_PAID_UZS: 9}}
+    assert panel.project_summary([shared], RAYXON, "2026-12")["paid_all"] == 0
+    blank = {"id": "q", "fields": {panel.P_SELLER: ["recDbMupPcviBctAd"], panel.P_PRICE: 1}}
+    summary = panel.project_summary([blank], RAYXON, "2026-12")
+    assert (summary["price_unknown"], summary["paid_unknown"], summary["debt_unknown"]) == (1, 1, 1)
+    txs = [{"fields": {panel.T_SELLER: [s], panel.T_PROJECT: ["u"]}} for s in (both[0], "recDbMupPcviBctAd")]
+    assert panel.unlinked_projects(txs, [{"id": "u", "fields": {}}], RAYXON, "2026-12")["count"] == 0
+    assert panel.split_leads([{"id": 1}, {"id": 2}], [{"id": 2}]) == ([{"id": 1}], [{"id": 2}])
+
+
+def test_page_is_public_but_data_is_protected():
+    assert not is_protected_path("/api/seller-panel/")
+    assert is_protected_path("/api/seller-panel/data")

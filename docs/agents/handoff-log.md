@@ -3257,3 +3257,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Oʻzgargan fayllar: faqat shu qayd.
 - Tekshiruv: amoCRM, Airtable, Telegram faqat oʻqildi; hech narsa yozilmadi va yuborilmadi.
 - Qolgan: 1–4 dekabr qoʻngʻiroqlari tekshirilmagan; PR 1239 merge/deploy egasi qarorini kutyapti.
+
+## 2026-12-04 — Claude: PR 1239 review tuzatishlari
+- Bajarildi: nomaʼlum summa nol deb sanalmaydi; ikki sotuvchili loyiha jamga qoʻshilmaydi; Mumtozmaxal ikki yozuvi bitta; lid bir marta sanaladi; Airtable kesh va 429 qayta urinish; Moizvonki umumiy muddati; sahifa login redirect uchun ochiq, /data himoyalangan.
+- Fayllar: seller_panel (route, core), security.py, daily_sales_calls_report.py, tests.
+- Tekshiruv: pytest (panel, API xavfsizlik, call testlari), bandit, node --check.
+- Qolgan: 30 mln dan past bonus qoidasi egasidan; deploydan oldin OISHA_CRM_SELLER_ENUM_MAP_JSON da uch sotuvchi tekshirilsin; jonli sinov va merge qilinmagan.

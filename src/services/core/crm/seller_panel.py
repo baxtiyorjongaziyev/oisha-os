@@ -82,6 +82,17 @@ def _num(value: Any) -> float:
     return float(value) if isinstance(value, (int, float)) else 0.0
 
 
+def _known(value: Any) -> Optional[float]:
+    """Airtable boʼsh maydonni yubormaydi: bu nol emas, nomaʼlum."""
+    return float(value) if isinstance(value, (int, float)) else None
+
+
+def _owners(ids: Iterable[str]) -> set:
+    """Jamoa yozuvlari -> sotuvchi kaliti (bitta odamning ikki yozuvi bitta)."""
+    keys = {record: key for key, seller in SELLERS.items() for record in seller["jamoa"]}
+    return {keys.get(record, record) for record in ids}
+
+
 def _select(value: Any) -> str:
     if isinstance(value, dict):
         return str(value.get("name") or "")
@@ -102,8 +113,9 @@ def revenue_by_month(
         sellers = fields.get(T_SELLER) or []
         if not sellers:
             linked = {s for pid in fields.get(T_PROJECT) or [] for s in project_sellers.get(pid, [])}
-            sellers = list(linked) if len(linked) == 1 else []
-        if len(sellers) == 1 and sellers[0] in jamoa:
+            sellers = list(linked)
+        owners = _owners(sellers)
+        if len(owners) == 1 and owners == _owners(jamoa):
             totals[date[:7]] += amount
     return dict(totals)
 
@@ -111,16 +123,17 @@ def revenue_by_month(
 def unlinked_projects(
     transactions: Iterable[Dict[str, Any]], projects: Iterable[Dict[str, Any]], jamoa: set, month: str
 ) -> Dict[str, Any]:
-    """Tranzaksiyada sotuvchi bor, lekin loyihasida u yozilmagan loyihalar."""
-    linked = {
-        pid for tx in transactions
-        if jamoa.intersection(tx.get("fields", {}).get(T_SELLER) or [])
-        for pid in tx.get("fields", {}).get(T_PROJECT) or []
-    }
+    """Loyihada sotuvchi yoʼq, tranzaksiyalarining hammasi shu sotuvchiniki."""
+    tx_sellers: Dict[str, set] = defaultdict(set)
+    for tx in transactions:
+        fields = tx.get("fields", {})
+        for pid in fields.get(T_PROJECT) or []:
+            tx_sellers[pid].update(fields.get(T_SELLER) or [])
+    mine = _owners(jamoa)
     missing = [
         {"id": p["id"], "fields": {**p.get("fields", {}), P_SELLER: list(jamoa)}}
         for p in projects
-        if p["id"] in linked and not jamoa.intersection(p.get("fields", {}).get(P_SELLER) or [])
+        if not p.get("fields", {}).get(P_SELLER) and _owners(tx_sellers.get(p["id"], ())) == mine
     ]
     return project_summary(missing, jamoa, month)
 
@@ -138,32 +151,43 @@ def unassigned_unpriced(projects: Iterable[Dict[str, Any]]) -> List[str]:
 
 def project_summary(projects: Iterable[Dict[str, Any]], jamoa: set, month: str) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
+    shared: List[str] = []
     for record in projects:
         fields = record.get("fields", {})
         if not jamoa.intersection(fields.get(P_SELLER) or []):
             continue
+        name = str(fields.get(P_NAME) or "Nomsiz")
+        # Ikki sotuvchili loyiha hech kimning jamiga qoʼshilmaydi: ulush nomaʼlum.
+        if len(_owners(fields.get(P_SELLER) or []) & set(SELLERS)) > 1:
+            shared.append(name)
+            continue
         priced = _num(fields.get(P_PRICE)) > 0
         rows.append({
-            "name": str(fields.get(P_NAME) or "Nomsiz"),
+            "name": name,
             "stage": _select(fields.get(P_STAGE)),
             "start": str(fields.get(P_START) or ""),
-            "price": _num(fields.get(P_PRICE_UZS)) if priced else None,
-            "paid": _num(fields.get(P_PAID_UZS)),
+            "priced": priced,
+            "price": _known(fields.get(P_PRICE_UZS)) if priced else None,
+            "paid": _known(fields.get(P_PAID_UZS)),
             # Narx boʼsh boʼlsa qarz nomaʼlum: nol deb koʼrsatilmaydi.
-            "debt": _num(fields.get(P_DEBT_UZS)) if priced else None,
+            "debt": _known(fields.get(P_DEBT_UZS)) if priced else None,
             "debt_class": _select(fields.get(P_DEBT_CLASS)),
         })
     in_month = [r for r in rows if r["start"].startswith(month)]
     return {
         "count": len(rows),
+        "shared": shared,
         "sales_month": sum(r["price"] or 0 for r in in_month),
         "sales_month_count": len(in_month),
         "sales_month_unpriced": sum(1 for r in in_month if r["price"] is None),
         "no_start_date": sum(1 for r in rows if not r["start"]),
         "sales_all": sum(r["price"] or 0 for r in rows),
-        "paid_all": sum(r["paid"] for r in rows),
+        "paid_all": sum(r["paid"] or 0 for r in rows),
+        "paid_unknown": sum(1 for r in rows if r["paid"] is None),
         "debt_all": sum(r["debt"] or 0 for r in rows),
-        "unpriced": [r for r in rows if r["price"] is None],
+        "debt_unknown": sum(1 for r in rows if r["priced"] and r["debt"] is None),
+        "price_unknown": sum(1 for r in rows if r["priced"] and r["price"] is None),
+        "unpriced": [r for r in rows if not r["priced"]],
         "debtors": sorted((r for r in rows if r["debt"]), key=lambda r: -r["debt"]),
     }
 
@@ -200,6 +224,15 @@ def call_summary(calls: Iterable[Dict[str, Any]], email: str) -> Dict[str, Any]:
         "talk_bonus": CALL_BONUS if talk_days >= WORK_DAYS else 0,
         "days": days,
     }
+
+
+def split_leads(
+    open_leads: List[Dict[str, Any]], closed_leads: List[Dict[str, Any]]
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Oʼqish paytida bosqichi oʼzgargan lid bir marta sanaladi (yopilgani ustun)."""
+    closed = {lead["id"]: lead for lead in closed_leads}
+    opened = {lead["id"]: lead for lead in open_leads if lead["id"] not in closed}
+    return list(opened.values()), list(closed.values())
 
 
 def lead_summary(
