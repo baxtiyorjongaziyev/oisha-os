@@ -3315,6 +3315,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** toʻliq pytest: 9 ta xato `origin/main` da ham bor (auto_merge_reconcile, drive_oauth, metasell), qolgani oʻtdi; yangi testlar kirish, ajratish va 403 ni qamraydi.
 - **Qolgan / bloker:** egasi ruxsati bilan merge, `.env` ga xarita, restart va jonli tekshiruv. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
 
+## 2026-12-04 — Claude — auto-merge workflow `startup_failure` tuzatildi (`fix/auto-merge-no-pat-graceful`, PR #1231)
+- **Sabab 1 (`startup_failure`):** GitHub 2026-12-02 dan ochiq (public) repolarda `pull_request_target` ni bloklaydi. Run 47380295691 annotatsiyasi: "GitHub restricts `pull_request_target` on public repositories by default". Birinchi yiqilish: 2026-12-03 04:17 UTC, workflow fayli oʻzgarmagan.
+- **Sabab 2 (PAT):** `REPO_ADMIN_PAT` bor, ruxsati yetmaydi. Run 46950956873: "Resource not accessible by personal access token (enablePullRequestAutoMerge)".
+- **Bajarilgan ish:** trigger `pull_request` ga oʻtdi; fork va Dependabot PR lari oʻtkazib yuboriladi (qoʻlda merge). Conflict paytida `pull_request` ishlamagani uchun har 30 daqiqada `no-automerge`/draft PR lardagi kutilayotgan auto-merge oʻchiriladi. Oʻchirish endi PAT ga bogʻliq emas. Token yoʻq yoki ruxsatsiz boʻlsa workflow ataylab xato beradi.
+- **Oʻzgargan fayllar:** `.github/workflows/auto-merge.yml`, `tests/test_auto_merge_reconcile.py`, `tests/test_pr1190_review.py`.
+- **Tekshiruv dalili:** actionlint toza, 19 ta test oʻtdi; jonli run 47382032808 `startup_failure` siz ishga tushdi va faqat PAT ruxsatida toʻxtadi.
+- **Qolgan ish (egasi):** `REPO_ADMIN_PAT` tokeniga shu repo uchun Contents va Pull requests: Read and write berish. `labeler.yml` ham xuddi shu `pull_request_target` sababli ishlamayapti, bu PR da tegilmagan.
+
 ## 2026-12-04 - Claude - PR 1226 xavfsizlik tekshiruvi (Gemini Telegram Task)
 - Tuzatildi: har bir xabarning topici `get_message_link(thread=True)` orqali Telegramdan tasdiqlanadi (boshqa topicdagi javob endi oʻtmaydi); mijoz roʻyxati grant bilan birga uzayadi, ulanmagan mijoz 1 kunda oʻchadi; systemd da `CPUQuota=50%` va `MemoryMax=512M`.
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.

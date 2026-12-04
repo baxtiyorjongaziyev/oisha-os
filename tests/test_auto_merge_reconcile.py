@@ -64,3 +64,40 @@ def test_reconcile_live_state(tmp_path, updates, token, pending, disable_exit, r
             assert "--match-head-commit synthetic-head" in actions
     else:
         assert actions == ""
+
+
+def _workflow():
+    return yaml.safe_load((ROOT / ".github/workflows/auto-merge.yml").read_text(encoding="utf-8"))
+
+
+def test_trigger_is_allowed_in_public_repo_and_pat_only_enables():
+    workflow = _workflow()
+    # PyYAML parses the bare key "on" as True.
+    assert set(workflow[True]) == {"pull_request", "schedule"}
+    job = workflow["jobs"]["reconcile"]
+    assert "head.repo.full_name == github.repository" in job["if"]
+    assert job["steps"][0]["env"]["GH_TOKEN"] == "${{ github.token }}"
+
+
+def test_sweep_disables_only_opted_out_pending_prs(tmp_path):
+    bash = "C:/Program Files/Git/bin/bash.exe" if os.name == "nt" else shutil.which("bash")
+
+    def pr(number, pending=True, labels=(), draft=False, fork=False):
+        return dict(number=number, isDraft=draft, isCrossRepository=fork,
+                    labels=[{"name": n} for n in labels], autoMergeRequest={} if pending else None)
+
+    prs = [pr(1), pr(2, labels=["no-automerge"]), pr(3, pending=False, labels=["no-automerge"]),
+           pr(4, draft=True), pr(5, fork=True), pr(6, labels=["other"])]
+    (tmp_path / "prs.json").write_text(json.dumps(prs))
+    prelude = """
+    gh() {
+      if [[ "$2" == list ]]; then cat prs.json; else echo "$3 $4" >> actions.txt; fi
+    }
+    """
+    script = _workflow()["jobs"]["sweep-opt-outs"]["steps"][0]["run"]
+    (tmp_path / "run.sh").write_text(prelude + script, encoding="utf-8")
+    result = subprocess.run([bash, "run.sh"], cwd=tmp_path, env=dict(os.environ, REPO="synthetic/repo"),
+                            capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "actions.txt").read_text().splitlines() == [
+        "2 --disable-auto", "4 --disable-auto", "5 --disable-auto"]
