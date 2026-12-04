@@ -38,6 +38,11 @@ def _get_authorized_role(user_id: int, db: Any = None) -> Optional[str]:
         ]
         if int(user_id) in whitelist:
             return "admin"
+
+        from src.services.core.crm.seller_field import is_mapped_seller
+
+        if is_mapped_seller(user_id):
+            return "seller"
     except Exception as exc:
         logger.warning("[WEB-AUTH] Settings tekshiruvida xatolik: %s", exc)
 
@@ -101,6 +106,7 @@ async def handle_login_otp(message: Any, db: Any = None) -> None:
         username=getattr(user, "username", None),
         first_name=getattr(user, "first_name", None),
         role=role,
+        **({"next_url": "/api/seller-panel/"} if role == "seller" else {}),
     )
     logger.info("[WEB-AUTH] OTP yaratildi: user_id=%s role=%s", user_id, role)
     text = (

@@ -3301,3 +3301,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/leads/hunter.py`, `src/services/core/leads/scraper/dialog_sync.py`, `src/services/core/chat_manager/extractor.py`, `src/handlers/msg_pipeline/lead_intake.py`, testlar.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
+
+## 2026-12-04 — Claude: sotuvchilar uchun panelga Telegram orqali kirish
+- **Sabab:** faqat `OISHA_CRM_SELLER_ENUM_MAP_JSON` yetmas edi: bot kirishni faqat egasi va `WHITELIST_IDS` ga berardi. Prodda (faqat oʻqildi) sotuvchi web hisobi yoʻq, whitelist boʻsh.
+- **Bajarilgan ish:** jamoa roʻyxatida faol sotuvchi va xaritada bor Telegram ID `seller` roli bilan parolsiz kiradi. Sotuvchi sessiyasi faqat `/api/seller-panel` ostida ishlaydi. Kirishdan keyin panel ochiladi.
+- **Xarita formati:** `{"<Telegram ID>": <«Sotuvchi» enum ID>}`. Jonli amoCRM: Rayxon 1390507, Shahnoza 1390509, Mumtozmaxal 1390511 (bitta enum; ikki yozuv Airtable «Jamoa» da).
+- **Oʻzgargan fayllar:** `src/api/{auth_service,rbac,security}.py`, `src/api/routes/seller_panel.py`, `src/services/api_server/oauth.py`, `src/services/core/crm/seller_field.py`, `src/services/core/dispatcher/handlers_web_auth.py`, `tests/test_seller_panel_login.py`.
+- **Tekshiruv:** toʻliq pytest: 9 ta xato `origin/main` da ham bor (auto_merge_reconcile, drive_oauth, metasell), qolgani oʻtdi; yangi testlar kirish, ajratish va 403 ni qamraydi.
+- **Qolgan / bloker:** egasi ruxsati bilan merge, `.env` ga xarita, restart va jonli tekshiruv. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
