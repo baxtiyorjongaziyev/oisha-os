@@ -9,7 +9,7 @@ import pytest
 
 from src.services.core import instagram_agent
 from src.services.core.instagram import (
-    api_helpers, backfill, comment_ai, comment_brain, lead_dialog, lead_qualifier,
+    ai_router, api_helpers, backfill, comment_ai, comment_brain, lead_dialog, lead_qualifier,
     reel_transcripts, webhook_processor,
 )
 from src.services.utils import free_ai_router
@@ -163,7 +163,9 @@ async def dialog_db_raw():
      "Assalomu alaykum! Brend nomi «ATLAS», sohasi qahvaxona, toʻgʻrimi?"),
     ("BRAND ATLAS", {"nom": "ATLAS"}, "Assalomu alaykum! «ATLAS» qaysi sohada ishlaydi?"),
     ("BRAND ATLAS", {"nom": "TOʻQIMA", "dm": ""}, comment_brain.OPENER),
-    ("BRAND qahvaxona", {"nom": "BRAND", "soha": "qahvaxona", "dm": "Qahvaxonaga nom bormi?"}, "Qahvaxonaga nom bormi?"),
+    ("BRAND qahvaxona", {"nom": "BRAND", "soha": "qahvaxona", "dm": "Qahvaxonaga nom bormi?"},
+     "Assalomu alaykum! Qahvaxonaga nom bormi?"),
+    ("Menga nom kerak", {"dm": "Ha, boʻladi."}, comment_brain.OPENER),
 ])
 async def test_name_and_field_are_separated(monkeypatch, ig, text, data, expected):
     ig.ai.return_value = {"tur": "lead", **data}
@@ -262,7 +264,7 @@ async def test_old_team_message_does_not_stop_dialog(monkeypatch, ig):
 
 @pytest.mark.parametrize("text", [
     "Bepul tekshirib beramiz.", "Narxi 500 ming", "Havola: https://x.uz", "Nomi nima? Sohasi nima?",
-    "Bir. Ikki. Uch. Toʻrt.", "a" * 201, "", None, "100% oʻtadi.",
+    "Bir. Ikki. Uch. Toʻrt.", "a" * 201, "", None, "100% oʻtadi.", "Brend yaratmoqchimisiz?", "Konsepsiya bormi?",
 ])
 def test_unsafe_or_long_text_is_rejected(text):
     assert comment_brain.clean_reply(text) == ""
@@ -388,16 +390,34 @@ def test_fetch_thread_reads_one_user(monkeypatch):
     assert get.call_args[1]["params"]["user_id"] == "u1"
 
 
-@pytest.mark.parametrize("provider,model,expected", [
-    ("groq", "whisper-large-v3-turbo", "Brendni patentlash mumkin"), ("cloudflare", "@cf/openai/whisper", None),
+SPEECH = "Firma ochmasdan ham brendni oʻz nomingizga roʻyxatdan oʻtkazish mumkin"
+
+
+@pytest.mark.parametrize("provider,model,speech,expected", [
+    ("groq", "whisper-large-v3", SPEECH, SPEECH), ("cloudflare", "@cf/openai/whisper", SPEECH, None),
+    ("groq", "whisper-large-v3", "Hey! Hey! BOOM!", ""), ("groq", "whisper-large-v3", "۱۹ ۱۹ ۴ ۱۹ ۲۹ ۲۲ ۱۲ ۲ ۱ Pada", ""),
 ])
-async def test_transcribe_rejects_untrusted_language(monkeypatch, provider, model, expected):
+async def test_transcribe_rejects_untrusted_text(monkeypatch, provider, model, speech, expected):
     router = SimpleNamespace(transcribe_audio=AsyncMock(
-        return_value=free_ai_router.ProviderResult("Brendni patentlash mumkin", provider, model)))
-    monkeypatch.setattr(free_ai_router, "get_free_ai_router", lambda: router)
+        return_value=free_ai_router.ProviderResult(speech, provider, model)))
+    monkeypatch.setattr(ai_router, "get_instagram_router", lambda: router)
     monkeypatch.setattr(reel_transcripts, "_download", lambda *a: True)
     monkeypatch.setattr(reel_transcripts, "_extract_audio", lambda *a: b"mp3")
     assert await reel_transcripts._transcribe("m", "t") == expected
+
+
+async def test_comment_is_not_echoed(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "fikr", "public": "Menda ham shunaqa boʻlgan."}
+    await scan(monkeypatch, FakeDB(), "Menda ham shunaqa boʻlgan")
+    ig.ack.assert_not_called()
+
+
+def test_instagram_uses_tested_models_only():
+    router = ai_router.get_instagram_router()
+    assert router.settings.GROQ_TEXT_MODEL == "openai/gpt-oss-120b"
+    assert router.settings.GROQ_WHISPER_MODEL == "whisper-large-v3"
+    assert "cloudflare" not in ai_router.TEXT_PROVIDERS
+    assert router is not free_ai_router.get_free_ai_router()
 
 
 @pytest.mark.parametrize("topic,threads", [(1, [None]), (None, [None]), (55, [55, None])])

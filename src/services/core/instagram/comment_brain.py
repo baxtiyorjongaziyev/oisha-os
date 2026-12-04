@@ -21,13 +21,14 @@ ASK_PHONE = "Batafsil gaplashish uchun telefon raqamingizni yozib yuborasizmi?"
 MAX_CHARS = 200
 
 _BANNED = re.compile(
-    r"\b(?:tekin|besplatno|bepul|kafolat\w*|jon\s+branding|oisha|bot)\b"
+    r"\b(?:tekin|besplatno|bepul|kafolat\w*|yarat\w*|kon[st]+ep\w*|identitet\w*|jon\s+branding|oisha|bot)\b"
     r"|\d\s*(?:%|foiz)|\d[\d\s.,]*(?:so.?m|sum|ming|mln|million|\$|usd|dollar)",
     re.IGNORECASE,
 )
 _STYLE = (
     "Sen Baxtiyor Gaziyev nomidan yozasan, brendlar va tovar belgisi boʻyicha mutaxassis. "
     "Oʻzbek lotin yozuvi, «siz» deb, jonli ogʻzaki tilda. Koʻpi bilan 2 qisqa gap, koʻpi bilan bitta savol. "
+    "Doʻstingizga yozgandek sodda yoz: «konsepsiya», «faoliyat», «amalga oshirish», «maʼlumot bera olasizmi» dema. "
     "Emoji, reklama, havola, narx, muddat va natija vaʼdasi yoʻq. «Bepul» dema. "
     "Nom tekshiruvini faqat «Expert tekshiruv» deb ayt.\n"
     "Faktni FAQAT «video» maydonidan ol. U yerda javobi yoʻq huquqiy, narx yoki muddat savoliga "
@@ -36,12 +37,14 @@ _STYLE = (
 _COMMENT_SYSTEM = _STYLE + (
     "Video ostidagi izohni turga ajrat va javob yoz. Turlar:\n"
     f"- {LEAD}: xizmat, narx, brend nomi yoki patent kerakligini bildirgan odam. dm - izohiga bogʻliq bitta qisqa savol. "
+    "Namunalar: «Menga kafe uchun nom kerak»: «Kafengiz ochilganmi yoki endi ochyapsizmi?». "
+    "«Branding kerak»: «Qaysi sohada ishlaysiz?». «Narxi qancha?»: «Sizga nima kerak: nom, logo yoki patent?». "
     "Izohda brend nomi yoki sohasi yozilgan boʻlsa, ularni alohida «nom» va «soha» ga aynan koʻchir "
     "(«BRAND ATLAS qahvaxona»: nom ATLAS, soha qahvaxona). «Brand» soʻzining oʻzi nom emas.\n"
-    f"- {QUESTION}: video mavzusidagi savol, javobi «video» maydonida bor. public - qisqa javob.\n"
+    f"- {QUESTION}: video mavzusidagi savol, javobi «video» maydonida bor (savol umumiy boʻlsa, lead emas). public - qisqa javob.\n"
     f"- {TEAM}: javobi «video» maydonida yoʻq savol, shikoyat yoki murakkab holat. Javob yozma.\n"
-    f"- {OPINION}: oddiy fikr, maqtov, salom. public - izohga mos bitta qisqa gap.\n"
-    f"- {SPAM}: reklama, haqorat, maʼnosiz matn. Javob yozma.\n"
+    f"- {OPINION}: oddiy fikr, maqtov, salom. public - izohga mos bitta qisqa gap, izohni takrorlama.\n"
+    f"- {SPAM}: oʻz xizmatini taklif qilish (obunachi, kredit, ish), reklama, haqorat, maʼnosiz matn. Javob yozma.\n"
     'Faqat JSON qaytar: {"tur": "...", "public": "...", "dm": "...", "nom": "", "soha": ""}'
 )
 _DM_SYSTEM = _STYLE + (
@@ -53,6 +56,10 @@ _DM_SYSTEM = _STYLE + (
     "- jamoa: javobi «video» maydonida yoʻq savol, narx hisobi yoki murakkab holat.\n"
     'Faqat JSON qaytar: {"amal": "...", "text": "..."}'
 )
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^\w]+", "", text.lower())
 
 
 @dataclass(frozen=True)
@@ -86,10 +93,11 @@ def _is_brand_keyword(text: str) -> bool:
 
 async def _ask(system: str, payload: dict) -> Optional[dict]:
     from src.services.call_analytics.helpers import _extract_json_object
-    from src.services.utils.free_ai_router import get_free_ai_router
+    from src.services.core.instagram.ai_router import TEXT_PROVIDERS, get_instagram_router
     try:
-        result = await get_free_ai_router().generate_text(
-            json.dumps(payload, ensure_ascii=False), system=system, max_tokens=600, temperature=0.3,
+        result = await get_instagram_router().generate_text(
+            json.dumps(payload, ensure_ascii=False), system=system, max_tokens=2000, temperature=0.3,
+            providers=TEXT_PROVIDERS,
         )
         data = _extract_json_object(result.text)
         return data if isinstance(data, dict) else None
@@ -108,7 +116,11 @@ def _lead_dm(data: dict, text: str) -> str:
     if name and not _is_brand_keyword(name):
         question = f"Brend nomi «{name}», sohasi {field}, toʻgʻrimi?" if field else f"«{name}» qaysi sohada ishlaydi?"
         return clean_reply(f"Assalomu alaykum! {question}") or OPENER
-    return clean_reply(data.get("dm")) or OPENER
+    dm = clean_reply(data.get("dm"))
+    if not dm.endswith("?"):
+        return OPENER  # birinchi DM doim savol
+    greeted = dm if dm.lower().startswith("assalom") else f"Assalomu alaykum! {dm}"
+    return clean_reply(greeted) or OPENER
 
 
 async def decide_comment(text: str, context: str) -> Optional[Decision]:
@@ -127,6 +139,8 @@ async def decide_comment(text: str, context: str) -> Optional[Decision]:
     if kind == SPAM:
         return Decision(SPAM)
     public = clean_reply(data.get("public"))
+    if _plain(public) == _plain(text):
+        public = ""  # odamning oʻz gapi qaytarilmaydi
     if kind == OPINION:
         return Decision(OPINION, public=public)
     if kind == QUESTION and public:

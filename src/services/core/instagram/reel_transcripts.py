@@ -6,6 +6,7 @@ etadi va keyinroq qayta uriniladi.
 from __future__ import annotations
 
 import asyncio
+import re
 import subprocess  # nosec B404
 import tempfile
 import time
@@ -21,6 +22,7 @@ logger = structlog.get_logger("InstagramReelTranscripts")
 
 _MAX_VIDEO_BYTES = 150 * 1024 * 1024
 _RETRY_SEC = 3600
+_MIN_WORDS = 8
 _MAX_CONTEXT_CHARS = 3500
 _retry_at: dict[str, float] = {}
 
@@ -70,7 +72,7 @@ def _extract_audio(video: Path) -> bytes:
 async def _transcribe(media_id: str, token: str) -> Optional[str]:
     """Matn; "" - nutq yoʻq yoki video emas; None - vaqtincha xato."""
     from src.services.call_analytics.helpers import _looks_like_stt_hallucination
-    from src.services.utils.free_ai_router import get_free_ai_router
+    from src.services.core.instagram.ai_router import get_instagram_router
 
     with tempfile.TemporaryDirectory() as folder:
         video = Path(folder) / "reel.mp4"
@@ -82,13 +84,14 @@ async def _transcribe(media_id: str, token: str) -> Optional[str]:
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("[IG-STT] Audio ajratilmadi", media_id=media_id, error=type(exc).__name__)
             return None
-    result = await get_free_ai_router().transcribe_audio(audio, "audio/mpeg")
+    result = await get_instagram_router().transcribe_audio(audio, "audio/mpeg")
     if result is None:
         return None
     if result.provider == "cloudflare" and "large-v3" not in result.model:
         return None  # til koʻrsatilmagan Whisper oʻzbekchani inglizchaga "tarjima" qiladi
     text = result.text.strip()
-    return "" if _looks_like_stt_hallucination(text) else text
+    words = re.findall(r"[^\W\d_]{2,}", text)  # musiqali video: «BOOM!», «Hey! Hey!»
+    return "" if len(words) < _MIN_WORDS or _looks_like_stt_hallucination(text) else text
 
 
 async def get_transcript(media_id: str, token: str, db: Any) -> str:
