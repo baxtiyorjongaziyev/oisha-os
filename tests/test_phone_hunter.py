@@ -310,7 +310,9 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once():
             sent_messages.append({"chat_id": chat_id, "text": text, **kwargs})
             return SimpleNamespace(message_id=4242)
 
-    with patch("src.services.core.crm.phone_hunter.scanner.is_quiet_hours", return_value=False):
+    with patch("src.services.core.crm.phone_hunter.scanner.is_quiet_hours", return_value=False), patch(
+        "src.services.core.crm.phone_hunter.seller_notify.is_quiet_hours", return_value=False
+    ):
         summary1 = await scan_and_enrich_missing_phones(
             crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
         )
