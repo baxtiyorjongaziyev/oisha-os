@@ -164,7 +164,7 @@ async def _own_key(principal: Principal, enums: Optional[Dict[str, int]]) -> str
 @router.get("/api/seller-panel/", response_class=HTMLResponse)
 async def seller_panel_page(request: Request):
     if not request.cookies.get("oisha_token"):
-        return RedirectResponse(url="/api/auth/telegram/login")
+        return RedirectResponse(url="/api/auth/telegram/login?next=/api/seller-panel/")
     return HTMLResponse(_PAGE)
 
 
@@ -339,7 +339,7 @@ let seq=0;
 async function load(){const n=++seq;$("root").replaceChildren(el("p","Yuklanmoqda…"));
  const q=new URLSearchParams({month:$("month").value,seller:$("who").value});
  const res=await fetch("/api/seller-panel/data?"+q,{credentials:"same-origin"});
- if(res.status===401){location.href="/api/auth/telegram/login";return}
+ if(res.status===401){location.href="/api/auth/telegram/login?next=/api/seller-panel/";return}
  const d=await res.json().catch(()=>({}));if(n!==seq)return;
  if(!res.ok){$("root").replaceChildren(el("p",typeof d.detail==="string"?d.detail:"Xatolik","warn"));return}
  $("month").value=d.month;

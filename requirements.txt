@@ -1,4 +1,6 @@
 fastapi>=0.165.0
+# 1.46.0 changed _logs.get_logger(); FastAPI 0.165.x then fails every request.
+opentelemetry-api<1.46.0
 fpdf2>=2.9.0
 slowapi>=0.1.10
 aiocache>=0.12.3
