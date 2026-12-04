@@ -7,9 +7,11 @@ import re
 from typing import Any, Callable, Optional
 
 from src.handlers.group_lead_assign import allowed_sales_group_ids
-from src.handlers.missing_phone_reply import _is_authorized_staff, _msg_text
+from src.handlers.missing_phone_reply import _msg_text
+from src.services.core.crm.team_roster import find_staff
 from src.services.core.instagram.lead_dialog import extract_phone
 from src.services.core.leads import ready_leads
+from src.settings import settings
 
 logger = logging.getLogger("ReadyLeadClaim")
 
@@ -35,8 +37,13 @@ async def submit_phone(message: Any) -> None:
     phone, name = extract_phone(text), card["name"].strip()
     details = f"Izoh: {card['text'].strip()}\nJamoa: {text}"
     amo_id = await asyncio.to_thread(sync_lead_to_amocrm, name, phone, f"Instagram: {name}", details)
-    added = await ready_leads.add_ready_lead(
-        db_pool, client_id=card["id"], name=name, phone=phone, details=details, amo_id=amo_id)
+    try:
+        added = await ready_leads.add_ready_lead(
+            db_pool, client_id=card["id"], name=name, phone=phone, details=details, amo_id=amo_id)
+    except Exception:
+        logger.error("[READY-LEAD] Lid saqlanmadi", exc_info=True)
+        await message.reply("⚠️ Lid saqlanmadi. Raqamni shu xabarga qayta yozing.", parse_mode=None)
+        return
     await message.reply(
         "✅ Lid tayyor. «Kim oladi?» xabari guruhga chiqadi." if added else "Bu lid oldin qoʻshilgan.",
         parse_mode=None,
@@ -59,10 +66,11 @@ def register_ready_lead_handlers(dispatcher: Any, *, is_admin: Callable[[int], b
 
     def _matches(message: Any) -> bool:
         return (
-            int(getattr(message.chat, "id", 0) or 0) in allowed_sales_group_ids()
+            int(getattr(message.chat, "id", 0) or 0) in allowed_sales_group_ids() | {settings.NEW_LEAD_GROUP_ID}
             and parse_source_card(message) is not None
             and bool(extract_phone(_msg_text(message)))
-            and _is_authorized_staff(message.from_user, is_admin)
+            and message.from_user is not None
+            and (is_admin(message.from_user.id) or find_staff(message.from_user.id) is not None)
         )
 
     dispatcher.message.register(submit_phone, _matches)

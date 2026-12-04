@@ -110,6 +110,7 @@ async def answer_comment(
         outcome = await handle_reel_keyword(
             campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
             commenter_name=commenter_name, access_token=token, db=db,
+            in_dialog=lead_dialog_enabled() and bool(user_id),
         )
         if outcome == "sent":
             await open_dialog(db, user_id, commenter_name, media_id, caption, text, plan[0])

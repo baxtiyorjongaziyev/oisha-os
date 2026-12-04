@@ -167,6 +167,7 @@ def _resolve_db(db: Optional[Any]) -> Optional[Any]:
 async def handle_reel_keyword(
     campaign: Optional[ReelCampaign], *, comment_id: str, comment_text: str,
     commenter_id: str, commenter_name: str, access_token: str, db: Optional[Any],
+    in_dialog: bool = False,
 ) -> Optional[str]:
     """None: qoidaga tegishli emas. Aks holda AI javobi yozilmaydi:
     "sent" DM ketdi, "failed" DM ketmadi, "held" mijozga hech narsa yuborilmadi.
@@ -196,9 +197,7 @@ async def handle_reel_keyword(
         outcome = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
     if ack and not await asyncio.to_thread(reply_to_comment, comment_id, ack, access_token):
         outcome += "\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering."
-    from src.services.core.instagram.comment_ai import comment_ai_enabled
-    from src.services.core.instagram.lead_dialog import PHONE_HINT, lead_dialog_enabled
-    in_dialog = bool(commenter_id) and comment_ai_enabled() and lead_dialog_enabled()
+    from src.services.core.instagram.lead_dialog import PHONE_HINT
     if outcome == dm_text and not in_dialog:
         outcome = f"{PHONE_HINT}\n\n{dm_text}"  # boshida: karta matni 300 belgida kesiladi
     if outcome != dm_text:  # DM suhbati ochilsa, jamoaga faqat tayyor lid boradi

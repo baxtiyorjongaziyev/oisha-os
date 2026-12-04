@@ -47,7 +47,7 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS ready_leads (
     claimed_at INTEGER,
     message_id INTEGER,
     created_at INTEGER NOT NULL,
-    UNIQUE (client_id, phone))"""
+    UNIQUE (phone))"""
 
 
 async def _sql(pool: Any, query: str, params: Optional[list] = None) -> list:
@@ -58,12 +58,12 @@ async def _sql(pool: Any, query: str, params: Optional[list] = None) -> list:
 
 async def add_ready_lead(pool: Any, *, client_id: str, name: str, phone: str, details: str,
                          amo_id: Optional[int]) -> bool:
-    """False: shu mijoz shu raqam bilan oldin qoʻshilgan."""
+    """False: shu raqam oldin qoʻshilgan (bitta bitimni ikki sotuvchi olmasin)."""
     await _sql(pool, _SCHEMA)
     rows = await _sql(
         pool,
         """INSERT INTO ready_leads (client_id, name, phone, details, amo_id, created_at)
-        VALUES (?,?,?,?,?,?) ON CONFLICT(client_id, phone) DO NOTHING RETURNING id""",
+        VALUES (?,?,?,?,?,?) ON CONFLICT(phone) DO NOTHING RETURNING id""",
         [client_id, name, phone, _PHONE_LIKE.sub("•••", details)[:900], amo_id, int(time.time())],
     )
     return bool(rows)
@@ -246,11 +246,11 @@ async def ready_leads_loop() -> None:
     next_calls = 0.0
     while True:
         try:
-            if not is_quiet_hours(get_local_now()):
-                await _sql(db_pool, _SCHEMA)
-                if time.monotonic() >= next_calls:
-                    next_calls = time.monotonic() + _CALLS_EVERY_SEC
-                    await check_calls(db_pool)
+            await _sql(db_pool, _SCHEMA)
+            if time.monotonic() >= next_calls:
+                next_calls = time.monotonic() + _CALLS_EVERY_SEC
+                await check_calls(db_pool)
+            if not is_quiet_hours(get_local_now()):  # tekshiruv tunda ham yuradi, yangi xabar yoʻq
                 await _announce(db_pool)
         except Exception as exc:  # noqa: BLE001
             logger.error("[READY-LEAD] Sikl xatosi: %s", type(exc).__name__)

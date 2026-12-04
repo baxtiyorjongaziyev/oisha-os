@@ -152,10 +152,12 @@ async def _save_lead(user_id: str, dialog: dict, thread: list[dict], text: str, 
     )
     crm = f"AmoCRM lead: {lead_id}" if lead_id else "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"
     try:
-        await add_ready_lead(
+        added = await add_ready_lead(
             db_pool, client_id=user_id, name=dialog["name"], phone=phone, details=details, amo_id=lead_id)
     except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, eski xabar ketadi
         logger.error("[IG-DM] Tayyor lid saqlanmadi", error=type(exc).__name__)
+        added = False
+    if not added:  # xato yoki qaytgan mijoz
         await _notify(user_id, dialog, text, f"TELEFON: {phone}. {crm}")
 
 

@@ -144,7 +144,7 @@ async def test_late_record_does_not_steal_from_next_seller(env):
     proof = call(env)
     await ready_leads.check_calls(env.pool)
     await ready_leads.take(env.pool, 1, 2)
-    env.calls.return_value = [proof]
+    env.calls.return_value = [proof, call(env, "rayxona")]
     await ready_leads.check_calls(env.pool)
     assert (row(env)["state"], row(env)["staff_slug"]) == ("claimed", "shahnoza")
 
