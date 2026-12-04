@@ -3527,3 +3527,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/finance/gsheets/{constants,client,transactions,reporting,budget_salary}.py`, `tests/test_hisobchi_sheet_column_map.py`.
 - **Tekshiruv:** 4 ta yangi test eski kodda yiqiladi, yangisida oʻtadi; Hisobchi va moliya testlari yashil.
 - **Cheklov:** tranzaksiya egaligi (biznes/shaxsiy) keyin oʻzgartirilsa, qator boshqa varaqqa koʻchmaydi va restartdan keyin eski egalik qaytadi.
+
+## 2026-12-05 — Claude — Tayyor lid va «Men olaman» (`feat/ready-lead-claim`)
+- **Qaror (egasi, 2026-12-05):** guruhga lid tayyor holatda chiqadi va kim olishi soʻraladi. Ishxonada boʻlmagan odam ololmaydi. Olgan odam darhol qoʻngʻiroq qiladi; Moizvonki tasdiqlamasa, lid olinmagan hisoblanadi.
+- **Bajarilgan ish:** telefoni bor Instagram lidi `NEW_LEAD` topigiga «Kim oladi?» tugmasi bilan chiqadi, raqam olinguncha yashirin. Faqat bugun ishga kelgan sotuvchi oladi. 5 daqiqa ichida boshlangan chiquvchi qoʻngʻiroq kerak (javobsizi ham hisob); olinganidan 10 daqiqa oʻtib Moizvonkida boʻlmasa, lid qaytadi. Moizvonki ishlamasa hech kimdan qaytarilmaydi. amoCRM masʼuli faqat tasdiqdan keyin yoziladi. Telefonsiz izoh «hali tayyor lid emas» deb chiqadi; xodim unga raqam bilan javob yozsa, tayyor lid boʻladi. amoCRM da mavjud kontakt va sotuv bitimi qayta ishlatiladi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `src/handlers/ready_lead_claim.py`, `src/services/core/instagram/{lead_dialog,comment_ai,reel_campaigns,lead_qualifier}.py`, `src/services/core/instagram_agent.py`, `src/bootstrap/orchestration/{bot_head,schedulers}.py`, testlar.
+- **Tekshiruv:** `tests/test_ready_leads.py` va Instagram testlari, bandit, oʻzbekcha matn guardi. Toʻliq toʻplam lokalda vaqt chegarasiga yetdi, yakuniy natija CI da.
+- **Bloker:** (1) prod davomatida sotuvchilar ulanmagan: `/ulanish` va `/keldim` qilmaguncha hech kim lid ololmaydi. (2) Meta ilovasida `instagram_manage_messages` uchun Advanced Access yoʻq (403, subcode 2534048): bot Direct javobini oʻqiy olmaydi, raqamni hozircha xodim yozadi.
+- **Qolgan ish:** sotuvchilar ulangach jonli sinov.
