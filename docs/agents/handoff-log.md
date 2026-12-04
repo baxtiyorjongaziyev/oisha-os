@@ -3289,3 +3289,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **O'zgargan fayllar:** `src/services/core/instagram/{backfill,graph_client,reel_campaigns,webhook_processor}.py`, `tests/test_instagram_reel_campaigns.py`.
   - **Tekshiruv dalili:** PR #1237 tavsifida.
   - **Qolgan ish:** merge va deploy owner ruxsatini kutadi; jonli izoh/DM sinovi qilinmagan.
+
+## 2026-12-04 — Claude — «BRAND» DM matnlari qisqartirildi (`fix/ig-brand-short-dm`)
+- **Sabab:** SJ-01 jonli sinovi oʻtdi (DM va ochiq javob ketdi), lekin egasi matnni juda uzun dedi. Yangi matnlarni egasi chatda tasdiqladi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/reel_campaigns.py` (faqat matnlar).
+- **Qolgan ish:** SJ-02 va SJ-03 reellari chiqqach shortcode qoʻshish.
