@@ -64,7 +64,7 @@ _INTERNAL_GROUP_ATTRS = (
     "STAGNATION_GROUP_ID", "WOW_SERVICE_GROUP_ID", "HISOBCHI_FINANCE_GROUP_ID",
     "MARKETING_GROUP_ID", "TARGET_LEADS_GROUP_ID", "AMOCRM_ALERT_FORWARD_GROUP_ID",
     "CALL_ANALYSIS_GROUP_ID", "CRM_SALES_REPORT_GROUP_ID", "NEW_LEAD_GROUP_ID",
-    "TN6_GROUP_ID", "TN5_GROUP_ID", "TN4_GROUP_ID", "TN3_GROUP_ID", "TN2_GROUP_ID",
+    "TN7_GROUP_ID", "TN6_GROUP_ID", "TN5_GROUP_ID", "TN4_GROUP_ID", "TN3_GROUP_ID", "TN2_GROUP_ID",
 )
 
 
@@ -72,8 +72,8 @@ def internal_group_ids() -> set[int]:
     """Telegram IDs (both -100… dialog IDs and bare positive channel IDs) of internal groups."""
     from src.settings import settings
 
-    raw_ids: set[int] = {-1003792973489}
-    for env_name in ("BUSINESS_ASSISTANT_GROUP_ID", "JAMOA_GROUP_ID"):
+    raw_ids: set[int] = {-1003792973489, -1003926176795}
+    for env_name in ("BUSINESS_ASSISTANT_GROUP_ID", "JAMOA_GROUP_ID", "TN7_GROUP_ID"):
         try:
             val = int(os.getenv(env_name, "0") or 0)
             if val:
@@ -96,10 +96,12 @@ def internal_group_ids() -> set[int]:
 
 
 def _is_bot_or_automated_message(msg: Any) -> bool:
-    if getattr(msg, "via_bot_id", None) or getattr(msg, "fwd_from", None):
-        return True
     sender = getattr(msg, "sender", None)
     if getattr(sender, "bot", False):
+        return True
+    fwd = getattr(msg, "fwd_from", None)
+    fwd_peer = getattr(fwd, "from_id", None) if fwd else None
+    if fwd and getattr(fwd_peer, "channel_id", None):
         return True
     text = (getattr(msg, "text", None) or "").strip()
     if text.startswith(("🔁 Mijozlar takror", "🔁 Takroriy ish", "📞 Call Intelligence", "📊 Kunlik")):
@@ -113,8 +115,8 @@ async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
     """Read-only scan of all text messages, tagged team (owner/staff) or client.
 
     Dialogs whose entity id is in `exclude_ids` (personal folders) or internal
-    ops/report groups are skipped. Bot messages are ignored so automated alerts
-    are never misclassified as client questions."""
+    ops/report groups are skipped without consuming the eligible dialog quota.
+    Bot messages are ignored without consuming `per_dialog`."""
     from src.services.core.systematizer.observations import redact
 
     max_dialogs = max_dialogs or _env_int("REPETITION_MAX_DIALOGS", 150)
@@ -123,14 +125,17 @@ async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
     skip_ids = (exclude_ids or set()) | internal_group_ids()
     out: list[dict] = []
     skipped = 0
-    async for dialog in client.iter_dialogs(limit=max_dialogs):
+    eligible_dialogs = 0
+    async for dialog in client.iter_dialogs(limit=max_dialogs * 3):
         entity = getattr(dialog, "entity", None)
         if getattr(entity, "bot", False) or getattr(entity, "broadcast", False):
             continue
         if getattr(dialog, "id", None) in skip_ids or getattr(entity, "id", None) in skip_ids:
             continue
+        eligible_dialogs += 1
+        collected_in_dialog = 0
         try:
-            async for msg in client.iter_messages(dialog, limit=per_dialog):
+            async for msg in client.iter_messages(dialog, limit=per_dialog * 3):
                 if msg.date and msg.date < since:
                     break
                 if not msg.text or _is_bot_or_automated_message(msg):
@@ -138,9 +143,14 @@ async def collect_messages(client: Any, staff_ids: set[int], days: int = 7,
                 role = "team" if (msg.out or msg.sender_id in staff_ids) else "client"
                 out.append({"text": redact(msg.text), "date": msg.date, "role": role,
                             "chat": dialog.name or str(dialog.id), "sender_id": msg.sender_id})
+                collected_in_dialog += 1
+                if collected_in_dialog >= per_dialog:
+                    break
         except Exception as exc:  # one bad dialog must not stop the scan
             skipped += 1
             logger.debug("[REPETITION] skip dialog %s: %s", getattr(dialog, "id", "?"), exc)
+        if eligible_dialogs >= max_dialogs:
+            break
     if skipped:
         logger.warning("[REPETITION] %d dialog(s) could not be read; results may be incomplete", skipped)
     return out

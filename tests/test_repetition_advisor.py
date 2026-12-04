@@ -332,14 +332,18 @@ def _client_pattern():
 
 
 @pytest.mark.parametrize("reply,expected", [
+    (_proposal(worth_it=False), "reject"),
     (_proposal(worth_it="false"), "reject"),
     (_proposal(task=["not", "a", "string"]), "reject"),
     (_proposal(task="What is being done by hand (short, Uzbek)?",
                automation="Concrete automation: tool + trigger + action (Uzbek)"), "error"),
     (_proposal(task="Propose an auto-answer, FAQ, bot flow or form"), "error"),
-    (_proposal(task="What is the best internet plan?",
-               automation="Propose an auto-answer with the best plan details.",
-               missing=["Access to the best plans API and decision on what makes it best"]), "error"),
+    (_proposal(task="qanday aniq savol yoki qoʻlda bajariladigan ish takrorlanayotgani",
+               automation="qaysi vosita + trigger + amal orqali avtomatlashtirish mumkinligi"), "error"),
+    (_proposal(task="Send auto message for new client",
+               automation="Create daily status check for users"), "error"),
+    (_proposal(task="Mijozlarga yangi holatlar haqida haftalik bildirishnoma yuborish",
+               automation="Telegram bot + AmoCRM status oʻzgarganda avto-xabar"), "ok"),
     (_proposal(task="Logotip narxi qancha boʻladi deb soʻrashadi"), "reject"),  # 4-word client quote
     (_proposal(), "ok"),
 ])
@@ -352,7 +356,9 @@ def test_trivial_greetings_and_redacted_placeholders_are_ignored():
     assert ra.signature("Assalomu alaykum yaxshimisiz aka") == ""
     assert ra.signature("Salom qalaysiz ishlar bilan charchamay") == ""
     assert ra.signature("[link] [phone] rahmat aka") == ""
-    assert ra.signature("Salom aka logotip narxi qancha turadi") != ""
+    a = ra.signature("Assalomu alaykum aka logotip narxi qancha turadi")
+    b = ra.signature("Salom opa logotip narxi qancha turadi")
+    assert a and a == b
 
 
 def test_collect_skips_internal_groups_and_bot_messages():
@@ -362,23 +368,27 @@ def test_collect_skips_internal_groups_and_bot_messages():
         async def iter_dialogs(self, limit=None):
             yield SimpleNamespace(id=-1003792973489, name="Biznes asisstant",
                                   entity=SimpleNamespace(id=3792973489, bot=False, broadcast=False))
+            yield SimpleNamespace(id=-1003926176795, name="Tez Natija 7",
+                                  entity=SimpleNamespace(id=3926176795, bot=False, broadcast=False))
             yield SimpleNamespace(id=10, name="Mijoz B",
                                   entity=SimpleNamespace(id=10, bot=False, broadcast=False))
 
         async def iter_messages(self, dialog, limit=None):
             now = datetime.now(timezone.utc) - timedelta(hours=1)
-            if dialog.id == -1003792973489:
+            if dialog.id in (-1003792973489, -1003926176795):
                 yield SimpleNamespace(text="Ichki guruhdagi takroriy xabar", out=False, sender_id=500, date=now)
                 return
             yield SimpleNamespace(text="📞 Call Intelligence hisoboti tayyor", out=False, sender_id=501, date=now)
             yield SimpleNamespace(text="Bot xabari bu yerda", out=False, sender_id=502, date=now,
                                   sender=SimpleNamespace(bot=True))
-            yield SimpleNamespace(text="Via bot xabari", out=False, sender_id=503, date=now, via_bot_id=99)
-            yield SimpleNamespace(text="Brendbuk narxi qancha turadi", out=False, sender_id=504, date=now)
+            yield SimpleNamespace(text="Kanal posti forward qilingan", out=False, sender_id=503, date=now,
+                                  fwd_from=SimpleNamespace(from_id=SimpleNamespace(channel_id=777)))
+            yield SimpleNamespace(text="Mijoz shaxsiy xabarni forward qilib savol berdi", out=False, sender_id=504,
+                                  date=now, fwd_from=SimpleNamespace(from_id=SimpleNamespace(user_id=888)))
 
-    got = asyncio.run(collector.collect_messages(GroupAndBotClient(), staff_ids=set(), days=7))
+    got = asyncio.run(collector.collect_messages(GroupAndBotClient(), staff_ids=set(), days=7, max_dialogs=1, per_dialog=1))
     assert [(m["chat"], m["text"], m["role"]) for m in got] == [
-        ("Mijoz B", "Brendbuk narxi qancha turadi", "client")
+        ("Mijoz B", "Mijoz shaxsiy xabarni forward qilib savol berdi", "client")
     ]
 
 
