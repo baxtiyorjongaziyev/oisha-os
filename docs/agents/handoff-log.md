@@ -3608,3 +3608,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   3. `tests/test_phone_hunter_hardening.py`: HTTP `204` task yaratish, `notify_assigned_seller` timeout, tokensiz/`stale` token `mark_phone_resolved` himoyasi va heartbeat `updated_at` yangilanishi testlari qoʻshildi.
 - **Tekshiruv dalili:** `pytest` (`test_phone_hunter*` + `test_hunter_writer`: **73 passed**), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
 - **Qolgan ish:** PR CI/review, `main` ga merge va Hetzner yakuniy `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Qatʼiy SQL update va flake-free heartbeat testi (`fix/phone-hunter-final-sql-polish`)
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`: `record_seller_prompt` va `mark_phone_resolved` da `claim_token` boʻlganda `INSERT` oʻrniga faqat `UPDATE ... WHERE ... RETURNING` ishlatildi (oʻchgan/eski qatorlarni qayta yaratmaydi), tokensiz skaner esa muddati oʻtgan (`updated_at <= now - stale_sec`) `claiming` yozuvlarini tiklay oladi.
+  2. `tests/test_phone_hunter_hardening.py`: heartbeat renewal testi `asyncio.Event` bilan sinxronlandi, backoff chegarasi aniq tekshirildi va yoʻq qatorga `claim_token` yozmaslik testi qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.
