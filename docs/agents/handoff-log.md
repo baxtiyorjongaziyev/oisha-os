@@ -3363,6 +3363,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** PR tavsifida. Sotuvchi sinxroni: 2026-12-04 da serverda `/home/deploy/oisha-seller-sync.py` sinov rejimida (yozmasdan) barcha bitimlar boʻyicha yurgizildi, skript chiqishi: 3013 bitim koʻrildi, 0 nomzod, 3 `existing_conflict` (tegilmadi).
 - **Qolgan ish:** deploydan keyin Drive nusxalash va 19:30 hisobotini jonli tasdiqlash. `oisha-seller-sync.py` repoda emas, faqat serverda.
 
+## 2026-12-04 — Claude — Kechki qoʻngʻiroq hisoboti matni va PR #1248 jonli tekshiruvi (`fix/evening-report-today-wording`)
+- **Bajarilgan ish:** 19:30 hisobot bugungi kun haqida boʻlsa ham sotuvchiga «Kecha…» va «Bugungi vazifa» deb yozardi. Endi natija «Bugun», vazifalar «Ertangi». Ertalabki hisobot matni oʻzgarmadi.
+- **Oʻzgargan fayllar:** `src/services/call_analytics/call_report_formatter.py`, `tests/test_daily_sales_calls_report.py`.
+- **Tekshiruv dalili (PR #1248, prod `254e6895`, 2026-12-04):** `oisha-crm-drive-poll` 17:50 UTC da `success`: 100 bitim, 1 fayl nusxalandi, 0 xato. `daily_sales_calls_report.py --date today --dry-run` hisobotni xatosiz tuzdi.
+- **Qolgan ish:** `oisha-crm-drive-daily` (22:30 UTC) va 19:30 hisobotining birinchi haqiqiy ishga tushishini koʻrish.
+
 ## 2026-12-04 — Claude — `REPO_ADMIN_PAT` ruxsati berildi (PR #1231 davomi)
 - **Bajarilgan ish:** egasining koʻrsatmasi bilan GitHub dagi `Oisha-Os` fine-grained tokeniga faqat `oisha-os` reposi uchun Contents va Pull requests (Read and write) berildi. Oldin tokenda repo ham, ruxsat ham yoʻq edi. Token qiymati va secret oʻzgarmagan.
 - **Tekshiruv dalili:** shu qaydning PR i auto-merge ning jonli sinovi; natija PR sahifasida.

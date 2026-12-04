@@ -244,6 +244,20 @@ def _merge_reps_by_name(reps: List[any], names: Dict[str, str]) -> List[any]:
     return [merged[key] for key in order]
 
 
+def _advice_for_day(advice: List[str], day: str) -> List[str]:
+    """Matn ertalabki (kechagi kun) hisobot uchun yozilgan.
+
+    Kechqurun shu kunning oʻzi haqida yuborilganda natija bugungi, vazifalar
+    esa ertangi boʻladi.
+    """
+    if day != datetime.now(TASHKENT).strftime("%Y-%m-%d"):
+        return advice
+    return [
+        line.replace("Bugungi", "Ertangi").replace("Kecha birorta", "Bugun birorta")
+        for line in advice
+    ]
+
+
 def format_report_rop(report: any, names: Optional[Dict[str, str]] = None) -> str:
     """Hisobotni emojilari kamaytirilgan, tartibli va ROP motivatsiyasi bilan formatlaydi."""
     names = names or {}
@@ -292,10 +306,10 @@ def format_report_rop(report: any, names: Optional[Dict[str, str]] = None) -> st
             lines.append(f"   … yana {len(report.missed_no_callback) - 20} ta")
 
     # 5. ROP Xulosasi va Motivatsiya
-    lines += [""]
-    lines += _build_rop_feedback(active, names, report.hourly)
+    advice = [""]
+    advice += _build_rop_feedback(active, names, report.hourly)
 
     # 6. Bugungi asosiy vazifalar
-    lines += _build_action_items(report.missed_no_callback, report.hourly, names)
+    advice += _build_action_items(report.missed_no_callback, report.hourly, names)
 
-    return "\n".join(lines)
+    return "\n".join(lines + _advice_for_day(advice, report.day))
