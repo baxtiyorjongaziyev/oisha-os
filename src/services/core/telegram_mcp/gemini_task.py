@@ -9,6 +9,7 @@ from src.services.core.telegram_mcp.upstream import UpstreamClient
 
 CHAT_ID = -1003854308552
 TOPIC_ID = 555
+SCAN_LIMIT = 1000
 UPSTREAM_URL = "http://127.0.0.1:8766/mcp"
 
 
@@ -61,16 +62,28 @@ def register_task_tools(server):
             topic = _result(await upstream.call_tool("list_topics", {
                 **scope, "search_query": "Task", "limit": 10,
             }))
-            if not any(row.get("id") == TOPIC_ID and row.get("title") == "Task" for row in topic):
+            task = next((row for row in topic
+                         if row.get("id") == TOPIC_ID and row.get("title") == "Task"), None)
+            if task is None:
                 raise RuntimeError("The configured Telegram topic could not be verified")
             root = _result(await upstream.call_tool("get_message_context", {
                 **scope, "message_id": TOPIC_ID, "context_size": 1,
             }))
-            recent = _result(await upstream.call_tool("get_history", {**scope, "limit": 100}))
+            # The group is busy and Task is quiet: scan back from Task's own last
+            # activity, because the newest group messages may hold nothing from it.
+            last_activity = task.get("last_activity")
+            until = {"to_date": last_activity[:10]} if last_activity else {}
+            recent = _result(await upstream.call_tool("list_messages", {
+                **scope, **until, "limit": SCAN_LIMIT,
+            }))
             messages = [row for row in topic_messages(root + recent)[:25]
                         if await in_task_topic(upstream, row["message_id"])]
         return {
             "topic": "Task",
+            "last_activity": last_activity,
             "messages": messages,
-            "coverage": "Partial. Only the topic root and replies whose ancestry is visible in the scanned messages.",
+            "coverage": (
+                f"Partial. The topic root and replies whose ancestry is visible in the {SCAN_LIMIT} "
+                "group messages up to the topic's last activity. Older Task messages may be missing."
+            ),
         }

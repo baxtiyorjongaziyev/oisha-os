@@ -1,12 +1,14 @@
 import asyncio
 import base64
 import hashlib
+import json
 import time
 from urllib.parse import parse_qs, urlsplit
 
 from starlette.testclient import TestClient
 
 from scripts.run_gemini_telegram_mcp import MCP_PATH, OAuthStore, server_for
+from src.services.core.telegram_mcp import gemini_task
 from src.services.core.telegram_mcp.gemini_task import in_task_topic, topic_messages
 
 
@@ -20,6 +22,49 @@ def test_task_messages_require_visible_ancestry_to_task():
         {"id": 561, "reply_to": 560, "text": "Unknown ancestry"},
     ]
     assert [row["message_id"] for row in topic_messages(messages)] == [559, 556, 555]
+
+
+def test_quiet_topic_is_read_back_from_its_own_last_activity(monkeypatch):
+    calls = {}
+
+    class Upstream:
+        def __init__(self, url):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def call_tool(self, name, arguments):
+            calls[name] = arguments
+            if name == "get_message_link":
+                text = f"Link: https://t.me/c/3854308552/555/{arguments['message_id']}"
+            else:
+                text = json.dumps({"results": {
+                    "list_topics": [{"id": 555, "title": "Task",
+                                     "last_activity": "2026-10-27T07:53:53+00:00"}],
+                    "get_message_context": [{"id": 555, "text": "Task root"}],
+                    "list_messages": [{"id": 900, "reply_to": 555, "text": "October task"}],
+                }[name]})
+            block = type("Block", (), {"text": text})()
+            return type("Response", (), {
+                "isError": False, "content": [block], "structuredContent": None,
+            })()
+
+    class Server:
+        def tool(self, **kwargs):
+            return lambda function: setattr(self, "read", function)
+
+    monkeypatch.setattr(gemini_task, "UpstreamClient", Upstream)
+    server = Server()
+    gemini_task.register_task_tools(server)
+    result = asyncio.run(server.read())
+
+    assert [row["message_id"] for row in result["messages"]] == [900, 555]
+    assert result["last_activity"].startswith("2026-10-27")
+    assert calls["list_messages"]["to_date"] == "2026-10-27"
 
 
 def test_approval_is_required_and_consumed_once(tmp_path):
