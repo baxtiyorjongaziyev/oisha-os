@@ -16,7 +16,7 @@ from src.settings import settings
 from src.services.core.crm.amocrm_sync import AmoCRMSync
 from src.services.core.gdrive import GoogleDriveSync
 from src.services.core.crm.safe_drive_automation import (
-    COPY_MARKER, CopyRecord, SafeCRMDriveAutomation,
+    COPY_MARKER, FILE_NOTE_TYPES, CopyRecord, SafeCRMDriveAutomation,
 )
 
 LOG = logging.getLogger(__name__)
@@ -59,7 +59,7 @@ def parse_verified_receipt(
         int(match[2]), match[3], match[4], int(match[5])
     )
     original = originals.get(note_id)
-    if not original or original.get("note_type") != "file":
+    if not original or original.get("note_type") not in FILE_NOTE_TYPES:
         return None
     uuid = (original.get("params") or {}).get("file_uuid")
     if not uuid or size <= 0:
@@ -76,7 +76,7 @@ async def verified_records(amo: AmoCRMSync, lead_id: int) -> list[CopyRecord]:
     notes = await amo.get_lead_notes(lead_id)
     if amo.last_error:
         raise RuntimeError(f"Could not read CRM notes: {amo.last_error}")
-    originals = {int(n["id"]): n for n in notes if n.get("note_type") == "file"}
+    originals = {int(n["id"]): n for n in notes if n.get("note_type") in FILE_NOTE_TYPES}
     records: dict[int, CopyRecord] = {}
     for n in notes:
         text = str((n.get("params") or {}).get("text") or "")

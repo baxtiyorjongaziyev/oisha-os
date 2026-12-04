@@ -6,6 +6,7 @@ har bir sotuvchi (Moizvonki hisobi / email) bo'yicha guruhlanadi.
 Ishlatish:
     python scripts/daily_sales_calls_report.py                 # kecha
     python scripts/daily_sales_calls_report.py --date 2026-09-28
+    python scripts/daily_sales_calls_report.py --date today    # bugun
     python scripts/daily_sales_calls_report.py --dry-run       # faqat chop etish
 
 Env:
@@ -336,17 +337,17 @@ def send_telegram(bot_token: str, chat_id: str, text: str, topic_id: Optional[st
 # ---------------------------------------------------------------- main
 
 def _day_bounds(day: Optional[str]) -> tuple[datetime, datetime]:
-    if day:
+    if day and day != "today":
         start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=TASHKENT)
     else:
-        start = (datetime.now(TASHKENT) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = (datetime.now(TASHKENT) - timedelta(days=0 if day else 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return start, start + timedelta(days=1)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Kunlik sotuvchilar qo'ng'iroq hisoboti")
-    parser.add_argument("--date", help="YYYY-MM-DD (default: kecha, Toshkent vaqti)")
+    parser.add_argument("--date", help="YYYY-MM-DD yoki today (default: kecha, Toshkent vaqti)")
     parser.add_argument("--dry-run", action="store_true", help="Telegramga yubormay chop etish")
     args = parser.parse_args(argv)
 
