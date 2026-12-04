@@ -3307,6 +3307,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
 
+## 2026-12-04 — Claude — Notion Job Offer bonus matni tuzatildi (`docs/job-offer-bonus-handoff`)
+- **Bajarilgan ish:** egasi tasdigʻi bilan Notion «Sotuv menejeri — Job Offer» jadvalidagi bitta zid katak tuzatildi. Boshqa shartlarga tegilmadi, hech kimga yuborilmadi. Shartlar bu yerga yozilmaydi: log GitHub Pages da ochiq.
+- **Oʻzgargan fayllar:** faqat shu qayd.
+- **Tekshiruv dalili:** sahifa qayta oʻqildi; FIX, pogʻonalar va qoʻngʻiroq bonuslari `seller_panel.py` bilan mos.
+- **Qolgan ish:** eski «B2B Closer | Job Offer» sahifasi amaldaligini egasi aytadi.
+
 ## 2026-12-04 — Claude — auto-merge workflow `startup_failure` tuzatildi (`fix/auto-merge-no-pat-graceful`, PR #1231)
 - **Sabab 1 (`startup_failure`):** GitHub 2026-12-02 dan ochiq (public) repolarda `pull_request_target` ni bloklaydi. Run 47380295691 annotatsiyasi: "GitHub restricts `pull_request_target` on public repositories by default". Birinchi yiqilish: 2026-12-03 04:17 UTC, workflow fayli oʻzgarmagan.
 - **Sabab 2 (PAT):** `REPO_ADMIN_PAT` bor, ruxsati yetmaydi. Run 46950956873: "Resource not accessible by personal access token (enablePullRequestAutoMerge)".
