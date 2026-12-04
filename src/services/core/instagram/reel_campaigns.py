@@ -229,7 +229,10 @@ async def handle_reel_keyword(
 
 
 async def campaign_for_media(media_id: str, comment_text: str, access_token: str) -> Optional[ReelCampaign]:
-    """Webhook uchun: permalink faqat izoh biror qoidaga mos kelsa soʻraladi."""
+    """Webhook uchun: permalink faqat izoh biror qoidaga mos kelsa soʻraladi.
+
+    Permalink olinmasa LookupError: izoh qaysi reelga tegishli ekani nomaʼlum.
+    """
     if not media_id or not any(plan_reply(c, comment_text) for c in REEL_CAMPAIGNS.values()):
         return None
     try:
@@ -240,7 +243,7 @@ async def campaign_for_media(media_id: str, comment_text: str, access_token: str
         if resp.status_code == 200:
             campaign = campaign_for_permalink(resp.json().get("permalink"))
             return campaign if campaign and plan_reply(campaign, comment_text) else None
-        logger.warning("[META] Permalink fetch failed", status_code=resp.status_code)
+        reason = f"HTTP {resp.status_code}"
     except (requests.RequestException, ValueError) as exc:
-        logger.warning("[META] Permalink fetch failed", error=type(exc).__name__)
-    return None
+        reason = type(exc).__name__  # exc matnida token boʻlishi mumkin
+    raise LookupError(reason)

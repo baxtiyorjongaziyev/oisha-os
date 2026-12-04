@@ -187,7 +187,11 @@ async def _handle_reel_campaign(
     access_token: str, db: Optional[Any],
 ) -> bool:
     """True: izoh reel qoidasiga tegishli, boshqa avtojavob yozilmaydi."""
-    campaign = await campaign_for_media(media_id, comment_text, access_token)
+    try:
+        campaign = await campaign_for_media(media_id, comment_text, access_token)
+    except LookupError as exc:
+        logger.warning("[META] Permalink fetch failed, left for backfill", comment_id=comment_id, error=str(exc))
+        return True
     if campaign and is_quiet_hours(get_local_now()):
         return True  # 07:00 dan keyin backfill DM yuboradi
     return bool(await handle_reel_keyword(

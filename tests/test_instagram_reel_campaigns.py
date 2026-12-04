@@ -154,6 +154,19 @@ async def test_webhook_shares_state_and_respects_quiet_hours(monkeypatch, meta, 
     payload = {"entry": [{"id": "own", "changes": [{"field": "comments", "value": value}]}]}
     await webhook_processor.process_instagram_webhook(payload, db)
     assert meta.calls == expected
+    reel_campaigns._claimed.clear()  # restartdan keyin ham faqat bazadagi holat toʻsadi
+    await scan(monkeypatch, "BRAND", db=db)
+    assert meta.calls == ["dm", "ack"]
+
+
+async def test_webhook_permalink_failure_leaves_comment_for_backfill(monkeypatch, meta):
+    monkeypatch.setattr(reel_campaigns.requests, "get", lambda *a, **k: MagicMock(status_code=500))
+    monkeypatch.setattr(webhook_processor, "_get_meta_credentials", lambda: ("test-token", "own"))
+    value = {"id": "c1", "text": "BRAND", "from": {"id": "u1", "username": "ali"}, "media": {"id": "m"}}
+    payload = {"entry": [{"id": "own", "changes": [{"field": "comments", "value": value}]}]}
+    db = FakeDB()
+    await webhook_processor.process_instagram_webhook(payload, db)
+    assert meta.calls == []
     await scan(monkeypatch, "BRAND", db=db)
     assert meta.calls == ["dm", "ack"]
 
