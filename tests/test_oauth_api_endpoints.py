@@ -83,7 +83,7 @@ def test_telegram_callback_success_with_strong_jwt_secret(client, monkeypatch):
 
     mock_db = MagicMock()
     mock_db.users.upsert_user = AsyncMock()
-    mock_db.users.get_user = AsyncMock(return_value={"role": "client"})
+    mock_db.users.get_user = AsyncMock(return_value={"role": "viewer"})
     monkeypatch.setattr("src.services.api_server.oauth.get_db", lambda: mock_db)
 
     params = {
@@ -123,7 +123,7 @@ def test_telegram_callback_redirect_sanitization(client, monkeypatch):
 
     mock_db = MagicMock()
     mock_db.users.upsert_user = AsyncMock()
-    mock_db.users.get_user = AsyncMock(return_value={"role": "client"})
+    mock_db.users.get_user = AsyncMock(return_value={"role": "viewer"})
     monkeypatch.setattr("src.services.api_server.oauth.get_db", lambda: mock_db)
 
     params = {

@@ -3395,6 +3395,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 
 
+## 2026-12-04 — Claude — Himoyalangan API yoʻllariga RBAC ruxsatlari qoʻyildi (`fix/protected-route-permissions`)
+- **Bajarilgan ish:** eski `/api/*`, `/mcp/*` va `/v1/*` yoʻllari endi `src/api/rbac.py` dagi aniq ruxsatni talab qiladi. Telegram login faqat owner, rol berilgan foydalanuvchi, `WHITELIST_IDS` va faol xodimga sessiya beradi; yangi xodim botdagi `/ulanish` orqali ulanadi.
+- **Oʻzgargan fayllar:** `src/api/routes/{oisha_crm_routes,openclaw_gateway,amocrm_integration,chat_widget}.py`, `src/api/routes/ai_analytics_pkg/*`, `src/services/api_server/{oauth,telegram_extension}.py`, `src/services/core/hisobchi_mcp.py`, `docs/security/rbac-matrix.md`, testlar.
+- **Tekshiruv dalili:** `tests/test_protected_route_permissions.py` FastAPI 0.128 va lock versiyalarida (FastAPI 0.165.0, `opentelemetry-api` 1.45.2) oʻtdi; `opentelemetry-api` 1.46.0 bilan ilova `/healthz` da ham yiqiladi; u ruxsatsiz yangi himoyalangan yoʻlda yiqiladi. Toʻliq toʻplam (Windows): 5251 oʻtdi, 12 yiqildi; oʻsha 4 faylda `origin/main` da ham 12 ta yiqiladi (masalan, lokalda `jq` yoʻq).
+- **Qolgan ish:** deploydan oldin prod servis tokenlari scope larini `docs/security/rbac-matrix.md` jadvali bilan solishtirish. Prodga tegilmadi, jonli xabar yuborilmadi.
+- **2026-12-04 — Claude (PR #1252, review javobi):** `POST /api/crm/native/intake` endi boshqa CRM yozuv yoʻllari kabi `lead:read:all` + `lead:write` talab qiladi. `telegram_callback` rad etilgan foydalanuvchini bazaga yozmaydi. `EXEMPT` dagi kalitli yoʻllarga salbiy test qoʻshildi. Tekshiruv: `tests/test_protected_route_permissions.py` va tegishli CRM/OAuth/OpenClaw testlari. Qolgan: CI yashil boʻlgach merge, deploy va prod tekshiruvi.
+
 ## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
 - **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
 - **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.

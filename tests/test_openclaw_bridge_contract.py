@@ -58,11 +58,14 @@ def test_webhook_reaches_agent_with_real_bridge_signature(monkeypatch):
     assert orch.calls[0][1] == 1_000_000_000 + 42
 
 
-def test_v1_chat_completions_reaches_agent():
+def test_v1_chat_completions_reaches_agent(monkeypatch):
+    monkeypatch.setenv("OISHA_API_SECRET", "test-secret")
     orch = _FakeOrchestrator()
     with _fake_patch(orch):
         resp = _client().post(
-            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}]}
+            "/v1/chat/completions",
+            json={"messages": [{"role": "user", "content": "hi"}]},
+            headers={"Authorization": "Bearer test-secret"},
         )
     assert resp.status_code == 200, resp.text
     assert resp.json()["choices"][0]["message"]["content"] == "javob"

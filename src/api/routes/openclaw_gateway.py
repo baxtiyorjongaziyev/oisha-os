@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from src.api.rbac import Permission, require_permissions
 from src.time_utils import get_local_now
 
 router = APIRouter(tags=["openclaw"])
@@ -119,7 +120,7 @@ async def openclaw_health():
     }
 
 
-@router.get("/v1/models")
+@router.get("/v1/models", dependencies=[require_permissions(Permission.MCP_READ)])
 async def v1_models():
     return {
         "object": "list",
@@ -133,7 +134,7 @@ async def v1_models():
     }
 
 
-@router.post("/v1/chat/completions")
+@router.post("/v1/chat/completions", dependencies=[require_permissions(Permission.MCP_WRITE)])
 async def v1_chat_completions(request: Request):
     try:
         data = await request.json()

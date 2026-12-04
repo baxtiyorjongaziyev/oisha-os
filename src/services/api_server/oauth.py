@@ -10,6 +10,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, Form, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from src.api.rbac import Permission, require_permissions
 from src.context import app_ctx
 from src.database import get_db
 from src.services.core.airtable_client import AirtableClient
@@ -116,7 +117,7 @@ async def airtable_callback(code: str = None, state: str = None, error: str = No
     return HTMLResponse(content=html_content)
 
 
-@router.get("/api/auth/airtable/status")
+@router.get("/api/auth/airtable/status", dependencies=[require_permissions(Permission.SYSTEM_READ)])
 async def airtable_status():
     """Check if Airtable is connected."""
     db = get_db()
@@ -278,6 +279,24 @@ async def email_login(
     return response
 
 
+async def _is_known_telegram_user(user_id: int, role: Optional[str]) -> bool:
+    """Owner bergan rol, WHITELIST_IDS yoki faol xodim. Boshqalarga sessiya yoʻq."""
+    from src.api import auth_service
+
+    if str(role or "").strip().lower() in auth_service.SUPPORTED_BROWSER_ROLES:
+        return True
+    if str(user_id) in {str(item) for item in (settings.WHITELIST_IDS or [])}:
+        return True
+    try:
+        from src.database_pool import db_pool
+        from src.services.core.attendance import repo
+
+        return await repo.employee_by_telegram(db_pool, str(user_id)) is not None
+    except Exception:
+        logger.exception("[OAUTH] Xodim roʻyxatini tekshirib boʻlmadi, kirish rad etildi")
+        return False
+
+
 @router.get("/api/auth/telegram/callback")
 async def telegram_callback(
     id: int,
@@ -310,15 +329,8 @@ async def telegram_callback(
     if not auth_service.is_auth_date_fresh(auth_date):
         raise HTTPException(status_code=403, detail="Auth date is expired")
 
-    # 2. Get or Create user in DB, sync role
+    # 2. Sync role (the user row is written only after the eligibility check)
     db = get_db()
-    # Ensure they exist in our users table
-    await db.users.upsert_user(
-        user_id=id,
-        username=username,
-        first_name=first_name,
-        last_name=last_name
-    )
     user = await db.users.get_user(id)
     role = user.get("role", "client") if user else "client"
     if str(id) == str(settings.OWNER_ID):
@@ -341,6 +353,20 @@ async def telegram_callback(
             status_code=503,
             detail="Session signing secret (JWT_SECRET) is not configured or too short (min 32 bytes)",
         )
+
+    if not await _is_known_telegram_user(id, role):
+        logger.warning("[OAUTH] Notanish Telegram foydalanuvchi rad etildi: user_id=%s", id)
+        raise HTTPException(
+            status_code=403,
+            detail="Siz Oisha-OS xodimlari roʻyxatida yoʻqsiz. Yangi xodim boʻlsangiz, botga /ulanish Ism Familiya deb yozing.",
+        )
+
+    await db.users.upsert_user(
+        user_id=id,
+        username=username,
+        first_name=first_name,
+        last_name=last_name
+    )
 
     token = auth_service.issue_session_jwt(
         user_id=id,
