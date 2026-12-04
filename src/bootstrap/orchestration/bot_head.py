@@ -155,6 +155,9 @@ async def init_aiogram_bot_head(
     # Check-in reply'lari Hamroh'dan oldin: aks holda Hamroh ularni oddiy savol deb oladi.
     # Kunlik "eng muhim ish" suhbati: faqat shaxsiy chat va bugun savol ketgan aʼzo.
     register_daily_priority_handlers(dispatcher)
+    from src.handlers.ready_lead_claim import register_ready_lead_handlers
+
+    register_ready_lead_handlers(dispatcher, is_admin=access_manager.is_admin)
     register_missing_phone_reply_handlers(
         dispatcher,
         get_amocrm_client=_get_amocrm_client,

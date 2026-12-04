@@ -139,7 +139,7 @@ def notify_crm(source: str, user_name: str, user_id: str, message: str, reply: s
     esc = html.escape
 
     crm_msg = (
-        f"📱 <b>YANGI {esc(source.upper())} LEAD!</b>\n"
+        f"📱 <b>{esc(source.upper())}: hali tayyor lid emas</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"👤 <b>Foydalanuvchi:</b> {esc(str(user_name))}\n"
         f"🆔 <b>ID:</b> <code>{esc(str(user_id))}</code>\n"
