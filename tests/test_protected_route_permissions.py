@@ -4,6 +4,7 @@
 ``require_permissions`` boʻlmasa, ``viewer`` ham kira oladi.
 """
 import json
+import secrets
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +13,8 @@ from src.api import auth_service
 from src.api.security import is_protected_path
 from src.api_server import app
 
-API_SECRET = "test-api-secret-that-is-at-least-32-bytes"
-JWT_SECRET = "test-jwt-secret-that-is-at-least-32-bytes!"
+API_SECRET = secrets.token_hex(32)
+JWT_SECRET = secrets.token_hex(32)
 
 # Ruxsatsiz qolishi ataylab maʼqullangan yoʻllar. Yangi yoʻl bu yerga faqat
 # handler oʻz kalitini tekshirsa yoki maʼlumotsiz statik sahifa boʻlsa qoʻshiladi.
