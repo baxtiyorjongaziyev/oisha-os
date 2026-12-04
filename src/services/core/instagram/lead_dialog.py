@@ -41,6 +41,7 @@ NO_PRESSURE = "Mayli, tushunarli. Savol boʻlsa, shu yerga yozavering."
 _OPERATOR = re.compile(r"\b(?:operator|menejer|menedjer|manager|odam bilan|jonli odam|mutaxassis bilan)", re.IGNORECASE)
 _REFUSAL = re.compile(r"\b(?:kerak emas|kerakmas|yozmang|bezovta qilmang|qiziqmayman|ne nado|otstan)", re.IGNORECASE)
 _PHONE = re.compile(r"(?<!\d)(?:\+?998[\s\-()]*)?\(?(20|33|5[05]|6[1-9]|7\d|8[78]|9\d)\)?[\s\-]*(\d{3})[\s\-]*(\d{2})[\s\-]*(\d{2})(?!\d)")
+_NO_CONTACT = re.compile(r"\b(?:yozmang|bezovta qilmang|(?:telefon|qo.?ng.?iroq) qilmang|otstan)", re.IGNORECASE)
 _FOREIGN_PHONE = re.compile(r"\+(?!998)[\d\s\-()]{9,18}")
 
 
@@ -82,10 +83,15 @@ async def open_dialog(
     if not user_id or not lead_dialog_enabled():
         return
     now = time.time()
-    await _store(db, user_id, {
+    dialog = {
         "name": name, "media_id": media_id, "caption": caption[:1500], "comment": comment[:300],
         "opened": now, "seen": now - 5, "done": [], "sent": [first_dm], "turns": 0, "asked": False,
-    })
+    }
+    try:
+        await _store(db, user_id, dialog)
+    except Exception as exc:  # noqa: BLE001 - DM ketib boʻlgan, jamoa bilsin
+        logger.error("[IG-DM] Suhbat saqlanmadi", error=type(exc).__name__)
+        await _notify(user_id, dialog, comment, "SUHBAT SAQLANMADI. Directʼni qoʻlda kuzating.")
 
 
 def fetch_thread(user_id: str, token: str) -> Optional[list[dict]]:
@@ -157,7 +163,9 @@ async def _answer(db: Any, user_id: str, dialog: dict, thread: list[dict], new: 
     text = "\n".join(m["text"] for m in new if m["text"])
     latin, phone = _to_latin(text.lower()), extract_phone(text)
     decision: Optional[tuple[str, str]] = None
-    if not phone:
+    if phone and _NO_CONTACT.search(latin):
+        phone, decision = "", ("rad", "")  # raqam bor, lekin bogʻlanmaslikni soʻragan
+    elif not phone:
         if _REFUSAL.search(latin):
             decision = ("rad", "")
         elif not text or _OPERATOR.search(latin) or dialog["turns"] >= _MAX_TURNS:
@@ -198,7 +206,7 @@ async def _poll_one(db: Any, user_id: str, dialog: dict, token: str) -> None:
     if thread is None:
         return
     ours = {_same(t) for t in dialog["sent"]}
-    if any(not m["client"] and _same(m["text"]) not in ours for m in thread):
+    if any(not m["client"] and m["ts"] >= dialog["opened"] and _same(m["text"]) not in ours for m in thread):
         logger.info("[IG-DM] Suhbatda odam yozgan, avtomat toʻxtadi")
         await _store(db, user_id, None)
         return

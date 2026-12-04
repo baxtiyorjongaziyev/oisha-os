@@ -29,6 +29,9 @@ class FakeDB:
     async def set_state(self, key, value):
         self.kv[key] = json.dumps(value)
 
+    async def is_job_run(self, job, key):
+        return (job, key) in self.claims
+
     async def claim_job_run(self, job, key):
         fresh = (job, key) not in self.claims
         self.claims.add((job, key))
@@ -204,7 +207,57 @@ async def test_old_comment_gets_no_private_reply(monkeypatch, ig):
 async def test_webhook_leaves_comments_to_single_path(ig):
     value = {"id": "c1", "text": "Brend", "from": {"id": "u1"}, "media": {"id": "m"}}
     await webhook_processor._handle_comment_event({"field": "comments", "value": value}, "own", "own", "t", FakeDB())
+    for call in (ig.dm, ig.ack, ig.crm, ig.legacy):
+        call.assert_not_called()
+
+
+def test_ai_path_needs_backfill(monkeypatch, ig):
+    assert comment_ai.comment_ai_enabled()
+    monkeypatch.setenv("IG_COMMENT_BACKFILL_ENABLED", "0")
+    assert not comment_ai.comment_ai_enabled()
+
+
+async def test_campaign_keyword_twice_sends_one_dm(monkeypatch, ig):
+    db = FakeDB()
+    await scan(monkeypatch, db, "BRAND", permalink=REEL)
+    await scan(monkeypatch, db, "BRAND", permalink=REEL, cid="c2")
+    ig.dm.assert_called_once()
+    assert "oldin yuborilgan" in ig.crm.call_args[0][4]
+
+
+async def test_old_campaign_comment_goes_to_team(monkeypatch, ig):
+    await scan(monkeypatch, FakeDB(), "BRAND", permalink=REEL, days=8)
     ig.dm.assert_not_called()
+    assert "7 kundan" in ig.crm.call_args[0][4]
+
+
+async def test_handled_comment_does_not_call_ai_again(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "spam"}
+    db = FakeDB()
+    await scan(monkeypatch, db, "Arzon obuna")
+    await scan(monkeypatch, db, "Arzon obuna")
+    ig.ai.assert_awaited_once()
+
+
+async def test_rate_limited_question_goes_to_team(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "savol", "public": "Ha, mumkin."}
+    monkeypatch.setattr(webhook_processor, "allow_auto_reply", lambda uid: False)
+    await scan(monkeypatch, FakeDB(), "Firmasiz boʻladimi?")
+    ig.ack.assert_not_called()
+    assert "CHEKLOVI" in ig.crm.call_args[0][4]
+
+
+async def test_refusal_with_phone_is_not_saved(monkeypatch, ig):
+    db = await dialog_db()
+    await poll(monkeypatch, db, ("b", True, "Bezovta qilmang, 90 123 45 67 ga yozmang", 60))
+    ig.amo.assert_not_called()
+    assert ig.chat.call_args[0][1] == lead_dialog.NO_PRESSURE
+
+
+async def test_old_team_message_does_not_stop_dialog(monkeypatch, ig):
+    db = await dialog_db()
+    await poll(monkeypatch, db, ("a", False, "Oʻtgan oydagi javob", 90000), ("b", True, "90 123 45 67", 60))
+    ig.amo.assert_called_once()
 
 
 @pytest.mark.parametrize("text", [

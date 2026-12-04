@@ -22,7 +22,7 @@ MAX_CHARS = 200
 
 _BANNED = re.compile(
     r"\b(?:tekin|besplatno|bepul|kafolat\w*|jon\s+branding|oisha|bot)\b"
-    r"|\d\s*(?:%|foiz)|\d[\d\s.,]*(?:soʻm|so'm|som|sum|ming|mln|million|\$|usd|dollar)",
+    r"|\d\s*(?:%|foiz)|\d[\d\s.,]*(?:so.?m|sum|ming|mln|million|\$|usd|dollar)",
     re.IGNORECASE,
 )
 _STYLE = (

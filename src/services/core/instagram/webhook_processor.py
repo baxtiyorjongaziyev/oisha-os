@@ -227,7 +227,7 @@ async def _handle_comment_event(
     db: Optional[Any],
 ) -> None:
     """Processes a single incoming comment change event."""
-    if comment_ai_enabled():
+    if comment_ai_enabled() and change.get("field") not in {"mentions", "mention"}:
         return  # yagona yoʻl: backfill har 20 soniyada koʻradi
     from src.services.core.instagram_agent import strip_bracket_tags, notify_crm, generate_comment_reply
     field = change.get("field")

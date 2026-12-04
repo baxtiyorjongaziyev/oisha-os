@@ -40,9 +40,8 @@ async def instagram_comment_backfill_loop(db=None) -> None:
         logger.info("[IG-BACKFILL] Disabled via IG_COMMENT_BACKFILL_ENABLED")
         return
 
-    from src.services.core.instagram.comment_ai import comment_ai_enabled
     from src.services.core.instagram.graph_client import InstagramGraphClient
-    from src.services.core.instagram.lead_dialog import poll_dialogs
+    from src.services.core.instagram.lead_dialog import lead_dialog_enabled, poll_dialogs
     from src.services.core.instagram_agent import backfill_unanswered_comments
 
     await asyncio.sleep(_START_DELAY_SEC)
@@ -59,7 +58,7 @@ async def instagram_comment_backfill_loop(db=None) -> None:
                 max_replies=_MAX_REPLIES,
                 dry_run=False,
             )
-            if comment_ai_enabled():
+            if lead_dialog_enabled():
                 await poll_dialogs(db, InstagramGraphClient().access_token)
             if summary.get("ok"):
                 if summary.get("answered"):

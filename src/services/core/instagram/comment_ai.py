@@ -34,6 +34,9 @@ _ai_retry_at: dict[str, float] = {}
 
 
 def comment_ai_enabled() -> bool:
+    """Yagona yoʻl backfill, u oʻchiq boʻlsa eski webhook yoʻli ishlayveradi."""
+    if os.getenv("IG_COMMENT_BACKFILL_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
     return os.getenv("INSTAGRAM_COMMENT_AI_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -49,6 +52,15 @@ def _dm_allowed(timestamp: Any) -> bool:
     return written is not None and datetime.now(timezone.utc) - written < _PRIVATE_REPLY_WINDOW
 
 
+async def _dm_block(db: Any, user_id: str, comment_id: str, media_id: str, timestamp: Any) -> str:
+    """DM yuborib boʻlmaslik sababi. Boʻsh qator: yuborish mumkin va joy band qilindi."""
+    if not _dm_allowed(timestamp):
+        return "DM YUBORILMADI: izohga 7 kundan oshgan. Izohga qoʻlda javob bering."
+    if await has_dialog(db, user_id) or not await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}"):
+        return "Bu odamga DM oldin yuborilgan yoki urinib koʻrilgan, qaytarilmadi. Directʼni tekshiring."
+    return ""
+
+
 async def answer_comment(
     *, media_id: str, caption: str, campaign: Optional[ReelCampaign], comment: dict,
     commenter_name: str, token: str, db: Any,
@@ -58,14 +70,25 @@ async def answer_comment(
         return "held"
     comment_id, text = str(comment["id"]), str(comment.get("text") or "").strip()
     user_id = str((comment.get("from") or {}).get("id") or "")
+    try:
+        if await db.is_job_run(_CLAIM_JOB, comment_id):
+            return "held"  # koʻrilgan, AI qayta chaqirilmaydi
+    except Exception as exc:  # noqa: BLE001 - holat oʻqilmasa yubormaymiz
+        logger.error("[IG-AI] Izoh holati oʻqilmadi", comment_id=comment_id, error=str(exc))
+        return "held"
     plan = plan_reply(campaign, text) if campaign else None
     if plan and plan[0] and len(_words(text)) == 1:  # nom yoki savol ham yozilgan boʻlsa, AI ajratadi
+        block = await _dm_block(db, user_id, comment_id, media_id, comment.get("timestamp"))
+        if block:
+            if await db.claim_job_run(_CLAIM_JOB, comment_id):
+                from src.services.core.instagram_agent import notify_crm
+                await asyncio.to_thread(notify_crm, "Instagram izoh", commenter_name, user_id, text, block)
+            return "held"
         outcome = await handle_reel_keyword(
             campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
             commenter_name=commenter_name, access_token=token, db=db,
         )
         if outcome == "sent":
-            await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}")
             await open_dialog(db, user_id, commenter_name, media_id, caption, text, plan[0])
         return outcome or "held"
 
@@ -93,11 +116,10 @@ async def _send(
     comment_id, text, public = str(comment["id"]), str(comment.get("text") or ""), decision.public
     result, note = "held", ""
     if decision.kind == brain.LEAD:
-        if await has_dialog(db, user_id) or not await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}"):
-            public, note = "", "Bu odamga DM oldin yuborilgan yoki urinib koʻrilgan, qaytarilmadi. Directʼni tekshiring."
-        elif _dm_allowed(comment.get("timestamp")) and await asyncio.to_thread(
-            send_ig_private_reply, comment_id, decision.dm, token
-        ):
+        note = await _dm_block(db, user_id, comment_id, media_id, comment.get("timestamp"))
+        if note:
+            public = ""
+        elif await asyncio.to_thread(send_ig_private_reply, comment_id, decision.dm, token):
             await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
             result, public, note = "sent", PUBLIC_ACK, decision.dm
             if not lead_dialog_enabled():
@@ -106,7 +128,9 @@ async def _send(
             result, public, note = "failed", "", "DM YUBORILMADI. Izohga qoʻlda javob bering."
     elif decision.kind == brain.TEAM:
         note = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
-    if public and allow_auto_reply(user_id):
+    if public and not allow_auto_reply(user_id):
+        note = note or "AVTOJAVOB CHEKLOVI. Izohga qoʻlda javob bering."
+    elif public:
         if await asyncio.to_thread(reply_to_comment, comment_id, public, token):
             result = "sent"
         else:
