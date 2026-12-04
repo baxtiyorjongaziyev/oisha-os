@@ -5,12 +5,34 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import threading
 from typing import Any
 
 from src.context import app_ctx
 from src.entrypoint.daemon_tasks import _is_shutdown_daemon_task, stop_health_check_api
 
 logger = logging.getLogger("OishaBootstrap")
+
+
+EXIT_GRACE_SECONDS = 10.0
+
+
+def _force_exit() -> None:
+    logger.warning("[SHUTDOWN] Worker threads still busy after drain; exiting now.")
+    logging.shutdown()
+    os._exit(0)
+
+
+def arm_exit_deadline(seconds: float = EXIT_GRACE_SECONDS) -> None:
+    """Bound interpreter exit after the drain.
+
+    asyncio.run() joins executor threads, so one hung blocking call (e.g. Google
+    Sheets) kept the stopped process alive for 60+ seconds with the API down.
+    """
+    timer = threading.Timer(seconds, _force_exit)
+    timer.daemon = True
+    timer.start()
 
 
 async def graceful_drain(

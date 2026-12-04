@@ -52,6 +52,8 @@ class _RateLimiter:
 _limiter = _RateLimiter(limit=30, window_s=60)
 _schema_lock = asyncio.Lock()
 _schema_ready = False
+_SCHEMA_RETRY_S = 30.0
+_schema_retry_at = 0.0
 
 
 def _db():
@@ -61,12 +63,18 @@ def _db():
 
 
 async def _ready_db():
-    global _schema_ready
+    global _schema_ready, _schema_retry_at
     db = _db()
     if not _schema_ready:
         async with _schema_lock:
             if not _schema_ready:
-                await init_attendance_tables(db)
+                if time.monotonic() < _schema_retry_at:
+                    raise HTTPException(status_code=503, detail="attendance_starting")
+                try:
+                    await init_attendance_tables(db)
+                except Exception:
+                    _schema_retry_at = time.monotonic() + _SCHEMA_RETRY_S
+                    raise
                 try:
                     await bootstrap.run(db)
                 except Exception:
@@ -243,8 +251,8 @@ async def _kiosk_allowed(db, request: Request) -> bool:
 # Yo'l security._PUBLIC_PATHS da: autentifikatsiya shu yerda (_kiosk_allowed), fail-closed.
 @router.get("/kiosk/qr")
 async def kiosk_qr(request: Request, kiosk_id: str = Query("main", pattern="^[A-Za-z0-9_-]{1,32}$")):
-    db = await _ready_db()
     _limiter.check(f"kiosk:{_ip(request)}")
+    db = await _ready_db()
     if not await _kiosk_allowed(db, request):
         raise HTTPException(status_code=401, detail="kiosk_unauthorized")
     fence = await repo.active_geofence(db)

@@ -41,6 +41,8 @@ _install_oisha_security_boundary()
 class APIState:
     """Mutable shared state accessed by all route modules."""
 
+    # True while boot is still wiring the fields below; webhooks get 503 meanwhile.
+    booting: bool = False
     user_client: Any = None
     db_instance: Any = None
     msg_controller: Any = None
