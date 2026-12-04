@@ -23,6 +23,7 @@ from src.services.core.crm.phone_hunter.context_extractor import (
     scan_chat_history_for_phones,
 )
 from src.services.core.crm.phone_hunter.seller_notify import (
+    has_populated_seller,
     notify_assigned_seller,
     notify_unassigned_missing_phone,
     resolve_deal_seller,
@@ -282,7 +283,7 @@ async def _notify_missing_phone_lead(
             lead=lead, seller_key=seller_key, tg_username=username,
         ):
             summary.seller_prompts_sent += 1
-    elif not seller_key and summary.general_prompts_sent < max_general_alerts_per_run:
+    elif not seller_key and not has_populated_seller(lead) and summary.general_prompts_sent < max_general_alerts_per_run:
         if await notify_unassigned_missing_phone(
             bot_runtime=bot_runtime, crm=crm, db_pool=db_pool,
             lead=lead, tg_username=username,
