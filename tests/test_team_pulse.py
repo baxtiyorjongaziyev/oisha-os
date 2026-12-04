@@ -63,17 +63,20 @@ def test_active_projects_skip_closed_stages_and_foreign_rows():
         {"fields": {"Loyiha nomi": "Pauza", "Loyiha bosqichi": "Toʻxtatilgan"}},
         {"fields": {"Loyiha nomi": "Yangi", "Loyiha bosqichi": "Brief", "Start sana": "2026-01-03"}},
         {"fields": {"Loyiha nomi": "Alfa", "Loyiha bosqichi": "Ishlab chiqarish", "Start sana": "2026-01-01"}},
+        {"fields": {"Loyiha nomi": "Bosqichsiz"}},
+        {"fields": {"Loyihani nomi?": "Beta", "Status": "Dizayn", "Start sana": "2026-01-02"}},
+        {"fields": {"Loyihani nomi?": "Yopiq", "Status": "Done"}},
         {"fields": {"Summa": 100}},
     ]
     line = team_pulse.format_active_projects(rows)
-    assert line == "Airtable: 2 ta faol loyiha, eng yangilari: Alfa (Ishlab chiqarish), Yangi (Brief)"
+    assert line == "Airtable: 3 ta faol loyiha, eng yangilari: Yangi (Brief), Beta (Dizayn), Alfa (Ishlab chiqarish)"
 
 
 @pytest.mark.asyncio
 async def test_pulse_has_calls_and_projects_feed_but_no_finance(monkeypatch):
     monkeypatch.setenv("MOIZVONKI_EMAIL", "u@test")
     monkeypatch.setenv("MOIZVONKI_API_KEY", "k")
-    monkeypatch.setenv("REMOTE_CHECKIN_REPS", '[{"key": "a", "name": "Aziza", "emails": ["a@test"]}]')
+    monkeypatch.setenv("REMOTE_CHECKIN_REPS", '[{"key": "a", "name": "Aziza", "emails": [" A@test "]}]')
     monkeypatch.setattr(
         "scripts.daily_sales_calls_report.fetch_calls",
         lambda *a, **k: [
@@ -85,12 +88,14 @@ async def test_pulse_has_calls_and_projects_feed_but_no_finance(monkeypatch):
     ts = int(NOW.timestamp()) - 60
     await store.save_message(chat_id=PROJECTS, text="Brendbook tayyor", user_name="Ali", ts=ts)
     await store.save_message(chat_id=FINANCE, text="Maosh 1000", user_name="Vali", ts=ts)
+    await store.save_message(chat_id=PROJECTS, text="[Kontakt: Mijoz +998 90 000-00-00]", user_name="Ali", ts=ts)
 
     pulse = await team_pulse.collect_team_pulse(store, now=NOW)
 
     assert "Aziza: 2 ta, 1 tasi javobli, 1 tasi 3 daqiqadan uzun" in pulse
     assert "12:14 Ali: Brendbook tayyor" in pulse
     assert "Maosh" not in pulse
+    assert "[Kontakt: Mijoz [raqam]]" in pulse and "998" not in pulse
 
 
 @pytest.mark.asyncio
@@ -104,6 +109,8 @@ async def test_broken_or_slow_source_does_not_break_pulse(monkeypatch):
     monkeypatch.setattr(team_pulse, "_rep_replies", lambda now: "Javoblar bor")
     pulse = await team_pulse.collect_team_pulse(None, now=NOW)
     assert pulse.endswith("Javoblar bor") and "kech" not in pulse
+    # Toʻliq boʻlmagan natija qisqa saqlanadi, manba tiklansa tez qaytadi.
+    assert team_pulse._cache["until"] - time.monotonic() <= team_pulse.PARTIAL_TTL_SECONDS
 
 
 @pytest.mark.asyncio

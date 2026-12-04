@@ -11,13 +11,16 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
 PULSE_TTL_SECONDS = 120.0
+PARTIAL_TTL_SECONDS = 15.0  # manba yiqilsa, tez orada qayta urinamiz
 SOURCE_TIMEOUT_SECONDS = 8.0
 MAX_CHARS = 2400
 FEED_LIMIT = 10
@@ -29,11 +32,17 @@ _CLOSED_STAGE_TOKENS = (
 )
 _APOSTROPHES = str.maketrans("", "", "'`ʻʼ‘’")
 
-_cache: dict[str, Any] = {"ts": 0.0, "text": ""}
+_PHONE_RE = re.compile(r"\+?\d(?:[\s().-]*\d){6,}")
+_NAME_FIELDS = ("Loyiha nomi", "Loyihani nomi?", "Project Name", "Name")
+
+_cache: dict[str, Any] = {"until": 0.0, "text": ""}
+_refresh_lock = asyncio.Lock()
+# Sekin manba botning umumiy thread poolini band qilmasin.
+_executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="team-pulse")
 
 
 def reset_pulse_cache() -> None:
-    _cache.update(ts=0.0, text="")
+    _cache.update(until=0.0, text="")
 
 
 def projects_group_id(settings_obj: Any = None) -> Optional[int]:
@@ -86,8 +95,8 @@ def _calls_line(now: datetime) -> str:
     )
     parts = []
     for rep in get_reps():
-        emails = {str(e).lower() for e in rep.get("emails") or []}
-        mine = [c for c in calls if (c.get("user_account") or "").lower() in emails]
+        emails = {str(e).strip().lower() for e in rep.get("emails") or []}
+        mine = [c for c in calls if str(c.get("user_account") or "").strip().lower() in emails]
         talks = [int(c.get("duration") or 0) for c in mine if int(c.get("answered") or 0) == 1]
         solid = sum(1 for d in talks if d >= SOLID_CALL_SECONDS)
         parts.append(
@@ -111,20 +120,25 @@ def _rep_replies(now: datetime) -> str:
 
 
 def format_active_projects(records: list[dict]) -> str:
+    """Bosqichi nomaʼlum loyiha faol deb sanalmaydi."""
+    from src.services.core.airtable import FIELD_MAP
+
+    def first(fields: dict, names: Any) -> str:
+        return next((str(fields[n]).strip() for n in names if str(fields.get(n) or "").strip()), "")
+
     active = []
     for record in records or []:
         fields = record.get("fields") or {}
-        name = str(fields.get("Loyiha nomi") or "").strip()
-        stage = str(fields.get("Loyiha bosqichi") or fields.get("Jarayon bosqichi (V2)") or "").strip()
+        name = first(fields, _NAME_FIELDS)
+        stage = first(fields, [*FIELD_MAP["stage"], "Jarayon bosqichi (V2)"])
         normalized = stage.translate(_APOSTROPHES).lower()
-        if not name or any(token in normalized for token in _CLOSED_STAGE_TOKENS):
+        if not name or not stage or any(token in normalized for token in _CLOSED_STAGE_TOKENS):
             continue
-        in_work = bool(stage) and "brief" not in normalized
-        active.append((in_work, str(fields.get("Start sana") or ""), f"{name} ({stage})" if stage else name))
+        active.append((first(fields, FIELD_MAP["start_date"]), f"{name} ({stage})"))
     if not active:
         return ""
-    active.sort(key=lambda item: item[:2], reverse=True)
-    return f"Airtable: {len(active)} ta faol loyiha, eng yangilari: " + ", ".join(a[2] for a in active[:6])
+    active.sort(key=lambda item: item[0], reverse=True)
+    return f"Airtable: {len(active)} ta faol loyiha, eng yangilari: " + ", ".join(a[1] for a in active[:6])
 
 
 def _projects_line() -> str:
@@ -134,6 +148,7 @@ def _projects_line() -> str:
     client = AirtableSync()
     if not client.api_key or not client.base_id or "XXXX" in client.base_id:
         return ""
+    client._get_disk_cached_records = lambda: None  # eski nusxa "jonli" deb koʻrsatilmasin
     return format_active_projects(client.get_projects())
 
 
@@ -145,23 +160,29 @@ async def _projects_feed(now: datetime, store: Any) -> str:
     lines = []
     for item in await store.recent_messages(group, since, limit=FEED_LIMIT):
         stamp = datetime.fromtimestamp(item["created_at"], now.tzinfo)
-        text = " ".join(item["text"].split())[:160]
+        text = _PHONE_RE.sub("[raqam]", " ".join(item["text"].split()))[:160]
         lines.append(f"- {stamp:%H:%M} {item['user_name'] or 'Aʼzo'}: {text}")
-    return "Loyihalar guruhidagi oxirgi xabarlar:\n" + "\n".join(lines) if lines else ""
+    return "Loyihalar guruhidagi oxirgi xabarlar:\n" + "\n".join(dict.fromkeys(lines)) if lines else ""
 
 
 async def collect_team_pulse(store: Any = None, *, now: Optional[datetime] = None) -> str:
     """Jonli holat matni yoki manba topilmasa boʻsh satr. Hech qachon xato tashlamaydi."""
-    if _cache["ts"] and time.monotonic() - _cache["ts"] < PULSE_TTL_SECONDS:
+    async with _refresh_lock:  # bir vaqtda bitta yangilash
+        if time.monotonic() >= _cache["until"]:
+            await _refresh(store, now)
         return _cache["text"]
+
+
+async def _refresh(store: Any, now: Optional[datetime]) -> None:
     if now is None:
         from src.time_utils import get_local_now
 
         now = get_local_now()
+    loop = asyncio.get_running_loop()
     sources = (
-        asyncio.to_thread(_calls_line, now),
-        asyncio.to_thread(_rep_replies, now),
-        asyncio.to_thread(_projects_line),
+        loop.run_in_executor(_executor, _calls_line, now),
+        loop.run_in_executor(_executor, _rep_replies, now),
+        loop.run_in_executor(_executor, _projects_line),
         _projects_feed(now, store),
     )
     results = await asyncio.gather(
@@ -177,5 +198,6 @@ async def collect_team_pulse(store: Any = None, *, now: Optional[datetime] = Non
     text = ""
     if sections:
         text = "\n".join([f"[JONLI HOLAT {now:%Y-%m-%d %H:%M}]", *sections])[:MAX_CHARS]
-    _cache.update(ts=time.monotonic(), text=text)
-    return text
+    failed = any(isinstance(result, BaseException) for result in results)
+    ttl = PARTIAL_TTL_SECONDS if failed else PULSE_TTL_SECONDS
+    _cache.update(until=time.monotonic() + ttl, text=text)

@@ -53,6 +53,12 @@ def _text_of(message: Any) -> str:
     return ""
 
 
+def _sent_ts(message: Any) -> Optional[int]:
+    """Telegram yuborgan vaqt: kechikib kelgan xabar lentada oʻz oʻrnida tursin."""
+    sent = getattr(message, "date", None)
+    return int(sent.timestamp()) if sent is not None else None
+
+
 def _default_quiet_check() -> bool:
     from src.time_utils import is_quiet_hours
 
@@ -104,6 +110,7 @@ class HamrohService:
                 user_name=_display_name(message.from_user),
                 text=_text_of(message),
                 role=ROLE_MEMBER,
+                ts=_sent_ts(message),
             )
         except Exception:
             logger.error("[HAMROH] Xabar xotiraga yozilmadi.", exc_info=True)

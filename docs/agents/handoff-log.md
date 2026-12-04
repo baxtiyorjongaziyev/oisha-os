@@ -3416,3 +3416,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** Hamroh, pulse va bot_head testlari; serverda bot Loyihalar va Moliya guruhlarida admin ekani, Group Privacy oʻchiqligi tasdiqlandi.
 - **Qolgan ish:** deploydan keyin har guruhda bittadan jonli savol bilan sinash.
 - **Review tuzatishi:** `checkin_composer.save_context` yangi kunda eski yozuvni tashlaydi, kechagi javob bugungi boʻlib koʻrinmaydi; `tests/test_checkin_composer.py` ga test qoʻshildi.
+
+## 2026-12-04 — Claude: team pulse, Sourcery izohlari (PR #1256)
+
+- **Bajarildi:** loyihalar lentasida telefon raqamlari yashiriladi; yangilash bitta vaqtda bitta, alohida thread poolda; toʻliq boʻlmagan natija 15 soniya saqlanadi; Airtable eski disk nusxasi ishlatilmaydi; loyiha maydon nomlari `FIELD_MAP` dan, bosqichsizlar chiqarildi, saralash sana boʻyicha; xabar Telegram vaqti bilan saqlanadi; check-in konteksti atomar yoziladi.
+- **Fayllar:** `src/services/core/team_pulse.py`, `src/handlers/jamoa_hamroh.py`, `src/services/core/checkin_composer.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
+- **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
