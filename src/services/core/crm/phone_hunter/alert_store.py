@@ -205,6 +205,32 @@ async def _save_prompt_msg_map(db_pool: Any, chat_id: int, msg_id: int, lead_id:
     )
 
 
+_SQL_RECORD_PROMPT_CLAIM = """UPDATE missing_phone_alerts SET
+    lead_name = ?, seller_key = ?, tg_chat_id = ?, tg_topic_id = ?,
+    prompt_msg_id = COALESCE(?, prompt_msg_id),
+    tg_username = COALESCE(NULLIF(?, ''), tg_username),
+    task_created = CASE WHEN ? = 1 THEN 1 ELSE task_created END,
+    status = CASE WHEN status IN ('claiming', 'resolved') THEN status ELSE 'pending' END,
+    reminded_at = ?, prompt_claim_token = ?, prompt_claim_until = ?, updated_at = ?
+    WHERE lead_id = ? AND prompt_claim_token = ? RETURNING lead_id"""
+
+_SQL_RECORD_PROMPT_UPSERT = """INSERT INTO missing_phone_alerts
+    (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
+     tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, 0, ?, ?)
+    ON CONFLICT(lead_id) DO UPDATE SET
+        lead_name = excluded.lead_name, seller_key = excluded.seller_key,
+        tg_chat_id = excluded.tg_chat_id, tg_topic_id = excluded.tg_topic_id,
+        prompt_msg_id = COALESCE(excluded.prompt_msg_id, missing_phone_alerts.prompt_msg_id),
+        tg_username = COALESCE(NULLIF(excluded.tg_username, ''), missing_phone_alerts.tg_username),
+        task_created = CASE WHEN excluded.task_created = 1 THEN 1 ELSE missing_phone_alerts.task_created END,
+        status = CASE WHEN missing_phone_alerts.status IN ('claiming', 'resolved')
+            THEN missing_phone_alerts.status ELSE 'pending' END,
+        reminded_at = excluded.reminded_at, prompt_claim_token = NULL,
+        prompt_claim_until = 0, updated_at = excluded.updated_at
+    RETURNING lead_id"""
+
+
 async def record_seller_prompt(
     db_pool: Any,
     *,
@@ -226,32 +252,15 @@ async def record_seller_prompt(
     now = int(now_ts if now_ts is not None else time.time())
     keep_token = claim_token if keep_lease_sec > 0 and claim_token else None
     keep_until = now + int(keep_lease_sec) if keep_lease_sec > 0 else 0
-    sql = """INSERT INTO missing_phone_alerts
-        (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
-         tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until,
-         created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
-        ON CONFLICT(lead_id) DO UPDATE SET
-            lead_name = excluded.lead_name, seller_key = excluded.seller_key,
-            tg_chat_id = excluded.tg_chat_id, tg_topic_id = excluded.tg_topic_id,
-            prompt_msg_id = COALESCE(excluded.prompt_msg_id, missing_phone_alerts.prompt_msg_id),
-            tg_username = COALESCE(NULLIF(excluded.tg_username, ''), missing_phone_alerts.tg_username),
-            task_created = CASE WHEN excluded.task_created = 1 THEN 1 ELSE missing_phone_alerts.task_created END,
-            status = CASE WHEN missing_phone_alerts.status IN ('claiming', 'resolved')
-                THEN missing_phone_alerts.status ELSE 'pending' END,
-            reminded_at = excluded.reminded_at,
-            prompt_claim_token = excluded.prompt_claim_token,
-            prompt_claim_until = excluded.prompt_claim_until,
-            updated_at = excluded.updated_at
-        WHERE ? = '' OR missing_phone_alerts.prompt_claim_token = ?
-        RETURNING lead_id"""
     topic_val = int(tg_topic_id) if tg_topic_id is not None else None
     msg_val = int(prompt_msg_id) if prompt_msg_id is not None else None
-    params = [
-        int(lead_id), str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, msg_val,
-        str(tg_username or ""), 1 if task_created else 0, now, keep_token, keep_until,
-        now, now, claim_token, claim_token,
-    ]
+    base = [str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, msg_val, str(tg_username or ""), 1 if task_created else 0]
+    if claim_token:
+        sql = _SQL_RECORD_PROMPT_CLAIM
+        params = base + [now, keep_token, keep_until, now, int(lead_id), claim_token]
+    else:
+        sql = _SQL_RECORD_PROMPT_UPSERT
+        params = [int(lead_id)] + base + [now, now, now]
     rows = await db_pool.execute(sql, params)
     if rows and prompt_msg_id:
         await _save_prompt_msg_map(db_pool, int(tg_chat_id), int(prompt_msg_id), int(lead_id), now)
@@ -355,25 +364,30 @@ async def release_reply_claim(
 
 
 async def mark_phone_resolved(
-    db_pool: Any, lead_id: int, phone: str, *, claim_token: str = "", now_ts: Optional[int] = None
+    db_pool: Any, lead_id: int, phone: str, *, claim_token: str = "", now_ts: Optional[int] = None, stale_sec: int = 120
 ) -> bool:
     if db_pool is None:
         return True
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
-    rows = await db_pool.execute(
-        """INSERT INTO missing_phone_alerts
-        (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id, tg_username, task_created,
-         status, reminded_at, resolved_phone, prompt_claim_token, prompt_claim_until, reply_claim_token, created_at, updated_at)
-        VALUES (?, '', 'direct', NULL, NULL, NULL, '', 0, 'resolved', 0, ?, NULL, 0, NULL, ?, ?)
-        ON CONFLICT(lead_id) DO UPDATE SET
-            status = 'resolved', resolved_phone = excluded.resolved_phone, prompt_claim_token = NULL,
-            prompt_claim_until = 0, reply_claim_token = NULL, updated_at = excluded.updated_at
-        WHERE (? = '' AND missing_phone_alerts.status != 'claiming')
-           OR (? != '' AND missing_phone_alerts.status = 'claiming' AND missing_phone_alerts.reply_claim_token = ?)
-        RETURNING lead_id""",
-        [int(lead_id), str(phone or ""), now, now, claim_token, claim_token, claim_token],
-    )
+    if claim_token:
+        sql = """UPDATE missing_phone_alerts SET
+            status = 'resolved', resolved_phone = ?, prompt_claim_token = NULL,
+            prompt_claim_until = 0, reply_claim_token = NULL, updated_at = ?
+            WHERE lead_id = ? AND status = 'claiming' AND reply_claim_token = ? RETURNING lead_id"""
+        params = [str(phone or ""), now, int(lead_id), claim_token]
+    else:
+        sql = """INSERT INTO missing_phone_alerts
+            (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id, tg_username, task_created,
+             status, reminded_at, resolved_phone, prompt_claim_token, prompt_claim_until, reply_claim_token, created_at, updated_at)
+            VALUES (?, '', 'direct', NULL, NULL, NULL, '', 0, 'resolved', 0, ?, NULL, 0, NULL, ?, ?)
+            ON CONFLICT(lead_id) DO UPDATE SET
+                status = 'resolved', resolved_phone = excluded.resolved_phone, prompt_claim_token = NULL,
+                prompt_claim_until = 0, reply_claim_token = NULL, updated_at = excluded.updated_at
+            WHERE missing_phone_alerts.status != 'claiming' OR missing_phone_alerts.updated_at <= ?
+            RETURNING lead_id"""
+        params = [int(lead_id), str(phone or ""), now, now, now - int(stale_sec)]
+    rows = await db_pool.execute(sql, params)
     if rows:
         await db_pool.execute("DELETE FROM missing_phone_prompt_msgs WHERE lead_id = ?", [int(lead_id)])
     await db_pool.commit()

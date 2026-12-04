@@ -53,9 +53,20 @@ async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplica
     state3, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1020, stale_sec=120)
     assert state3 == "already_claiming"
 
-    # Stale/tokenless calls must not override active claim; matching token resolves; stale retry cannot overwrite.
+    # Stale/tokenless calls must not override active claim, nor insert when missing; expired claiming recovers cleanly.
+    assert await alert_store.mark_phone_resolved(pool, 777099, "+998900000000", claim_token="ghost_tok", now_ts=1021) is False
+    assert await alert_store.get_alert_row(pool, 777099) is None
+    assert await alert_store.record_seller_prompt(
+        pool, lead_id=777099, lead_name="Ghost", seller_key="rayxona", tg_chat_id=-1001, tg_topic_id=2, prompt_msg_id=9, claim_token="ghost_tok", now_ts=1021
+    ) is False
+    assert await alert_store.get_alert_row(pool, 777099) is None
+
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", now_ts=1021) is False
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", claim_token="stale_tok", now_ts=1022) is False
+    # After 120s expiry, tokenless scanner recovers stale claiming row cleanly.
+    _, tok_exp = await alert_store.claim_reply_lease(pool, 777010, now_ts=1000, stale_sec=120)
+    assert tok_exp
+    assert await alert_store.mark_phone_resolved(pool, 777010, "+998905554433", now_ts=1130, stale_sec=120) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", claim_token=tok1, now_ts=1025) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998909998877", claim_token=tok1, now_ts=1026) is False
     state4, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1030, stale_sec=120)
@@ -171,13 +182,16 @@ async def test_timeout_backoff_persist_fail_and_task_lookup_dedup(pool: Database
     crm = SimpleNamespace(subdomain="jonbranding", create_task=AsyncMock(return_value=True))
     bot = SimpleNamespace(send_message=AsyncMock(side_effect=TimeoutError("tg timeout")))
 
+    before_ts = int(time.time())
     with pytest.raises(TimeoutError):
         await seller_notify.notify_assigned_seller(
             bot_runtime=bot, crm=crm, db_pool=pool, lead={"id": 777004, "name": "Timeout Lead"},
             seller_key="rayxona", tg_username="client_u",
         )
+    after_ts = int(time.time())
     row = await alert_store.get_alert_row(pool, 777004)
-    assert row is not None and int(row["prompt_claim_until"]) > int(time.time()) + 1800
+    assert row is not None
+    assert before_ts + alert_store.AMBIGUOUS_SEND_BACKOFF_SEC <= int(row["prompt_claim_until"]) <= after_ts + alert_store.AMBIGUOUS_SEND_BACKOFF_SEC
     assert crm.create_task.await_count == 0
 
     # amoCRM 204 No Content on open-task check means zero tasks -> must create CRM task cleanly.
@@ -227,11 +241,20 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
             replies.append(text)
 
     crm = SimpleNamespace(subdomain="jonbranding", get_lead=AsyncMock(return_value={"name": "Lead"}))
+    renewed_event = asyncio.Event()
+    renew_calls = 0
+
+    async def _tracked_renew(dbp, lid, *, claim_token, now_ts=None):
+        nonlocal renew_calls
+        res = await alert_store.renew_reply_lease(dbp, lid, claim_token=claim_token, now_ts=now_ts)
+        renew_calls += 1
+        renewed_event.set()
+        return res
 
     async def _slow_bind(*_args, **_kwargs):
         await pool.execute("UPDATE missing_phone_alerts SET updated_at = 100 WHERE lead_id = 777008", [])
         await pool.commit()
-        await asyncio.sleep(0.05)
+        await asyncio.wait_for(renewed_event.wait(), timeout=2.0)
         after = await alert_store.get_alert_row(pool, 777008)
         if after:
             seen_updated.append(int(after["updated_at"]))
@@ -240,13 +263,13 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
     with (
         patch("src.database_pool.db_pool", pool),
         patch.object(missing_phone_reply, "_LEASE_RENEW_INTERVAL_SEC", 0.01),
-        patch.object(missing_phone_reply, "renew_reply_lease", wraps=alert_store.renew_reply_lease) as spy_renew,
+        patch.object(missing_phone_reply, "renew_reply_lease", side_effect=_tracked_renew),
         patch.object(missing_phone_reply, "bind_phone_to_lead", side_effect=_slow_bind),
         patch.object(missing_phone_reply, "mark_phone_resolved", side_effect=RuntimeError("turso fail")) as mock_mark,
     ):
         await missing_phone_reply._process_seller_phone_submission(_Msg(), get_amocrm_client=lambda: crm, db=None)
 
-    assert spy_renew.await_count >= 1
+    assert renew_calls >= 1
     assert seen_updated and seen_updated[0] > 100
     assert mock_mark.await_count == 2
     row = await alert_store.get_alert_row(pool, 777008)
