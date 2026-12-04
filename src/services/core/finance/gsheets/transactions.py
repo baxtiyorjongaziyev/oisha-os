@@ -1,3 +1,4 @@
+import datetime
 import logging
 from typing import Optional
 from src.services.core.finance.gsheets.constants import *
@@ -115,6 +116,8 @@ class GsheetTransactionsMixin:
             "fingerprint": fp,
             "reason": reason or "",
             "source_message_id": str(source_message_id) if source_message_id else "",
+            "ownership": ownership,
+            "sheet": sheet,
         }
         self._append_row(sheet, txn)
         self._cache_fingerprints.add(fp)
@@ -138,7 +141,7 @@ class GsheetTransactionsMixin:
     async def update_finance_msg(
         self, tx_id: int, finance_msg_id: int, finance_chat_id: int
     ) -> None:
-        pass
+        self._finance_msgs[(int(finance_chat_id), int(finance_msg_id))] = tx_id
 
     async def categorize(
         self,
@@ -150,7 +153,7 @@ class GsheetTransactionsMixin:
         cached = self._cache_transactions.get(tx_id)
         if not cached:
             return
-        sheet = self._target_sheet(cached.get("ownership", "business"))
+        sheet = cached["sheet"]
         ws = self._worksheets.get(sheet)
         if not ws:
             return
@@ -174,7 +177,7 @@ class GsheetTransactionsMixin:
         if not cached:
             return
         cached["status"] = "skipped"
-        sheet = self._target_sheet(cached.get("ownership", "business"))
+        sheet = cached["sheet"]
         ws = self._worksheets.get(sheet)
         if not ws:
             return
@@ -188,20 +191,21 @@ class GsheetTransactionsMixin:
     async def get_pending_by_finance_msg(
         self, finance_chat_id: int, finance_msg_id: int
     ) -> Optional[dict]:
-        for tx in self._cache_transactions.values():
-            if str(tx.get("status", "")) == "pending":
-                return {
-                    "id": tx["id"],
-                    "merchant": tx["merchant"],
-                    "card_suffix": tx.get("card_suffix", ""),
-                    "direction": "out" if tx.get("direction") == "Chiqim" else "in",
-                    "amount": tx.get("amount", 0),
-                    "ownership": tx.get("ownership", "business"),
-                    "category": tx.get("category", ""),
-                    "reason": tx.get("reason", ""),
-                    "status": tx["status"],
-                }
-        return None
+        tx_id = self._finance_msgs.get((int(finance_chat_id), int(finance_msg_id)))
+        tx = self._cache_transactions.get(tx_id)
+        if not tx or str(tx.get("status", "")) != "pending":
+            return None
+        return {
+            "id": tx["id"],
+            "merchant": tx["merchant"],
+            "card_suffix": tx.get("card_suffix", ""),
+            "direction": "out" if tx.get("direction") == "Chiqim" else "in",
+            "amount": tx.get("amount", 0),
+            "ownership": tx.get("ownership", "business"),
+            "category": tx.get("category", ""),
+            "reason": tx.get("reason", ""),
+            "status": tx["status"],
+        }
 
     async def get_transaction(self, tx_id: int) -> Optional[dict]:
         # Direct lookup by transaction ID in cache
