@@ -9,6 +9,7 @@ import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
+from html import escape
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from mcp.server.auth.provider import (
@@ -37,6 +38,7 @@ PAIR_PATH = "/gemini-telegram/approval"
 ACCESS_TTL = 3600
 REFRESH_TTL = 90 * 86400
 UNPAIRED_CLIENT_TTL = 86400
+PENDING_TTL = 15 * 60
 GOOGLE_CALLBACKS = {
     "oauth-redirect.googleusercontent.com",
     "oauth-redirect-sandbox.googleusercontent.com",
@@ -119,7 +121,7 @@ class OAuthStore:
         if set(params.scopes or [SCOPE]) != {SCOPE}:
             raise AuthorizeError("invalid_scope", "Only Task read access is available")
         key = secrets.token_urlsafe(24)
-        self.put("pending", key, {"client_id": client.client_id, **params.model_dump(mode="json")}, 300)
+        self.put("pending", key, {"client_id": client.client_id, **params.model_dump(mode="json")}, PENDING_TTL)
         return self.origin + PAIR_PATH + "?" + urlencode({"request": key})
 
     def approve(self, key):
@@ -239,9 +241,10 @@ def server_for(store):
             return RedirectResponse(redirect, status_code=303, headers=headers)
         if store.read("pending", key) is None:
             return PlainTextResponse("Approval request expired", status_code=404, headers=headers)
-        return HTMLResponse('<meta http-equiv="refresh" content="3">'
+        return HTMLResponse('<meta http-equiv="refresh" content="10">'
                             '<h1>Jon Branding Telegram Task</h1>'
-                            '<p>Waiting for the owner to approve read access to Task 555.</p>', headers=headers)
+                            '<p>Waiting for the owner to approve read access to Task 555.</p>'
+                            f'<p>Request code: <code>{escape(key)}</code></p>', headers=headers)
 
     return server
 
