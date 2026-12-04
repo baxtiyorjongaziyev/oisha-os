@@ -37,6 +37,11 @@ from src.services.core.crm.phone_hunter.scanner import (
     resolve_deal_seller,
     scan_and_enrich_missing_phones,
 )
+from src.services.core.crm.phone_hunter.seller_notify import (
+    UNASSIGNED_SELLER_KEY,
+    notify_assigned_seller,
+    notify_unassigned_missing_phone,
+)
 
 __all__ = [
     "BindResult",
@@ -48,6 +53,7 @@ __all__ = [
     "PhoneHuntSummary",
     "PhoneOwnership",
     "SharedContactMeta",
+    "UNASSIGNED_SELLER_KEY",
     "apply_ownership_to_amocrm",
     "bind_phone_to_lead",
     "classify_phones_in_context",
@@ -60,6 +66,8 @@ __all__ = [
     "format_e164_uz",
     "has_potential_phone_signal",
     "mark_phone_resolved",
+    "notify_assigned_seller",
+    "notify_unassigned_missing_phone",
     "process_dm_phone_event",
     "record_seller_prompt",
     "recover_phone_from_dm_history",

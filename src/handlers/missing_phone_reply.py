@@ -48,10 +48,11 @@ def _extract_phone_and_name(message: Any) -> Tuple[str, str]:
     if shared:
         return shared.phone, shared.full_name
     cleaned = _LEAD_ID_TAG_RE.sub(" ", text)
+    cleaned_no_mentions = re.sub(r"@[a-zA-Z0-9_]{3,}", " ", cleaned)
     phones = extract_candidate_phones(cleaned)
     if not phones:
         return "", ""
-    name_part = re.sub(r"[\d+()\-.,:;/@#]+", " ", cleaned).strip()
+    name_part = re.sub(r"[\d+()\-.,:;/@#]+", " ", cleaned_no_mentions).strip()
     words = [w for w in name_part.split() if len(w) >= 2 and w.lower() not in {"tel", "telefon", "raqam", "raqami", "mijoz", "ism"}]
     person_name = " ".join(words[:3]).strip()
     return phones[0], person_name
@@ -101,11 +102,15 @@ async def _process_seller_phone_submission(
         return
 
     actor = getattr(message.from_user, "first_name", None) or "Sotuvchi"
+    fallback_title = stored_title
+    if not explicit_name and not fallback_title and hasattr(amocrm, "get_lead"):
+        lead_obj = await amocrm.get_lead(int(lead_id))
+        fallback_title = str((lead_obj or {}).get("name") or "")
     res = await bind_phone_to_lead(
         amocrm,
         lead_id=int(lead_id),
         phone=phone,
-        person_name=explicit_name or _clean_fallback_name(stored_title),
+        person_name=explicit_name or _clean_fallback_name(fallback_title),
         owner_kind=OWNER_SELF,
         source=f"sotuvchi_kiritdi:{actor}",
         db=db,
