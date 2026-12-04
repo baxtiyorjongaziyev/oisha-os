@@ -161,3 +161,79 @@ async def test_webhook_shares_state_and_respects_quiet_hours(monkeypatch, meta, 
 def test_public_ack_passes_safety_filter():
     assert webhook_processor.is_safe_public_reply(SJ01.public_ack)
     assert len(SJ01.facts) < 900
+
+
+SJ02 = reel_campaigns.PENDING_CAMPAIGNS["SJ-02"]
+SJ03 = reel_campaigns.PENDING_CAMPAIGNS["SJ-03"]
+REEL2 = "https://www.instagram.com/reel/TestReel02/"
+
+
+@pytest.fixture
+def sj02_live(monkeypatch):
+    monkeypatch.setitem(reel_campaigns.REEL_CAMPAIGNS, "TestReel02", SJ02)
+
+
+def test_unpublished_campaigns_are_not_bound_to_any_reel():
+    assert {c.code for c in reel_campaigns.REEL_CAMPAIGNS.values()} == {"SJ-01"}
+
+
+@pytest.mark.parametrize("campaign,text,details", [
+    (SJ02, "BRAND ATLAS qahvaxona", "ATLAS qahvaxona"),
+    (SJ02, "БРЕНД АТЛАС қаҳвахона", "АТЛАС қаҳвахона"),
+    (SJ02, "BRAND: ATLAS", "ATLAS"),
+    (SJ03, "BRAND, BONNA, shirinliklar", "BONNA, shirinliklar"),
+])
+def test_details_are_quoted_back(campaign, text, details):
+    dm, ack = reel_campaigns.plan_reply(campaign, text)
+    assert f"«{details}»" in dm and ack == campaign.details_ack
+
+
+@pytest.mark.parametrize("campaign,text", [
+    (SJ02, "«BRAND»!"), (SJ02, "BRAND 🔥"), (SJ02, "BRAND yozing @spam_user"),
+    (SJ02, "BRAND ATLAS +998 90 123 45 67"), (SJ02, "BRAND " + "a " * 40),
+    (SJ03, "BRAND BONNA"), (SJ03, "бренд"),
+])
+def test_missing_or_unsafe_details_get_basic_dm(campaign, text):
+    assert reel_campaigns.plan_reply(campaign, text) == (campaign.dm_text, campaign.public_ack)
+
+
+@pytest.mark.parametrize("campaign,text", [
+    (SJ02, "BRAND ATLAS narxi qancha"), (SJ02, "БРЕНД нархи қанча"), (SJ02, "ATLAS, qahvaxona"),
+    (SJ02, "Brand\u0027ingiz zoʻr"), (SJ03, "BRAND narxi qancha?"),
+    (SJ03, "Brend nomini qanday tanlayman?"), (SJ03, "Brend BONNA shirinliklar"),
+])
+def test_questions_and_free_text_go_to_team(campaign, text):
+    assert reel_campaigns.plan_reply(campaign, text) == ("", "")
+
+
+@pytest.mark.parametrize("text", ["Zoʻr", "🔥🔥", "+", ""])
+def test_reactions_keep_default_flow(text):
+    assert reel_campaigns.plan_reply(SJ02, text) is None
+
+
+@pytest.mark.asyncio
+async def test_failed_dm_uses_honest_public_fallback_once(monkeypatch, meta, sj02_live):
+    meta.dm.side_effect = None
+    meta.dm.return_value = False
+    db = FakeDB()
+    await scan(monkeypatch, "BRAND ATLAS kofe", permalink=REEL2, db=db)
+    await scan(monkeypatch, "BRAND ATLAS kofe", permalink=REEL2, db=db)
+    meta.dm.assert_called_once()
+    meta.ack.assert_called_once_with("c1", SJ02.dm_failed_ack, "test-token")
+    assert "YUBORILMADI" in meta.crm.call_args[0][4]
+
+
+@pytest.mark.asyncio
+async def test_question_alerts_team_once_and_sends_nothing(monkeypatch, meta, sj02_live):
+    db = FakeDB()
+    await scan(monkeypatch, "BRAND narxi qancha?", permalink=REEL2, db=db)
+    await scan(monkeypatch, "BRAND narxi qancha?", permalink=REEL2, db=db)
+    assert meta.calls == []
+    meta.ai.assert_not_awaited()
+    meta.crm.assert_called_once()
+
+
+@pytest.mark.parametrize("campaign", [SJ02, SJ03])
+def test_new_public_texts_pass_safety_filter(campaign):
+    for text in (campaign.public_ack, campaign.details_ack, campaign.dm_failed_ack):
+        assert webhook_processor.is_safe_public_reply(text)

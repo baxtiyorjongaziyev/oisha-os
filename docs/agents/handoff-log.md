@@ -3252,3 +3252,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** `SKIP_LIVE=1 pytest tests/test_instagram_*.py` — 95 passed; `bandit -ll` Instagram modulida 0 medium/high; CI tanlagan `ruff` qoidalari va `check_uzbek_text.py --staged` toza. Toʻliq test toʻplami PR CI da tekshiriladi.
 - **Qolgan ish:** Merge va deploy uchun owner ruxsati kerak (PR draft, `no-automerge`). Reel Oisha ulangan akkauntning media roʻyxatida borligi tekshirilmagan. Jonli «BRAND» sinovi qilinmagan. DM ga kelgan javobni hozircha odam yozadi.
 - **Review tuzatishlari (Codex):** baza xatosida AI javobi yozilmaydi va DM keyin qayta uriniladi; backfill limiti va pauzasi DM yuborishga ham qoʻllanadi. Instagram testlari: 96 passed.
+
+
+## 2026-12-04 — Claude — SJ-02 va SJ-03 qoidalari `reel_campaigns.py` ga qoʻshildi (`feat/ig-sj01-brand-keyword`, PR #1237)
+- **Bajarilgan ish:** izohda nom/soha berilgan holat uchun alohida DM, DM ketmaganda ochiq javob, savol va kalit soʻzsiz matnni CRM guruhiga uzatish. PR #1238 dagi parallel dvigatel oʻrniga shu modul ishlatiladi.
+- **Holat:** SJ-02 va SJ-03 `PENDING_CAMPAIGNS` da, reel shortcode yoʻq, hech qaysi postda ishlamaydi. SJ-01 merge va deploydan keyin darhol ishlaydi.
+- **Yoqish:** reel chiqqach `REEL_CAMPAIGNS["<shortcode>"] = PENDING_CAMPAIGNS["SJ-02"]` (alohida PR).
+- **Qolgan ish:** owner ruxsati bilan merge/deploy va jonli sinov. Jonli izoh yoki DM yuborilmagan.

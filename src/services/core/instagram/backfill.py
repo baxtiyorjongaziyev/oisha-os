@@ -15,7 +15,7 @@ from src.services.core.instagram.graph_version import graph_base
 from src.services.core.instagram.reel_campaigns import (
     campaign_for_permalink,
     handle_reel_keyword,
-    matches_keyword,
+    plan_reply,
     with_facts,
 )
 
@@ -162,7 +162,7 @@ async def backfill_unanswered_comments(
                     comment_id=comment_id,
                     commenter=commenter_name,
                     text=text[:60],
-                    reel_campaign=campaign.code if campaign and matches_keyword(campaign, text) else "",
+                    reel_campaign=campaign.code if campaign and plan_reply(campaign, text) else "",
                 )
                 summary["answered"] += 1
                 continue

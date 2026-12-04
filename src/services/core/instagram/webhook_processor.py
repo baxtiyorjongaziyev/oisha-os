@@ -182,6 +182,20 @@ async def _handle_keyword_flow(
     notify_crm(f"{source} (keyword automation)", commenter_name, commenter_id, comment_text, keyword_template)
 
 
+async def _handle_reel_campaign(
+    media_id: str, comment_id: str, comment_text: str, commenter_id: str, commenter_name: str,
+    access_token: str, db: Optional[Any],
+) -> bool:
+    """True: izoh reel qoidasiga tegishli, boshqa avtojavob yozilmaydi."""
+    campaign = await campaign_for_media(media_id, comment_text, access_token)
+    if campaign and is_quiet_hours(get_local_now()):
+        return True  # 07:00 dan keyin backfill DM yuboradi
+    return bool(await handle_reel_keyword(
+        campaign, comment_id=comment_id, comment_text=comment_text, commenter_id=commenter_id,
+        commenter_name=commenter_name, access_token=access_token, db=db,
+    ))
+
+
 async def _handle_comment_event(
     change: dict,
     entry_id: str,
@@ -215,15 +229,8 @@ async def _handle_comment_event(
         await db.log_message(user_id_str, f"COMMENT: {comment_text}", is_ai=False)
 
     media_id = str((value.get("media") or {}).get("id") or "")
-    campaign = await campaign_for_media(media_id, comment_text, access_token)
-    if campaign and is_quiet_hours(get_local_now()):
-        return  # 07:00 dan keyin backfill DM yuboradi
-    if await handle_reel_keyword(
-        campaign, comment_id=comment_id, comment_text=comment_text, commenter_id=commenter_id,
-        commenter_name=commenter_name, access_token=access_token, db=db,
-    ):
+    if await _handle_reel_campaign(media_id, comment_id, comment_text, commenter_id, commenter_name, access_token, db):
         return
-
     keyword_template = _match_comment_keyword_automation(comment_text)
     if keyword_template:
         await _handle_keyword_flow(
