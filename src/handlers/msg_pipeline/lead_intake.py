@@ -246,7 +246,9 @@ async def process_elite_intake(
         await welcome_manager.send_welcome(event.sender_id)
 
         sync_line = (
-            "✅ AmoCRM-ga saqlandi."
+            "ℹ️ Bitimni amoCRM Telegram integratsiyasi ochadi."
+            if crm_sync.get("state") == "skipped"
+            else "✅ AmoCRM-ga saqlandi."
             if crm_sync.get("success")
             else f"⚠️ CRM sync xato: {crm_sync.get('error', 'nomaʼlum')}"
         )

@@ -77,12 +77,17 @@ async def _create_amocrm_lead(amocrm: Any, dialog: Dict[str, Any], summary: str,
     )
 
     channel = "Telegram" if dialog["channel"] == "telegram" else "Instagram"
-    lead_id = await amocrm.create_lead(
-        name=dialog["name"] or f"{channel} mijoz",
-        phone=phone,
-        pipeline_id=SALES_PIPELINE_ID,
-        status_id=SALES_NEW_STATUS_ID,
-    )
+    if dialog["channel"] == "telegram":
+        # Telegram DM bitimini amoCRM integratsiyasi oʻzi ochadi; bu yerda faqat izoh.
+        active = await asyncio.to_thread(amocrm.find_active_lead_by_phone, phone)
+        lead_id = (active or {}).get("id")
+    else:
+        lead_id = await amocrm.create_lead(
+            name=dialog["name"] or f"{channel} mijoz",
+            phone=phone,
+            pipeline_id=SALES_PIPELINE_ID,
+            status_id=SALES_NEW_STATUS_ID,
+        )
     if not lead_id:
         return None
     note = f"[AI Chat Manager, {channel}] {summary}"

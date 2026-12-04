@@ -1,6 +1,7 @@
 """Narrow read access to the Jon Branding sales Task topic."""
 
 import json
+import re
 
 from mcp.types import ToolAnnotations
 
@@ -40,6 +41,17 @@ def topic_messages(records):
     ]
 
 
+async def in_task_topic(upstream, message_id):
+    """Ask Telegram for the real topic: reply ids alone also match cross-topic replies."""
+    response = await upstream.call_tool("get_message_link", {
+        "chat_id": CHAT_ID, "message_id": message_id, "thread": True,
+    })
+    if response.isError or not response.content:
+        return False
+    expected = rf"/c/3854308552/{TOPIC_ID}/{message_id}(?!\d)"
+    return re.search(expected, response.content[0].text) is not None
+
+
 def register_task_tools(server):
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False))
     async def read_sales_task() -> dict:
@@ -55,8 +67,10 @@ def register_task_tools(server):
                 **scope, "message_id": TOPIC_ID, "context_size": 1,
             }))
             recent = _result(await upstream.call_tool("get_history", {**scope, "limit": 100}))
+            messages = [row for row in topic_messages(root + recent)[:25]
+                        if await in_task_topic(upstream, row["message_id"])]
         return {
             "topic": "Task",
-            "messages": topic_messages(root + recent)[:25],
+            "messages": messages,
             "coverage": "Partial. Only the topic root and replies whose ancestry is visible in the scanned messages.",
         }

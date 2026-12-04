@@ -36,6 +36,7 @@ MCP_PATH = "/gemini-telegram/mcp"
 PAIR_PATH = "/gemini-telegram/approval"
 ACCESS_TTL = 3600
 REFRESH_TTL = 90 * 86400
+UNPAIRED_CLIENT_TTL = 86400
 GOOGLE_CALLBACKS = {
     "oauth-redirect.googleusercontent.com",
     "oauth-redirect-sandbox.googleusercontent.com",
@@ -110,7 +111,7 @@ class OAuthStore:
             raise RegistrationError("invalid_redirect_uri", "Only Gemini callbacks are accepted")
         if not client_info.client_secret:
             raise RegistrationError("invalid_client_metadata", "A confidential client is required")
-        self.put("client", client_info.client_id, client_info.model_dump(mode="json"), 90 * 86400)
+        self.put("client", client_info.client_id, client_info.model_dump(mode="json"), UNPAIRED_CLIENT_TTL)
 
     async def authorize(self, client, params):
         if not valid_callback(params.redirect_uri) or params.resource not in (None, self.resource):
@@ -162,7 +163,14 @@ class OAuthStore:
             subject = secrets.token_urlsafe(24)
             self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
             self.put("refresh", refresh, self.token_data(client, subject, REFRESH_TTL), REFRESH_TTL, conn)
+            self.keep_client(client.client_id, conn)
             return self.issue_access_token(client, subject, refresh, conn)
+
+    def keep_client(self, client_id, conn):
+        # The SDK authenticates the client before refresh and revocation, so the
+        # registration must outlive the grant it serves.
+        conn.execute("UPDATE oauth SET expires = ? WHERE kind = 'client' AND key = ?",
+                     (int(time.time()) + REFRESH_TTL, _lookup_key(self.salt, client_id)))
 
     def token_data(self, client, subject, ttl):
         return {"client_id": client.client_id, "scopes": [SCOPE], "subject": subject,
@@ -204,6 +212,7 @@ class OAuthStore:
             self.read("grant", subject, consume=True, conn=conn)
             self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
             self.put("refresh", refresh_token.token, self.token_data(client, subject, REFRESH_TTL), REFRESH_TTL, conn)
+            self.keep_client(client.client_id, conn)
             return self.issue_access_token(client, subject, refresh_token.token, conn)
 
 

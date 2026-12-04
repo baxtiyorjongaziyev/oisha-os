@@ -1,7 +1,13 @@
 import asyncio
+import base64
+import hashlib
+import time
+from urllib.parse import parse_qs, urlsplit
 
-from scripts.run_gemini_telegram_mcp import OAuthStore
-from src.services.core.telegram_mcp.gemini_task import topic_messages
+from starlette.testclient import TestClient
+
+from scripts.run_gemini_telegram_mcp import MCP_PATH, OAuthStore, server_for
+from src.services.core.telegram_mcp.gemini_task import in_task_topic, topic_messages
 
 
 def test_task_messages_require_visible_ancestry_to_task():
@@ -47,3 +53,80 @@ def test_grant_revocation_invalidates_all_access_tokens(tmp_path):
     assert access is not None
     asyncio.run(store.revoke_token(access))
     assert asyncio.run(store.load_access_token(second.access_token)) is None
+
+
+def test_cross_topic_reply_is_rejected_by_telegram_thread_link():
+    class Upstream:
+        def __init__(self, text, is_error=False):
+            block = type("Block", (), {"text": text})()
+            self.response = type("Response", (), {"isError": is_error, "content": [block]})()
+
+        async def call_tool(self, name, arguments):
+            assert name == "get_message_link" and arguments["thread"] is True
+            return self.response
+
+    def check(text, **kwargs):
+        return asyncio.run(in_task_topic(Upstream(text, **kwargs), 600))
+
+    assert check("Link: https://t.me/c/3854308552/555/600\nHTML: x")
+    assert not check("Link: https://t.me/c/3854308552/115/600")
+    assert not check("Link: https://t.me/c/3854308552/555/6001")
+    assert not check("Link: https://t.me/c/3854308552/600")
+    assert not check("Link: https://t.me/c/3854308552/555/600", is_error=True)
+
+
+def test_http_oauth_flow_is_scoped_and_read_only(tmp_path, monkeypatch):
+    origin = "https://oisha.jonbranding.uz"
+    callback = "https://oauth-redirect.googleusercontent.com/r/test"
+    store = OAuthStore(tmp_path / "oauth.db", origin)
+    server = server_for(store)
+    tools = asyncio.run(server.list_tools())
+    assert [tool.name for tool in tools] == ["read_sales_task"]
+    assert tools[0].annotations.readOnlyHint is True
+    with TestClient(server.streamable_http_app(), base_url=origin, follow_redirects=False) as http:
+        assert http.post(MCP_PATH, json={}).status_code == 401
+        metadata = {"grant_types": ["authorization_code", "refresh_token"],
+                    "token_endpoint_auth_method": "client_secret_post"}
+        for bad in ("https://evil.example/r/x", "https://oauth-redirect.googleusercontent.com.evil.example/r/x",
+                    "https://u@oauth-redirect.googleusercontent.com/r/x", "http://oauth-redirect.googleusercontent.com/r/x"):
+            assert http.post("/register", json={**metadata, "redirect_uris": [bad]}).status_code == 400
+        client = http.post("/register", json={**metadata, "redirect_uris": [callback]}).json()
+        credentials = {"client_id": client["client_id"], "client_secret": client["client_secret"]}
+        verifier = "v" * 64
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        query = {"client_id": client["client_id"], "redirect_uri": callback, "response_type": "code",
+                 "state": "s", "code_challenge_method": "S256"}
+
+        def new_code():
+            response = http.get("/authorize", params={**query, "code_challenge": challenge})
+            pairing = response.headers["location"]
+            assert "Waiting for the owner" in http.get(pairing).text
+            assert store.approve(parse_qs(urlsplit(pairing).query)["request"][0])
+            target = http.get(pairing).headers["location"]
+            assert target.startswith(callback)
+            return parse_qs(urlsplit(target).query)["code"][0]
+
+        def token(**fields):
+            return http.post("/token", data={**credentials, **fields})
+
+        assert "error=invalid_request" in http.get("/authorize", params=query).headers["location"]
+        exchange = {"grant_type": "authorization_code", "redirect_uri": callback}
+        code = new_code()
+        assert token(**exchange, code=code, code_verifier="w" * 64).status_code >= 400
+        issued = token(**exchange, code=code, code_verifier=verifier)
+        assert issued.status_code == 200
+        assert token(**exchange, code=code, code_verifier=verifier).status_code >= 400
+
+        # Refreshing late in the registration's life must extend the registration too.
+        real_time = time.time
+        monkeypatch.setattr(time, "time", lambda: real_time() + 89 * 86400)
+        refresh = {"grant_type": "refresh_token", "refresh_token": issued.json()["refresh_token"]}
+        assert token(**refresh).status_code == 200
+        monkeypatch.setattr(time, "time", lambda: real_time() + 170 * 86400)
+        latest = token(**refresh)
+        assert latest.status_code == 200
+        access = latest.json()["access_token"]
+        assert asyncio.run(store.load_access_token(access)) is not None
+        assert http.post("/revoke", data={**credentials, "token": access}).status_code == 200
+        assert asyncio.run(store.load_access_token(access)) is None
+        assert token(**refresh).status_code >= 400
