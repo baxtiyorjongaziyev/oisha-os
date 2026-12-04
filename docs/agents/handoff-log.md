@@ -3468,6 +3468,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
 - **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
 
+## 2026-12-05 — Claude Code — Instagram: izoh ostidagi javoblar ham koʻriladi (`feat/ig-thread-replies`)
+- **Sabab:** jonli testda izoh ostiga yozilgan «Brand» javobsiz qoldi: backfill faqat alohida izohlarni koʻrardi.
+- **Bajarilgan ish:** `INSTAGRAM_COMMENT_AI_ENABLED=1` boʻlsa, 7 kungacha boʻlgan javoblar ham tekshiriladi. Faqat lead ga DM ketadi, boshqa suhbatga aralashilmaydi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** merge egasining ruxsati bilan.
+
 ## 2026-12-05 — Claude — «BRAND» avtojavobi barcha reellarda (`feat/all-reels-leadgen`)
 - **Qaror (egasi, 2026-12-05):** barcha reels lid yigʻsin.
 - **Bajarilgan ish:** 10 ta Trial reel (T01-T10) SJ-01, SJ-02, SJ-03 matnlariga ulandi. Roʻyxatda yoʻq har qanday reelda «BRAND» izohi SJ-01 DM matnini oladi; oddiy postlar va boshqa izohlar oldingidek. Skaner bitta kampaniyaning bir nechta reelini koʻradi (kesh shortcode boʻyicha).

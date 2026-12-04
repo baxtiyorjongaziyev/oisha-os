@@ -434,3 +434,55 @@ def test_crm_message_reaches_general_topic(monkeypatch, topic, threads):
     monkeypatch.setattr(instagram_agent.requests, "post", post)
     instagram_agent.notify_crm("Instagram", "ali", "u1", "Brend", "javob")
     assert sent == threads
+
+
+def stamp(minutes_ago):
+    return (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+async def scan_thread(monkeypatch, db, *replies, permalink=OTHER):
+    """replies: (id, muallif, matn, necha daqiqa oldin). Asosiy izohga bot javob bergan."""
+    ack = {"id": "ack", "from": {"id": "own"}, "text": comment_ai.PUBLIC_ACK, "timestamp": stamp(1)}
+    data = [{"id": i, "from": {"id": u, "username": u}, "text": t, "timestamp": stamp(ago)} for i, u, t, ago in replies]
+    comment = {"id": "top", "text": "Brand", "from": {"id": "u0"}, "timestamp": stamp(90), "replies": {"data": [ack, *data]}}
+    monkeypatch.setattr(backfill, "InstagramGraphClient", lambda: SimpleNamespace(
+        configured=True, access_token="test-token", instagram_account_id="own",
+        list_media=lambda **kw: {"ok": True, "data": [{"id": "m", "permalink": permalink, "caption": "Matn"}]}))
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda *a: [comment])
+    return await backfill.backfill_unanswered_comments(db)
+
+
+@pytest.mark.parametrize("permalink", [REEL, OTHER])
+async def test_keyword_inside_thread_gets_one_dm(monkeypatch, ig, permalink):
+    db = FakeDB()
+    for _ in range(2):
+        await scan_thread(monkeypatch, db, ("r1", "u1", "Brand", 10), permalink=permalink)
+    ig.dm.assert_called_once()
+    assert ig.dm.call_args[0][0] == ig.ack.call_args[0][0] == "r1"
+
+
+@pytest.mark.parametrize("kind", ["savol", "fikr", "jamoa", "spam"])
+async def test_people_talking_in_thread_are_left_alone(monkeypatch, ig, kind):
+    ig.ai.return_value = {"tur": kind, "public": "Ha, toʻgʻri."}
+    db = FakeDB()
+    for _ in range(2):
+        await scan_thread(monkeypatch, db, ("r1", "u1", "Toʻgʻri aytasiz", 10))
+    ig.ai.assert_awaited_once()
+    for call in (ig.dm, ig.ack, ig.crm):
+        call.assert_not_called()
+
+
+@pytest.mark.parametrize("replies", [
+    [("r1", "u1", "Brand", 10), ("r2", "own", "Sizga oʻzim yozaman", 5)],  # jamoa javob bergan
+    [("r1", "u1", "Brand", 8 * 1440)],  # DM oynasi oʻtgan
+    [("r1", "own", "Brand", 10)],
+])
+async def test_handled_old_and_own_thread_replies_are_skipped(monkeypatch, ig, replies):
+    await scan_thread(monkeypatch, FakeDB(), *replies)
+    ig.dm.assert_not_called()
+
+
+async def test_thread_is_ignored_when_ai_is_off(monkeypatch, ig):
+    monkeypatch.delenv("INSTAGRAM_COMMENT_AI_ENABLED")
+    await scan_thread(monkeypatch, FakeDB(), ("r1", "u1", "Brand", 10), permalink=REEL)
+    ig.dm.assert_not_called()
