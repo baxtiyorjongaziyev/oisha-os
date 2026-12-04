@@ -1,7 +1,7 @@
 """OAuth-protected Gemini access to the sales Task topic."""
 
 import argparse
-import hmac
+import hashlib
 import json
 import os
 import secrets
@@ -43,9 +43,10 @@ GOOGLE_CALLBACKS = {
 
 
 def _lookup_key(key):
-    # Keys are high-entropy random tokens / client IDs, not user passwords;
-    # a keyed digest is enough to avoid storing them in plaintext.
-    return hmac.new(b"oisha-gemini-oauth-store", key.encode(), "sha256").hexdigest()
+    # Keys are high-entropy random tokens / client IDs; a slow salted KDF
+    # keeps them out of the store in plaintext (deterministic for lookups).
+    return hashlib.pbkdf2_hmac(
+        "sha256", key.encode(), b"oisha-gemini-oauth-store", 10000).hex()
 
 
 def valid_callback(uri):
