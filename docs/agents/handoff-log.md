@@ -3275,7 +3275,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Xarita formati:** `{"<Telegram ID>": <«Sotuvchi» enum ID>}`. Jonli amoCRM: Rayxon 1390507, Shahnoza 1390509, Mumtozmaxal 1390511 (bitta enum; ikki yozuv Airtable «Jamoa» da).
 - **Oʻzgargan fayllar:** `src/api/{auth_service,rbac,security}.py`, `src/api/routes/seller_panel.py`, `src/services/api_server/oauth.py`, `src/services/core/crm/seller_field.py`, `src/services/core/dispatcher/handlers_web_auth.py`, `tests/test_seller_panel_login.py`.
 - **Tekshiruv:** toʻliq pytest: 9 ta xato `origin/main` da ham bor (auto_merge_reconcile, drive_oauth, metasell), qolgani oʻtdi; yangi testlar kirish, ajratish va 403 ni qamraydi.
-- **Qolgan / bloker:** egasi ruxsati bilan merge, `.env` ga xarita, restart va jonli tekshiruv. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
+- **Prod (egasi ruxsati bilan):** PR 1245 (`db2683de`) deploy qilindi, `.env` zaxirasi olinib xarita qoʻshildi, servis restart boʻldi, `/readyz` 200. Ishlab turgan servisda sinov sessiyasi bilan: uch sotuvchi faqat oʻz maʼlumotini koʻrdi, amoCRM/Moizvonki/Airtable boʻlimlari xatosiz; viewer, targetolog va bogʻlanmagan sotuvchi 403, panel tashqarisi 401.
+- **Paket:** `opentelemetry-api<1.46.0`. 1.46.0 da FastAPI 0.165.x har soʻrovda `TypeError` beradi.
+- **Qolgan:** sotuvchining oʻzi Telegram orqali kirib koʻrishi sinalmagan. Shahnozaning dekabr qoʻngʻiroqlari 0, Airtable loyihalarida «Sotuvchi» boʻsh joylar bor. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
 
 ## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
 - **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
