@@ -3564,3 +3564,18 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   4. `tests/test_phone_hunter.py`: umumiy topic eslatmasi, per-run limit, sotuvchi birikganda shaxsiy topicga koʻchishi va `@mention` li reply testlari qoʻshildi.
 - **Tekshiruv dalillari:** `tests/test_phone_hunter.py` + `tests/test_hunter_writer.py` (66 passed), kengaytirilgan `pytest -k "phone or hunter or seller or missing_phone or intake"` (422 passed), `verify_standards.py` (`<=400` / `<=60`), `ruff`, `bandit -ll`, `py_compile` va `check_uzbek_text.py` yashil.
 - **Qolgan ish:** PR CI, `main` ga squash-merge va Hetzner deploy (`/readyz`) tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — PR #1278 Sourcery hardening (`fix/phone-hunter-sourcery-hardening`)
+- **Sabab:** PR #1278 merge boʻlgandan soʻng Sourcery (`6196306271`) koʻtarilgan real poyga va barqarorlik muammolari yopildi.
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`:
+     - `try_claim_prompt_lease` / `release_prompt_slot`: qisqa in-flight `prompt_claim_until` (300s) va `prompt_claim_token` joriy etildi; kutilmagan crash 24 soatlik blokka tushirmaydi, `seller_key` poygasida dublikat eslatma chiqmaydi, eski xato yangi claimni oʻchira olmaydi.
+     - `record_seller_prompt`: `status IN ('claiming', 'resolved')` holatini saqlab qoladi, `prompt_claim_token` tekshiriladi va 30 kundan eski `missing_phone_prompt_msgs` yozuvlari tozalanadi.
+     - `claim_reply_lease` / `renew_reply_lease` / `release_reply_claim` / `mark_phone_resolved`: toʻgʻridan-toʻgʻri `#lead_id` murojaatlarida atomik upsert bilan lock yaratadi, token bilan release qilinadi va resolution paytida prompt xaritalari tozalanadi.
+     - `ensure_alert_schema`: mavjud Turso jadvallari uchun idempotent `ALTER TABLE` migratsiyasi va `DatabasePool.configure` uchun `_schema_sig` qoʻshildi.
+  2. `src/services/core/crm/phone_hunter/seller_notify.py`: Telegram `TimeoutError`/tarmoq xatosida 1 soatlik backoff (`AMBIGUOUS_SEND_BACKOFF_SEC`), DB persistence xatosida CRM vazifa yaratmaslik va `get_lead_open_tasks` orqali ochiq vazifa dublikatini oldini olish.
+  3. `src/handlers/missing_phone_reply.py`: `bind_phone_to_lead` davomida fon lease yangilash (`_bind_with_lease_renewal`), `mark_phone_resolved` qayta urinishi (`_persist_resolved_reply`) va muvaffaqiyatli binddan keyin lockni `'pending'` ga qaytarmaslik. (`SALES_GROUP_ID` izohi esa `_is_authorized_staff` bilan cheklangani va Sales umumiy topic talabiga mosligi sabab atayin saqlandi.)
+  4. `tests/test_phone_hunter_hardening.py`: barcha poyga, crash-recovery, schema reconfig, DB xatosi va lease renewal holatlari uchun 6 ta unit test qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed `test_phone_hunter*` + `test_hunter_writer`; 429 passed `-k "phone or hunter or seller or missing_phone or intake"`), `verify_standards.py` (`<=400` / `<=60`), `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil; Hetzner `jon-ai-prod-01` da `oisha.service` (`active`) va `/readyz` `200 OK` tekshirildi.
+- **Qolgan ish:** PR CI/review, `main` ga merge va yangi deployni yakuniy tekshirish.

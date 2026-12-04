@@ -1,6 +1,7 @@
 """Aiogram handler: seller replies with clarified client phone -> auto-fills amoCRM Contact."""
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import re
@@ -8,10 +9,11 @@ from typing import Any, Callable, Optional, Tuple
 
 from src.handlers.group_lead_assign import allowed_sales_group_ids
 from src.services.core.crm.phone_hunter.alert_store import (
-    claim_reply_resolution,
+    claim_reply_lease,
     find_lead_by_prompt_msg,
     mark_phone_resolved,
     release_reply_claim,
+    renew_reply_lease,
 )
 from src.services.core.crm.phone_hunter.amo_binder import bind_phone_to_lead
 from src.services.core.crm.phone_hunter.context_extractor import (
@@ -95,6 +97,67 @@ def _default_missing_phone_group_ids() -> set[int]:
     return set(allowed_sales_group_ids()) | {SALES_GROUP_ID}
 
 
+async def _keep_reply_lease_alive(
+    db_pool: Any, lead_id: int, claim_token: str, interval: float = 30.0
+) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            if not await renew_reply_lease(db_pool, lead_id, claim_token=claim_token):
+                return
+        except Exception:
+            logger.debug("[MISSING-PHONE-REPLY] lease renew xato lead=%s", lead_id, exc_info=True)
+
+
+async def _bind_with_lease_renewal(
+    *,
+    db_pool: Any,
+    lead_id: int,
+    claim_token: str,
+    amocrm: Any,
+    phone: str,
+    person_name: str,
+    actor: str,
+    db: Any,
+) -> Any:
+    hb_task = (
+        asyncio.create_task(_keep_reply_lease_alive(db_pool, lead_id, claim_token))
+        if db_pool is not None and claim_token
+        else None
+    )
+    try:
+        return await bind_phone_to_lead(
+            amocrm,
+            lead_id=lead_id,
+            phone=phone,
+            person_name=person_name,
+            owner_kind=OWNER_SELF,
+            source=f"sotuvchi_kiritdi:{actor}",
+            db=db,
+            db_pool=db_pool,
+        )
+    finally:
+        if hb_task is not None:
+            hb_task.cancel()
+            await asyncio.gather(hb_task, return_exceptions=True)
+
+
+async def _persist_resolved_reply(db_pool: Any, lead_id: int, phone: str) -> None:
+    for attempt in range(2):
+        try:
+            await mark_phone_resolved(db_pool, lead_id, phone)
+            return
+        except Exception as exc:
+            logger.warning(
+                "[MISSING-PHONE-REPLY] mark_phone_resolved xato (urinish %d) lead=%s: %s",
+                attempt + 1,
+                lead_id,
+                type(exc).__name__,
+            )
+            if attempt == 0:
+                await asyncio.sleep(0.2)
+
+
 async def _process_seller_phone_submission(
     message: Any, *, get_amocrm_client: Callable[[], Any], db: Any
 ) -> None:
@@ -109,7 +172,7 @@ async def _process_seller_phone_submission(
     if not lead_id or not phone:
         return
 
-    claim_state = await claim_reply_resolution(db_pool, int(lead_id))
+    claim_state, claim_token = await claim_reply_lease(db_pool, int(lead_id))
     if claim_state == "already_resolved":
         await message.reply(f"ℹ️ Bitim #{lead_id} uchun telefon raqami allaqachon kiritilgan.", parse_mode=None)
         return
@@ -127,25 +190,25 @@ async def _process_seller_phone_submission(
             logger.debug("[MISSING-PHONE-REPLY] get_lead fallback xato lead=%s: %s", lead_id, type(exc).__name__)
 
     try:
-        res = await bind_phone_to_lead(
-            amocrm,
+        res = await _bind_with_lease_renewal(
+            db_pool=db_pool,
             lead_id=int(lead_id),
+            claim_token=claim_token,
+            amocrm=amocrm,
             phone=phone,
             person_name=explicit_name or _clean_fallback_name(fallback_title),
-            owner_kind=OWNER_SELF,
-            source=f"sotuvchi_kiritdi:{actor}",
+            actor=actor,
             db=db,
-            db_pool=db_pool,
         )
     except Exception:
-        await release_reply_claim(db_pool, int(lead_id))
+        await release_reply_claim(db_pool, int(lead_id), claim_token=claim_token)
         raise
     if not res.ok:
-        await release_reply_claim(db_pool, int(lead_id))
+        await release_reply_claim(db_pool, int(lead_id), claim_token=claim_token)
         await message.reply(f"⚠️ Bitim #{lead_id} ga telefon raqamini kiritib boʻlmadi ({res.reason}).", parse_mode=None)
         return
 
-    await mark_phone_resolved(db_pool, int(lead_id), res.phone)
+    await _persist_resolved_reply(db_pool, int(lead_id), res.phone)
     subdomain = getattr(amocrm, "subdomain", "") or "jonbranding"
     link = f"https://{subdomain}.amocrm.ru/leads/detail/{lead_id}"
     await message.reply(
