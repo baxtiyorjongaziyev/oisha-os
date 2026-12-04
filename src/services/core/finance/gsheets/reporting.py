@@ -78,7 +78,7 @@ class GsheetReportingMixin:
         if not ws:
             return
 
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         found = None
         for i, r in enumerate(rows):
             if (
@@ -190,7 +190,7 @@ class GsheetReportingMixin:
             return
         b = summary.get("business", {})
         p = summary.get("personal", {})
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             if (_get(SHEET_FOYDA_ZARAR, r, "period") or "").strip() == period:
                 row_num = i + 2
@@ -225,7 +225,7 @@ class GsheetReportingMixin:
         ws = self._worksheets.get(SHEET_BALANS)
         if not ws:
             return
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         for i, r in enumerate(rows):
             if (_get(SHEET_BALANS, r, "card_suffix") or "").strip() == card_suffix:
@@ -268,7 +268,7 @@ class GsheetReportingMixin:
         if not ws:
             return []
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return []
@@ -295,7 +295,7 @@ class GsheetReportingMixin:
         ws = self._worksheets.get(SHEET_QARZ)
         if not ws:
             return None
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             rid = int(_get(SHEET_QARZ, r, "id", 0))
             if rid != debt_id:

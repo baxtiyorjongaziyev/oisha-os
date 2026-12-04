@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from src.settings import settings
+from src.services.core.finance.gsheets.constants import read_records
 from src.services.core.hisobchi_gsheets import HisobchiGsheetStore
 
 logger = logging.getLogger(__name__)
@@ -137,7 +138,7 @@ class HisobchiMCPServer:
                 ws = self._gs._worksheets.get(sheet)
                 if ws:
                     try:
-                        rows += ws.get_all_records()
+                        rows += read_records(ws)
                     except Exception:
                         logger.error("Exception handled in %s", __name__, exc_info=True)
         recent = sorted(rows, key=lambda r: str(r.get("Sana", "")), reverse=True)[:limit]
