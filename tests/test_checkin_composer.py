@@ -185,3 +185,14 @@ def test_send_falls_back_to_template_when_ai_leaks_reasoning(tmp_path, monkeypat
     sent_text = bot.send_message.call_args.args[1]
     assert "developer prompt" not in sent_text
     assert "Assalomu alaykum, Rayxon" in sent_text
+
+
+def test_new_day_context_drops_previous_day_reply(tmp_path):
+    from src.services.core.checkin_composer import load_context, save_context
+
+    path = str(tmp_path / "ctx.json")
+    save_context({"date": "2026-01-04", "last_reply": "kechagi javob"}, path=path)
+    save_context({"date": "2026-01-05", "last_checkin": "bugungi savol"}, path=path)
+    assert load_context(path) == {"date": "2026-01-05", "last_checkin": "bugungi savol"}
+    save_context({"date": "2026-01-05", "last_reply": "bugungi javob"}, path=path)
+    assert load_context(path)["last_checkin"] == "bugungi savol"

@@ -152,11 +152,15 @@ def load_context(path: str = CONTEXT_FILE) -> Dict[str, Any]:
 
 def save_context(update: Dict[str, Any], path: str = CONTEXT_FILE) -> None:
     data = load_context(path)
+    if update.get("date") and update["date"] != data.get("date"):
+        data = {}  # yangi kun: kechagi javob bugungi boʻlib koʻrinmasin
     data.update(update)
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
+        tmp_path = f"{path}.tmp"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False)
+        os.replace(tmp_path, path)  # oʻquvchi yarim yozilgan faylni koʻrmasin
     except OSError:
         logger.warning("[CHECKIN] Kontekst saqlanmadi.", exc_info=True)
 
