@@ -34,6 +34,7 @@ class GsheetClientMixin:
         self._cache_rules: list[dict[str, Any]] = []
         self._cache_fingerprints: set[str] = set()
         self._cache_transactions: dict[int, dict[str, Any]] = {}
+        self._finance_msgs: dict[tuple[int, int], int] = {}
 
         self._authenticate()
         self._load_existing_worksheets()
@@ -231,31 +232,38 @@ class GsheetClientMixin:
                 fp = (_get(sheet_name, r, "fingerprint") or "").strip()
                 if fp:
                     self._cache_fingerprints.add(fp)
-                rid = _get(sheet_name, r, "id")
-                if rid:
-                    try:
-                        self._cache_transactions[int(rid)] = r
-                    except (ValueError, TypeError):
-                        pass
-            self._next_ids[sheet_name] = len(rows) + 1
+                self._cache_transaction_row(sheet_name, r)
+            self._next_ids[SHEET_PUL_OQIMI] = max(self._cache_transactions, default=0) + 1
 
         elif sheet_name == SHEET_SHAXSIY:
             for r in rows:
                 fp = (_get(sheet_name, r, "fingerprint") or "").strip()
                 if fp:
                     self._cache_fingerprints.add(fp)
-                rid = _get(sheet_name, r, "id")
-                if rid:
-                    try:
-                        self._cache_transactions[int(rid)] = r
-                    except (ValueError, TypeError):
-                        pass
-            self._next_ids[sheet_name] = len(rows) + 1
+                self._cache_transaction_row(sheet_name, r)
+            self._next_ids[SHEET_PUL_OQIMI] = max(self._cache_transactions, default=0) + 1
 
         elif sheet_name in (SHEET_FOYDA_ZARAR, SHEET_BALANS, SHEET_QARZ, SHEET_BYUDJET, SHEET_MAOSH):
             self._next_ids[sheet_name] = len(rows) + 1
 
+    def _cache_transaction_row(self, sheet_name: str, row: dict) -> None:
+        try:
+            tx_id = int(_get(sheet_name, row, "id", 0))
+        except (ValueError, TypeError):
+            return
+        if not tx_id:
+            return
+        txn = {key: _get(sheet_name, row, key) for key in SHEET_KEYS[sheet_name]}
+        txn["id"] = tx_id
+        txn["amount"] = _get(sheet_name, row, "amount", 0)
+        txn["ownership"] = "personal" if sheet_name == SHEET_SHAXSIY else "business"
+        txn["sheet"] = sheet_name
+        self._cache_transactions[tx_id] = txn
+
     def _next_id(self, sheet_name: str) -> int:
+        # Both transaction sheets share one id space: lookups go by id alone.
+        if sheet_name == SHEET_SHAXSIY:
+            sheet_name = SHEET_PUL_OQIMI
         nid = self._next_ids.get(sheet_name, 1)
         self._next_ids[sheet_name] = nid + 1
         return nid
@@ -276,13 +284,11 @@ class GsheetClientMixin:
     def _find_row_by_col(
         self, ws: gspread.Worksheet, col_name: str, value: Any
     ) -> Optional[int]:
-        headers = ws.row_values(1)
-        if col_name not in headers:
-            return None
-        col_idx = headers.index(col_name) + 1
         try:
-            cell = ws.find(str(value), in_column=col_idx)
-            return cell.row if cell else None
+            for row_num, record in enumerate(read_records(ws), start=2):
+                if str(record.get(col_name, "")) == str(value):
+                    return row_num
+            return None
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return None
@@ -291,12 +297,18 @@ class GsheetClientMixin:
         ws = self._worksheets.get(sheet_name)
         if not ws:
             return
-        headers = SHEET_HEADERS[sheet_name]
-        keys = SHEET_KEYS[sheet_name]
-        row = [str(values.get(k, "")) for k in keys]
-        col_letter = chr(64 + min(len(headers), 26))
+        # None leaves the existing cell untouched, so partial updates are safe.
+        row = [str(values[k]) if k in values else None for k in SHEET_KEYS[sheet_name]]
+        while row and row[-1] is None:
+            row.pop()
+        if not row:
+            return
         try:
-            ws.update(f"A{row_num}:{col_letter}{row_num}", [row])
+            ws.update(
+                [row],
+                f"A{row_num}:{chr(64 + len(row))}{row_num}",
+                value_input_option="USER_ENTERED",
+            )
         except Exception as exc:
             logger.error("[HISOBCHI-GS] Update error: %s", exc)
 

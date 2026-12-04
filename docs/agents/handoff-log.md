@@ -3519,6 +3519,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
 - **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.
 
+## 2026-12-05 — Claude — Hisobchi varaqlarini oʻqish va yozish (`fix/hisobchi-column-map`)
+- **Qaror (egasi, 2026-12-05):** ustun xaritasi xatosi tuzatilsin.
+- **Sabab:** `SHEET_KEY_TO_HEADER` teskari tuzilgan edi (sarlavha → kalit), restartdan keyin varaqdagi qoida, kategoriya va fingerprint tanilmasdi. Bundan tashqari `datetime` import qilinmagani uchun Sheets rejimida har qanday yozuv `NameError` berardi.
+- **Bajarilgan ish:** xarita va import tuzatildi. Matn maydonlari matn boʻlib qaytadi (karta `0123` nolini yoʻqotmaydi). Pul oqimi va Shaxsiy umumiy raqam ketma-ketligini ishlatadi. Qisman yangilash qolgan kataklarga tegmaydi. Guruhdagi reply faqat oʻzi javob bergan tranzaksiyaga bogʻlanadi.
+- **Oʻzgarmadi:** AI avtokiritish (`HISOBCHI_AI_AUTO_ENTRY_ENABLED`) oʻchiq, moliya yozuvlari Airtable orqali yuradi.
+- **Fayllar:** `src/services/core/finance/gsheets/{constants,client,transactions,reporting,budget_salary}.py`, `tests/test_hisobchi_sheet_column_map.py`.
+- **Tekshiruv:** 4 ta yangi test eski kodda yiqiladi, yangisida oʻtadi; Hisobchi va moliya testlari yashil.
+- **Cheklov:** tranzaksiya egaligi (biznes/shaxsiy) keyin oʻzgartirilsa, qator boshqa varaqqa koʻchmaydi va restartdan keyin eski egalik qaytadi.
+
 ## 2026-12-05 — Claude — Claude Max serverda yoqildi
 - **Bajarilgan ish:** Hetznerga Claude Code 2.1.337 oʻrnatildi, egasi `claude setup-token` ruxsatini berdi, token `.env` ga (600) saqlandi, `CLAUDE_MAX_ENABLED=True`, `oisha.service` qayta ishga tushdi.
 - **Tekshiruv dalili:** serverda `INTERNAL_TEXT_PROVIDERS` bilan jonli soʻrovga `claude_max` 4,8 soniyada javob berdi; restartdan keyin `/readyz` 200, uchala bot servisi `active`.
