@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from src.api.rbac import Permission, require_permissions
 from src.services.core.crm.engine import (
     CrmAiCoach,
     CrmAutomationEngine,
@@ -23,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/crm/native", tags=["oisha-crm-native"])
 
+# Bu yoʻllar bitimni egasi boʻyicha ajratmaydi, shuning uchun yozish uchun ham
+# hamma lidni koʻrish ruxsati kerak (sotuvchida yoʻq).
+_READ = [require_permissions(Permission.LEAD_READ_ALL)]
+_WRITE = [require_permissions(Permission.LEAD_READ_ALL, Permission.LEAD_WRITE)]
+
 # Default singleton instances
 store = OishaCrmStore()
 automation = CrmAutomationEngine(store)
@@ -35,19 +41,19 @@ class NotePayload(BaseModel):
     author: str = "Menejer"
 
 
-@router.get("/pipelines")
+@router.get("/pipelines", dependencies=_READ)
 async def get_pipelines():
     """Barcha savdo voronkalari va ularning bosqichlarini olish."""
     return {"pipelines": store.get_pipelines()}
 
 
-@router.get("/kanban")
+@router.get("/kanban", dependencies=_READ)
 async def get_kanban(pipeline_id: int = Query(1, description="Voronka ID")):
     """Kanban koʻrinishi uchun bosqichlar va bitimlarni olish."""
     return store.get_kanban_deals(pipeline_id)
 
 
-@router.post("/deal")
+@router.post("/deal", dependencies=_WRITE)
 async def create_deal(payload: DealCreate):
     """Yangi bitim yaratish."""
     deal = store.create_deal(payload)
@@ -55,7 +61,7 @@ async def create_deal(payload: DealCreate):
     return {"status": "ok", "deal": deal}
 
 
-@router.get("/deal/{deal_id}")
+@router.get("/deal/{deal_id}", dependencies=_READ)
 async def get_deal(deal_id: int):
     """Bitim tafsilotlarini olish."""
     deal = store.get_deal(deal_id)
@@ -65,7 +71,7 @@ async def get_deal(deal_id: int):
     return {"deal": deal, "timeline": timeline}
 
 
-@router.patch("/deal/{deal_id}")
+@router.patch("/deal/{deal_id}", dependencies=_WRITE)
 async def update_deal(deal_id: int, payload: DealUpdate):
     """Mavjud bitimni tahrirlash yoki bosqichini oʻzgartirish."""
     deal = store.update_deal(deal_id, payload)
@@ -79,7 +85,7 @@ async def update_deal(deal_id: int, payload: DealUpdate):
     return {"status": "ok", "deal": deal}
 
 
-@router.post("/deal/{deal_id}/task")
+@router.post("/deal/{deal_id}/task", dependencies=_WRITE)
 async def create_task(deal_id: int, payload: TaskCreate):
     """Bitimga vazifa yuklash."""
     payload.deal_id = deal_id
@@ -87,7 +93,7 @@ async def create_task(deal_id: int, payload: TaskCreate):
     return {"status": "ok", "task": task}
 
 
-@router.post("/task/{task_id}/complete")
+@router.post("/task/{task_id}/complete", dependencies=_WRITE)
 async def complete_task(task_id: int, result_text: str = Query("Bajarildi")):
     """Vazifani bajarilgan deb belgilash."""
     success = store.complete_task(task_id, result_text)
@@ -96,13 +102,13 @@ async def complete_task(task_id: int, result_text: str = Query("Bajarildi")):
     return {"status": "ok", "task_id": task_id}
 
 
-@router.get("/deal/{deal_id}/timeline")
+@router.get("/deal/{deal_id}/timeline", dependencies=_READ)
 async def get_timeline(deal_id: int):
     """Bitim tarixi (Timeline)ni olish."""
     return {"timeline": store.get_timeline(deal_id)}
 
 
-@router.post("/deal/{deal_id}/note")
+@router.post("/deal/{deal_id}/note", dependencies=_WRITE)
 async def add_note(deal_id: int, payload: NotePayload):
     """Bitimga izoh qoldirish."""
     event = store.add_timeline_event(
@@ -116,7 +122,7 @@ async def add_note(deal_id: int, payload: NotePayload):
     return {"status": "ok", "event": event}
 
 
-@router.post("/deal/{deal_id}/surgical-mission")
+@router.post("/deal/{deal_id}/surgical-mission", dependencies=_WRITE)
 async def run_surgical_mission(deal_id: int):
     """Oisha AI Surgical Mission taktik rejasini generatsiya qilish."""
     res = coach.generate_surgical_mission(deal_id)
@@ -125,7 +131,7 @@ async def run_surgical_mission(deal_id: int):
     return res
 
 
-@router.post("/intake")
+@router.post("/intake", dependencies=_WRITE)
 async def public_lead_intake(payload: IntakeLeadPayload):
     """Veb-sayt, Bot yoki Tashqi formadan kiruvchi yangi lidni qabul qilish."""
     result = intake.process_incoming_lead(payload)

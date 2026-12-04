@@ -9,6 +9,7 @@ from typing import Optional
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from src.api.rbac import Permission, require_permissions
 from src.api.routes.ai_analytics_pkg.helpers import (
     _ensure_quality_analyzer,
     _fail,
@@ -16,7 +17,7 @@ from src.api.routes.ai_analytics_pkg.helpers import (
 )
 from src.context import app_ctx
 
-router = APIRouter()
+router = APIRouter(dependencies=[require_permissions(Permission.TRANSCRIPT_READ_ALL)])
 
 
 @router.post("/analyze-conversation")

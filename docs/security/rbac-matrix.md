@@ -20,6 +20,30 @@ Seller ownership is enforced at query/filter time using the authenticated
 principal subject. Missing ownership data fails closed. Viewer call responses
 omit client identity and internal summaries.
 
+## Legacy routes
+
+`tests/test_protected_route_permissions.py` fails when a protected route has no
+permission dependency. Service tokens calling these routes need:
+
+| Route | Scope |
+|---|---|
+| `POST /api/telegram/extension/send` | `telegram:send` |
+| `/api/crm/native/*` read | `lead:read:all` |
+| `/api/crm/native/*` write | `lead:read:all` and `lead:write` |
+| `/mcp/query`, `/mcp/tool/*` | `finance:read` |
+| `/api/ai/analyze-conversation`, `/metasell-dashboard`, `/coach/*` | `transcript:read:all` |
+| `/api/ai/conversion/trend` | `finance:read` |
+| `/api/ai/conversion/volume` | `call:read:all` |
+| `/api/ai/deal-hygiene*`, `/lead-classifier/tag` | `lead:read:all` and `lead:write` |
+| `/api/ai/process-call`, `/api/amocrm-call-analysis/run` | `call:write` |
+| `/api/amocrm-call-analysis/status` | `call:read:all` |
+| `/api/amocrm-refresh` | `system:deploy` |
+| `/api/chat/lookup/*`, `/api/chat/history/*` | `lead:read:all` (plus the widget key) |
+| `/v1/models`, `/v1/chat/completions` | `mcp:read`, `mcp:write` |
+
+Telegram login issues a session only to the owner, users with an assigned
+browser role, `WHITELIST_IDS`, and active `employees`. Others receive 403.
+
 ## Configuration
 
 `OISHA_SERVICE_TOKENS_JSON` maps a token to a stable subject and exact scopes:

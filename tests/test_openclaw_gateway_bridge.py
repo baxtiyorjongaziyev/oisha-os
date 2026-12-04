@@ -76,10 +76,11 @@ def test_openclaw_webhook_accepts_legacy_message_payload(monkeypatch):
     assert fake_orchestrator.get_agent_response.await_args.kwargs["agent_id"] == "support"
 
 
-def test_v1_chat_completions_calls_bridge_with_keyword_args():
+def test_v1_chat_completions_calls_bridge_with_keyword_args(monkeypatch):
+    monkeypatch.setenv("OISHA_API_SECRET", "test-secret")
     app = FastAPI()
     app.include_router(router)
-    client = TestClient(app)
+    client = TestClient(app, headers={"Authorization": "Bearer test-secret"})
 
     fake_orchestrator = SimpleNamespace(
         determine_intent=AsyncMock(return_value="sales"),

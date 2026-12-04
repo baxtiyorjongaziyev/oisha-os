@@ -3,6 +3,7 @@ import logging
 from typing import Any, Dict
 from fastapi import APIRouter, Request
 
+from src.api.rbac import Permission, require_permissions
 from src.context import app_ctx
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,7 @@ async def telegram_extension_history(phone: str) -> Dict[str, Any]:
         return {"success": False, "error": "Telegram history request failed"}
 
 
-@router.post("/api/telegram/extension/send")
+@router.post("/api/telegram/extension/send", dependencies=[require_permissions(Permission.TELEGRAM_SEND)])
 async def telegram_extension_send(request: Request) -> Dict[str, Any]:
     """Send a message to a client via Telegram and log it in AmoCRM."""
     try:

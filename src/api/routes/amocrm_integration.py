@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from src.api.rbac import Permission, require_permissions
 from src.api.routes.state import api_state
 from src.settings import settings
 
@@ -64,7 +65,7 @@ async def _get_db_instance():
     return api_state.db_instance
 
 
-@router.post("/api/amocrm-refresh")
+@router.post("/api/amocrm-refresh", dependencies=[require_permissions(Permission.SYSTEM_DEPLOY)])
 async def refresh_amocrm_token(request: Request):
     auth_header = request.headers.get("Authorization")
     cron_secret = (
@@ -84,7 +85,7 @@ async def refresh_amocrm_token(request: Request):
     return {"ok": False, "error": amocrm.last_error or "Refresh failed"}
 
 
-@router.post("/api/amocrm-call-analysis/run")
+@router.post("/api/amocrm-call-analysis/run", dependencies=[require_permissions(Permission.CALL_WRITE)])
 async def run_amocrm_call_analysis_job(
     request: Request,
     limit: Optional[int] = Query(None, ge=1, le=250),
@@ -106,7 +107,7 @@ async def run_amocrm_call_analysis_job(
     return {"ok": bool(queued.get("queued")), **queued}
 
 
-@router.get("/api/amocrm-call-analysis/status")
+@router.get("/api/amocrm-call-analysis/status", dependencies=[require_permissions(Permission.CALL_READ_ALL)])
 async def get_amocrm_call_analysis_status(request: Request):
     if not _is_authorized_cron_request(request):
         return JSONResponse(status_code=401, content={"ok": False, "error": "Unauthorized"})

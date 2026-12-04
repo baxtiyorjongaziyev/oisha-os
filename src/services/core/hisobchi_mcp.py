@@ -259,7 +259,13 @@ class HisobchiMCPServer:
 try:
     from fastapi import APIRouter, FastAPI
 
-    mcp_router = APIRouter(prefix="/mcp", tags=["mcp"])
+    from src.api.rbac import Permission, require_permissions
+
+    mcp_router = APIRouter(
+        prefix="/mcp",
+        tags=["mcp"],
+        dependencies=[require_permissions(Permission.FINANCE_READ)],
+    )
     _mcp_server_instance: Optional[HisobchiMCPServer] = None
 
     async def _get_mcp():

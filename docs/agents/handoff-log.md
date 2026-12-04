@@ -3356,6 +3356,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 
 
+## 2026-12-04 — Claude — Gemini Telegram Task servisi prodda yoqildi (PR #1226 davomi)
+- **Bajarilgan ish:** egasining roziligi bilan `oisha-gemini-telegram-mcp.service` oʻrnatildi va yoqildi. Nginx ga `/etc/nginx/snippets/oisha-gemini-telegram.conf` ulandi (zaxira: `/root/oisha.conf.bak-20261204`).
+- **Oʻzgargan fayllar:** repoda faqat shu qayd; qolgani serverda.
+- **Tekshiruv dalili (2026-12-04, 18:21 UTC):** tokensiz MCP 401; ikkala discovery manzili 200; begona callback bilan roʻyxatdan oʻtish 400; `readyz` 200; 8765, 8766, 8797 tashqaridan yopiq. `read_sales_task` serverda toʻgʻridan-toʻgʻri chaqirildi: 2 ta xabar, sanasi 2026-06-19.
+- **Qolgan ish:** Gemini hisobini egasi ulaydi (`https://oisha.jonbranding.uz/gemini-telegram/mcp`), soʻrov serverda `--approve` bilan 5 daqiqa ichida tasdiqlanadi. Vosita nega faqat iyun xabarlarini qaytargani tekshirilmagan.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
@@ -3396,11 +3402,25 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-04 — Claude — deploy paytidagi 502 qisqartirildi (`fix/deploy-downtime`)
 - **Sabab:** deploy restartida 8080-port yopiq turgan: (1) API davomat sxemasini 24–29 s kutib, keyin port ochgan; (2) drain tugagach ham jarayon osilgan Google Sheets oqimlarini kutgan (17:48:51 dan 17:49:55 UTC gacha, 64 s).
 - **Bajarilgan ish:** davomat tayyorgarligi fonga oʻtdi (davomat soʻrovlari uni oʻzi kutadi, xato boʻlsa keyingi soʻrov qayta urinadi); drain dan keyin jarayon koʻpi bilan 10 s da yopiladi. Servislar ulanguncha webhook POST lari 503 oladi; davomat sxemasi xatosidan keyin 30 s kutiladi.
-- **Oʻzgargan fayllar:** `src/services/api_server/core.py`, `src/bootstrap/orchestration/drain.py`, `src/bootstrap/orchestration/boot.py`, `tests/test_attendance_startup.py`, `tests/test_shutdown_exit_deadline.py`.
+- **Oʻzgargan fayllar:** `src/services/api_server/core.py`, `src/bootstrap/orchestration/drain.py`, `src/bootstrap/orchestration/boot.py`, `src/api/routes/attendance_routes.py`, `src/api/routes/state.py`, `tests/test_attendance_startup.py`, `tests/test_shutdown_exit_deadline.py`.
 - **Tekshiruv dalili:** yangi testlar tuzatishdan oldin yiqildi, keyin oʻtdi; toʻliq pytest va bandit natijasi PR da.
 - **Qolgan ish:** har restartda qisqa uzilish qoladi (bitta jarayon); toʻliq yoʻqotish uchun API ni userbot jarayonidan ajratish kerak.
 
+## 2026-12-04 — Claude — team_pulse qutqarildi: Hamroh jonli holatni biladi
+- **Vazifa:** 2026-11-16 da yozilib, commit qilinmagan `team_pulse` ishini asosiy checkoutdan qutqarish (checkoutning oʻziga tegilmadi).
+- **Bajarilgan ish:** `src/services/core/team_pulse.py` hozirgi `main` ga moslab qayta yozildi: bugungi qoʻngʻiroqlar, sotuvchilarning bugungi javobi, Airtable faol loyihalari, Loyihalar guruhining oxirgi xabarlari. Hamroh jamoa guruhida savolga javob berganda shu matnni oladi. Loyihalar guruhi faqat kuzatiladi, u yerda Hamroh javob bermaydi.
+- **Ataylab olinmadi:** moliya guruhi (xabarlari jamoa guruhiga chiqib ketardi); `team_companion` (Amina va Oisha chegarasi egasi qarorini kutadi); `message_controller` ulanishi (ichki aʼzo koʻrsatilgan ism boʻyicha aniqlanardi, begona odam ichki maʼlumot olishi mumkin edi); amoCRM satri (birinchi 25 lid "oxirgi faollar" deb berilardi); seller_reply, coach va prompt oʻzgarishlari (`main` da yangirogʻi bor).
+- **Fayllar:** `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/brain.py`, `src/handlers/jamoa_hamroh.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** tegishli testlar 67 passed; `check_uzbek_text.py --staged` toza; serverda faqat oʻqish sinovi: qoʻngʻiroqlar 0.4 s, Airtable 1.4 s (78 ta faol loyiha). Toʻliq toʻplam natijasi PR da.
+- **Qolgan ish:** deploydan keyin jamoa guruhida "Oisha, kim nima qilyapti?" deb sinash; bot Loyihalar guruhida xabarlarni koʻrishi (admin yoki Group Privacy oʻchiq) tekshirilmagan.
 
+
+## 2026-12-04 — Claude — Himoyalangan API yoʻllariga RBAC ruxsatlari qoʻyildi (`fix/protected-route-permissions`)
+- **Bajarilgan ish:** eski `/api/*`, `/mcp/*` va `/v1/*` yoʻllari endi `src/api/rbac.py` dagi aniq ruxsatni talab qiladi. Telegram login faqat owner, rol berilgan foydalanuvchi, `WHITELIST_IDS` va faol xodimga sessiya beradi; yangi xodim botdagi `/ulanish` orqali ulanadi.
+- **Oʻzgargan fayllar:** `src/api/routes/{oisha_crm_routes,openclaw_gateway,amocrm_integration,chat_widget}.py`, `src/api/routes/ai_analytics_pkg/*`, `src/services/api_server/{oauth,telegram_extension}.py`, `src/services/core/hisobchi_mcp.py`, `docs/security/rbac-matrix.md`, testlar.
+- **Tekshiruv dalili:** `tests/test_protected_route_permissions.py` FastAPI 0.128 va lock versiyalarida (FastAPI 0.165.0, `opentelemetry-api` 1.45.2) oʻtdi; `opentelemetry-api` 1.46.0 bilan ilova `/healthz` da ham yiqiladi; u ruxsatsiz yangi himoyalangan yoʻlda yiqiladi. Toʻliq toʻplam (Windows): 5251 oʻtdi, 12 yiqildi; oʻsha 4 faylda `origin/main` da ham 12 ta yiqiladi (masalan, lokalda `jq` yoʻq).
+- **Qolgan ish:** deploydan oldin prod servis tokenlari scope larini `docs/security/rbac-matrix.md` jadvali bilan solishtirish. Prodga tegilmadi, jonli xabar yuborilmadi.
+- **2026-12-04 — Claude (PR #1252, review javobi):** `POST /api/crm/native/intake` endi boshqa CRM yozuv yoʻllari kabi `lead:read:all` + `lead:write` talab qiladi. `telegram_callback` rad etilgan foydalanuvchini bazaga yozmaydi. `EXEMPT` dagi kalitli yoʻllarga salbiy test qoʻshildi. Tekshiruv: `tests/test_protected_route_permissions.py` va tegishli CRM/OAuth/OpenClaw testlari. Qolgan: CI yashil boʻlgach merge, deploy va prod tekshiruvi.
 
 ## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
 - **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
@@ -3408,3 +3428,18 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
+
+## 2026-12-04 — Claude — Oisha barcha ichki guruhlarda javob beradi
+- **Qaror (egasi, 2026-12-04):** Oisha hamma ichki guruhda jamoa aʼzosidek javob bersin. Oldingi yozuvdagi "Loyihalar guruhi faqat kuzatiladi" bekor.
+- **Bajarilgan ish:** Hamroh Jamoa, CRM, Loyihalar, Vazifalar va Moliya guruhlarida ism, @bot yoki reply bilan chaqirilganda javob beradi. Moliyada xabarlar saqlanmaydi va oddiy reply Hisobchiga qoladi. Reply qilingan xabar matni savolga qoʻshiladi, ohang tabiiyroq. Chaqirilmasa jim turadi; Amina va Mr.Jon chegarasi oʻzgarmagan.
+- **Fayllar:** `src/handlers/jamoa_hamroh.py`, `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/texts.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** Hamroh, pulse va bot_head testlari; serverda bot Loyihalar va Moliya guruhlarida admin ekani, Group Privacy oʻchiqligi tasdiqlandi.
+- **Qolgan ish:** deploydan keyin har guruhda bittadan jonli savol bilan sinash.
+- **Review tuzatishi:** `checkin_composer.save_context` yangi kunda eski yozuvni tashlaydi, kechagi javob bugungi boʻlib koʻrinmaydi; `tests/test_checkin_composer.py` ga test qoʻshildi.
+
+## 2026-12-04 — Claude: team pulse, Sourcery izohlari (PR #1256)
+
+- **Bajarildi:** loyihalar lentasida telefon raqamlari yashiriladi; yangilash bitta vaqtda bitta, alohida thread poolda; toʻliq boʻlmagan natija 15 soniya saqlanadi; Airtable eski disk nusxasi ishlatilmaydi; loyiha maydon nomlari `FIELD_MAP` dan, bosqichsizlar chiqarildi, saralash sana boʻyicha; xabar Telegram vaqti bilan saqlanadi; check-in konteksti atomar yoziladi.
+- **Fayllar:** `src/services/core/team_pulse.py`, `src/handlers/jamoa_hamroh.py`, `src/services/core/checkin_composer.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
+- **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
