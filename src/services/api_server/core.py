@@ -1,6 +1,7 @@
 """
 Core FastAPI application creation, middleware, router inclusions, and lifespan.
 """
+import asyncio
 import hmac
 import logging
 import os
@@ -29,19 +30,32 @@ logger = logging.getLogger(__name__)
 limiter = Limiter(key_func=get_remote_address)
 
 
+async def _prepare_attendance() -> None:
+    """Warm up the attendance schema; on failure the next request retries it."""
+    from src.api.routes.attendance_routes import _ready_db
+
+    started = time.perf_counter()
+    try:
+        await _ready_db()
+    except Exception:
+        logger.exception("[ATTENDANCE] startup initialization failed; next request will retry")
+        return
+    logger.info("[ATTENDANCE] startup initialization finished in %.3fs", time.perf_counter() - started)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from src.services.core.instagram.config_guard import check_meta_config
 
     check_meta_config()
-    from src.api.routes.attendance_routes import _ready_db
-
-    started = time.perf_counter()
-    await _ready_db()
-    logger.info("[ATTENDANCE] startup initialization finished in %.3fs", time.perf_counter() - started)
+    # In the background: uvicorn opens the port only after startup, and this takes
+    # ~25s on prod (nginx 502). Attendance routes await _ready_db() themselves.
+    attendance_task = asyncio.create_task(_prepare_attendance(), name="attendance_startup_init")
     mark_heartbeat("api")
     add_activity("api_started", "ok", {"event": "lifespan_start"})
     yield
+    attendance_task.cancel()
+    await asyncio.gather(attendance_task, return_exceptions=True)
     add_activity("api_stopped", "ok", {"event": "lifespan_shutdown"})
 
 

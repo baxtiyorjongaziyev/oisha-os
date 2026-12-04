@@ -1,4 +1,4 @@
-"""Attendance must be prepared before ASGI starts serving requests."""
+"""Attendance init must not keep the API port closed (nginx 502 on every deploy)."""
 import asyncio
 from unittest.mock import AsyncMock
 
@@ -22,29 +22,53 @@ def startup(monkeypatch):
     return db, bootstrap
 
 
-def test_schema_and_bootstrap_finish_before_serving(startup):
+def test_serves_while_init_runs_and_requests_wait_for_it(startup, monkeypatch):
     db, bootstrap = startup
 
     async def scenario():
-        async with core.lifespan(core.app):
-            assert db.execute.await_count > 0
-            bootstrap.assert_awaited_once_with(db)
-            ddl_count = db.execute.await_count
-            assert await routes._ready_db() is db
-            assert db.execute.await_count == ddl_count
+        gate = asyncio.Event()
+
+        async def slow_init(_db):
+            await gate.wait()
+
+        init = AsyncMock(side_effect=slow_init)
+        monkeypatch.setattr(routes, "init_attendance_tables", init)
+        async with asyncio.timeout(5):
+            async with core.lifespan(core.app):
+                request = asyncio.create_task(routes._ready_db())
+                await asyncio.sleep(0.01)
+                init.assert_awaited_once()
+                assert not request.done()
+                gate.set()
+                assert await request is db
+                init.assert_awaited_once()
+                bootstrap.assert_awaited_once_with(db)
 
     asyncio.run(scenario())
 
 
-def test_schema_failure_prevents_serving(startup):
+def test_schema_failure_keeps_api_up_and_is_retried(startup):
     db, bootstrap = startup
     db.execute.side_effect = RuntimeError("synthetic schema failure")
 
     async def scenario():
-        with pytest.raises(RuntimeError, match="synthetic schema failure"):
+        async with core.lifespan(core.app):
+            await asyncio.sleep(0.01)
+            assert routes._schema_ready is False
+            bootstrap.assert_not_awaited()
+            db.execute.side_effect = None
+            assert await routes._ready_db() is db
+            assert routes._schema_ready is True
+
+    asyncio.run(scenario())
+
+
+def test_shutdown_cancels_unfinished_init(startup, monkeypatch):
+    async def scenario():
+        monkeypatch.setattr(routes, "init_attendance_tables", lambda _db: asyncio.Event().wait())
+        async with asyncio.timeout(5):
             async with core.lifespan(core.app):
-                pytest.fail("ASGI must not serve before schema exists")
-        bootstrap.assert_not_awaited()
+                await asyncio.sleep(0.01)
         assert routes._schema_ready is False
 
     asyncio.run(scenario())

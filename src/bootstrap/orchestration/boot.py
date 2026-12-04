@@ -12,7 +12,7 @@ from src.api.routes.state import api_state
 from src.bootstrap.orchestration.bot_head import init_aiogram_bot_head
 from src.bootstrap.orchestration.core_services import init_core_services
 from src.bootstrap.orchestration.domain_agents import init_domain_agents
-from src.bootstrap.orchestration.drain import graceful_drain
+from src.bootstrap.orchestration.drain import arm_exit_deadline, graceful_drain
 from src.bootstrap.orchestration.events import register_event_handlers
 from src.bootstrap.orchestration.schedulers import start_background_schedulers
 from src.bootstrap.orchestration.telegram_session import (
@@ -249,6 +249,7 @@ async def boot_application():
     done, pending = await asyncio.wait({disc_task, shutdown_task}, return_when=asyncio.FIRST_COMPLETED)
     if shutdown_task in done:
         await graceful_drain(client, bot_client, msg_controller, health_api_task, m)
+        arm_exit_deadline()
         for t in pending:
             t.cancel()
     else:
