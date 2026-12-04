@@ -3467,3 +3467,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/{reel_campaigns,backfill}.py`, `tests/test_instagram_reel_campaigns.py`.
 - **Cheklov:** skaner eng yangi 25 ta post va roʻyxatdagi reellarni koʻradi; undan eski, roʻyxatda yoʻq reellar faqat webhook kelsa ishlaydi. Meta 7 kundan eski izohga DM yubormaydi.
 - **Qolgan ish:** deploydan keyin Trial reelda jonli «BRAND» sinovi.
+
+## 2026-12-05 — Claude — Notoʻgʻri manzilli amoCRM webhook obunasi oʻchirildi
+- **Sabab:** oddiy amoCRM webhook (`X-Signature` siz) faqat imzolangan amoJo hooklarni qabul qiladigan `/webhook/amocrm/chats` ga yuborilardi, hamma soʻrov 401 olardi (kuniga 1200 ga yaqin).
+- **Bajarilgan ish:** amoCRM API orqali faqat shu obuna oʻchirildi (2026-12-04 19:24 UTC). Kod, `.env` va servisga tegilmadi. `add_lead` va `update_lead` asosiy `/webhook/amocrm` obunasida bor. `add_talk` va `add_message` ataylab ulanmadi: ularni kutadigan jonli funksiya yoʻq (chat koʻprigi `/api/v4/talks` ni oʻzi oʻqiydi), ulansa yangi boyitish va qoʻngʻiroq tahlili ishga tushardi.
+- **Qaytarish:** `POST /api/v4/webhooks`, `destination` = `https://oisha.jonbranding.uz/webhook/amocrm/chats`, `settings` = `add_lead`, `add_talk`, `add_message`, `update_lead`.
+- **Oʻzgargan fayllar:** faqat shu log.
+- **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
+- **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.
