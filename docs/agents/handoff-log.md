@@ -3371,6 +3371,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Cheklov:** 1000 xabar oynasidan eski Task xabarlari (masalan, avgustdagi) chiqmaydi.
 - **Qolgan ish:** deploydan keyin `oisha-gemini-telegram-mcp` qayta ishga tushirilsin. Gemini hisobini egasi ulaydi.
 
+## 2026-12-05 — Claude — Gemini tasdiqlash sahifasida soʻrov kodi koʻrinadi (`fix/gemini-approval-code`)
+
+- **Sabab:** kod faqat sahifa manzilida edi, egasi esa sahifa matnini nusxalab yuborardi. 5 daqiqa ham kamlik qildi.
+- **Bajarilgan ish:** sahifada `Request code` chiqadi, kutish muddati 15 daqiqa, sahifa 10 soniyada bir yangilanadi. Tasdiqlash tartibi oʻzgarmadi: `--approve` aynan shu kodni soʻraydi.
+- **Fayllar:** `scripts/run_gemini_telegram_mcp.py`, `tests/test_gemini_telegram_mcp.py`.
+- **Tekshiruv:** HTTP oqimi testi kodni sahifada tekshiradi (CI; lokal `mcp` versiyasi eski).
+- **Qolgan ish:** deploydan keyin `oisha-gemini-telegram-mcp` qayta ishga tushirilsin, egasi Gemini hisobini ulasin.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
