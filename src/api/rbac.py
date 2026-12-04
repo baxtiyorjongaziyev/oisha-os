@@ -56,6 +56,8 @@ class Principal:
     role: Role
     auth_type: str
     scopes: frozenset[str] = field(default_factory=frozenset)
+    # Boʼsh boʼlmasa, sessiya faqat shu yoʼl ostida ishlaydi.
+    path_prefix: str = ""
 
 
 _ALL_PERMISSIONS = frozenset(Permission)

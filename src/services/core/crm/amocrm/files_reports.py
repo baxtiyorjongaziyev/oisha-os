@@ -2,6 +2,7 @@ import time
 import requests  # type: ignore
 from typing import Optional, Dict, Any
 from functools import wraps
+from urllib.parse import urlsplit
 
 import structlog
 
@@ -57,33 +58,49 @@ def _plain_secret(value: Any) -> Any:
     return getter() if callable(getter) else value
 
 
+_AMOCRM_DOMAINS = ("amocrm.ru", "amocrm.com", "kommo.com")
+
+
+def _trusted_amocrm_url(url: str) -> str:
+    """Return the URL only if the bearer token may be sent to its host."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not any(
+        host == domain or host.endswith(f".{domain}") for domain in _AMOCRM_DOMAINS
+    ):
+        raise ValueError(f"Untrusted amoCRM file host: {host}")
+    return url
+
 
 class AmoCRMFilesReportsMixin:
     def download_file(self, file_uuid: str) -> Optional[bytes]:
-        """AmoCRM dan faylni yuklab olish."""
+        """Download a deal file from the amoCRM file service (account ``drive_url``).
+
+        Raises FileNotFoundError when the file no longer exists in amoCRM.
+        """
         self._load_token()
-        # AmoCRM Files API orqali faylni olish
-        url = f"{self.base_url}/api/v4/files/{file_uuid}"
         headers = self._get_headers()
-
         try:
-            # 1. Metadatasini olish (download link uchun)
-            resp = requests.get(url, headers=headers, timeout=30)
-            if resp.status_code == 200:
-                file_data = resp.json()
-                download_url = file_data.get("download_url")
-
-                if download_url:
-                    # 2. Haqiqiy faylni yuklab olish
-                    file_resp = requests.get(download_url, headers=headers, timeout=30)
-                    if file_resp.status_code == 200:
-                        return file_resp.content
-
-            logger.error(f"[AMOCRM DOWNLOAD ERROR] {resp.status_code}: {resp.text}")
-            return None
+            account = requests.get(
+                f"{self.base_url}/api/v4/account",
+                params={"with": "drive_url"}, headers=headers, timeout=30,
+            )
+            account.raise_for_status()
+            drive_url = _trusted_amocrm_url(account.json()["drive_url"]).rstrip("/")
+            meta = requests.get(
+                f"{drive_url}/v1.0/files/{file_uuid}", headers=headers, timeout=30
+            )
+            if meta.status_code != 404:
+                meta.raise_for_status()
+                link = _trusted_amocrm_url(meta.json()["_links"]["download"]["href"])
+                content = requests.get(link, headers=headers, timeout=120)
+                if content.status_code != 404:
+                    content.raise_for_status()
+                    return content.content
         except Exception as e:
             logger.error(f"[AMOCRM DOWNLOAD EXCEPTION] {e}")
             return None
+        raise FileNotFoundError(f"amoCRM file {file_uuid} no longer exists")
 
     def download_file_from_url(self, url: str) -> Optional[bytes]:
         """URL orqali faylni yuklab olish (audio, hujjat va h.k.)."""

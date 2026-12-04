@@ -10,6 +10,7 @@ import structlog
 
 from src.settings import settings
 from src.services.core.agent_policy import SENSITIVE_NEGOTIATION_WORDS
+from src.services.core.instagram.comment_ai import answer_comment, comment_ai_enabled
 from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
@@ -211,10 +212,16 @@ async def backfill_unanswered_comments(
                 summary["answered"] += 1
                 continue
 
-            outcome = await handle_reel_keyword(
-                campaign, comment_id=comment_id, comment_text=text, commenter_id=commenter_id,
-                commenter_name=commenter_name, access_token=token, db=db,
-            )
+            if comment_ai_enabled():
+                outcome = await answer_comment(
+                    media_id=media_id, caption=caption, campaign=campaign, comment=comment,
+                    commenter_name=commenter_name, token=token, db=db,
+                )
+            else:
+                outcome = await handle_reel_keyword(
+                    campaign, comment_id=comment_id, comment_text=text, commenter_id=commenter_id,
+                    commenter_name=commenter_name, access_token=token, db=db,
+                )
             if outcome:
                 summary[{"sent": "answered", "failed": "errors"}.get(outcome, "skipped")] += 1
                 if outcome != "held" and _REPLY_THROTTLE_SEC > 0:

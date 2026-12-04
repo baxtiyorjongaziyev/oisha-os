@@ -20,6 +20,7 @@ from src.services.core.instagram.agent_constants import (
     match_comment_keyword_automation as _match_comment_keyword_automation,
 )
 from src.services.core.instagram.backfill import _contains_sensitive_terms
+from src.services.core.instagram.comment_ai import comment_ai_enabled
 from src.services.core.instagram.reel_campaigns import (
     campaign_for_media,
     campaign_of_media,
@@ -226,6 +227,8 @@ async def _handle_comment_event(
     db: Optional[Any],
 ) -> None:
     """Processes a single incoming comment change event."""
+    if comment_ai_enabled() and change.get("field") not in {"mentions", "mention"}:
+        return  # yagona yoʻl: backfill har 20 soniyada koʻradi
     from src.services.core.instagram_agent import strip_bracket_tags, notify_crm, generate_comment_reply
     field = change.get("field")
     if field and field not in {"feed", "comments", "mentions", "mention"}:
