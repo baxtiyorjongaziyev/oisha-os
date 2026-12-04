@@ -3326,3 +3326,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
+
+## 2026-12-04 — Claude — Yoʻqolgan skilllar tiklandi (`fix/restore-missing-skills`)
+- **Sabab:** `AGENTS.md` va `CLAUDE.md` havola qilgan skilllar `main` da yoʻq edi. `.agents/skills` `.claude/skills` ning nusxasi, sinxronlash faqat `.agents` ga yozilgan skillni oʻchiradi.
+- **Bajarilgan ish:** `soliq-ops`, `community-lead-sync`, `finance-workflow-learning` eski commit, stash va lokal nusxalardan tiklandi. Repo ochiq: rekvizit, oylik summalari, xodim va guruh ID lari olib tashlandi. Topshirish, toʻlov va ommaviy CRM yozuvi uchun egasi ruxsati sharti qoʻshildi. Nusxasi topilmagan `telegram-lead-discovery` havolasi olib tashlandi.
+- **Oʻzgargan fayllar:** `.claude/skills/` va `.agents/skills/` dagi uch skill, `AGENTS.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
