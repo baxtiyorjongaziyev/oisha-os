@@ -3326,3 +3326,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
+
+## 2026-12-04 — Claude Code — `opentelemetry-api<1.46` cheklovi (`fix/cap-opentelemetry-api`)
+- **Sabab:** 17:20 UTC da chiqqan 1.46.0 bilan FastAPI 0.165.1 har soʻrovda `get_logger()` TypeError beradi; PR 1241 va 1245 CI si yiqildi.
+- **Bajarilgan ish:** `requirements.txt` ga yuqori chegara. `requirements-lock.txt` da 1.45.2 edi, oʻzgarmadi.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** FastAPI 1.46 ga moslashgach, chegarani olib tashlash.
