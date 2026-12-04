@@ -151,7 +151,7 @@ httplib2==0.32.1
     # via
     #   google-api-python-client
     #   google-auth-httplib2
-httpx==0.29.0
+httpx==0.28.1
     # via
     #   -r requirements.txt
     #   google-genai
