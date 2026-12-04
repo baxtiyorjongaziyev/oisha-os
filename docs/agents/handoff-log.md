@@ -3301,3 +3301,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/leads/hunter.py`, `src/services/core/leads/scraper/dialog_sync.py`, `src/services/core/chat_manager/extractor.py`, `src/handlers/msg_pipeline/lead_intake.py`, testlar.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
+
+## 2026-12-04 — Claude — auto-merge workflow `startup_failure` tuzatildi (`fix/auto-merge-no-pat-graceful`, PR #1231)
+- **Sabab 1 (`startup_failure`):** GitHub 2026-12-02 dan ochiq (public) repolarda `pull_request_target` ni bloklaydi. Run 47380295691 annotatsiyasi: "GitHub restricts `pull_request_target` on public repositories by default". Birinchi yiqilish: 2026-12-03 04:17 UTC, workflow fayli oʻzgarmagan.
+- **Sabab 2 (PAT):** `REPO_ADMIN_PAT` bor, ruxsati yetmaydi. Run 46950956873: "Resource not accessible by personal access token (enablePullRequestAutoMerge)".
+- **Bajarilgan ish:** trigger `pull_request` ga oʻtdi; fork va Dependabot PR lari oʻtkazib yuboriladi (qoʻlda merge). Conflict paytida `pull_request` ishlamagani uchun har 30 daqiqada `no-automerge`/draft PR lardagi kutilayotgan auto-merge oʻchiriladi. Oʻchirish endi PAT ga bogʻliq emas. Token yoʻq yoki ruxsatsiz boʻlsa workflow ataylab xato beradi.
+- **Oʻzgargan fayllar:** `.github/workflows/auto-merge.yml`, `tests/test_auto_merge_reconcile.py`, `tests/test_pr1190_review.py`.
+- **Tekshiruv dalili:** actionlint toza, 19 ta test oʻtdi; jonli run PR #1231 izohida.
+- **Qolgan ish (egasi):** `REPO_ADMIN_PAT` tokeniga shu repo uchun Contents va Pull requests: Read and write berish. `labeler.yml` ham xuddi shu `pull_request_target` sababli ishlamayapti, bu PR da tegilmagan.

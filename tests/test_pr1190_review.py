@@ -15,7 +15,7 @@ def test_auto_merge_reconciles_live_state_and_requires_pat():
     workflow = yaml.safe_load((ROOT / ".github/workflows/auto-merge.yml").read_text())
     assert workflow["concurrency"]["cancel-in-progress"] is False
     assert "pull_request.number" in workflow["concurrency"]["group"]
-    assert list(workflow["jobs"]) == ["reconcile"]
+    assert list(workflow["jobs"]) == ["reconcile", "sweep-opt-outs"]
     step = workflow["jobs"]["reconcile"]["steps"][0]
     script = step["run"]
     assert "gh pr view" in script
