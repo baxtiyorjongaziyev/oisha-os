@@ -3380,3 +3380,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/call_analytics/call_report_formatter.py`, `tests/test_daily_sales_calls_report.py`.
 - **Tekshiruv dalili (PR #1248, prod `254e6895`, 2026-12-04):** `oisha-crm-drive-poll` 17:50 UTC da `success`: 100 bitim, 1 fayl nusxalandi, 0 xato. `daily_sales_calls_report.py --date today --dry-run` hisobotni xatosiz tuzdi.
 - **Qolgan ish:** `oisha-crm-drive-daily` (22:30 UTC) va 19:30 hisobotining birinchi haqiqiy ishga tushishini koʻrish.
+
+## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
+- **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
