@@ -1,9 +1,11 @@
-"""Hamroh: @jonairobot jamoa guruhida jim kuzatadi va faqat murojaat qilinganda javob beradi.
+"""Hamroh: @jonairobot ichki guruhlarda jim kuzatadi va faqat murojaat qilinganda javob beradi.
 
 - Kuzatuv: aiogram ``message`` outer-middleware — jamoa guruhidagi a'zolar matnini
   ``jamoa_xabarlar`` ga yozadi va boshqa handlerlarga xalaqit bermaydi (hech qachon xato tashlamaydi).
 - Javob: xabarda ``@bot`` bo'lsa yoki bot xabariga reply qilinsa. Buyruqlar (``/...``),
   boshqa botlar, quiet-hours (23:00–07:00) va tezlik chegarasi (``ReplyLimiter``) javobsiz qoladi.
+- Moliya guruhi: xabarlar saqlanmaydi va bot xabariga oddiy reply javobsiz qoladi (u Hisobchiga
+  toʻlov izohi boʻlishi mumkin). Faqat ism yoki @bot bilan chaqirilganda javob beriladi.
 
 Eslatma: botga guruhdagi oddiy xabarlar kelishi uchun u guruh admini bo'lishi yoki
 BotFather'da Group Privacy o'chirilgan bo'lishi kerak.
@@ -19,13 +21,13 @@ from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
 from src.services.core.jamoa_ritm.guard import ReplyLimiter, extract_question, is_addressed
 from src.services.core.jamoa_ritm.store import ROLE_HAMROH, ROLE_MEMBER, JamoaStore
 from src.services.core.jamoa_ritm.texts import REPLY_HINT as _RITM_PROMPT_MARK
-from src.services.core.team_pulse import collect_team_pulse, projects_group_id
+from src.services.core.team_pulse import collect_team_pulse, finance_group_id, internal_group_ids
 
 logger = logging.getLogger(__name__)
 
 CONTEXT_SECONDS = 24 * 3600
 CONTEXT_LIMIT = 60
-EMPTY_MENTION_REPLY = "Eshitaman. Savolingizni shu xabarga reply qilib yozing."
+EMPTY_MENTION_REPLY = "Ha, shu yerdaman. Nima yordam kerak?"
 
 
 def _display_name(user: Any) -> str:
@@ -66,7 +68,8 @@ class HamrohService:
         limiter: Optional[ReplyLimiter] = None,
         quiet_check: Callable[[], bool] = _default_quiet_check,
         pulse_fn: Optional[Callable[[JamoaStore], Awaitable[str]]] = None,
-        watch_group_id: Optional[int] = None,
+        extra_group_ids: Optional[set[int]] = None,
+        finance_id: Optional[int] = None,
     ):
         self.cfg = cfg
         self.store = store
@@ -74,20 +77,24 @@ class HamrohService:
         self.limiter = limiter or ReplyLimiter()
         self.quiet_check = quiet_check
         self.pulse_fn = pulse_fn
-        self.watch_group_id = watch_group_id  # faqat kuzatiladi, bu yerda javob berilmaydi
+        self.group_ids = {cfg.group_id, *(extra_group_ids or ())}
+        self.finance_id = finance_id
 
-    def _from_member(self, message: Any, *, watched: bool = False) -> bool:
+    def _from_member(self, message: Any) -> bool:
         chat = getattr(message, "chat", None)
         user = getattr(message, "from_user", None)
         return (
             chat is not None
-            and getattr(chat, "id", None) in ({self.cfg.group_id, self.watch_group_id} if watched else {self.cfg.group_id})
+            and getattr(chat, "id", None) in self.group_ids
             and user is not None
             and not getattr(user, "is_bot", False)
         )
 
+    def _is_finance(self, message: Any) -> bool:
+        return self.finance_id is not None and message.chat.id == self.finance_id
+
     async def observe(self, message: Any) -> None:
-        if not self._from_member(message, watched=True):
+        if not self._from_member(message) or self._is_finance(message):
             return
         try:
             await self.store.save_message(
@@ -120,7 +127,7 @@ class HamrohService:
             _text_of(message),
             bot_username=getattr(me, "username", None),
             bot_id=getattr(me, "id", None),
-            reply_to_user_id=getattr(reply_user, "id", None),
+            reply_to_user_id=None if self._is_finance(message) else getattr(reply_user, "id", None),
         )
 
     async def respond(self, message: Any) -> Optional[str]:
@@ -135,6 +142,9 @@ class HamrohService:
         if question:
             since = int(time.time()) - CONTEXT_SECONDS
             context = await self.store.recent_messages(message.chat.id, since, limit=CONTEXT_LIMIT)
+            replied = _text_of(getattr(message, "reply_to_message", None))
+            if replied:
+                question = f"{question}\n(Reply qilingan xabar: {replied[:600]})"
             pulse = await self.pulse_fn(self.store) if self.pulse_fn else ""
             answer = await self.brain.answer(
                 question, context, asker=_display_name(message.from_user), team_pulse=pulse
@@ -142,6 +152,8 @@ class HamrohService:
         else:
             answer = EMPTY_MENTION_REPLY
         await message.reply(answer, parse_mode=None)
+        if self._is_finance(message):
+            return answer
         await self.store.save_message(
             chat_id=message.chat.id, text=answer, user_name="Hamroh", role=ROLE_HAMROH
         )
@@ -180,7 +192,8 @@ def register_jamoa_hamroh_handlers(
         store or JamoaStore(),
         brain or HamrohBrain(),
         pulse_fn=collect_team_pulse,
-        watch_group_id=projects_group_id(),
+        extra_group_ids=internal_group_ids(),
+        finance_id=finance_group_id(),
     )
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:
@@ -204,5 +217,5 @@ def register_jamoa_hamroh_handlers(
 
     dispatcher.message.outer_middleware.register(_observer)
     dispatcher.message.register(_reply, _addressed)
-    logger.info("[HAMROH] Faol: guruh=%s", cfg.group_id)
+    logger.info("[HAMROH] Faol: guruh=%s, jami ichki guruhlar=%s", cfg.group_id, len(service.group_ids))
     return service

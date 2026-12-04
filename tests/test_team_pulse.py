@@ -107,7 +107,7 @@ async def test_broken_or_slow_source_does_not_break_pulse(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_hamroh_uses_pulse_and_only_watches_projects_group():
+async def test_hamroh_answers_in_every_internal_group_and_keeps_finance_private():
     prompts, replies = [], []
 
     async def generate(prompt, **_):
@@ -121,14 +121,30 @@ async def test_hamroh_uses_pulse_and_only_watches_projects_group():
     cfg = JamoaConfig(group_id=TEAM, owner_id=None, ritm_enabled=False, hamroh_enabled=True)
     service = HamrohService(
         cfg, store, HamrohBrain(generate=generate, tz=TZ),
-        quiet_check=lambda: False, pulse_fn=pulse, watch_group_id=PROJECTS,
+        quiet_check=lambda: False, pulse_fn=pulse, extra_group_ids={PROJECTS, FINANCE}, finance_id=FINANCE,
     )
-    watched = _message(PROJECTS, "Oisha, kim nima qilyapti?")
-    await service.observe(watched)
+    in_projects = _message(PROJECTS, "Oisha, kim nima qilyapti?", replies)
+    await service.observe(in_projects)
     await service.observe(_message(FINANCE, "Maosh 1000"))
     assert len(await store.recent_messages(PROJECTS, 0)) == 1
     assert await store.recent_messages(FINANCE, 0) == []
-    assert await service.is_for_me(watched) is False
+    assert await service.is_for_me(in_projects) is True
+    assert await service.is_for_me(_message(-9999, "Oisha, salom")) is False
+
+    # Moliya: bot xabariga oddiy reply Hisobchiniki, ism bilan chaqiruv esa Oishaniki.
+    payment_note = _message(FINANCE, "ofis ijarasi")
+    payment_note.reply_to_message = SimpleNamespace(
+        from_user=SimpleNamespace(id=999), text="Bu toʻlov nima uchun?", caption=None
+    )
+    assert await service.is_for_me(payment_note) is False
+    payment_note.text = "Oisha, bu nima?"
+    payment_note.reply = in_projects.reply
+    payment_note.from_user.id = 2
+    assert await service.is_for_me(payment_note) is True
+    await service.respond(payment_note)
+    assert "Bu toʻlov nima uchun?" in prompts.pop()
+    assert await store.recent_messages(FINANCE, 0) == []
+    replies.clear()
 
     ask = _message(TEAM, "Oisha, kim nima qilyapti?", replies)
     assert await service.is_for_me(ask) is True

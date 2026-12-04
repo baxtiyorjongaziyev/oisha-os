@@ -3402,3 +3402,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
+
+## 2026-12-04 — Claude — Oisha barcha ichki guruhlarda javob beradi
+- **Qaror (egasi, 2026-12-04):** Oisha hamma ichki guruhda jamoa aʼzosidek javob bersin. Oldingi yozuvdagi "Loyihalar guruhi faqat kuzatiladi" bekor.
+- **Bajarilgan ish:** Hamroh Jamoa, CRM, Loyihalar, Vazifalar va Moliya guruhlarida ism, @bot yoki reply bilan chaqirilganda javob beradi. Moliyada xabarlar saqlanmaydi va oddiy reply Hisobchiga qoladi. Reply qilingan xabar matni savolga qoʻshiladi, ohang tabiiyroq. Chaqirilmasa jim turadi; Amina va Mr.Jon chegarasi oʻzgarmagan.
+- **Fayllar:** `src/handlers/jamoa_hamroh.py`, `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/texts.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** Hamroh, pulse va bot_head testlari; serverda bot Loyihalar va Moliya guruhlarida admin ekani, Group Privacy oʻchiqligi tasdiqlandi.
+- **Qolgan ish:** deploydan keyin har guruhda bittadan jonli savol bilan sinash.

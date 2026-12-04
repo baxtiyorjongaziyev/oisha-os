@@ -48,6 +48,28 @@ def projects_group_id(settings_obj: Any = None) -> Optional[int]:
     return group if group and group != finance else None
 
 
+def finance_group_id(settings_obj: Any = None) -> Optional[int]:
+    if settings_obj is None:
+        from src.settings import settings as settings_obj
+    try:
+        return int(getattr(settings_obj, "HISOBCHI_FINANCE_GROUP_ID", None) or 0) or None
+    except (TypeError, ValueError):
+        return None
+
+
+def internal_group_ids(settings_obj: Any = None) -> set[int]:
+    """Oisha murojaatga javob beradigan ichki guruhlar (moliya ham shu yerda)."""
+    if settings_obj is None:
+        from src.settings import settings as settings_obj
+    ids = {finance_group_id(settings_obj), projects_group_id(settings_obj)}
+    for name in ("TEAM_GROUP_ID", "CRM_GROUP_ID", "TASKS_GROUP_ID"):
+        try:
+            ids.add(int(getattr(settings_obj, name, None) or 0))
+        except (TypeError, ValueError):
+            continue
+    return {group for group in ids if group}
+
+
 def _calls_line(now: datetime) -> str:
     email = os.getenv("MOIZVONKI_EMAIL", "").strip()
     api_key = os.getenv("MOIZVONKI_API_KEY", "").strip()
