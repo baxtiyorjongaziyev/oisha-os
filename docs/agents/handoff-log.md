@@ -3362,6 +3362,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili (2026-12-04, 18:21 UTC):** tokensiz MCP 401; ikkala discovery manzili 200; begona callback bilan roʻyxatdan oʻtish 400; `readyz` 200; 8765, 8766, 8797 tashqaridan yopiq. `read_sales_task` serverda toʻgʻridan-toʻgʻri chaqirildi: 2 ta xabar, sanasi 2026-06-19.
 - **Qolgan ish:** Gemini hisobini egasi ulaydi (`https://oisha.jonbranding.uz/gemini-telegram/mcp`), soʻrov serverda `--approve` bilan 5 daqiqa ichida tasdiqlanadi. Vosita nega faqat iyun xabarlarini qaytargani tekshirilmagan.
 
+## 2026-12-04 — Claude — Gemini Task topicning eski xabarlarini koʻrmasligi tuzatildi (`fix/gemini-task-history`)
+
+- **Sabab:** `read_sales_task` butun guruhning oxirgi 100 xabarini oʻqirdi. Bu 1,5 kunga yetadi, Task topicda esa oxirgi faollik 2026-10-27 da boʻlgan. Shuning uchun faqat iyundagi 2 xabar chiqardi.
+- **Bajarilgan ish:** endi topicning `last_activity` sanasidan orqaga 1000 ta guruh xabari oʻqiladi. Har bir xabarni Telegram havolasi orqali tekshirish oʻzgarmadi. Javobga `last_activity` qoʻshildi.
+- **Fayllar:** `src/services/core/telegram_mcp/gemini_task.py`, `tests/test_gemini_telegram_mcp.py`.
+- **Tekshiruv:** yangi kod serverda faqat oʻqish rejimida yuritildi: 2 oʻrniga 8 xabar (23–27-oktabr va iyun), 11 soniya.
+- **Cheklov:** 1000 xabar oynasidan eski Task xabarlari (masalan, avgustdagi) chiqmaydi.
+- **Qolgan ish:** deploydan keyin `oisha-gemini-telegram-mcp` qayta ishga tushirilsin. Gemini hisobini egasi ulaydi.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
