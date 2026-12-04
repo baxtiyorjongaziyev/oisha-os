@@ -51,6 +51,14 @@ async def get_alert_row(db_pool: Any, lead_id: int) -> Optional[Dict[str, Any]]:
     return dict(rows[0]) if rows else None
 
 
+async def pending_alert_lead_ids(db_pool: Any) -> set[int]:
+    if db_pool is None:
+        return set()
+    await ensure_alert_schema(db_pool)
+    rows = await db_pool.execute("SELECT lead_id FROM missing_phone_alerts WHERE status = 'pending'", [])
+    return {int(r["lead_id"]) for r in rows}
+
+
 async def should_remind_seller(
     db_pool: Any,
     lead_id: int,
@@ -117,6 +125,13 @@ async def record_seller_prompt(
             now,
         ],
     )
+    await db_pool.commit()
+
+
+async def mark_task_created(db_pool: Any, lead_id: int) -> None:
+    if db_pool is None:
+        return
+    await db_pool.execute("UPDATE missing_phone_alerts SET task_created = 1 WHERE lead_id = ?", [int(lead_id)])
     await db_pool.commit()
 
 

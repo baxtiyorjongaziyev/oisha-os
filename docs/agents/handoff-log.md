@@ -3244,6 +3244,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
 
+## 2026-12-04 — Claude: PR 1235 telefon topish tizimining prod tekshiruvi (`fix/phone-hunter-prod-audit`)
+- **Prod holati (faqat oʻqildi, 2026-12-04):** skaner 2026-12-03 14:21 UTC dan beri har ~35 daqiqada ishlaydi. 538 ochiq bitimdan 4 tasi telefonsiz (birinchi ishga tushishda 20 ta edi; boshqalari asosan yopilgan). Avtomatik 2 ta raqam kiritilgan. Sotuvchilarga 0 ta xabar ketgan, `missing_phone_alerts` boʻsh, demak takror yoki notoʻgʻri topicga xabar boʻlmagan.
+- **Backfill:** yozmaydigan sinovda kiritiladigan raqam 0 ta, shuning uchun ommaviy backfill kerak emas. Qolgan 4 bitimda (55053997, 54929583, 54865377, 54743081) sotuvchi belgilanmagan, shu sabab eslatma ham ketmaydi.
+- **Namuna:** telefoni maʼlum 107 bitimda ajratilgan raqam 100 tasida kontaktga mos, 6 tasida topilmagan, 1 tasida tavsiya qilgan odamniki chiqqan. Tuzatilgan kod bilan shu namunada: 93 tasi mos, 0 tasi notoʻgʻri, 14 tasida olinmaydi (shubhali boʻlsa sotuvchidan soʻraladi). Kiritilgan 2 raqamdan biri bitim nomidagi raqamga mos; 54910579 da ism mos, lekin Telegram username boshqa, uni egasi tekshirishi kerak.
+- **Tuzatildi:** xabar `message_thread_id` bilan sotuvchi topiciga ketadi (`reply_to` bilan General ga tushishi mumkin edi); xabar ketmasa har 30 daqiqada yangi vazifa ochilmaydi; kontakt soʻrovi xato bersa skan toʻxtaydi (soxta eslatma boʻlmaydi); izohdagi begona yoki bir nechta raqam olinmaydi; 9 xonali summa va «STIR raqami» telefon emas, «Vohid 90…» esa telefon; barcha sahifalar oʻqiladi (avval 538 dan 408 ta); har skanda ~400 ortiqcha DB yozuvi yoʻq; `commit` dagi Rust panic fon siklini oʻldirmaydi; jurnalda raqam yashirildi.
+- **Fayllar:** `src/services/core/crm/phone_hunter/{scanner,seller_notify,context_extractor,alert_store,amo_binder}.py`, `src/database_pool.py`, `tests/test_phone_hunter.py`.
+- **Review tuzatishlari:** tavsiya/hamkor belgisi raqamning yonidagi qatorda boʻlsa ham raqam olinmaydi; summa oldidagi valyuta belgisi hisobga olinadi; eslatma vazifadan oldin saqlanadi; telefonsiz soni xatoda ham toʻgʻri chiqadi. Egasi merge va deployga ruxsat berdi (chat, 2026-12-04).
+- **Qolgan:** PR CI, merge, deploydan keyin `[PHONE-HUNTER] checked=` soni ~538 ga chiqishini koʻrish. Jonli sotuvchi xabari sinalmagan. amoCRM ga yozilmadi, hech kimga yuborilmadi.
+
 ## 2026-12-04 — Claude: sotuvchi paneli
 
 - Bajarilgan: `/api/seller-panel/` (faqat oʻqish). Rayxon, Mumtozmaxal, Shahnoza uchun real tushum va bonus pogʻonasi, qoʻngʻiroq KPI, lidlar, sotuv summasi, tushgan pul, qarz, narxi boʻsh loyihalar. Sotuvchi faqat oʻzinikini koʻradi (`OISHA_CRM_SELLER_ENUM_MAP_JSON`), owner/admin hammasini, boshqa rollar 403.
@@ -3324,6 +3333,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
 
+
 ## 2026-12-04 — Claude — Notion Job Offer bonus matni tuzatildi (`docs/job-offer-bonus-handoff`)
 - **Bajarilgan ish:** egasi tasdigʻi bilan Notion «Sotuv menejeri — Job Offer» jadvalidagi bitta zid katak tuzatildi. Boshqa shartlarga tegilmadi, hech kimga yuborilmadi. Shartlar bu yerga yozilmaydi: log GitHub Pages da ochiq.
 - **Oʻzgargan fayllar:** faqat shu qayd.
@@ -3343,6 +3353,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
+
+
 
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
@@ -3374,6 +3386,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
+
 
 ## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
 - **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.

@@ -165,6 +165,13 @@ class DatabasePool:
                     self.close()
                     continue
                 raise
+            except BaseException as exc:
+                if isinstance(exc, (KeyboardInterrupt, SystemExit, asyncio.CancelledError)):
+                    raise
+                # A Rust panic is not an Exception, so it would kill background loops.
+                # No retry: the transaction went away with the broken connection.
+                self.close()
+                raise RuntimeError(f"database_pool_{action}_failed:{type(exc).__name__}") from exc
 
     async def commit(self) -> None:
         await self._run_connection_control("commit")
