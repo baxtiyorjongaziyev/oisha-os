@@ -85,8 +85,7 @@ def test_http_oauth_flow_is_scoped_and_read_only(tmp_path, monkeypatch):
     assert tools[0].annotations.readOnlyHint is True
     with TestClient(server.streamable_http_app(), base_url=origin, follow_redirects=False) as http:
         assert http.post(MCP_PATH, json={}).status_code == 401
-        metadata = {"grant_types": ["authorization_code", "refresh_token"],
-                    "token_endpoint_auth_method": "client_secret_post"}
+        metadata = {"grant_types": ["authorization_code", "refresh_token"]}
         for bad in ("https://evil.example/r/x", "https://oauth-redirect.googleusercontent.com.evil.example/r/x",
                     "https://u@oauth-redirect.googleusercontent.com/r/x", "http://oauth-redirect.googleusercontent.com/r/x"):
             assert http.post("/register", json={**metadata, "redirect_uris": [bad]}).status_code == 400
