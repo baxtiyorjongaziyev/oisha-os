@@ -138,7 +138,7 @@ def test_run_posts_once_and_respects_quiet_hours(tmp_path, monkeypatch):
 
 def test_not_worth_it_or_bad_json_is_not_posted(tmp_path, monkeypatch):
     monkeypatch.setattr(ra, "_staff_ids", lambda: set())
-    msgs = [_tg(f"Salom qalaysiz yaxshimisiz bugun {i}", 30 * i, out=True) for i in range(4)]
+    msgs = [_tg(f"Shartnoma loyihasini huquqshunosga yuborish kerak {i}", 30 * i, out=True) for i in range(4)]
     day = datetime(2026, 12, 1, 10, 30)
     for reply in ('{"task": "x", "worth_it": false}', "not json"):
         bot = FakeBot()
@@ -332,14 +332,64 @@ def _client_pattern():
 
 
 @pytest.mark.parametrize("reply,expected", [
+    (_proposal(worth_it=False), "reject"),
     (_proposal(worth_it="false"), "reject"),
     (_proposal(task=["not", "a", "string"]), "reject"),
+    (_proposal(task="What is being done by hand (short, Uzbek)?",
+               automation="Concrete automation: tool + trigger + action (Uzbek)"), "error"),
+    (_proposal(task="Propose an auto-answer, FAQ, bot flow or form"), "error"),
+    (_proposal(task="qanday aniq savol yoki qoʻlda bajariladigan ish takrorlanayotgani",
+               automation="qaysi vosita + trigger + amal orqali avtomatlashtirish mumkinligi"), "error"),
+    (_proposal(task="Send auto message for new client",
+               automation="Create daily status check for users"), "error"),
+    (_proposal(task="Mijozlarga yangi holatlar haqida haftalik bildirishnoma yuborish",
+               automation="Telegram bot + AmoCRM status oʻzgarganda avto-xabar"), "ok"),
     (_proposal(task="Logotip narxi qancha boʻladi deb soʻrashadi"), "reject"),  # 4-word client quote
     (_proposal(), "ok"),
 ])
 def test_proposal_validation_and_quote_guard(reply, expected):
     status, _ = asyncio.run(ra.propose(_client_pattern(), FakeRouter(reply)))
     assert status == expected
+
+
+def test_trivial_greetings_and_redacted_placeholders_are_ignored():
+    assert ra.signature("Assalomu alaykum yaxshimisiz aka") == ""
+    assert ra.signature("Salom qalaysiz ishlar bilan charchamay") == ""
+    assert ra.signature("[link] [phone] rahmat aka") == ""
+    a = ra.signature("Assalomu alaykum aka logotip narxi qancha turadi")
+    b = ra.signature("Salom opa logotip narxi qancha turadi")
+    assert a and a == b
+
+
+def test_collect_skips_internal_groups_and_bot_messages():
+    from src.services.core.systematizer import collector
+
+    class GroupAndBotClient:
+        async def iter_dialogs(self, limit=None):
+            yield SimpleNamespace(id=-1003792973489, name="Biznes asisstant",
+                                  entity=SimpleNamespace(id=3792973489, bot=False, broadcast=False))
+            yield SimpleNamespace(id=-1003926176795, name="Tez Natija 7",
+                                  entity=SimpleNamespace(id=3926176795, bot=False, broadcast=False))
+            yield SimpleNamespace(id=10, name="Mijoz B",
+                                  entity=SimpleNamespace(id=10, bot=False, broadcast=False))
+
+        async def iter_messages(self, dialog, limit=None):
+            now = datetime.now(timezone.utc) - timedelta(hours=1)
+            if dialog.id in (-1003792973489, -1003926176795):
+                yield SimpleNamespace(text="Ichki guruhdagi takroriy xabar", out=False, sender_id=500, date=now)
+                return
+            yield SimpleNamespace(text="📞 Call Intelligence hisoboti tayyor", out=False, sender_id=501, date=now)
+            yield SimpleNamespace(text="Bot xabari bu yerda", out=False, sender_id=502, date=now,
+                                  sender=SimpleNamespace(bot=True))
+            yield SimpleNamespace(text="Kanal posti forward qilingan", out=False, sender_id=503, date=now,
+                                  fwd_from=SimpleNamespace(from_id=SimpleNamespace(channel_id=777)))
+            yield SimpleNamespace(text="Mijoz shaxsiy xabarni forward qilib savol berdi", out=False, sender_id=504,
+                                  date=now, fwd_from=SimpleNamespace(from_id=SimpleNamespace(user_id=888)))
+
+    got = asyncio.run(collector.collect_messages(GroupAndBotClient(), staff_ids=set(), days=7, max_dialogs=1, per_dialog=1))
+    assert [(m["chat"], m["text"], m["role"]) for m in got] == [
+        ("Mijoz B", "Mijoz shaxsiy xabarni forward qilib savol berdi", "client")
+    ]
 
 
 def test_prompt_marks_samples_as_untrusted():
