@@ -3326,3 +3326,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
+
+## 2026-12-04 — Claude — `REPO_ADMIN_PAT` ruxsati berildi (PR #1231 davomi)
+- **Bajarilgan ish:** egasining koʻrsatmasi bilan GitHub dagi `Oisha-Os` fine-grained tokeniga faqat `oisha-os` reposi uchun Contents va Pull requests (Read and write) berildi. Oldin tokenda repo ham, ruxsat ham yoʻq edi. Token qiymati va secret oʻzgarmagan.
+- **Tekshiruv dalili:** shu qaydning PR i auto-merge ning jonli sinovi; natija PR sahifasida.
+- **Eslatma:** Dependabot PR lari qoʻlda merge qilinadi. `.github/workflows/` ni oʻzgartiradigan PR larga Workflows ruxsati kerak boʻlishi mumkin (sinalmagan). `labeler.yml` hali `pull_request_target` sababli ishlamaydi.
