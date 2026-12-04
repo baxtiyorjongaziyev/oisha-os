@@ -167,11 +167,14 @@ async def backfill_unanswered_comments(
                 summary["answered"] += 1
                 continue
 
-            if await handle_reel_keyword(
+            outcome = await handle_reel_keyword(
                 campaign, comment_id=comment_id, comment_text=text, commenter_id=commenter_id,
                 commenter_name=commenter_name, access_token=token, db=db,
-            ):
-                summary["skipped"] += 1
+            )
+            if outcome:
+                summary[{"sent": "answered", "failed": "errors"}.get(outcome, "skipped")] += 1
+                if outcome != "held" and _REPLY_THROTTLE_SEC > 0:
+                    await asyncio.sleep(_REPLY_THROTTLE_SEC)
                 continue
 
             if _contains_sensitive_terms(text):

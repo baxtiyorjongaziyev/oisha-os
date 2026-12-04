@@ -43,14 +43,17 @@ def meta(monkeypatch):
     return mocks
 
 
-async def scan(monkeypatch, text, permalink=REEL, db=None, **kwargs):
+async def scan(monkeypatch, text, permalink=REEL, db=None, count=1, **kwargs):
     client = SimpleNamespace(
         configured=True, access_token="test-token", instagram_account_id="own",
         list_media=lambda **kw: {"ok": True, "data": [{"id": "m", "permalink": permalink, "caption": "Matn"}]},
     )
-    comment = {"id": "c1", "text": text, "from": {"id": "u1", "username": "ali"}, "replies": {"data": []}}
+    comments = [
+        {"id": f"c{n}", "text": text, "from": {"id": "u1", "username": "ali"}, "replies": {"data": []}}
+        for n in range(1, count + 1)
+    ]
     monkeypatch.setattr(backfill, "InstagramGraphClient", lambda: client)
-    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda *a: [comment])
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda *a: comments)
     return await backfill.backfill_unanswered_comments(db, **kwargs)
 
 
@@ -108,11 +111,27 @@ async def test_question_on_reel_gets_ai_reply_with_facts(monkeypatch, meta):
 
 
 @pytest.mark.asyncio
-async def test_no_dm_when_state_cannot_be_saved(monkeypatch, meta):
+async def test_state_failure_sends_nothing_and_retries_later(monkeypatch, meta):
     db = FakeDB()
-    db.set_state = AsyncMock(side_effect=RuntimeError("db down"))
+    monkeypatch.setattr(db, "set_state", AsyncMock(side_effect=RuntimeError("db down")))
     await scan(monkeypatch, "BRAND", db=db)
-    meta.dm.assert_not_called()
+    assert meta.calls == []
+    meta.ai.assert_not_awaited()
+
+    recovered = FakeDB()
+    await scan(monkeypatch, "BRAND", db=recovered)
+    assert meta.calls == ["dm", "ack"]
+
+
+@pytest.mark.asyncio
+async def test_campaign_respects_cap_and_throttle(monkeypatch, meta):
+    sleep = AsyncMock()
+    monkeypatch.setattr(backfill, "_REPLY_THROTTLE_SEC", 5)
+    monkeypatch.setattr(backfill.asyncio, "sleep", sleep)
+    summary = await scan(monkeypatch, "BRAND", db=FakeDB(), count=3, max_replies=2)
+    assert summary["answered"] == 2
+    assert meta.dm.call_count == 2
+    assert sleep.await_count == 2
 
 
 @pytest.mark.asyncio

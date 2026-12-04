@@ -102,20 +102,22 @@ async def _claim(db: Any, comment_id: str, campaign: ReelCampaign) -> bool:
 async def handle_reel_keyword(
     campaign: Optional[ReelCampaign], *, comment_id: str, comment_text: str,
     commenter_id: str, commenter_name: str, access_token: str, db: Optional[Any],
-) -> bool:
-    """True: izoh shu qoidaga tegishli, AI javobi kerak emas."""
+) -> Optional[str]:
+    """None: qoidaga tegishli emas. Aks holda AI javobi yozilmaydi:
+    "sent" DM ketdi, "failed" DM ketmadi, "held" hozir hech narsa yuborilmadi.
+    """
     if campaign is None or not matches_keyword(campaign, comment_text):
-        return False
+        return None
     db = _resolve_db(db)
     if db is None:
         logger.warning("[META] Reel campaign skipped: no database", comment_id=comment_id)
-        return False
+        return "held"
     try:
         if not await _claim(db, comment_id, campaign):
-            return True
-    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa DM yuborilmaydi
+            return "held"
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa yubormaymiz, keyingi aylanishda qayta uriniladi
         logger.error("[META] Reel campaign state failed", comment_id=comment_id, error=str(exc))
-        return False
+        return "held"
 
     from src.services.core.instagram_agent import notify_crm, reply_to_comment, send_ig_private_reply
     sent = await asyncio.to_thread(send_ig_private_reply, comment_id, campaign.dm_text, access_token)
@@ -127,7 +129,7 @@ async def handle_reel_keyword(
     await asyncio.to_thread(
         notify_crm, f"Instagram {campaign.code}", commenter_name, commenter_id, comment_text, outcome,
     )
-    return True
+    return "sent" if sent else "failed"
 
 
 async def campaign_for_media(media_id: str, comment_text: str, access_token: str) -> Optional[ReelCampaign]:

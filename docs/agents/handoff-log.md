@@ -3251,3 +3251,4 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/instagram/{reel_campaigns.py,backfill.py,webhook_processor.py}`, `tests/test_instagram_reel_campaigns.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `SKIP_LIVE=1 pytest tests/test_instagram_*.py` — 95 passed; `bandit -ll` Instagram modulida 0 medium/high; CI tanlagan `ruff` qoidalari va `check_uzbek_text.py --staged` toza. Toʻliq test toʻplami PR CI da tekshiriladi.
 - **Qolgan ish:** Merge va deploy uchun owner ruxsati kerak (PR draft, `no-automerge`). Reel Oisha ulangan akkauntning media roʻyxatida borligi tekshirilmagan. Jonli «BRAND» sinovi qilinmagan. DM ga kelgan javobni hozircha odam yozadi.
+- **Review tuzatishlari (Codex):** baza xatosida AI javobi yozilmaydi va DM keyin qayta uriniladi; backfill limiti va pauzasi DM yuborishga ham qoʻllanadi. Instagram testlari: 96 passed.
