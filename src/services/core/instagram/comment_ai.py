@@ -27,6 +27,8 @@ from src.services.core.instagram.reel_transcripts import reel_context
 logger = structlog.get_logger("InstagramCommentAI")
 
 PUBLIC_ACK = "Rahmat! Directʼga yozdim."
+_ACK_START = "Rahmat! Directʼga yozdim"  # botning oʻz javobi, jamoa javobi emas
+_OWN_USERNAME = "baxtiyorjongaziyev"
 _PRIVATE_REPLY_WINDOW = timedelta(days=7)  # Meta qoidasi
 _FIRST_DM_JOB = "ig_lead_first_dm"  # bitta odamga bitta reel boʻyicha bitta DM
 _AI_RETRY_SEC = 600
@@ -50,6 +52,27 @@ def parse_time(value: Any) -> Optional[datetime]:
 def _dm_allowed(timestamp: Any) -> bool:
     written = parse_time(timestamp)
     return written is not None and datetime.now(timezone.utc) - written < _PRIVATE_REPLY_WINDOW
+
+
+def thread_replies(comments: list[dict], own_id: str) -> list[dict]:
+    """Izoh ostidagi javoblar alohida izoh koʻrinishida. Jamoa keyin oʻzi yozgan boʻlsa, olinmaydi."""
+    def ours(reply: dict) -> bool:
+        author = reply.get("from") or {}
+        return str(author.get("id") or "") == own_id or author.get("username") == _OWN_USERNAME
+
+    found = []
+    for comment in comments:
+        replies = (comment.get("replies") or {}).get("data") or []
+        by_team = [
+            str(r.get("timestamp") or "") for r in replies
+            if ours(r) and not str(r.get("text") or "").startswith(_ACK_START)
+        ]
+        found += [
+            {**r, "replies": {"data": []}, "in_thread": True} for r in replies
+            if (r.get("from") or {}).get("id") and not ours(r) and _dm_allowed(r.get("timestamp"))
+            and not any(written > r["timestamp"] for written in by_team)
+        ]
+    return found
 
 
 async def _dm_block(db: Any, user_id: str, comment_id: str, media_id: str, timestamp: Any) -> str:
@@ -104,6 +127,8 @@ async def answer_comment(
     except Exception as exc:  # noqa: BLE001 - holat saqlanmasa yubormaymiz
         logger.error("[IG-AI] Izoh holati saqlanmadi", comment_id=comment_id, error=str(exc))
         return "held"
+    if comment.get("in_thread") and decision.kind != brain.LEAD:
+        return "held"  # odamlarning oʻzaro suhbatiga aralashilmaydi
     return await _send(decision, comment, media_id, caption, user_id, commenter_name, token, db)
 
 

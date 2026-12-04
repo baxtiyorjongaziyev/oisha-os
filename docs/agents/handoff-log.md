@@ -3452,3 +3452,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/team_pulse.py`, `src/handlers/jamoa_hamroh.py`, `src/services/core/checkin_composer.py`, `tests/test_team_pulse.py`.
 - **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
 - **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
+
+## 2026-12-05 — Claude Code — Instagram: izoh ostidagi javoblar ham koʻriladi (`feat/ig-thread-replies`)
+- **Sabab:** jonli testda izoh ostiga yozilgan «Brand» javobsiz qoldi: backfill faqat alohida izohlarni koʻrardi.
+- **Bajarilgan ish:** `INSTAGRAM_COMMENT_AI_ENABLED=1` boʻlsa, 7 kungacha boʻlgan javoblar ham tekshiriladi. Faqat lead ga DM ketadi, boshqa suhbatga aralashilmaydi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** merge egasining ruxsati bilan.
