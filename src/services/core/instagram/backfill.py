@@ -53,6 +53,9 @@ def _fetch_comment_replies(comment_id: str, access_token: str) -> list:
     return []
 
 
+_partly_fetched: set[str] = set()  # izohlari oxirigacha oʻqilmagan postlar
+
+
 def _fetch_media_comments(media_id: str, access_token: str) -> list:
     """Returns top-level comments on a post, following pagination."""
     url = f"{graph_base()}/{media_id}/comments"
@@ -62,6 +65,7 @@ def _fetch_media_comments(media_id: str, access_token: str) -> list:
         "access_token": access_token,
     }
     out: list = []
+    _partly_fetched.add(media_id)
     try:
         while url:
             resp = requests.get(url, params=params, timeout=15)
@@ -72,6 +76,8 @@ def _fetch_media_comments(media_id: str, access_token: str) -> list:
             out.extend(body.get("data", []) or [])
             url = (body.get("paging") or {}).get("next", "")
             params = {}
+        else:
+            _partly_fetched.discard(media_id)
     except Exception as exc:
         logger.error("[META] Exception in _fetch_media_comments", error=str(exc))
     return out
@@ -174,7 +180,7 @@ async def backfill_unanswered_comments(
         if comment_ai_enabled():
             comments = [*comments, *thread_replies(comments, own_id)]
         if media_id not in always_scanned:
-            comments = recent_comments(media, comments)
+            comments = recent_comments(media, comments, complete=media_id not in _partly_fetched)
         for comment in comments:
             if summary["answered"] >= max_replies:
                 logger.info("[META] Backfill hit max_replies cap", cap=max_replies)

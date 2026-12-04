@@ -42,9 +42,9 @@ async def next_older_posts(client: Any, first_page: dict, skip_ids: set[str]) ->
     ]
 
 
-def recent_comments(media: dict, comments: list[dict]) -> list[dict]:
-    """7 kundan yangi izohlar. Boʻsh roʻyxat xato boʻlishi mumkin, unda post keyin yana ochiladi."""
+def recent_comments(media: dict, comments: list[dict], *, complete: bool) -> list[dict]:
+    """7 kundan yangi izohlar. Roʻyxat boʻsh yoki chala oʻqilgan boʻlsa, post keyin yana ochiladi."""
     recent = [c for c in comments if is_recent(c.get("timestamp"))]
-    if comments and not recent:
+    if complete and comments and not recent:
         _settled[str(media["id"])] = media["comments_count"]
     return recent

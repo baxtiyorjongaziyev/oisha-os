@@ -3493,5 +3493,5 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-05 — Claude — Instagram: 25 tadan eski postlardagi yangi izohlar ham koʻriladi
 - **Bajarilgan ish:** AI izoh yoqilganda skaner har aylanishda eski postlardan bitta sahifa (25 ta) koʻradi. Izohlar soni oʻzgargan yoki 7 kundan yangi izohi bor postgina ochiladi. Eski postlarda 7 kundan eski izohga javob ham, CRM xabari ham ketmaydi.
 - **Fayllar:** `src/services/core/instagram/{older_posts,backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
-- **Tekshiruv dalili:** Instagram testlari 218 ta oʻtdi. Serverda faqat oʻqish bilan oʻlchandi: 357 ta eski post, 209 tasida izoh bor, oxirgi 7 kunda 7 ta izoh, javobsizi yoʻq.
+- **Tekshiruv dalili:** Instagram testlari 219 ta oʻtdi. Serverda faqat oʻqish bilan oʻlchandi: 357 ta eski post, 209 tasida izoh bor, oxirgi 7 kunda 7 ta izoh, javobsizi yoʻq.
 - **Qolgan ish:** egasi tasdigʻi bilan merge; deploydan keyin eski postda jonli sinov.

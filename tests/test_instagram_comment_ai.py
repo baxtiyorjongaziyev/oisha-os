@@ -550,3 +550,23 @@ async def test_older_posts_are_not_scanned_when_ai_is_off(monkeypatch, ig):
     _, asked = older_account(monkeypatch, {"p1": [top("new", 1)]})
     await backfill.backfill_unanswered_comments(FakeDB())
     assert asked == [""]
+
+
+async def test_partly_fetched_post_is_opened_again(monkeypatch, ig):
+    fetch = backfill._fetch_media_comments
+    older_account(monkeypatch, {"p1": [top("old", 30), top("new", 1)]}, pages=2)
+    monkeypatch.setattr(backfill, "_fetch_media_comments", fetch)
+    second_page_status = [500, 200]
+
+    def get(url, params, timeout):
+        if "p1/comments" in url:
+            body = {"data": [top("old", 30)], "paging": {"next": "https://graph/page2"}}
+            return SimpleNamespace(status_code=200, json=lambda: body)
+        return SimpleNamespace(status_code=second_page_status.pop(0), json=lambda: {"data": [top("new", 1)]})
+
+    monkeypatch.setattr(backfill.requests, "get", get)
+    db = FakeDB()
+    await backfill.backfill_unanswered_comments(db)
+    ig.dm.assert_not_called()
+    await backfill.backfill_unanswered_comments(db)
+    assert ig.dm.call_args[0][0] == "new"
