@@ -8,8 +8,10 @@ from typing import Any, Callable, Optional, Tuple
 
 from src.handlers.group_lead_assign import allowed_sales_group_ids
 from src.services.core.crm.phone_hunter.alert_store import (
+    claim_reply_resolution,
     find_lead_by_prompt_msg,
     mark_phone_resolved,
+    release_reply_claim,
 )
 from src.services.core.crm.phone_hunter.amo_binder import bind_phone_to_lead
 from src.services.core.crm.phone_hunter.context_extractor import (
@@ -87,6 +89,12 @@ def _clean_fallback_name(lead_name: str) -> str:
     return clean or "Mijoz"
 
 
+def _default_missing_phone_group_ids() -> set[int]:
+    from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
+
+    return set(allowed_sales_group_ids()) | {SALES_GROUP_ID}
+
+
 async def _process_seller_phone_submission(
     message: Any, *, get_amocrm_client: Callable[[], Any], db: Any
 ) -> None:
@@ -101,22 +109,39 @@ async def _process_seller_phone_submission(
     if not lead_id or not phone:
         return
 
+    claim_state = await claim_reply_resolution(db_pool, int(lead_id))
+    if claim_state == "already_resolved":
+        await message.reply(f"ℹ️ Bitim #{lead_id} uchun telefon raqami allaqachon kiritilgan.", parse_mode=None)
+        return
+    if claim_state == "already_claiming":
+        await message.reply(f"⏳ Bitim #{lead_id} uchun raqam hozir kiritilmoqda.", parse_mode=None)
+        return
+
     actor = getattr(message.from_user, "first_name", None) or "Sotuvchi"
     fallback_title = stored_title
     if not explicit_name and not fallback_title and hasattr(amocrm, "get_lead"):
-        lead_obj = await amocrm.get_lead(int(lead_id))
-        fallback_title = str((lead_obj or {}).get("name") or "")
-    res = await bind_phone_to_lead(
-        amocrm,
-        lead_id=int(lead_id),
-        phone=phone,
-        person_name=explicit_name or _clean_fallback_name(fallback_title),
-        owner_kind=OWNER_SELF,
-        source=f"sotuvchi_kiritdi:{actor}",
-        db=db,
-        db_pool=db_pool,
-    )
+        try:
+            lead_obj = await amocrm.get_lead(int(lead_id))
+            fallback_title = str((lead_obj or {}).get("name") or "")
+        except Exception as exc:
+            logger.debug("[MISSING-PHONE-REPLY] get_lead fallback xato lead=%s: %s", lead_id, type(exc).__name__)
+
+    try:
+        res = await bind_phone_to_lead(
+            amocrm,
+            lead_id=int(lead_id),
+            phone=phone,
+            person_name=explicit_name or _clean_fallback_name(fallback_title),
+            owner_kind=OWNER_SELF,
+            source=f"sotuvchi_kiritdi:{actor}",
+            db=db,
+            db_pool=db_pool,
+        )
+    except Exception:
+        await release_reply_claim(db_pool, int(lead_id))
+        raise
     if not res.ok:
+        await release_reply_claim(db_pool, int(lead_id))
         await message.reply(f"⚠️ Bitim #{lead_id} ga telefon raqamini kiritib boʻlmadi ({res.reason}).", parse_mode=None)
         return
 
@@ -137,7 +162,7 @@ def register_missing_phone_reply_handlers(
     get_amocrm_client: Callable[[], Any],
     is_admin: Callable[[int], bool],
     db: Any = None,
-    group_ids_getter: Callable[[], set[int]] = allowed_sales_group_ids,
+    group_ids_getter: Callable[[], set[int]] = _default_missing_phone_group_ids,
 ) -> None:
     """Register seller reply/phone submission handler before generic check-in/team-DM handlers."""
     msg_router = getattr(dispatcher, "message", None)
