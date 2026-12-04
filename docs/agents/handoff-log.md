@@ -3369,3 +3369,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.github/workflows/labeler.yml`.
 - **Tekshiruv dalili:** actionlint; jonli run shu PR sahifasida.
 - **Qolgan ish:** yoʻq. `pull_request_target` ishlatadigan boshqa workflow qolmadi.
+
+## 2026-12-04 — Claude — labeler shartnoma testi tuzatildi (`fix/labeler-contract-test`)
+- **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
+- **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
+- **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
