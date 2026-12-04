@@ -3519,6 +3519,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
 - **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.
 
+## 2026-12-05 — Claude — Claude Max serverda yoqildi
+- **Bajarilgan ish:** Hetznerga Claude Code 2.1.337 oʻrnatildi, egasi `claude setup-token` ruxsatini berdi, token `.env` ga (600) saqlandi, `CLAUDE_MAX_ENABLED=True`, `oisha.service` qayta ishga tushdi.
+- **Tekshiruv dalili:** serverda `INTERNAL_TEXT_PROVIDERS` bilan jonli soʻrovga `claude_max` 4,8 soniyada javob berdi; restartdan keyin `/readyz` 200, uchala bot servisi `active`.
+- **Qolgan ish:** haqiqiy qoʻngʻiroqni baholash hali kuzatilmagan. Token bir yillik: 2027-yil dekabrgacha `claude setup-token` bilan yangilash kerak. Oʻchirish: `CLAUDE_MAX_ENABLED=False` va restart.
+
 ## 2026-12-05 — Claude — Tayyor lid va «Men olaman» (`feat/ready-lead-claim`)
 - **Qaror (egasi, 2026-12-05):** guruhga lid tayyor holatda chiqadi va kim olishi soʻraladi. Ishxonada boʻlmagan odam ololmaydi. Olgan odam darhol qoʻngʻiroq qiladi; Moizvonki tasdiqlamasa, lid olinmagan hisoblanadi.
 - **Bajarilgan ish:** telefoni bor Instagram lidi `NEW_LEAD` topigiga «Kim oladi?» tugmasi bilan chiqadi, raqam olinguncha yashirin. Faqat bugun ishga kelgan sotuvchi oladi. 5 daqiqa ichida boshlangan chiquvchi qoʻngʻiroq kerak (javobsizi ham hisob); olinganidan 10 daqiqa oʻtib Moizvonkida boʻlmasa, lid qaytadi. Moizvonki ishlamasa hech kimdan qaytarilmaydi. amoCRM masʼuli faqat tasdiqdan keyin yoziladi. Telefonsiz izoh «hali tayyor lid emas» deb chiqadi; xodim unga raqam bilan javob yozsa, tayyor lid boʻladi. amoCRM da mavjud kontakt va sotuv bitimi qayta ishlatiladi.
