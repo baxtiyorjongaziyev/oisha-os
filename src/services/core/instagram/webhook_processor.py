@@ -20,6 +20,12 @@ from src.services.core.instagram.agent_constants import (
     match_comment_keyword_automation as _match_comment_keyword_automation,
 )
 from src.services.core.instagram.backfill import _contains_sensitive_terms
+from src.services.core.instagram.reel_campaigns import (
+    campaign_for_media,
+    campaign_of_media,
+    handle_reel_keyword,
+    with_facts,
+)
 
 logger = structlog.get_logger("InstagramWebhookProcessor")
 
@@ -181,6 +187,37 @@ async def _handle_keyword_flow(
     notify_crm(f"{source} (keyword automation)", commenter_name, commenter_id, comment_text, keyword_template)
 
 
+async def _handle_reel_campaign(
+    media_id: str, comment_id: str, comment_text: str, commenter_id: str, commenter_name: str,
+    access_token: str, db: Optional[Any],
+) -> bool:
+    """True: izoh reel qoidasiga tegishli, boshqa avtojavob yozilmaydi."""
+    try:
+        campaign = await campaign_for_media(media_id, comment_text, access_token)
+    except LookupError as exc:
+        logger.warning("[META] Permalink fetch failed, left for backfill", comment_id=comment_id, error=str(exc))
+        return True
+    if campaign and is_quiet_hours(get_local_now()):
+        return True  # 07:00 dan keyin backfill DM yuboradi
+    return bool(await handle_reel_keyword(
+        campaign, comment_id=comment_id, comment_text=comment_text, commenter_id=commenter_id,
+        commenter_name=commenter_name, access_token=access_token, db=db,
+    ))
+
+
+async def _post_context(media_id: str, access_token: str) -> str:
+    """AI uchun post mazmuni, kampaniya reelida tasdiqlangan faktlar bilan."""
+    if not media_id:
+        return ""
+    from src.services.core.instagram.video_analyzer import analyze_media_content
+    caption = await analyze_media_content(media_id, access_token)
+    try:
+        return with_facts(await campaign_of_media(media_id, access_token), caption)
+    except LookupError as exc:
+        logger.warning("[META] Permalink fetch failed, reply without facts", error=str(exc))
+        return caption
+
+
 async def _handle_comment_event(
     change: dict,
     entry_id: str,
@@ -213,6 +250,9 @@ async def _handle_comment_event(
     if db:
         await db.log_message(user_id_str, f"COMMENT: {comment_text}", is_ai=False)
 
+    media_id = str((value.get("media") or {}).get("id") or "")
+    if await _handle_reel_campaign(media_id, comment_id, comment_text, commenter_id, commenter_name, access_token, db):
+        return
     keyword_template = _match_comment_keyword_automation(comment_text)
     if keyword_template:
         await _handle_keyword_flow(
@@ -221,11 +261,7 @@ async def _handle_comment_event(
         )
         return
 
-    media_id = str((value.get("media") or {}).get("id") or "")
-    post_caption = ""
-    if media_id:
-        from src.services.core.instagram.video_analyzer import analyze_media_content
-        post_caption = await analyze_media_content(media_id, access_token)
+    post_caption = await _post_context(media_id, access_token)
 
     from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
     emoji_mirror = get_mirror_emoji_reply(comment_text)
