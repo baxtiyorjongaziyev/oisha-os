@@ -58,6 +58,8 @@ async def client_dashboard(request: Request):
     user_id = payload.get("sub")
     first_name = payload.get("first_name", "Foydalanuvchi")
     role = payload.get("role", "client")
+    if role == "seller":
+        return RedirectResponse(url="/api/seller-panel/")
 
     capi_btn = (
         '<a href="/api/marketing/capi/console" style="color:#2563eb;background:#eff6ff;'

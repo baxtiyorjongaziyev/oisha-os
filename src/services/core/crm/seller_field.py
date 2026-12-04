@@ -60,6 +60,19 @@ def seller_enum(principal: Principal) -> Optional[int]:
         raise _unmapped()
 
 
+def is_mapped_seller(user_id: int) -> bool:
+    """Telegram orqali kira oladigan sotuvchi: faol jamoa roʼyxatida ham, xaritada ham bor."""
+    from src.services.core.crm.team_roster import get_active_staff
+
+    if not any(m.tg_user_id == int(user_id) and m.role == "seller" for m in get_active_staff()):
+        return False
+    try:
+        seller_enum(Principal(subject=str(user_id), role=Role.SELLER, auth_type="session"))
+    except HTTPException:
+        return False
+    return True
+
+
 def lead_seller_enum(lead: Dict[str, Any]) -> Optional[int]:
     for field in lead.get("custom_fields_values") or []:
         if field.get("field_id") == SELLER_FIELD_ID:

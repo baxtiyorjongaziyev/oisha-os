@@ -143,6 +143,7 @@ _ALLOWED_REDIRECTS = {
     "/api/attendance/app": "/api/attendance/app",
     "/api/attendance/app/admin": "/api/attendance/app/admin",
     "/api/connect/app": "/api/connect/app",
+    "/api/seller-panel/": "/api/seller-panel/",
 }
 
 
@@ -290,6 +291,7 @@ async def telegram_callback(
 ):
     """Handle Telegram OAuth callback."""
     from src.api import auth_service
+    from src.services.core.crm.seller_field import is_mapped_seller
 
     # 1. Verify hash
     bot_token = settings.BOT_TOKEN.get_secret_value()
@@ -321,6 +323,10 @@ async def telegram_callback(
     role = user.get("role", "client") if user else "client"
     if str(id) == str(settings.OWNER_ID):
         role = "owner"
+    elif role not in {"owner", "admin"} and is_mapped_seller(id):
+        role = "seller"
+    elif role == "seller":
+        role = "client"  # bazadagi eski rol jamoa roʼyxatini chetlab oʼtmasin
 
     # Dedicated JWT secret (strictly separate from Telegram bot_token)
     raw_secret = os.environ.get("JWT_SECRET") or getattr(settings, "JWT_SECRET", "")

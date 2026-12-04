@@ -99,6 +99,10 @@ def issue_session_jwt(
         "iat": now,
         "exp": now + max(60, int(ttl_seconds)),
     }
+    if payload["role"] == "seller":
+        # Baʼzi eski /api/* yoʼllarda rol tekshiruvi yoʼq: sotuvchi sessiyasi
+        # faqat oʼz paneliga yetadi.
+        payload["path_prefix"] = "/api/seller-panel"
     return jwt.encode(payload, clean_secret, algorithm="HS256")
 
 

@@ -110,10 +110,14 @@ def issue_tg_otp_code(
     next_url: str = "/api/marketing/capi/console",
 ) -> str:
     """Issue a 10-minute 6-digit OTP code in tg_login_states for browser login."""
-    code = f"{secrets.randbelow(900000) + 100000}"
     now = time.time()
     with _conn() as c:
         c.execute("DELETE FROM tg_login_states WHERE expires_at < ?", (now,))
+        # Faol kod boshqa odamniki boʼlsa ustidan yozilmaydi.
+        while True:
+            code = f"{secrets.randbelow(900000) + 100000}"
+            if not c.execute("SELECT 1 FROM tg_login_states WHERE state = ?", (f"otp_{code}",)).fetchone():
+                break
         c.execute(
             """
             INSERT OR REPLACE INTO tg_login_states
