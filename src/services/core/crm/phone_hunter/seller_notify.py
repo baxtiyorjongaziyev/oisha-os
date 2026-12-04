@@ -12,7 +12,8 @@ from src.services.core.crm.phone_hunter.alert_store import (
     get_alert_row,
     mark_task_created,
     record_seller_prompt,
-    should_remind_seller,
+    release_prompt_slot,
+    try_claim_prompt_slot,
 )
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
 from src.time_utils import is_quiet_hours
@@ -38,8 +39,38 @@ _SELLER_KEY_ALIASES: Dict[str, str] = {
 }
 
 
+def has_populated_seller(lead: Dict[str, Any]) -> bool:
+    """True when `lead` already has any populated seller field or owner/seller tag."""
+    for field_item in lead.get("custom_fields_values") or []:
+        if not isinstance(field_item, dict):
+            continue
+        fid = int(field_item.get("field_id") or 0)
+        fname = str(field_item.get("field_name") or "").strip().lower()
+        if fid == SELLER_FIELD_ID or fname in {"sotuvchi", "menejer", "seller"}:
+            for val in field_item.get("values") or []:
+                if isinstance(val, dict) and (val.get("enum_id") or str(val.get("value") or "").strip()):
+                    return True
+    for tag in _tag_names(lead):
+        low = tag.strip().lower()
+        if low.startswith(("sotuvchi:", "menejer:", "seller:", "rep:")):
+            return True
+    return bool(owners_from_tags(_tag_names(lead)))
+
+
+def _map_seller_token(raw_val: str) -> Optional[str]:
+    low = canonical_name(raw_val).lower()
+    if low in _SELLER_KEY_ALIASES:
+        return _SELLER_KEY_ALIASES[low]
+    from src.services.core.crm.team_roster import find_staff
+
+    staff = find_staff(raw_val)
+    if staff and staff.role in {"seller", "admin"}:
+        return _SELLER_KEY_ALIASES.get(staff.slug, staff.slug)
+    return None
+
+
 async def resolve_deal_seller(lead: Dict[str, Any], db_pool: Any = None) -> Optional[str]:
-    """Return canonical seller key (`rayxona`|`mumtozmaxal`|`shahnoza`) if assigned."""
+    """Return canonical seller key if assigned."""
     for field_item in lead.get("custom_fields_values") or []:
         if not isinstance(field_item, dict):
             continue
@@ -53,12 +84,12 @@ async def resolve_deal_seller(lead: Dict[str, Any], db_pool: Any = None) -> Opti
             enum_id = int(val.get("enum_id") or 0)
             if enum_id in _SELLER_ENUM_TO_KEY:
                 return _SELLER_ENUM_TO_KEY[enum_id]
-            mapped = _SELLER_KEY_ALIASES.get(canonical_name(str(val.get("value") or "")).lower())
+            mapped = _map_seller_token(str(val.get("value") or ""))
             if mapped:
                 return mapped
 
     for owner in owners_from_tags(_tag_names(lead)):
-        mapped = _SELLER_KEY_ALIASES.get(owner.lower())
+        mapped = _map_seller_token(owner)
         if mapped:
             return mapped
 
@@ -69,7 +100,7 @@ async def resolve_deal_seller(lead: Dict[str, Any], db_pool: Any = None) -> Opti
                 [int(lead["id"])],
             )
             if rows and rows[0].get("employee_name"):
-                return _SELLER_KEY_ALIASES.get(canonical_name(str(rows[0]["employee_name"])).lower())
+                return _map_seller_token(str(rows[0]["employee_name"]))
         except Exception:
             pass
     return None
@@ -141,6 +172,45 @@ def _build_missing_phone_prompt_html(
     )
 
 
+async def _persist_prompt_and_task(
+    *,
+    crm: Any,
+    db_pool: Any,
+    lead: Dict[str, Any],
+    alert_key: str,
+    group_id: int,
+    topic_id: Optional[int],
+    msg_id: Any,
+    tg_username: str,
+    seller_name: str,
+    task_created: bool,
+    create_crm_task: bool,
+) -> None:
+    lid = int(lead["id"])
+    try:
+        await record_seller_prompt(
+            db_pool,
+            lead_id=lid,
+            lead_name=str(lead.get("name") or ""),
+            seller_key=alert_key,
+            tg_chat_id=group_id,
+            tg_topic_id=topic_id,
+            prompt_msg_id=int(msg_id) if msg_id else None,
+            tg_username=tg_username,
+            task_created=task_created,
+        )
+    except Exception as exc:
+        logger.warning("[PHONE-HUNTER] prompt saqlanmadi lead=%s: %s", lid, type(exc).__name__)
+    if create_crm_task and not task_created and hasattr(crm, "create_task"):
+        due_ts = int(time.time()) + 4 * 3600
+        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
+        try:
+            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
+                await mark_task_created(db_pool, lid)
+        except Exception as exc:
+            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
+
+
 async def _dispatch_missing_phone_prompt(
     *,
     bot_runtime: Any,
@@ -158,40 +228,36 @@ async def _dispatch_missing_phone_prompt(
     if bot_runtime is None or is_quiet_hours():
         return False
     lid = int(lead["id"])
-    if not await should_remind_seller(db_pool, lid, seller_key=alert_key):
-        return False
-
     existing_row = await get_alert_row(db_pool, lid)
     task_created = bool(existing_row and existing_row.get("task_created"))
+    if not await try_claim_prompt_slot(
+        db_pool, lead_id=lid, lead_name=str(lead.get("name") or ""), seller_key=alert_key,
+        tg_chat_id=group_id, tg_topic_id=topic_id, tg_username=tg_username,
+    ):
+        return False
+
     subdomain = getattr(crm, "subdomain", "") or "jonbranding"
-    lead_url = f"https://{subdomain}.amocrm.ru/leads/detail/{lid}"
     msg_html = _build_missing_phone_prompt_html(
-        lead=lead, lead_url=lead_url, tg_username=tg_username, seller_name=seller_name, handle=handle
-    )
-    sent = await bot_runtime.send_message(
-        group_id, msg_html, parse_mode="html", message_thread_id=topic_id
-    )
-    msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
-    await record_seller_prompt(
-        db_pool,
-        lead_id=lid,
-        lead_name=str(lead.get("name") or ""),
-        seller_key=alert_key,
-        tg_chat_id=group_id,
-        tg_topic_id=topic_id,
-        prompt_msg_id=int(msg_id) if msg_id else None,
+        lead=lead,
+        lead_url=f"https://{subdomain}.amocrm.ru/leads/detail/{lid}",
         tg_username=tg_username,
-        task_created=task_created,
+        seller_name=seller_name,
+        handle=handle,
     )
-    # The prompt is stored first, so a quick reply finds its deal and a task error cannot repeat it.
-    if create_crm_task and not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        try:
-            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
-                await mark_task_created(db_pool, lid)
-        except Exception as exc:
-            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
+    try:
+        sent = await bot_runtime.send_message(
+            group_id, msg_html, parse_mode="html", message_thread_id=topic_id
+        )
+    except Exception:
+        await release_prompt_slot(db_pool, lid)
+        raise
+
+    msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
+    await _persist_prompt_and_task(
+        crm=crm, db_pool=db_pool, lead=lead, alert_key=alert_key, group_id=group_id,
+        topic_id=topic_id, msg_id=msg_id, tg_username=tg_username, seller_name=seller_name,
+        task_created=task_created, create_crm_task=create_crm_task,
+    )
     return True
 
 
