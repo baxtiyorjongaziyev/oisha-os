@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import time
 from typing import Any, Dict, Optional, Tuple
 
@@ -17,6 +18,8 @@ from src.services.core.crm.seller_field import SELLER_FIELD_ID
 from src.time_utils import is_quiet_hours
 
 logger = logging.getLogger("OishaPhoneSellerNotify")
+
+UNASSIGNED_SELLER_KEY = "unassigned"
 
 # Live amoCRM enum IDs for field 1559389 ("Sotuvchi") verified 2026-12-03.
 _SELLER_ENUM_TO_KEY: Dict[int, str] = {
@@ -96,6 +99,102 @@ def _resolve_seller_destination(seller_key: str) -> Tuple[int, Optional[int], st
     return SALES_GROUP_ID, topic_id, display_name, handle
 
 
+def _resolve_general_destination() -> Tuple[int, Optional[int]]:
+    """Return `(sales_group_id, general_topic_id)` for unassigned missing-phone deals."""
+    from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
+
+    raw_topic = os.getenv("MISSING_PHONE_GENERAL_TOPIC_ID", "").strip()
+    if raw_topic.isdigit() and int(raw_topic) > 0:
+        return SALES_GROUP_ID, int(raw_topic)
+    return SALES_GROUP_ID, None
+
+
+def _build_missing_phone_prompt_html(
+    *,
+    lead: Dict[str, Any],
+    lead_url: str,
+    tg_username: str,
+    seller_name: str = "",
+    handle: str = "",
+) -> str:
+    lid = int(lead["id"])
+    if seller_name:
+        header_target = f"{html.escape(seller_name)} ({html.escape(handle)})" if handle else html.escape(seller_name)
+        action_line = (
+            "👉 Mijozdan telefon raqamini aniqlashtirib, <b>shu xabarga reply qilib</b> raqamni "
+            "(<code>+998...</code>) yozib yuboring — Oisha uni avtomatik amoCRM kontaktiga kiritib qoʻyadi."
+        )
+    else:
+        header_target = "<i>Sotuvchi belgilanmagan</i>"
+        action_line = (
+            "👉 Kim gaplashgan boʻlsa, amoCRMʼda sotuvchi belgilang yoki <b>shu xabarga reply qilib</b> "
+            "raqamni (<code>+998...</code>) yozib yuboring — Oisha uni avtomatik kontaktga kiritib qoʻyadi."
+        )
+    tg_line = f"• <b>Telegram:</b> @{html.escape(tg_username.lstrip('@'))}\n" if tg_username else ""
+    lead_title = html.escape(str(lead.get("name") or f"#{lid}"))
+    return (
+        f"📞 <b>Telefon raqami yoʻq sdelka</b> — {header_target}\n\n"
+        f"• <b>Bitim:</b> <a href=\"{html.escape(lead_url)}\">{lead_title}</a> "
+        f"(<code>#{lid}</code>)\n"
+        f"{tg_line}\n"
+        f"{action_line}"
+    )
+
+
+async def _dispatch_missing_phone_prompt(
+    *,
+    bot_runtime: Any,
+    crm: Any,
+    db_pool: Any,
+    lead: Dict[str, Any],
+    alert_key: str,
+    group_id: int,
+    topic_id: Optional[int],
+    tg_username: str,
+    seller_name: str = "",
+    handle: str = "",
+    create_crm_task: bool = False,
+) -> bool:
+    if bot_runtime is None or is_quiet_hours():
+        return False
+    lid = int(lead["id"])
+    if not await should_remind_seller(db_pool, lid, seller_key=alert_key):
+        return False
+
+    existing_row = await get_alert_row(db_pool, lid)
+    task_created = bool(existing_row and existing_row.get("task_created"))
+    subdomain = getattr(crm, "subdomain", "") or "jonbranding"
+    lead_url = f"https://{subdomain}.amocrm.ru/leads/detail/{lid}"
+    msg_html = _build_missing_phone_prompt_html(
+        lead=lead, lead_url=lead_url, tg_username=tg_username, seller_name=seller_name, handle=handle
+    )
+    sent = await bot_runtime.send_message(
+        group_id, msg_html, parse_mode="html", message_thread_id=topic_id
+    )
+    msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
+    await record_seller_prompt(
+        db_pool,
+        lead_id=lid,
+        lead_name=str(lead.get("name") or ""),
+        seller_key=alert_key,
+        tg_chat_id=group_id,
+        tg_topic_id=topic_id,
+        prompt_msg_id=int(msg_id) if msg_id else None,
+        tg_username=tg_username,
+        task_created=task_created,
+    )
+    # The prompt is stored first, so a quick reply finds its deal and a task error cannot repeat it.
+    if create_crm_task and not task_created and hasattr(crm, "create_task"):
+        due_ts = int(time.time()) + 4 * 3600
+        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
+        try:
+            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
+                await mark_task_created(db_pool, lid)
+        except Exception as exc:
+            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
+    return True
+
+
 async def notify_assigned_seller(
     *,
     bot_runtime: Any,
@@ -106,49 +205,40 @@ async def notify_assigned_seller(
     tg_username: str,
 ) -> bool:
     """Alert the assigned seller in her Sales topic to clarify and reply with the client's phone."""
-    if bot_runtime is None or is_quiet_hours():
-        return False
-    lid = int(lead["id"])
-    if not await should_remind_seller(db_pool, lid, seller_key=seller_key):
-        return False
-
-    existing_row = await get_alert_row(db_pool, lid)
-    task_created = bool(existing_row and existing_row.get("task_created"))
     group_id, topic_id, seller_name, handle = _resolve_seller_destination(seller_key)
-    subdomain = getattr(crm, "subdomain", "") or "jonbranding"
-    lead_url = f"https://{subdomain}.amocrm.ru/leads/detail/{lid}"
-    mention = f"{html.escape(seller_name)} ({html.escape(handle)})" if handle else html.escape(seller_name)
-    tg_line = f"• <b>Telegram:</b> @{html.escape(tg_username.lstrip('@'))}\n" if tg_username else ""
-    msg_html = (
-        f"📞 <b>Telefon raqami yoʻq sdelka</b> — {mention}\n\n"
-        f"• <b>Bitim:</b> <a href=\"{html.escape(lead_url)}\">{html.escape(str(lead.get('name') or f'#{lid}'))}</a> "
-        f"(<code>#{lid}</code>)\n"
-        f"{tg_line}\n"
-        "👉 Mijozdan telefon raqamini aniqlashtirib, <b>shu xabarga reply qilib</b> raqamni "
-        "(<code>+998...</code>) yozib yuboring — Oisha uni avtomatik amoCRM kontaktiga kiritib qoʻyadi."
-    )
-    sent = await bot_runtime.send_message(
-        group_id, msg_html, parse_mode="html", message_thread_id=topic_id
-    )
-    msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
-    await record_seller_prompt(
-        db_pool,
-        lead_id=lid,
-        lead_name=str(lead.get("name") or ""),
-        seller_key=seller_key,
-        tg_chat_id=group_id,
-        tg_topic_id=topic_id,
-        prompt_msg_id=int(msg_id) if msg_id else None,
+    return await _dispatch_missing_phone_prompt(
+        bot_runtime=bot_runtime,
+        crm=crm,
+        db_pool=db_pool,
+        lead=lead,
+        alert_key=seller_key,
+        group_id=group_id,
+        topic_id=topic_id,
         tg_username=tg_username,
-        task_created=task_created,
+        seller_name=seller_name,
+        handle=handle,
+        create_crm_task=True,
     )
-    # The prompt is stored first, so a quick reply finds its deal and a task error cannot repeat it.
-    if not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        try:
-            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
-                await mark_task_created(db_pool, lid)
-        except Exception as exc:
-            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
-    return True
+
+
+async def notify_unassigned_missing_phone(
+    *,
+    bot_runtime: Any,
+    crm: Any,
+    db_pool: Any,
+    lead: Dict[str, Any],
+    tg_username: str = "",
+) -> bool:
+    """Alert the Sales group General topic when a phoneless deal has no assigned seller."""
+    group_id, topic_id = _resolve_general_destination()
+    return await _dispatch_missing_phone_prompt(
+        bot_runtime=bot_runtime,
+        crm=crm,
+        db_pool=db_pool,
+        lead=lead,
+        alert_key=UNASSIGNED_SELLER_KEY,
+        group_id=group_id,
+        topic_id=topic_id,
+        tg_username=tg_username,
+        create_crm_task=False,
+    )

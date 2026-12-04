@@ -285,7 +285,7 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
         "status_id": 87609514,
         "_embedded": {"contacts": [], "tags": []},
     }
-    # 2) Anonymous call with internal SIM tag — must NOT attach internal SIM, and no seller -> no prompt
+    # 2) Anonymous call with internal SIM tag — must NOT attach internal SIM; no seller -> alerts General topic
     crm.contacts[60753345] = {"id": 60753345, "name": "Anon", "custom_fields_values": []}
     crm.leads[55041231] = {
         "id": 55041231,
@@ -307,8 +307,9 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
 
     class _FakeBotRuntime:
         async def send_message(self, chat_id: int, text: str, **kwargs: Any):
-            sent_messages.append({"chat_id": chat_id, "text": text, **kwargs})
-            return SimpleNamespace(message_id=4242)
+            msg_id = 4240 + len(sent_messages) + 1
+            sent_messages.append({"chat_id": chat_id, "text": text, "msg_id": msg_id, **kwargs})
+            return SimpleNamespace(message_id=msg_id)
 
     summary1 = await scan_and_enrich_missing_phones(
         crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
@@ -321,11 +322,17 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
     assert (54736051, "+998916617778") in summary1.recovered_leads
     assert crm.contacts[60753345]["custom_fields_values"] == []
     assert summary1.seller_prompts_sent == 1
+    assert summary1.general_prompts_sent == 1
     assert summary2.seller_prompts_sent == 0  # 24h cooldown dedup
-    assert "@behzodisamov" in sent_messages[0]["text"]
-    assert "#55064781" in sent_messages[0]["text"]
+    assert summary2.general_prompts_sent == 0
 
-    stored = await find_lead_by_prompt_msg(pool, sent_messages[0]["chat_id"], 4242)
+    general_msg = next(m for m in sent_messages if m["message_thread_id"] is None)
+    seller_msg = next(m for m in sent_messages if m["message_thread_id"] == 2976)
+    assert "#55041231" in general_msg["text"]
+    assert "@behzodisamov" in seller_msg["text"]
+    assert "#55064781" in seller_msg["text"]
+
+    stored = await find_lead_by_prompt_msg(pool, seller_msg["chat_id"], seller_msg["msg_id"])
     assert stored is not None and stored["lead_id"] == 55064781
 
 
@@ -508,3 +515,92 @@ async def test_pool_commit_turns_rust_panic_into_regular_exception():
     with pytest.raises(RuntimeError, match="database_pool_commit_failed"):
         await pool.commit()
     assert pool._connection is None
+
+
+@pytest.mark.asyncio
+async def test_unassigned_missing_phone_alerts_general_topic_and_escalates_when_claimed(_daytime):
+    crm, pool = FakeAmoCRM(), FakePool()
+    crm.leads = {
+        11: {"id": 11, "name": "DM Lead: Aziz", "status_id": 87609514, "_embedded": {"contacts": [], "tags": [{"name": "tg:@aziz_dev"}]}},
+        12: {"id": 12, "name": "Call to Номер не определен (Answered)", "status_id": 87609514, "_embedded": {"contacts": [], "tags": []}},
+    }
+    runtime = _RecordingRuntime()
+
+    # Cap at 1 per pass, verify General topic (message_thread_id=None) and no orphan CRM task.
+    first = await scan_and_enrich_missing_phones(
+        crm, db_pool=pool, bot_runtime=runtime, max_general_alerts_per_run=1
+    )
+    assert first.general_prompts_sent == 1
+    assert first.seller_prompts_sent == 0
+    assert crm.tasks == []
+    assert len(runtime.sent) == 1
+    assert runtime.sent[0]["chat_id"] == -1003854308552
+    assert runtime.sent[0]["message_thread_id"] is None
+    assert "Sotuvchi belgilanmagan" in runtime.sent[0]["text"]
+
+    # Second pass sends the remaining unassigned deal (#12) without duplicating #11.
+    second = await scan_and_enrich_missing_phones(
+        crm, db_pool=pool, bot_runtime=runtime, max_general_alerts_per_run=5
+    )
+    assert second.general_prompts_sent == 1
+    assert len(runtime.sent) == 2
+
+    # Once a seller claims #11 in amoCRM, she immediately gets reminded in her personal topic.
+    crm.leads[11]["_embedded"]["tags"].append({"name": "sotuvchi:Rayxona"})
+    third = await scan_and_enrich_missing_phones(crm, db_pool=pool, bot_runtime=runtime)
+    assert third.seller_prompts_sent == 1
+    assert third.general_prompts_sent == 0
+    assert runtime.sent[-1]["message_thread_id"] == 2976
+    assert [t["lead_id"] for t in crm.tasks] == [11]
+
+
+@pytest.mark.asyncio
+async def test_general_topic_reply_strips_mention_and_binds_phone():
+    crm, pool = FakeAmoCRM(), FakePool()
+    crm.leads[55064781] = {
+        "id": 55064781,
+        "name": "DM Lead: Behzod",
+        "status_id": 87609514,
+        "_embedded": {"contacts": [], "tags": []},
+    }
+    registered: List[Any] = []
+
+    class _FakeRouter:
+        def register(self, handler: Any, predicate: Any) -> None:
+            registered.append((handler, predicate))
+
+    register_missing_phone_reply_handlers(
+        SimpleNamespace(message=_FakeRouter()),
+        get_amocrm_client=lambda: crm,
+        is_admin=lambda uid: uid == 150074828,
+        group_ids_getter=lambda: {-1003854308552},
+    )
+    handler, predicate = registered[0]
+    replies: List[str] = []
+
+    async def _reply(txt: str, **kwargs: Any) -> None:
+        replies.append(txt)
+
+    prompt_msg = SimpleNamespace(
+        message_id=777,
+        text="📞 Telefon raqami yoʻq sdelka — Sotuvchi belgilanmagan\n• Bitim: DM Lead: Behzod (#55064781)",
+        caption=None,
+    )
+    msg = SimpleNamespace(
+        chat=SimpleNamespace(id=-1003854308552, type="supergroup"),
+        from_user=SimpleNamespace(id=150074828, is_bot=False, first_name="Baxtiyorjon", username="baxtiyorjongaziyev"),
+        text="@RayxonJonbranding +998 90 123 45 67",
+        caption=None,
+        contact=None,
+        reply_to_message=prompt_msg,
+        reply=_reply,
+    )
+    with patch("src.database_pool.db_pool", pool):
+        assert await predicate(msg) is True
+        await handler(msg)
+
+    linked = crm.leads[55064781]["_embedded"]["contacts"]
+    assert len(linked) == 1
+    created = crm.contacts[linked[0]["id"]]
+    assert created["name"] == "Behzod"  # @RayxonJonbranding stripped; fallback clean deal name used
+    assert created["custom_fields_values"][0]["values"][0]["value"] == "+998901234567"
