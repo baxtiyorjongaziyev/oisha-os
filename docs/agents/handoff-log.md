@@ -3259,3 +3259,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Holat:** SJ-02 va SJ-03 `PENDING_CAMPAIGNS` da, reel shortcode yoʻq, hech qaysi postda ishlamaydi. SJ-01 merge va deploydan keyin darhol ishlaydi.
 - **Yoqish:** reel chiqqach `REEL_CAMPAIGNS["<shortcode>"] = PENDING_CAMPAIGNS["SJ-02"]` (alohida PR).
 - **Qolgan ish:** owner ruxsati bilan merge/deploy va jonli sinov. Jonli izoh yoki DM yuborilmagan.
+
+- **2026-12-04 — Claude Code — PR #1237 review tuzatishlari (Instagram «BRAND» qoidalari):**
+  - **Bajarilgan ish:** eng yangi 25 postdan tushib qolgan kampaniya reeli sahifalab topiladi va eslab qolinadi (topilmasa 10 daqiqada bir qidiriladi); izoh mavjud atomar `claim_job_run` bilan olinadi; ochiq javob chiqmasa CRM xabarida yoziladi; webhookdagi oddiy savolga ham post faktlari beriladi.
+  - **O'zgargan fayllar:** `src/services/core/instagram/{backfill,graph_client,reel_campaigns,webhook_processor}.py`, `tests/test_instagram_reel_campaigns.py`.
+  - **Tekshiruv dalili:** PR #1237 tavsifida.
+  - **Qolgan ish:** merge va deploy owner ruxsatini kutadi; jonli izoh/DM sinovi qilinmagan.

@@ -22,7 +22,8 @@ logger = structlog.get_logger("InstagramReelCampaigns")
 _SHORTCODE = re.compile(r"instagram\.com/(?:[\w.]+/)?(?:reel|reels|p)/([\w-]+)")
 _WORD = re.compile(r"(?:\w|[‘’\u0027])+")
 _MAX_DETAILS_CHARS = 60
-_claimed: set[str] = set()
+_CLAIM_JOB = "ig_reel_campaign"
+_permalinks: Dict[str, str] = {}  # media_id -> permalink, oʻzgarmaydi
 
 
 @dataclass(frozen=True)
@@ -172,22 +173,6 @@ def _resolve_db(db: Optional[Any]) -> Optional[Any]:
         return None
 
 
-async def _claim(db: Any, comment_id: str, campaign: ReelCampaign) -> bool:
-    """False: bu izoh allaqachon olingan. Xotira belgisi parallel oqimlarni toʻsadi."""
-    if comment_id in _claimed:
-        return False
-    _claimed.add(comment_id)
-    key = f"ig_reel_campaign:{comment_id}"
-    try:
-        if await db.get_state(key):
-            return False
-        await db.set_state(key, campaign.code)
-    except Exception:
-        _claimed.discard(comment_id)
-        raise
-    return True
-
-
 async def handle_reel_keyword(
     campaign: Optional[ReelCampaign], *, comment_id: str, comment_text: str,
     commenter_id: str, commenter_name: str, access_token: str, db: Optional[Any],
@@ -204,7 +189,7 @@ async def handle_reel_keyword(
         logger.warning("[META] Reel campaign skipped: no database", comment_id=comment_id)
         return "held"
     try:
-        if not await _claim(db, comment_id, campaign):
+        if not await db.claim_job_run(_CLAIM_JOB, comment_id):  # atomar, jarayonlar orasida ham
             return "held"
     except Exception as exc:  # noqa: BLE001 - holat saqlanmasa yubormaymiz, keyingi aylanishda qayta uriniladi
         logger.error("[META] Reel campaign state failed", comment_id=comment_id, error=str(exc))
@@ -218,8 +203,8 @@ async def handle_reel_keyword(
         outcome, ack = "DM YUBORILMADI. Izohga qoʻlda javob bering.", campaign.dm_failed_ack
     else:
         outcome = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
-    if ack:
-        await asyncio.to_thread(reply_to_comment, comment_id, ack, access_token)
+    if ack and not await asyncio.to_thread(reply_to_comment, comment_id, ack, access_token):
+        outcome += "\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering."
     await asyncio.to_thread(
         notify_crm, f"Instagram {campaign.code}", commenter_name, commenter_id, comment_text, outcome,
     )
@@ -228,22 +213,25 @@ async def handle_reel_keyword(
     return "sent" if sent else "failed"
 
 
-async def campaign_for_media(media_id: str, comment_text: str, access_token: str) -> Optional[ReelCampaign]:
-    """Webhook uchun: permalink faqat izoh biror qoidaga mos kelsa soʻraladi.
+async def campaign_of_media(media_id: str, access_token: str) -> Optional[ReelCampaign]:
+    """Media qaysi kampaniya reeli. Permalink olinmasa LookupError."""
+    if media_id not in _permalinks:
+        try:
+            resp = await asyncio.to_thread(
+                requests.get, f"{graph_base()}/{media_id}",
+                params={"fields": "permalink", "access_token": access_token}, timeout=10,
+            )
+            if resp.status_code != 200:
+                raise LookupError(f"HTTP {resp.status_code}")
+            _permalinks[media_id] = resp.json().get("permalink") or ""
+        except (requests.RequestException, ValueError) as exc:
+            raise LookupError(type(exc).__name__) from None  # exc matnida token boʻlishi mumkin
+    return campaign_for_permalink(_permalinks[media_id])
 
-    Permalink olinmasa LookupError: izoh qaysi reelga tegishli ekani nomaʼlum.
-    """
+
+async def campaign_for_media(media_id: str, comment_text: str, access_token: str) -> Optional[ReelCampaign]:
+    """Webhook uchun: permalink faqat izoh biror qoidaga mos kelsa soʻraladi."""
     if not media_id or not any(plan_reply(c, comment_text) for c in REEL_CAMPAIGNS.values()):
         return None
-    try:
-        resp = await asyncio.to_thread(
-            requests.get, f"{graph_base()}/{media_id}",
-            params={"fields": "permalink", "access_token": access_token}, timeout=10,
-        )
-        if resp.status_code == 200:
-            campaign = campaign_for_permalink(resp.json().get("permalink"))
-            return campaign if campaign and plan_reply(campaign, comment_text) else None
-        reason = f"HTTP {resp.status_code}"
-    except (requests.RequestException, ValueError) as exc:
-        reason = type(exc).__name__  # exc matnida token boʻlishi mumkin
-    raise LookupError(reason)
+    campaign = await campaign_of_media(media_id, access_token)
+    return campaign if campaign and plan_reply(campaign, comment_text) else None

@@ -1,7 +1,9 @@
 """SJ-01 reeli: «BRAND» izohi -> bitta DM -> bitta ochiq javob."""
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import aiosqlite
 import pytest
 
 from src.services.core import instagram_agent
@@ -17,11 +19,11 @@ class FakeDB:
         self.state = {}
         self.log_message = AsyncMock()
 
-    async def get_state(self, key, default=None):
-        return self.state.get(key, default)
-
-    async def set_state(self, key, value):
-        self.state[key] = value
+    async def claim_job_run(self, job_name, key):
+        if (job_name, key) in self.state:
+            return False
+        self.state[job_name, key] = True
+        return True
 
 
 @pytest.fixture
@@ -39,7 +41,9 @@ def meta(monkeypatch):
     monkeypatch.setattr(instagram_agent, "notify_crm", mocks.crm)
     monkeypatch.setattr(instagram_agent, "generate_comment_reply", mocks.ai)
     monkeypatch.setattr(backfill, "_REPLY_THROTTLE_SEC", 0)
-    monkeypatch.setattr(reel_campaigns, "_claimed", set())
+    monkeypatch.setattr(reel_campaigns, "_permalinks", {})
+    monkeypatch.setattr(backfill, "_campaign_media", {})
+    monkeypatch.setattr(backfill, "_next_media_search", 0.0)
     return mocks
 
 
@@ -76,7 +80,6 @@ async def test_backfill_sends_dm_then_ack_once(monkeypatch, meta, text):
     meta.dm.assert_called_once_with("c1", SJ01.dm_text, "test-token")
     meta.ack.assert_called_once_with("c1", SJ01.public_ack, "test-token")
 
-    reel_campaigns._claimed.clear()  # jarayon qayta ishga tushdi
     await scan(monkeypatch, text, db=db)
     assert meta.calls == ["dm", "ack"]
     meta.ai.assert_not_awaited()
@@ -113,7 +116,7 @@ async def test_question_on_reel_gets_ai_reply_with_facts(monkeypatch, meta):
 @pytest.mark.asyncio
 async def test_state_failure_sends_nothing_and_retries_later(monkeypatch, meta):
     db = FakeDB()
-    monkeypatch.setattr(db, "set_state", AsyncMock(side_effect=RuntimeError("db down")))
+    monkeypatch.setattr(db, "claim_job_run", AsyncMock(side_effect=RuntimeError("db down")))
     await scan(monkeypatch, "BRAND", db=db)
     assert meta.calls == []
     meta.ai.assert_not_awaited()
@@ -154,7 +157,6 @@ async def test_webhook_shares_state_and_respects_quiet_hours(monkeypatch, meta, 
     payload = {"entry": [{"id": "own", "changes": [{"field": "comments", "value": value}]}]}
     await webhook_processor.process_instagram_webhook(payload, db)
     assert meta.calls == expected
-    reel_campaigns._claimed.clear()  # restartdan keyin ham faqat bazadagi holat toʻsadi
     await scan(monkeypatch, "BRAND", db=db)
     assert meta.calls == ["dm", "ack"]
 
@@ -250,3 +252,79 @@ async def test_question_alerts_team_once_and_sends_nothing(monkeypatch, meta, sj
 def test_new_public_texts_pass_safety_filter(campaign):
     for text in (campaign.public_ack, campaign.details_ack, campaign.dm_failed_ack):
         assert webhook_processor.is_safe_public_reply(text)
+
+
+def paged_client(monkeypatch, pages):
+    """pages[0] eng yangi sahifa; chaqirilgan cursorlar roʻyxati qaytadi."""
+    asked = []
+
+    def list_media(limit=10, after=""):
+        asked.append(after)
+        n = int(after or 0)
+        paging = {"cursors": {"after": str(n + 1)}}
+        if n + 1 < len(pages):
+            paging["next"] = "https://graph/next"
+        return {"ok": True, "data": pages[n], "paging": paging}
+
+    comment = {"id": "c1", "text": "BRAND", "from": {"id": "u1", "username": "ali"}, "replies": {"data": []}}
+    monkeypatch.setattr(backfill, "InstagramGraphClient", lambda: SimpleNamespace(
+        configured=True, access_token="test-token", instagram_account_id="own", list_media=list_media))
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda mid, _: [comment] if mid == "sj01" else [])
+    return asked
+
+
+@pytest.mark.asyncio
+async def test_campaign_reel_beyond_first_page_is_scanned_and_remembered(monkeypatch, meta):
+    newest, reel = {"id": "new", "permalink": OTHER}, {"id": "sj01", "permalink": REEL, "comments_count": 0}
+    asked = paged_client(monkeypatch, [[newest], [newest], [reel], [newest]])
+    db = FakeDB()
+    await backfill.backfill_unanswered_comments(db)
+    assert meta.calls == ["dm", "ack"]
+    assert asked == ["", "1", "2"]
+    await backfill.backfill_unanswered_comments(db)
+    assert asked == ["", "1", "2", ""]
+    assert meta.calls == ["dm", "ack"]
+
+
+@pytest.mark.asyncio
+async def test_missing_campaign_reel_is_not_searched_every_scan(monkeypatch, meta):
+    asked = paged_client(monkeypatch, [[{"id": "a", "permalink": OTHER}], [{"id": "b", "permalink": OTHER}]])
+    await backfill.backfill_unanswered_comments(FakeDB())
+    await backfill.backfill_unanswered_comments(FakeDB())
+    assert asked == ["", "1", ""]
+
+
+@pytest.mark.asyncio
+async def test_failed_public_ack_alerts_team(monkeypatch, meta):
+    meta.ack.side_effect = None
+    meta.ack.return_value = False
+    await scan(monkeypatch, "BRAND", db=FakeDB())
+    meta.dm.assert_called_once()
+    assert "OCHIQ JAVOB CHIQMADI" in meta.crm.call_args[0][4]
+
+
+@pytest.mark.asyncio
+async def test_claim_is_atomic_between_connections(tmp_path, meta):
+    from src.db.repositories.reports import ReportsRepository
+    async with aiosqlite.connect(tmp_path / "t.db") as one, aiosqlite.connect(tmp_path / "t.db") as two:
+        repos = [ReportsRepository(None), ReportsRepository(None)]
+        for repo, conn in zip(repos, (one, two)):
+            repo.set_connection_factory(AsyncMock(return_value=conn))
+        await repos[0].init_tables()
+        results = await asyncio.gather(*(reel_campaigns.handle_reel_keyword(
+            SJ01, comment_id="c1", comment_text="BRAND", commenter_id="u1", commenter_name="ali",
+            access_token="test-token", db=repo) for repo in repos))
+    assert sorted(results) == ["held", "sent"]
+    assert meta.calls == ["dm", "ack"]
+
+
+@pytest.mark.asyncio
+async def test_webhook_question_gets_facts(monkeypatch, meta):
+    from src.services.core.instagram import video_analyzer
+    resp = MagicMock(status_code=200)
+    resp.json.return_value = {"permalink": REEL}
+    monkeypatch.setattr(reel_campaigns.requests, "get", lambda *a, **k: resp)
+    monkeypatch.setattr(video_analyzer, "analyze_media_content", AsyncMock(return_value="Matn"))
+    assert await webhook_processor._post_context("m", "test-token") == f"{SJ01.facts}\n\nMatn"
+    resp.json.return_value = {"permalink": OTHER}
+    assert await webhook_processor._post_context("m2", "test-token") == "Matn"

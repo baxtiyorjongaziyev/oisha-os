@@ -129,12 +129,12 @@ class InstagramGraphClient:
             params={"fields": self.PROFILE_FIELDS},
         )
 
-    def list_media(self, limit: int = 10) -> Dict[str, Any]:
-        """Return recent media for the connected account, newest first."""
+    def list_media(self, limit: int = 10, after: str = "") -> Dict[str, Any]:
+        """Return media newest first; `after` is the cursor of the previous page."""
         safe_limit = max(1, min(int(limit), 25))
         return self._get_json(
             f"{self.instagram_account_id}/media",
-            params={"fields": self.MEDIA_FIELDS, "limit": safe_limit},
+            params={"fields": self.MEDIA_FIELDS, "limit": safe_limit, **({"after": after} if after else {})},
         )
 
     def get_account_insights(self) -> Dict[str, Any]:

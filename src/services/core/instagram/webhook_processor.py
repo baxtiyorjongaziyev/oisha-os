@@ -20,7 +20,12 @@ from src.services.core.instagram.agent_constants import (
     match_comment_keyword_automation as _match_comment_keyword_automation,
 )
 from src.services.core.instagram.backfill import _contains_sensitive_terms
-from src.services.core.instagram.reel_campaigns import campaign_for_media, handle_reel_keyword
+from src.services.core.instagram.reel_campaigns import (
+    campaign_for_media,
+    campaign_of_media,
+    handle_reel_keyword,
+    with_facts,
+)
 
 logger = structlog.get_logger("InstagramWebhookProcessor")
 
@@ -200,6 +205,19 @@ async def _handle_reel_campaign(
     ))
 
 
+async def _post_context(media_id: str, access_token: str) -> str:
+    """AI uchun post mazmuni, kampaniya reelida tasdiqlangan faktlar bilan."""
+    if not media_id:
+        return ""
+    from src.services.core.instagram.video_analyzer import analyze_media_content
+    caption = await analyze_media_content(media_id, access_token)
+    try:
+        return with_facts(await campaign_of_media(media_id, access_token), caption)
+    except LookupError as exc:
+        logger.warning("[META] Permalink fetch failed, reply without facts", error=str(exc))
+        return caption
+
+
 async def _handle_comment_event(
     change: dict,
     entry_id: str,
@@ -243,10 +261,7 @@ async def _handle_comment_event(
         )
         return
 
-    post_caption = ""
-    if media_id:
-        from src.services.core.instagram.video_analyzer import analyze_media_content
-        post_caption = await analyze_media_content(media_id, access_token)
+    post_caption = await _post_context(media_id, access_token)
 
     from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
     emoji_mirror = get_mirror_emoji_reply(comment_text)
