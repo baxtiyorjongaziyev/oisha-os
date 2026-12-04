@@ -337,12 +337,10 @@ def send_telegram(bot_token: str, chat_id: str, text: str, topic_id: Optional[st
 # ---------------------------------------------------------------- main
 
 def _day_bounds(day: Optional[str]) -> tuple[datetime, datetime]:
-    if day == "today":
-        start = datetime.now(TASHKENT).replace(hour=0, minute=0, second=0, microsecond=0)
-    elif day:
+    if day and day != "today":
         start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=TASHKENT)
     else:
-        start = (datetime.now(TASHKENT) - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = (datetime.now(TASHKENT) - timedelta(days=0 if day else 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return start, start + timedelta(days=1)
 
 

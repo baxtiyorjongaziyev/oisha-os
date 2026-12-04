@@ -172,7 +172,8 @@ def test_send_telegram_retries_on_502():
 
 
 def test_day_bounds_accepts_today():
+    before = rpt.datetime.now(rpt.TASHKENT).date()
     start, end = rpt._day_bounds("today")
-    assert start.date() == rpt.datetime.now(rpt.TASHKENT).date()
+    assert before <= start.date() <= rpt.datetime.now(rpt.TASHKENT).date()
     assert (start.hour, start.minute) == (0, 0)
     assert end - start == rpt.timedelta(days=1)

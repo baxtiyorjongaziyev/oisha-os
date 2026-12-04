@@ -2,6 +2,7 @@ import time
 import requests  # type: ignore
 from typing import Optional, Dict, Any
 from functools import wraps
+from urllib.parse import urlsplit
 
 import structlog
 
@@ -57,6 +58,19 @@ def _plain_secret(value: Any) -> Any:
     return getter() if callable(getter) else value
 
 
+_AMOCRM_DOMAINS = ("amocrm.ru", "amocrm.com", "kommo.com")
+
+
+def _trusted_amocrm_url(url: str) -> str:
+    """Return the URL only if the bearer token may be sent to its host."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not any(
+        host == domain or host.endswith(f".{domain}") for domain in _AMOCRM_DOMAINS
+    ):
+        raise ValueError(f"Untrusted amoCRM file host: {host}")
+    return url
+
 
 class AmoCRMFilesReportsMixin:
     def download_file(self, file_uuid: str) -> Optional[bytes]:
@@ -72,16 +86,17 @@ class AmoCRMFilesReportsMixin:
                 params={"with": "drive_url"}, headers=headers, timeout=30,
             )
             account.raise_for_status()
-            drive_url = account.json()["drive_url"].rstrip("/")
+            drive_url = _trusted_amocrm_url(account.json()["drive_url"]).rstrip("/")
             meta = requests.get(
                 f"{drive_url}/v1.0/files/{file_uuid}", headers=headers, timeout=30
             )
             if meta.status_code != 404:
                 meta.raise_for_status()
-                link = meta.json()["_links"]["download"]["href"]
+                link = _trusted_amocrm_url(meta.json()["_links"]["download"]["href"])
                 content = requests.get(link, headers=headers, timeout=120)
-                content.raise_for_status()
-                return content.content
+                if content.status_code != 404:
+                    content.raise_for_status()
+                    return content.content
         except Exception as e:
             logger.error(f"[AMOCRM DOWNLOAD EXCEPTION] {e}")
             return None

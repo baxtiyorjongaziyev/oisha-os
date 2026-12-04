@@ -137,20 +137,27 @@ class SafeCRMDriveAutomation:
         return CopyRecord(lead_id, note_id, file_uuid, file_id, url, digest, len(data))
 
     async def stage_lead(self, lead_id: int) -> dict[str, int]:
-        """Copy deal files. Deals without files get no folder and no CRM note."""
+        """Copy deal files. Deals without files get no folder and no CRM note.
+
+        ``skipped`` files already have a Drive copy; ``missing`` ones no longer
+        exist in amoCRM and were never copied.
+        """
         notes = await self.amo.get_lead_notes(lead_id)
         if getattr(self.amo, "last_error", None):
             raise RuntimeError("CRM notes unavailable for file staging")
-        result = {"copied": 0, "skipped": 0, "errors": 0}
+        result = {"copied": 0, "skipped": 0, "missing": 0, "errors": 0}
         for n in notes:
             if n.get("note_type") not in FILE_NOTE_TYPES:
+                continue
+            if not (n.get("params") or {}).get("file_uuid"):
+                result["missing"] += 1
                 continue
             try:
                 copied = await self.stage_file(lead_id, n)
                 result["copied" if copied else "skipped"] += 1
             except FileNotFoundError:
                 log.warning("File already gone from amoCRM: lead=%s note=%s", lead_id, n.get("id"))
-                result["skipped"] += 1
+                result["missing"] += 1
             except Exception:
                 log.exception("CRM->Drive stage failed for lead=%s note=%s", lead_id, n.get("id"))
                 result["errors"] += 1

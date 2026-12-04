@@ -186,7 +186,7 @@ async def main() -> None:
     amo = AmoCRMSync()
     automation = SafeCRMDriveAutomation(amo, drive, root)
     stats = {"scanned": 0, "folders": 0, "files_found": 0,
-             "copied": 0, "skipped": 0, "errors": 0}
+             "copied": 0, "skipped": 0, "missing": 0, "errors": 0}
 
     async def process(lead: dict) -> None:
         identifier = int(lead["id"])
@@ -206,7 +206,7 @@ async def main() -> None:
                 stats["folders"] += 1
                 return
             result = await automation.stage_lead(identifier)
-            for key in ("copied", "skipped", "errors"):
+            for key in ("copied", "skipped", "missing", "errors"):
                 stats[key] += result[key]
             stats["files_found"] += sum(result.values())
             stats["folders"] += bool(result["copied"] or result["skipped"])
@@ -246,6 +246,7 @@ async def main() -> None:
         f"Fayllar koʼrilgan: {stats['files_found']}\n"
         f"Nusxalangan: {stats['copied']}\n"
         f"Oldin ishlangan: {stats['skipped']}\n"
+        f"amoCRM da fayl yoʻq: {stats['missing']}\n"
         f"Xatolar: {stats['errors']}\n"
         "Original CRM fayllari oʼchirilmadi."
     )

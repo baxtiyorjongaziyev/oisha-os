@@ -3339,7 +3339,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
 - **Oʻzgargan fayllar:** `scripts/{daily_sales_calls_report,safe_crm_drive_sync}.py`, `src/services/core/crm/safe_drive_automation.py`, `src/services/core/crm/amocrm/files_reports.py`, testlar.
-- **Tekshiruv dalillari:** PR tavsifida. Sotuvchi sinxroni sinov rejimida 3013 bitimda xatosiz oʻtdi.
+- **Tekshiruv dalillari:** PR tavsifida. Sotuvchi sinxroni: 2026-12-04 da serverda `/home/deploy/oisha-seller-sync.py` sinov rejimida (yozmasdan) barcha bitimlar boʻyicha yurgizildi, skript chiqishi: 3013 bitim koʻrildi, 0 nomzod, 3 `existing_conflict` (tegilmadi).
 - **Qolgan ish:** deploydan keyin Drive nusxalash va 19:30 hisobotini jonli tasdiqlash. `oisha-seller-sync.py` repoda emas, faqat serverda.
 
 ## 2026-12-04 — Claude — `REPO_ADMIN_PAT` ruxsati berildi (PR #1231 davomi)
