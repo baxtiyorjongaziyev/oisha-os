@@ -3452,3 +3452,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/team_pulse.py`, `src/handlers/jamoa_hamroh.py`, `src/services/core/checkin_composer.py`, `tests/test_team_pulse.py`.
 - **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
 - **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
+
+## 2026-12-05 — Claude — «BRAND» avtojavobi barcha reellarda (`feat/all-reels-leadgen`)
+- **Qaror (egasi, 2026-12-05):** barcha reels lid yigʻsin.
+- **Bajarilgan ish:** 10 ta Trial reel (T01-T10) SJ-01, SJ-02, SJ-03 matnlariga ulandi. Roʻyxatda yoʻq har qanday reelda «BRAND» izohi SJ-01 DM matnini oladi; oddiy postlar va boshqa izohlar oldingidek. Skaner bitta kampaniyaning bir nechta reelini koʻradi (kesh shortcode boʻyicha).
+- **Fayllar:** `src/services/core/instagram/{reel_campaigns,backfill}.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Cheklov:** skaner eng yangi 25 ta post va roʻyxatdagi reellarni koʻradi; undan eski, roʻyxatda yoʻq reellar faqat webhook kelsa ishlaydi. Meta 7 kundan eski izohga DM yubormaydi.
+- **Qolgan ish:** deploydan keyin Trial reelda jonli «BRAND» sinovi.
