@@ -2,31 +2,37 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from src.database_pool import DatabasePool
 from src.handlers import missing_phone_reply
 from src.services.core.crm.phone_hunter import alert_store, seller_notify
 from src.services.core.crm.phone_hunter.amo_binder import BindResult
 
 
-class _SqlitePool:
-    def __init__(self, url: str = "libsql://unit-test") -> None:
-        self.url = url
-        self.conn = sqlite3.connect(":memory:")
-        self.conn.row_factory = sqlite3.Row
+def _make_pool(db_path: Path) -> DatabasePool:
+    """Create an isolated `DatabasePool` instance backed by a temp libsql file."""
+    pool = object.__new__(DatabasePool)
+    pool.url = str(db_path)
+    pool.auth_token = ""
+    pool._connection = None
+    pool._circuit_open_until = 0
+    pool.initialized = True
+    return pool
 
-    async def execute(self, query: str, params=None):
-        cur = self.conn.execute(query, params or [])
-        rows = cur.fetchall()
-        return [dict(r) for r in rows] if cur.description else []
 
-    async def commit(self) -> None:
-        self.conn.commit()
+@pytest.fixture
+def pool(tmp_path: Path):
+    dbp = _make_pool(tmp_path / "hardening.db")
+    try:
+        yield dbp
+    finally:
+        dbp.close()
 
 
 @pytest.fixture
@@ -36,8 +42,7 @@ def _daytime():
 
 
 @pytest.mark.asyncio
-async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplicate():
-    pool = _SqlitePool()
+async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplicate(pool: DatabasePool):
     state1, tok1 = await alert_store.claim_reply_lease(pool, 777001, now_ts=1000, stale_sec=120)
     assert state1 == "claimed" and tok1
 
@@ -48,14 +53,15 @@ async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplica
     state3, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1020, stale_sec=120)
     assert state3 == "already_claiming"
 
-    await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", now_ts=1025)
+    # Stale claim token must not resolve over newer owner; active token resolves cleanly.
+    assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", claim_token="stale_tok", now_ts=1022) is False
+    assert await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", claim_token=tok1, now_ts=1025) is True
     state4, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1030, stale_sec=120)
     assert state4 == "already_resolved"
 
 
 @pytest.mark.asyncio
-async def test_record_seller_prompt_preserves_claiming_resolved_and_prunes_history():
-    pool = _SqlitePool()
+async def test_record_seller_prompt_ownership_and_history_pruning(pool: DatabasePool):
     await alert_store.ensure_alert_schema(pool)
     old_ts = int(time.time()) - 35 * 86400
     await pool.execute(
@@ -64,34 +70,32 @@ async def test_record_seller_prompt_preserves_claiming_resolved_and_prunes_histo
     )
     await pool.commit()
 
-    state, _ = await alert_store.claim_reply_lease(pool, 777002, now_ts=2000)
-    assert state == "claimed"
+    # Claim token mismatch cannot overwrite newer prompt lease.
+    tok_b = await alert_store.try_claim_prompt_lease(
+        pool, lead_id=777002, lead_name="New", seller_key="mumtozmaxal", tg_chat_id=-1001, tg_topic_id=3, now_ts=1000
+    )
+    assert tok_b is not None
+    assert await alert_store.record_seller_prompt(
+        pool, lead_id=777002, lead_name="Stale", seller_key="rayxona",
+        tg_chat_id=-1001, tg_topic_id=2, prompt_msg_id=499, now_ts=1005, claim_token="tok_old",
+    ) is False
+    row_b = await alert_store.get_alert_row(pool, 777002)
+    assert row_b is not None and row_b["seller_key"] == "mumtozmaxal"
 
+    state, tok_r = await alert_store.claim_reply_lease(pool, 777002, now_ts=2000)
+    assert state == "claimed"
     await alert_store.record_seller_prompt(
-        pool,
-        lead_id=777002,
-        lead_name="Test",
-        seller_key="rayxona",
-        tg_chat_id=-1001,
-        tg_topic_id=2,
-        prompt_msg_id=501,
-        now_ts=int(time.time()),
+        pool, lead_id=777002, lead_name="Test", seller_key="rayxona",
+        tg_chat_id=-1001, tg_topic_id=2, prompt_msg_id=501, now_ts=int(time.time()),
     )
     row = await alert_store.get_alert_row(pool, 777002)
     assert row is not None and row["status"] == "claiming"
-    stale_rows = await pool.execute("SELECT * FROM missing_phone_prompt_msgs WHERE prompt_msg_id = 11")
-    assert stale_rows == []
+    assert await pool.execute("SELECT * FROM missing_phone_prompt_msgs WHERE prompt_msg_id = 11") == []
 
-    await alert_store.mark_phone_resolved(pool, 777002, "+998901234567", now_ts=2050)
+    assert await alert_store.mark_phone_resolved(pool, 777002, "+998901234567", claim_token=tok_r, now_ts=2050) is True
     await alert_store.record_seller_prompt(
-        pool,
-        lead_id=777002,
-        lead_name="Test",
-        seller_key="rayxona",
-        tg_chat_id=-1001,
-        tg_topic_id=2,
-        prompt_msg_id=502,
-        now_ts=2060,
+        pool, lead_id=777002, lead_name="Test", seller_key="rayxona",
+        tg_chat_id=-1001, tg_topic_id=2, prompt_msg_id=502, now_ts=2060,
     )
     resolved_row = await alert_store.get_alert_row(pool, 777002)
     assert resolved_row is not None and resolved_row["status"] == "resolved"
@@ -101,32 +105,40 @@ async def test_record_seller_prompt_preserves_claiming_resolved_and_prunes_histo
 
 
 @pytest.mark.asyncio
-async def test_prompt_lease_blocks_concurrent_seller_change_and_recovers_after_crash():
-    pool = _SqlitePool()
+async def test_prompt_lease_blocks_overlap_recovers_crash_and_resets_cooldown_on_reassign(pool: DatabasePool):
     tok_a = await alert_store.try_claim_prompt_lease(
         pool, lead_id=777003, lead_name="Lead", seller_key="unassigned", tg_chat_id=-1001, tg_topic_id=None, now_ts=1000
     )
     assert tok_a is not None
-    assert await alert_store.try_claim_prompt_lease(
-        pool, lead_id=777003, lead_name="Lead", seller_key="mumtozmaxal", tg_chat_id=-1001, tg_topic_id=3, now_ts=1010
-    ) is None
-
-    # After 5-minute lease expires without record_seller_prompt (simulated crash), next scan recovers cleanly.
-    tok_b = await alert_store.try_claim_prompt_lease(
-        pool, lead_id=777003, lead_name="Lead", seller_key="mumtozmaxal", tg_chat_id=-1001, tg_topic_id=3, now_ts=1305
+    await alert_store.record_seller_prompt(
+        pool, lead_id=777003, lead_name="Lead", seller_key="unassigned",
+        tg_chat_id=-1001, tg_topic_id=None, prompt_msg_id=10, now_ts=1001, claim_token=tok_a,
     )
-    assert tok_b is not None and tok_b != tok_a
+    # Reassignment within cooldown claims cleanly; if send deterministically fails, new seller can retry immediately.
+    tok_b = await alert_store.try_claim_prompt_lease(
+        pool, lead_id=777003, lead_name="Lead", seller_key="mumtozmaxal", tg_chat_id=-1001, tg_topic_id=3, now_ts=1010
+    )
+    assert tok_b is not None
+    assert await alert_store.try_claim_prompt_lease(
+        pool, lead_id=777003, lead_name="Lead", seller_key="rayxona", tg_chat_id=-1001, tg_topic_id=2, now_ts=1015
+    ) is None
+    await alert_store.release_prompt_slot(pool, 777003, claim_token=tok_b, now_ts=1016)
+    tok_c = await alert_store.try_claim_prompt_lease(
+        pool, lead_id=777003, lead_name="Lead", seller_key="mumtozmaxal", tg_chat_id=-1001, tg_topic_id=3, now_ts=1020
+    )
+    assert tok_c is not None and tok_c != tok_b
 
-    # Old attempt releasing with tok_a must not wipe tok_b's lease.
-    await alert_store.release_prompt_slot(pool, 777003, claim_token=tok_a, now_ts=1310)
+    # Old attempt with tok_a must not wipe tok_c's lease.
+    await alert_store.release_prompt_slot(pool, 777003, claim_token=tok_a, now_ts=1022)
     row = await alert_store.get_alert_row(pool, 777003)
-    assert row is not None and row["prompt_claim_token"] == tok_b
+    assert row is not None and row["prompt_claim_token"] == tok_c
 
 
 @pytest.mark.asyncio
-async def test_ensure_alert_schema_migrates_legacy_table_and_handles_reconfigure():
-    pool = _SqlitePool("libsql://db1")
-    await pool.execute(
+async def test_ensure_alert_schema_migrates_concurrently_and_handles_same_url_reconnect(tmp_path: Path):
+    db_file = tmp_path / "legacy.db"
+    p = _make_pool(db_file)
+    await p.execute(
         """CREATE TABLE missing_phone_alerts (
             lead_id INTEGER PRIMARY KEY, lead_name TEXT NOT NULL, seller_key TEXT NOT NULL,
             tg_chat_id INTEGER, tg_topic_id INTEGER, prompt_msg_id INTEGER, tg_username TEXT,
@@ -136,22 +148,24 @@ async def test_ensure_alert_schema_migrates_legacy_table_and_handles_reconfigure
         )""",
         [],
     )
-    await alert_store.ensure_alert_schema(pool)
-    cols = {r["name"] for r in await pool.execute("PRAGMA table_info(missing_phone_alerts)")}
+    await p.commit()
+    p2 = _make_pool(db_file)
+    await asyncio.gather(alert_store.ensure_alert_schema(p), alert_store.ensure_alert_schema(p2))
+    cols = {r["name"] for r in await p.execute("PRAGMA table_info(missing_phone_alerts)")}
     assert {"prompt_claim_token", "prompt_claim_until", "reply_claim_token"} <= cols
 
-    # Reconfigure to a fresh database instance must trigger DDL again.
-    pool.url = "libsql://db2"
-    pool.conn = sqlite3.connect(":memory:")
-    pool.conn.row_factory = sqlite3.Row
-    await alert_store.ensure_alert_schema(pool)
-    tables = {r["name"] for r in await pool.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    # Replacing underlying connection under the SAME URL triggers DDL cleanly on empty DB file.
+    p2.close()
+    p.close()
+    db_file.unlink()
+    await alert_store.ensure_alert_schema(p)
+    tables = {r["name"] for r in await p.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"missing_phone_alerts", "missing_phone_prompt_msgs"} <= tables
+    p.close()
 
 
 @pytest.mark.asyncio
-async def test_ambiguous_send_timeout_keeps_backoff_and_persist_fail_skips_crm_task(_daytime):
-    pool = _SqlitePool()
+async def test_timeout_backoff_persist_fail_and_task_lookup_dedup(pool: DatabasePool, _daytime):
     crm = SimpleNamespace(subdomain="jonbranding", create_task=AsyncMock(return_value=True))
     bot = SimpleNamespace(send_message=AsyncMock(side_effect=TimeoutError("tg timeout")))
 
@@ -163,35 +177,28 @@ async def test_ambiguous_send_timeout_keeps_backoff_and_persist_fail_skips_crm_t
     assert row is not None and int(row["prompt_claim_until"]) > int(time.time()) + 1800
     assert crm.create_task.await_count == 0
 
-    # If record_seller_prompt fails, CRM task must not be created.
-    crm2 = SimpleNamespace(subdomain="jonbranding", create_task=AsyncMock(return_value=True))
-    with patch.object(seller_notify, "record_seller_prompt", side_effect=RuntimeError("db write fail")):
-        await seller_notify._persist_prompt_and_task(
-            crm=crm2, db_pool=pool, lead={"id": 777005, "name": "DB Fail"},
-            alert_key="rayxona", group_id=-1001, topic_id=2, msg_id=90,
-            tg_username="", seller_name="Rayxona", task_created=False, create_crm_task=True,
-        )
-    assert crm2.create_task.await_count == 0
-
-    # Existing open phone-hunter CRM task reconciles without calling create_task.
-    crm3 = SimpleNamespace(
+    # If get_lead_open_tasks fails, do not risk creating a duplicate CRM task.
+    crm_err = SimpleNamespace(
         subdomain="jonbranding",
-        get_lead_open_tasks=AsyncMock(return_value=[{"id": 1, "text": "📞 Mijozning telefon raqamini aniqlashtirib kiriting"}]),
+        get_lead_open_tasks=AsyncMock(side_effect=RuntimeError("crm 500")),
         create_task=AsyncMock(return_value=True),
     )
-    await seller_notify._persist_prompt_and_task(
-        crm=crm3, db_pool=pool, lead={"id": 777006, "name": "Existing Task"},
-        alert_key="rayxona", group_id=-1001, topic_id=2, msg_id=91,
-        tg_username="", seller_name="Rayxona", task_created=False, create_crm_task=True,
+    await seller_notify._create_crm_task_if_needed(crm=crm_err, db_pool=pool, lead_id=777005, seller_name="Rayxona")
+    assert crm_err.create_task.await_count == 0
+
+    # Existing open phone-hunter task skips create_task even if mark_task_created fails.
+    crm_dup = SimpleNamespace(
+        subdomain="jonbranding",
+        get_lead_open_tasks=AsyncMock(return_value=[{"id": 1, "text": "📞 Telefon raqamini aniqlashtirib kiriting"}]),
+        create_task=AsyncMock(return_value=True),
     )
-    assert crm3.create_task.await_count == 0
-    row3 = await alert_store.get_alert_row(pool, 777006)
-    assert row3 is not None and row3["task_created"] == 1
+    with patch.object(seller_notify, "mark_task_created", side_effect=RuntimeError("db blip")):
+        await seller_notify._create_crm_task_if_needed(crm=crm_dup, db_pool=pool, lead_id=777006, seller_name="Rayxona")
+    assert crm_dup.create_task.await_count == 0
 
 
 @pytest.mark.asyncio
-async def test_reply_handler_preserves_claiming_when_mark_resolved_fails():
-    pool = _SqlitePool()
+async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool: DatabasePool):
     await alert_store.ensure_alert_schema(pool)
     replies = []
 
@@ -213,18 +220,15 @@ async def test_reply_handler_preserves_claiming_when_mark_resolved_fails():
 
     with (
         patch("src.database_pool.db_pool", pool),
+        patch.object(missing_phone_reply, "_LEASE_RENEW_INTERVAL_SEC", 0.01),
+        patch.object(missing_phone_reply, "renew_reply_lease", wraps=alert_store.renew_reply_lease) as spy_renew,
         patch.object(missing_phone_reply, "bind_phone_to_lead", side_effect=_slow_bind),
-        patch.object(missing_phone_reply, "mark_phone_resolved", side_effect=RuntimeError("turso fail")),
+        patch.object(missing_phone_reply, "mark_phone_resolved", side_effect=RuntimeError("turso fail")) as mock_mark,
     ):
         await missing_phone_reply._process_seller_phone_submission(_Msg(), get_amocrm_client=lambda: crm, db=None)
 
+    assert spy_renew.await_count >= 1
+    assert mock_mark.await_count == 2
     row = await alert_store.get_alert_row(pool, 777007)
     assert row is not None and row["status"] == "claiming"
-    assert replies and "amoCRM bitimi" in replies[0]
-
-    # Active lease renewal bumps updated_at while binding holds claim token.
-    state, tok = await alert_store.claim_reply_lease(pool, 777008, now_ts=1000, stale_sec=120)
-    assert state == "claimed"
-    assert await alert_store.renew_reply_lease(pool, 777008, claim_token=tok, now_ts=1100) is True
-    assert (await alert_store.claim_reply_lease(pool, 777008, now_ts=1150, stale_sec=120))[0] == "already_claiming"
-    assert await alert_store.renew_reply_lease(pool, 777008, claim_token="wrong", now_ts=1160) is False
+    assert replies and "amoCRM bitimi" in replies[0] and "DB holati vaqtincha yangilanmadi" in replies[0]

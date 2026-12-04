@@ -1,6 +1,7 @@
 """Persistent state store for seller missing-phone prompts and resolutions."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -8,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger("OishaPhoneAlertStore")
 
+_SCHEMA_LOCK = asyncio.Lock()
 DEFAULT_REMIND_COOLDOWN_SEC = 24 * 3600
 DEFAULT_PROMPT_LEASE_SEC = 300
 AMBIGUOUS_SEND_BACKOFF_SEC = 3600
@@ -60,29 +62,33 @@ def _schema_sig(db_pool: Any) -> Tuple[Any, int, int]:
 async def ensure_alert_schema(db_pool: Any) -> None:
     if db_pool is None or getattr(db_pool, "_missing_phone_schema_sig", None) == _schema_sig(db_pool):
         return
-    for ddl in _SCHEMA:
-        await db_pool.execute(ddl, [])
-    cols = await db_pool.execute("PRAGMA table_info(missing_phone_alerts)", [])
-    if cols:
-        existing = {str(r.get("name") or "") for r in cols if isinstance(r, dict)}
-        for col_name, alter_sql in _COLUMN_MIGRATIONS:
-            if col_name not in existing:
-                await db_pool.execute(alter_sql, [])
-    await db_pool.commit()
-    try:
-        setattr(db_pool, "_missing_phone_schema_sig", _schema_sig(db_pool))
-    except AttributeError:
-        pass
+    async with _SCHEMA_LOCK:
+        if getattr(db_pool, "_missing_phone_schema_sig", None) == _schema_sig(db_pool):
+            return
+        for ddl in _SCHEMA:
+            await db_pool.execute(ddl, [])
+        cols = await db_pool.execute("PRAGMA table_info(missing_phone_alerts)", [])
+        if cols:
+            existing = {str(r.get("name") or "") for r in cols if isinstance(r, dict)}
+            for col_name, alter_sql in _COLUMN_MIGRATIONS:
+                if col_name not in existing:
+                    try:
+                        await db_pool.execute(alter_sql, [])
+                    except Exception as exc:
+                        if "duplicate column" not in str(exc).lower():
+                            raise
+        await db_pool.commit()
+        try:
+            setattr(db_pool, "_missing_phone_schema_sig", _schema_sig(db_pool))
+        except AttributeError:
+            pass
 
 
 async def get_alert_row(db_pool: Any, lead_id: int) -> Optional[Dict[str, Any]]:
     if db_pool is None:
         return None
     await ensure_alert_schema(db_pool)
-    rows = await db_pool.execute(
-        "SELECT * FROM missing_phone_alerts WHERE lead_id = ?",
-        [int(lead_id)],
-    )
+    rows = await db_pool.execute("SELECT * FROM missing_phone_alerts WHERE lead_id = ?", [int(lead_id)])
     return dict(rows[0]) if rows else None
 
 
@@ -113,44 +119,27 @@ async def try_claim_prompt_lease(
         return token
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
-    cutoff = now - int(cooldown_sec)
-    lease_until = now + int(lease_sec)
-    rows = await db_pool.execute(
-        """INSERT INTO missing_phone_alerts
+    cutoff, lease_until = now - int(cooldown_sec), now + int(lease_sec)
+    sql = """INSERT INTO missing_phone_alerts
         (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
-         tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until,
-         created_at, updated_at)
+         tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, NULL, ?, 0, 'pending', 0, ?, ?, ?, ?)
         ON CONFLICT(lead_id) DO UPDATE SET
-            lead_name = excluded.lead_name,
-            seller_key = excluded.seller_key,
-            tg_chat_id = excluded.tg_chat_id,
-            tg_topic_id = excluded.tg_topic_id,
+            lead_name = excluded.lead_name, seller_key = excluded.seller_key,
+            tg_chat_id = excluded.tg_chat_id, tg_topic_id = excluded.tg_topic_id,
             tg_username = COALESCE(NULLIF(excluded.tg_username, ''), missing_phone_alerts.tg_username),
-            prompt_claim_token = excluded.prompt_claim_token,
-            prompt_claim_until = excluded.prompt_claim_until,
+            reminded_at = CASE WHEN missing_phone_alerts.seller_key != excluded.seller_key
+                THEN 0 ELSE missing_phone_alerts.reminded_at END,
+            prompt_claim_token = excluded.prompt_claim_token, prompt_claim_until = excluded.prompt_claim_until,
             updated_at = excluded.updated_at
-        WHERE missing_phone_alerts.status = 'pending'
-          AND COALESCE(missing_phone_alerts.prompt_claim_until, 0) <= ?
-          AND (
-              missing_phone_alerts.seller_key != excluded.seller_key
-              OR missing_phone_alerts.reminded_at <= ?
-          )
-        RETURNING prompt_claim_token""",
-        [
-            int(lead_id),
-            str(lead_name or ""),
-            seller_key,
-            int(tg_chat_id),
-            int(tg_topic_id) if tg_topic_id is not None else None,
-            str(tg_username or ""),
-            token,
-            lease_until,
-            now,
-            now,
-            now,
-            cutoff,
-        ],
+        WHERE missing_phone_alerts.status = 'pending' AND COALESCE(missing_phone_alerts.prompt_claim_until, 0) <= ?
+          AND (missing_phone_alerts.seller_key != excluded.seller_key
+               OR missing_phone_alerts.reminded_at <= 0 OR missing_phone_alerts.reminded_at <= ?)
+        RETURNING prompt_claim_token"""
+    topic_val = int(tg_topic_id) if tg_topic_id is not None else None
+    rows = await db_pool.execute(
+        sql,
+        [int(lead_id), str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, str(tg_username or ""), token, lease_until, now, now, now, cutoff],
     )
     await db_pool.commit()
     return str(rows[0].get("prompt_claim_token") or token) if rows else None
@@ -229,16 +218,19 @@ async def record_seller_prompt(
     task_created: bool = False,
     now_ts: Optional[int] = None,
     claim_token: str = "",
-) -> None:
+    keep_lease_sec: int = 0,
+) -> bool:
     if db_pool is None:
-        return
+        return True
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
+    keep_token = claim_token if keep_lease_sec > 0 and claim_token else None
+    keep_until = now + int(keep_lease_sec) if keep_lease_sec > 0 else 0
     sql = """INSERT INTO missing_phone_alerts
         (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
          tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until,
          created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, NULL, 0, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
         ON CONFLICT(lead_id) DO UPDATE SET
             lead_name = excluded.lead_name, seller_key = excluded.seller_key,
             tg_chat_id = excluded.tg_chat_id, tg_topic_id = excluded.tg_topic_id,
@@ -248,22 +240,24 @@ async def record_seller_prompt(
             status = CASE WHEN missing_phone_alerts.status IN ('claiming', 'resolved')
                 THEN missing_phone_alerts.status ELSE 'pending' END,
             reminded_at = excluded.reminded_at,
-            prompt_claim_token = CASE WHEN ? = '' OR missing_phone_alerts.prompt_claim_token = ?
-                THEN NULL ELSE missing_phone_alerts.prompt_claim_token END,
-            prompt_claim_until = CASE WHEN ? = '' OR missing_phone_alerts.prompt_claim_token = ?
-                THEN 0 ELSE missing_phone_alerts.prompt_claim_until END,
-            updated_at = excluded.updated_at"""
+            prompt_claim_token = excluded.prompt_claim_token,
+            prompt_claim_until = excluded.prompt_claim_until,
+            updated_at = excluded.updated_at
+        WHERE ? = '' OR missing_phone_alerts.prompt_claim_token IS NULL
+           OR missing_phone_alerts.prompt_claim_token = ?
+        RETURNING lead_id"""
     topic_val = int(tg_topic_id) if tg_topic_id is not None else None
     msg_val = int(prompt_msg_id) if prompt_msg_id is not None else None
     params = [
         int(lead_id), str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, msg_val,
-        str(tg_username or ""), 1 if task_created else 0, now, now, now,
-        claim_token, claim_token, claim_token, claim_token,
+        str(tg_username or ""), 1 if task_created else 0, now, keep_token, keep_until,
+        now, now, claim_token, claim_token,
     ]
-    await db_pool.execute(sql, params)
-    if prompt_msg_id:
+    rows = await db_pool.execute(sql, params)
+    if rows and prompt_msg_id:
         await _save_prompt_msg_map(db_pool, int(tg_chat_id), int(prompt_msg_id), int(lead_id), now)
     await db_pool.commit()
+    return bool(rows) or not bool(claim_token)
 
 
 async def mark_task_created(db_pool: Any, lead_id: int) -> None:
@@ -309,9 +303,7 @@ async def claim_reply_lease(
          tg_username, task_created, status, reminded_at, reply_claim_token, created_at, updated_at)
         VALUES (?, '', 'direct', NULL, NULL, NULL, '', 0, 'claiming', 0, ?, ?, ?)
         ON CONFLICT(lead_id) DO UPDATE SET
-            status = 'claiming',
-            reply_claim_token = excluded.reply_claim_token,
-            updated_at = excluded.updated_at
+            status = 'claiming', reply_claim_token = excluded.reply_claim_token, updated_at = excluded.updated_at
         WHERE missing_phone_alerts.status = 'pending'
            OR (missing_phone_alerts.status = 'claiming' AND missing_phone_alerts.updated_at <= ?)
         RETURNING reply_claim_token""",
@@ -323,9 +315,7 @@ async def claim_reply_lease(
     row = await get_alert_row(db_pool, int(lead_id))
     if row is None:
         return "claimed", token
-    if row.get("status") == "resolved":
-        return "already_resolved", ""
-    return "already_claiming", ""
+    return ("already_resolved", "") if row.get("status") == "resolved" else ("already_claiming", "")
 
 
 async def claim_reply_resolution(
@@ -344,10 +334,7 @@ async def renew_reply_lease(
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
     rows = await db_pool.execute(
-        """UPDATE missing_phone_alerts
-        SET updated_at = ?
-        WHERE lead_id = ? AND status = 'claiming' AND reply_claim_token = ?
-        RETURNING lead_id""",
+        "UPDATE missing_phone_alerts SET updated_at = ? WHERE lead_id = ? AND status = 'claiming' AND reply_claim_token = ? RETURNING lead_id",
         [now, int(lead_id), claim_token],
     )
     await db_pool.commit()
@@ -362,35 +349,32 @@ async def release_reply_claim(
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
     await db_pool.execute(
-        """UPDATE missing_phone_alerts
-        SET status = 'pending', reply_claim_token = NULL, updated_at = ?
-        WHERE lead_id = ? AND status = 'claiming' AND (? = '' OR reply_claim_token = ?)""",
+        "UPDATE missing_phone_alerts SET status = 'pending', reply_claim_token = NULL, updated_at = ? WHERE lead_id = ? AND status = 'claiming' AND (? = '' OR reply_claim_token = ?)",
         [now, int(lead_id), claim_token, claim_token],
     )
     await db_pool.commit()
 
 
 async def mark_phone_resolved(
-    db_pool: Any, lead_id: int, phone: str, *, now_ts: Optional[int] = None
-) -> None:
+    db_pool: Any, lead_id: int, phone: str, *, claim_token: str = "", now_ts: Optional[int] = None
+) -> bool:
     if db_pool is None:
-        return
+        return True
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
-    await db_pool.execute(
+    rows = await db_pool.execute(
         """INSERT INTO missing_phone_alerts
-        (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
-         tg_username, task_created, status, reminded_at, resolved_phone,
-         prompt_claim_token, prompt_claim_until, reply_claim_token, created_at, updated_at)
+        (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id, tg_username, task_created,
+         status, reminded_at, resolved_phone, prompt_claim_token, prompt_claim_until, reply_claim_token, created_at, updated_at)
         VALUES (?, '', 'direct', NULL, NULL, NULL, '', 0, 'resolved', 0, ?, NULL, 0, NULL, ?, ?)
         ON CONFLICT(lead_id) DO UPDATE SET
-            status = 'resolved',
-            resolved_phone = excluded.resolved_phone,
-            prompt_claim_token = NULL,
-            prompt_claim_until = 0,
-            reply_claim_token = NULL,
-            updated_at = excluded.updated_at""",
-        [int(lead_id), str(phone or ""), now, now],
+            status = 'resolved', resolved_phone = excluded.resolved_phone, prompt_claim_token = NULL,
+            prompt_claim_until = 0, reply_claim_token = NULL, updated_at = excluded.updated_at
+        WHERE ? = '' OR missing_phone_alerts.reply_claim_token IS NULL OR missing_phone_alerts.reply_claim_token = ?
+        RETURNING lead_id""",
+        [int(lead_id), str(phone or ""), now, now, claim_token, claim_token],
     )
-    await db_pool.execute("DELETE FROM missing_phone_prompt_msgs WHERE lead_id = ?", [int(lead_id)])
+    if rows:
+        await db_pool.execute("DELETE FROM missing_phone_prompt_msgs WHERE lead_id = ?", [int(lead_id)])
     await db_pool.commit()
+    return bool(rows) or not bool(claim_token)

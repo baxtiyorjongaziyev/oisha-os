@@ -1,6 +1,7 @@
 """Seller assignment resolution and missing-phone Telegram/amoCRM notifications."""
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import os
@@ -173,26 +174,51 @@ def _build_missing_phone_prompt_html(
     )
 
 
+async def _mark_task_created_safe(db_pool: Any, lead_id: int) -> None:
+    try:
+        await mark_task_created(db_pool, lead_id)
+    except Exception as exc:
+        logger.warning("[PHONE-HUNTER] task_created saqlanmadi lead=%s: %s", lead_id, type(exc).__name__)
+
+
+async def _fetch_open_tasks_strict(crm: Any, lead_id: int) -> Any:
+    if hasattr(crm, "_authed_request") and hasattr(crm, "base_url"):
+        import requests
+
+        resp = await crm._authed_request(
+            requests.get,
+            f"{crm.base_url}/api/v4/tasks",
+            params={"filter[is_completed]": 0, "filter[entity_type]": "leads", "filter[entity_id]": int(lead_id)},
+            timeout=25,
+        )
+        if resp is None or getattr(resp, "status_code", 0) != 200:
+            code = getattr(resp, "status_code", "none")
+            raise RuntimeError(f"amocrm_tasks_http_{code}")
+        return resp.json().get("_embedded", {}).get("tasks", [])
+    return await crm.get_lead_open_tasks(lead_id)
+
+
 async def _create_crm_task_if_needed(
     *, crm: Any, db_pool: Any, lead_id: int, seller_name: str
 ) -> None:
-    if hasattr(crm, "get_lead_open_tasks"):
+    if hasattr(crm, "get_lead_open_tasks") or (hasattr(crm, "_authed_request") and hasattr(crm, "base_url")):
         try:
-            open_tasks = await crm.get_lead_open_tasks(lead_id) or []
-            if any(
-                "telefon raqamini aniqlashtirib" in str(t.get("text") or "").lower()
-                for t in open_tasks
-                if isinstance(t, dict)
-            ):
-                await mark_task_created(db_pool, lead_id)
-                return
+            open_tasks = await _fetch_open_tasks_strict(crm, lead_id) or []
         except Exception as exc:
-            logger.debug("[PHONE-HUNTER] open tasks check skipped lead=%s: %s", lead_id, type(exc).__name__)
+            logger.warning("[PHONE-HUNTER] open tasks tekshiruvi xato lead=%s: %s", lead_id, type(exc).__name__)
+            return
+        if any(
+            "telefon raqamini aniqlashtirib" in str(t.get("text") or "").lower()
+            for t in open_tasks
+            if isinstance(t, dict)
+        ):
+            await _mark_task_created_safe(db_pool, lead_id)
+            return
     due_ts = int(time.time()) + 4 * 3600
     t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lead_id})"
     try:
         if await crm.create_task(element_id=lead_id, text=t_text, complete_till=due_ts):
-            await mark_task_created(db_pool, lead_id)
+            await _mark_task_created_safe(db_pool, lead_id)
     except Exception as exc:
         logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lead_id, type(exc).__name__)
 
@@ -213,27 +239,38 @@ async def _persist_prompt_and_task(
     claim_token: str = "",
 ) -> None:
     lid = int(lead["id"])
+    will_create_task = bool(create_crm_task and not task_created and hasattr(crm, "create_task"))
     persisted = False
-    try:
-        await record_seller_prompt(
-            db_pool,
-            lead_id=lid,
-            lead_name=str(lead.get("name") or ""),
-            seller_key=alert_key,
-            tg_chat_id=group_id,
-            tg_topic_id=topic_id,
-            prompt_msg_id=int(msg_id) if msg_id else None,
-            tg_username=tg_username,
-            task_created=task_created,
-            claim_token=claim_token,
-        )
-        persisted = True
-    except Exception as exc:
-        logger.warning("[PHONE-HUNTER] prompt saqlanmadi lead=%s: %s", lid, type(exc).__name__)
-    if persisted and create_crm_task and not task_created and hasattr(crm, "create_task"):
-        await _create_crm_task_if_needed(
-            crm=crm, db_pool=db_pool, lead_id=lid, seller_name=seller_name
-        )
+    for attempt in range(2):
+        try:
+            persisted = await record_seller_prompt(
+                db_pool,
+                lead_id=lid,
+                lead_name=str(lead.get("name") or ""),
+                seller_key=alert_key,
+                tg_chat_id=group_id,
+                tg_topic_id=topic_id,
+                prompt_msg_id=int(msg_id) if msg_id else None,
+                tg_username=tg_username,
+                task_created=task_created,
+                claim_token=claim_token,
+                keep_lease_sec=60 if will_create_task else 0,
+            )
+            break
+        except Exception as exc:
+            logger.warning(
+                "[PHONE-HUNTER] prompt saqlanmadi (urinish %d) lead=%s: %s",
+                attempt + 1, lid, type(exc).__name__,
+            )
+            if attempt == 0:
+                await asyncio.sleep(0.2)
+    if persisted and will_create_task:
+        try:
+            await _create_crm_task_if_needed(
+                crm=crm, db_pool=db_pool, lead_id=lid, seller_name=seller_name
+            )
+        finally:
+            await release_prompt_slot(db_pool, lid, claim_token=claim_token)
 
 
 async def _dispatch_missing_phone_prompt(
