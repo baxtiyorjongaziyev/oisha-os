@@ -3382,3 +3382,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/brain.py`, `src/handlers/jamoa_hamroh.py`, `tests/test_team_pulse.py`.
 - **Tekshiruv:** tegishli testlar 67 passed; `check_uzbek_text.py --staged` toza; serverda faqat oʻqish sinovi: qoʻngʻiroqlar 0.4 s, Airtable 1.4 s (78 ta faol loyiha). Toʻliq toʻplam natijasi PR da.
 - **Qolgan ish:** deploydan keyin jamoa guruhida "Oisha, kim nima qilyapti?" deb sinash; bot Loyihalar guruhida xabarlarni koʻrishi (admin yoki Group Privacy oʻchiq) tekshirilmagan.
+## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
+- **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.

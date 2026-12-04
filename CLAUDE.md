@@ -319,7 +319,7 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
 
 | Provider | Use | Config |
 |----------|-----|--------|
-| Google Gemini (2.5-flash / 2.0-flash / 2.5-flash-lite) | Primary reasoning, vision, calls | `GEMINI_API_KEY`, `GEMINI_*_MODEL` |
+| Google Gemini (`gemini-3.8-flash`; 2.5-flash yopilgan) | Primary reasoning, vision, calls | `GEMINI_API_KEY`, `GEMINI_*_MODEL` |
 | Groq / Cloudflare / Ollama / Cerebras / SambaNova / Together / OpenRouter / NVIDIA / Mistral / HuggingFace | Free-tier router failover | provider `*_API_KEY` |
 | OpenAI / Anthropic / DeepSeek | Paid fallback | `*_API_KEY`, `ENABLE_PAID_AI_FALLBACK` |
 | AWS Bedrock (Claude) | Fallback | AWS credentials |
@@ -328,7 +328,7 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
 
 - New agents should return `tool_registry.ToolResult` for standardised output.
 - Route LLM calls through `free_ai_router` and specify Gemini models explicitly
-  (`gemini-2.5-flash` for speed, larger models for complex reasoning).
+  (`gemini-3.8-flash`; `gemini-2.5-flash` is retired and returns 404).
 - Database writes must go through `database_pool.py` — never open raw connections.
 - Quiet-hours and approval gates must not be bypassed for CRM or Telegram actions.
 - `src/services/debug/`, `src/agents/` internals, and any `src/legacy/` are treated as
@@ -353,4 +353,4 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
 
 ## VS Code: uch agent
 
-Ish boshida `AGENTS.md`, `docs/oisha-prd.md` va `docs/agents/three-agent-workflow.md` ni o'qing. Bir checkoutda bitta implementer yozadi; reviewer va analyst shu fayllarga yozmaydi.
+Ish boshida `AGENTS.md`, `.agents/LESSONS.md` (tasdiqlangan saboqlar), `docs/oisha-prd.md` va `docs/agents/three-agent-workflow.md` ni o'qing. Bir checkoutda bitta implementer yozadi; reviewer va analyst shu fayllarga yozmaydi.
