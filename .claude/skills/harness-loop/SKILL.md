@@ -18,7 +18,7 @@ description: Oisha-OS da har bir kod ishi (feature, fix, refactor) uchun majburi
 ```
 
 ### 0. Sync
-- `git fetch origin main`; `AGENTS.md` dagi `## Locks` va `docs/agents/handoff-log.md` oxirini oʻqing.
+- `git fetch origin main`; `AGENTS.md` dagi `## Locks` va `docs/agents/handoff-log.md` oxirini va `.agents/LESSONS.md` ni oʻqing.
 - **Gate:** kerakli fayllar boshqa agent qulfida emas.
 
 ### 1. Reja
@@ -69,7 +69,7 @@ python scripts/check_uzbek_text.py --base origin/main
 
 ### 9. Handoff
 - `docs/agents/handoff-log.md` oxiriga: nima qilindi, fayllar, dalil, qolgan ish.
-- Takrorlanadigan yangi saboq boʻlsa — tegishli skillni yangilang (`skill-evolution`).
+- Xato sababi topilgan boʻlsa — `python scripts/harness/lessons.py add` bilan dalilini yozing; takrorlanadigan jarayon boʻlsa — tegishli skillni yangilang (`skill-evolution`).
 
 ## Avtomatlashtirilgan qismlar
 

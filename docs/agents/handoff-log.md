@@ -3346,3 +3346,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.claude/skills/` va `.agents/skills/` dagi uch skill, `AGENTS.md`, shu log.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
+
+## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
+- **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 9 tasi ikki dalil bilan `adopted`, 5 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
