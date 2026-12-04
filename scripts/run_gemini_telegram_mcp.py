@@ -44,11 +44,11 @@ GOOGLE_CALLBACKS = {
 
 
 @functools.lru_cache(maxsize=2048)
-def _lookup_key(key):
-    # Keys are high-entropy random tokens / client IDs; a slow salted KDF
-    # keeps them out of the store in plaintext (deterministic for lookups).
-    return hashlib.pbkdf2_hmac(
-        "sha256", key.encode(), b"oisha-gemini-oauth-store", 600000).hex()
+def _lookup_key(salt, key):
+    # Keys are high-entropy random tokens / client IDs; a slow KDF with a
+    # per-store random salt keeps them out of the store in plaintext
+    # (deterministic for lookups).
+    return hashlib.pbkdf2_hmac("sha256", key.encode(), salt, 600000).hex()
 
 
 def valid_callback(uri):
@@ -65,6 +65,9 @@ class OAuthStore:
         with self.db() as conn:
             conn.execute("CREATE TABLE IF NOT EXISTS oauth (kind TEXT, key TEXT, value TEXT, "
                          "expires INTEGER, PRIMARY KEY (kind, key))")
+            conn.execute("CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value BLOB)")
+            conn.execute("INSERT OR IGNORE INTO meta VALUES ('salt', ?)", (secrets.token_bytes(16),))
+            self.salt = bytes(conn.execute("SELECT value FROM meta WHERE name = 'salt'").fetchone()[0])
 
     @contextmanager
     def db(self):
@@ -83,13 +86,13 @@ class OAuthStore:
         now = int(time.time())
         conn.execute("DELETE FROM oauth WHERE expires <= ?", (now,))
         conn.execute("INSERT INTO oauth VALUES (?, ?, ?, ?)",
-                     (kind, _lookup_key(key), json.dumps(value), now + ttl))
+                     (kind, _lookup_key(self.salt, key), json.dumps(value), now + ttl))
 
     def read(self, kind, key, *, consume=False, conn=None):
         if conn is None:
             with self.db() as connection:
                 return self.read(kind, key, consume=consume, conn=connection)
-        args = (kind, _lookup_key(key), int(time.time()))
+        args = (kind, _lookup_key(self.salt, key), int(time.time()))
         if consume:
             row = conn.execute(
                 "DELETE FROM oauth WHERE kind = ? AND key = ? AND expires > ? RETURNING value", args
