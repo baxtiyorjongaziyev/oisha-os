@@ -61,27 +61,25 @@ class DialogSyncMixin:
             f"Intent: {intent}\n"
             f"User: @{getattr(dialog.entity, 'username', 'N/A')}"
         )
-        # A real number has digits; the fallback is "Unknown"/None.
-        has_phone = sum(ch.isdigit() for ch in str(phone or "")) >= 9
         try:
-            # create_lead has no `note` kwarg (it raised TypeError on every call).
-            if has_phone and hasattr(self.amocrm, "ensure_lead"):
-                lead_id = await self.amocrm.ensure_lead(name=name, phone=str(phone), note=note)
-                if not lead_id:
-                    raise RuntimeError("ensure_lead returned no lead id")
-            elif hasattr(self.amocrm, "create_standalone_lead"):
-                # set_crm_synced below keeps this dialog from producing a second deal.
-                lead_id = await self.amocrm.create_standalone_lead(name=name, note=note, tags=["TELEGRAM_DM_LEAD"])
-                if not lead_id:
-                    raise RuntimeError("create_standalone_lead returned no lead id")
-            elif self.message_controller and getattr(self.message_controller, "crm", None):
-                await self.message_controller.crm.sync_lead(
-                    user_id=dialog.id, name=name, phone=phone, note=note
+            from src.database_pool import db_pool
+            from src.services.core.leads.hunter import TELEGRAM_DM, Candidate, HunterWriter
+
+            # amoCRM opens the deal for Telegram DMs itself; Hunter only adds a note.
+            result = await HunterWriter(self.amocrm, db_pool).submit(
+                Candidate(
+                    source=TELEGRAM_DM,
+                    name=name,
+                    phone=str(phone or ""),
+                    username=getattr(dialog.entity, "username", None),
+                    external_id=f"tg:{dialog.id}",
+                    note=note,
                 )
-            else:
-                raise AttributeError("No supported CRM lead creation method found")
+            )
+            if not result.ok:
+                raise RuntimeError(f"hunter {result.state}: {result.error}")
             await self.db.set_crm_synced(dialog.id)
-            logger.info(f"[DM SYNC] AmoCRMga qo'shildi: {dialog.name}")
+            logger.info(f"[DM SYNC] AmoCRM {result.state}: {dialog.name}")
             return True
         except Exception as e:
             logger.error(f"[DM SYNC ERROR] AmoCRM save: {e}")
