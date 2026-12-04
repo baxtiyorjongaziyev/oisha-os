@@ -20,6 +20,7 @@ from src.services.core.instagram.agent_constants import (
     match_comment_keyword_automation as _match_comment_keyword_automation,
 )
 from src.services.core.instagram.backfill import _contains_sensitive_terms
+from src.services.core.instagram.video_automations import handle_webhook_comment
 
 logger = structlog.get_logger("InstagramWebhookProcessor")
 
@@ -213,6 +214,12 @@ async def _handle_comment_event(
     if db:
         await db.log_message(user_id_str, f"COMMENT: {comment_text}", is_ai=False)
 
+    media_id = str((value.get("media") or {}).get("id") or "")
+    if await handle_webhook_comment(
+        media_id, comment_id, comment_text, commenter_id, commenter_name, access_token
+    ):
+        return
+
     keyword_template = _match_comment_keyword_automation(comment_text)
     if keyword_template:
         await _handle_keyword_flow(
@@ -221,7 +228,6 @@ async def _handle_comment_event(
         )
         return
 
-    media_id = str((value.get("media") or {}).get("id") or "")
     post_caption = ""
     if media_id:
         from src.services.core.instagram.video_analyzer import analyze_media_content

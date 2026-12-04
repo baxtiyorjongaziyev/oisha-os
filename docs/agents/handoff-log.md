@@ -3243,3 +3243,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/systematizer/collector.py`, `src/services/core/systematizer/proposal_guard.py`, `src/services/core/systematizer/repetition_advisor.py`, `tests/test_repetition_advisor.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
+
+
+## 2026-12-04 — Claude — Instagram videolari uchun BRAND avtojavobi (`feat/ig-video-keyword-automation`)
+- **Sabab:** «BRAND» izohiga DM ketmas edi: ishlayotgan kalit soʻzlar faqat «narx» va «+», amalda izohlarni koʻrayotgan backfill esa kalit soʻzga qaramay AI javob yozardi.
+- **Bajarilgan ish:** SJ-01, SJ-02, SJ-03 uchun post shortcode boʻyicha alohida qoida. Backfill va webhook bitta `handle_video_comment` dan oʻtadi, izoh `data/ig_video_claims/` da band qilinadi (bir izohga koʻpi bilan bitta DM). Savollar va kalit soʻzsiz koʻp soʻzli izohlar AI ga emas, CRM guruhiga boradi.
+- **Holat:** standart oʻchiq. Yoqish: `IG_VIDEO_AUTOMATIONS="SJ-01=<shortcode>,..."` va restart.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{video_automations,backfill,webhook_processor}.py`, `tests/test_instagram_video_automations.py`, `.env.example`, `.gitignore`.
+- **Tekshiruv:** `pytest tests/test_instagram*.py` — 105 passed. Jonli DM sinovi qilinmagan.
+- **Qolgan ish:** owner ruxsati bilan merge/deploy, SJ-01 reeli backfill roʻyxatida koʻrinishini tekshirish, ikkinchi akkauntdan jonli sinov. Webhook 2026-11-23 dan beri jurnalda iz qoldirmagan.

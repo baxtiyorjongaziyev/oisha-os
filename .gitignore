@@ -166,6 +166,7 @@ data/session_output.txt
 data/verify_result.txt
 data/reports/
 data/job_claims/
+data/ig_video_claims/
 *.png
 
 # Agent skills ship json/txt assets; keep them tracked despite the global rules above

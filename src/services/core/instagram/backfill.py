@@ -12,6 +12,7 @@ from src.services.core.agent_policy import SENSITIVE_NEGOTIATION_WORDS
 from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
+from src.services.core.instagram.video_automations import handle_video_comment, video_for_permalink
 
 logger = structlog.get_logger("InstagramBackfill")
 
@@ -95,6 +96,7 @@ async def backfill_unanswered_comments(
         "skipped_own": 0,
         "skipped_already_replied": 0,
         "skipped_sensitive": 0,
+        "video_automation": 0,
         "errors": 0,
         "dry_run": dry_run,
     }
@@ -111,6 +113,7 @@ async def backfill_unanswered_comments(
             continue
         summary["scanned_media"] += 1
         caption = media.get("caption", "") or ""
+        video = video_for_permalink(media.get("permalink", ""))
 
         comments = await asyncio.to_thread(_fetch_media_comments, media_id, token)
         for comment in comments:
@@ -147,6 +150,12 @@ async def backfill_unanswered_comments(
             if already:
                 summary["skipped"] += 1
                 summary["skipped_already_replied"] += 1
+                continue
+
+            if video and await handle_video_comment(
+                video, comment_id, text, commenter_id, commenter_name, token, dry_run=dry_run
+            ):
+                summary["video_automation"] += 1
                 continue
 
             if dry_run:
