@@ -3243,3 +3243,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/systematizer/collector.py`, `src/services/core/systematizer/proposal_guard.py`, `src/services/core/systematizer/repetition_advisor.py`, `tests/test_repetition_advisor.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
+
+
+## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
+- **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
+- **Bajarilgan ish:** `reel_campaigns.py` reel shortcode boʻyicha qoida saqlaydi. Avval DM, muvaffaqiyatli boʻlsa ochiq javob. Har izohga DM koʻpi bilan bir marta uriniladi (`kv_settings`, kalit `ig_reel_campaign:<comment_id>`); xato boʻlsa CRM guruhiga xabar ketadi. Shu reeldagi oddiy savollar uchun AI kontekstiga post faktlari qoʻshildi. Webhook ham shu qoida va holatdan foydalanadi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{reel_campaigns.py,backfill.py,webhook_processor.py}`, `tests/test_instagram_reel_campaigns.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalillari:** `SKIP_LIVE=1 pytest tests/test_instagram_*.py` — 95 passed; `bandit -ll` Instagram modulida 0 medium/high; CI tanlagan `ruff` qoidalari va `check_uzbek_text.py --staged` toza. Toʻliq test toʻplami PR CI da tekshiriladi.
+- **Qolgan ish:** Merge va deploy uchun owner ruxsati kerak (PR draft, `no-automerge`). Reel Oisha ulangan akkauntning media roʻyxatida borligi tekshirilmagan. Jonli «BRAND» sinovi qilinmagan. DM ga kelgan javobni hozircha odam yozadi.

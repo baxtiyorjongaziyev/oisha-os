@@ -12,6 +12,12 @@ from src.services.core.agent_policy import SENSITIVE_NEGOTIATION_WORDS
 from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
+from src.services.core.instagram.reel_campaigns import (
+    campaign_for_permalink,
+    handle_reel_keyword,
+    matches_keyword,
+    with_facts,
+)
 
 logger = structlog.get_logger("InstagramBackfill")
 
@@ -110,7 +116,8 @@ async def backfill_unanswered_comments(
         if media.get("comments_count") == 0:
             continue
         summary["scanned_media"] += 1
-        caption = media.get("caption", "") or ""
+        campaign = campaign_for_permalink(media.get("permalink"))
+        caption = with_facts(campaign, media.get("caption", "") or "")
 
         comments = await asyncio.to_thread(_fetch_media_comments, media_id, token)
         for comment in comments:
@@ -155,8 +162,16 @@ async def backfill_unanswered_comments(
                     comment_id=comment_id,
                     commenter=commenter_name,
                     text=text[:60],
+                    reel_campaign=campaign.code if campaign and matches_keyword(campaign, text) else "",
                 )
                 summary["answered"] += 1
+                continue
+
+            if await handle_reel_keyword(
+                campaign, comment_id=comment_id, comment_text=text, commenter_id=commenter_id,
+                commenter_name=commenter_name, access_token=token, db=db,
+            ):
+                summary["skipped"] += 1
                 continue
 
             if _contains_sensitive_terms(text):
