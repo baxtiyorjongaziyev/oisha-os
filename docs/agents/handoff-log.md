@@ -3374,3 +3374,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
+## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
+- **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
