@@ -63,12 +63,16 @@ async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplica
 
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", now_ts=1021) is False
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", claim_token="stale_tok", now_ts=1022) is False
-    # After 120s expiry, pending_alert_lead_ids and tokenless scanner recover stale claiming row cleanly.
+    # After 120s expiry, pending_alert_lead_ids, prompt claim, and tokenless scanner recover stale claiming row.
     _, tok_exp = await alert_store.claim_reply_lease(pool, 777010, now_ts=1000, stale_sec=120)
     assert tok_exp
     assert 777010 not in await alert_store.pending_alert_lead_ids(pool, now_ts=1050, stale_sec=120)
     assert 777010 in await alert_store.pending_alert_lead_ids(pool, now_ts=1130, stale_sec=120)
-    assert await alert_store.mark_phone_resolved(pool, 777010, "+998905554433", now_ts=1130, stale_sec=120) is True
+    tok_reprompt = await alert_store.try_claim_prompt_lease(
+        pool, lead_id=777010, lead_name="Stale", seller_key="rayxona", tg_chat_id=-1001, tg_topic_id=2, now_ts=1130, stale_sec=120
+    )
+    assert tok_reprompt is not None
+    assert await alert_store.mark_phone_resolved(pool, 777010, "+998905554433", now_ts=1135, stale_sec=120) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", claim_token=tok1, now_ts=1025) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998909998877", claim_token=tok1, now_ts=1026) is False
     state4, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1030, stale_sec=120)
@@ -256,9 +260,12 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
         renewed_event.set()
         return res
 
+    before_renew: list[int] = []
+
     async def _slow_bind(*_args, **_kwargs):
         await pool.execute("UPDATE missing_phone_alerts SET updated_at = 100 WHERE lead_id = 777008", [])
         await pool.commit()
+        before_renew.append(int(time.time()))
         reset_done.set()
         await asyncio.wait_for(renewed_event.wait(), timeout=2.0)
         after = await alert_store.get_alert_row(pool, 777008)
@@ -276,7 +283,7 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
         await missing_phone_reply._process_seller_phone_submission(_Msg(), get_amocrm_client=lambda: crm, db=None)
 
     assert renew_calls >= 1
-    assert seen_updated and seen_updated[0] > 100
+    assert seen_updated and before_renew[0] <= seen_updated[0] <= int(time.time())
     assert mock_mark.await_count == 2
     row = await alert_store.get_alert_row(pool, 777008)
     assert row is not None and row["status"] == "claiming"

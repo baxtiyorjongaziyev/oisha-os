@@ -107,17 +107,9 @@ async def pending_alert_lead_ids(
 
 
 async def try_claim_prompt_lease(
-    db_pool: Any,
-    *,
-    lead_id: int,
-    lead_name: str,
-    seller_key: str,
-    tg_chat_id: int,
-    tg_topic_id: Optional[int],
-    tg_username: str = "",
-    now_ts: Optional[int] = None,
-    cooldown_sec: int = DEFAULT_REMIND_COOLDOWN_SEC,
-    lease_sec: int = DEFAULT_PROMPT_LEASE_SEC,
+    db_pool: Any, *, lead_id: int, lead_name: str, seller_key: str, tg_chat_id: int,
+    tg_topic_id: Optional[int], tg_username: str = "", now_ts: Optional[int] = None,
+    cooldown_sec: int = DEFAULT_REMIND_COOLDOWN_SEC, lease_sec: int = DEFAULT_PROMPT_LEASE_SEC, stale_sec: int = 120,
 ) -> Optional[str]:
     """Atomically claim a short in-flight lease before sending; returns claim token or None."""
     token = uuid.uuid4().hex[:16]
@@ -125,7 +117,7 @@ async def try_claim_prompt_lease(
         return token
     await ensure_alert_schema(db_pool)
     now = int(now_ts if now_ts is not None else time.time())
-    cutoff, lease_until = now - int(cooldown_sec), now + int(lease_sec)
+    cutoff, lease_until, stale_cutoff = now - int(cooldown_sec), now + int(lease_sec), now - int(stale_sec)
     sql = """INSERT INTO missing_phone_alerts
         (lead_id, lead_name, seller_key, tg_chat_id, tg_topic_id, prompt_msg_id,
          tg_username, task_created, status, reminded_at, prompt_claim_token, prompt_claim_until, created_at, updated_at)
@@ -134,18 +126,21 @@ async def try_claim_prompt_lease(
             lead_name = excluded.lead_name, seller_key = excluded.seller_key,
             tg_chat_id = excluded.tg_chat_id, tg_topic_id = excluded.tg_topic_id,
             tg_username = COALESCE(NULLIF(excluded.tg_username, ''), missing_phone_alerts.tg_username),
+            status = 'pending', reply_claim_token = NULL,
             reminded_at = CASE WHEN missing_phone_alerts.seller_key != excluded.seller_key
                 THEN 0 ELSE missing_phone_alerts.reminded_at END,
             prompt_claim_token = excluded.prompt_claim_token, prompt_claim_until = excluded.prompt_claim_until,
             updated_at = excluded.updated_at
-        WHERE missing_phone_alerts.status = 'pending' AND COALESCE(missing_phone_alerts.prompt_claim_until, 0) <= ?
+        WHERE (missing_phone_alerts.status = 'pending'
+               OR (missing_phone_alerts.status = 'claiming' AND missing_phone_alerts.updated_at <= ?))
+          AND COALESCE(missing_phone_alerts.prompt_claim_until, 0) <= ?
           AND (missing_phone_alerts.seller_key != excluded.seller_key
                OR missing_phone_alerts.reminded_at <= 0 OR missing_phone_alerts.reminded_at <= ?)
         RETURNING prompt_claim_token"""
     topic_val = int(tg_topic_id) if tg_topic_id is not None else None
     rows = await db_pool.execute(
         sql,
-        [int(lead_id), str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, str(tg_username or ""), token, lease_until, now, now, now, cutoff],
+        [int(lead_id), str(lead_name or ""), seller_key, int(tg_chat_id), topic_val, str(tg_username or ""), token, lease_until, now, now, stale_cutoff, now, cutoff],
     )
     await db_pool.commit()
     return str(rows[0].get("prompt_claim_token") or token) if rows else None
