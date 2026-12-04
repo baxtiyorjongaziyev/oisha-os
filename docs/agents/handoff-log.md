@@ -3476,6 +3476,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
 - **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
 
+## 2026-12-05 — Claude — Claude Max obunasi ichki fon ishlariga ulandi (`feat/claude-max-provider`)
+- **Qaror (egasi, 2026-12-05):** ichki AI ishlari `claude setup-token` tokeni bilan Claude Max obunasidan foydalansin. Mijozga javoblar hozirgi modellarda qoladi, chunki Anthropic qoidasi obuna orqali boshqa foydalanuvchilar soʻrovini oʻtkazishni taqiqlaydi.
+- **Bajarilgan ish:** rasmiy `claude -p` ustida `claude_max` provayderi. Ulangan joylar: qoʻngʻiroq baholash, kunlik bilim xulosasi, sotuv maslahati, prompt evolyutsiyasi, takroriy ish tahlili. Xato yoki limitda hozirgi modellarga oʻtadi. Bir vaqtda bitta chaqiruv, kunlik chegara 60, vositalarsiz, toza muhit. `self_learning.py` va `skill_learner.py` ulanmadi: ular shaxsiy yozishmalarni ham oʻqiydi.
+- **Fayllar:** `src/services/utils/claude_max.py`, `free_ai_router.py`, `settings.py`, yuqoridagi chaqiruv joylari, `.env.example`, `tests/test_claude_max.py`.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** `CLAUDE_MAX_ENABLED` standart holatda oʻchiq. Egasi serverdagi `.env` ga tokenni qoʻyadi, keyin yoqib jonli sinash kerak.
 ## 2026-12-05 — Claude Code — Instagram: izoh ostidagi javoblar ham koʻriladi (`feat/ig-thread-replies`)
 - **Sabab:** jonli testda izoh ostiga yozilgan «Brand» javobsiz qoldi: backfill faqat alohida izohlarni koʻrardi.
 - **Bajarilgan ish:** `INSTAGRAM_COMMENT_AI_ENABLED=1` boʻlsa, 7 kungacha boʻlgan javoblar ham tekshiriladi. Faqat lead ga DM ketadi, boshqa suhbatga aralashilmaydi.

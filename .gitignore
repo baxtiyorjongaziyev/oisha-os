@@ -193,6 +193,7 @@ data/crm_privacy_exclusions.json
 data/repetition_proposals.json
 data/observations.jsonl
 data/lessons.jsonl
+data/claude_max_usage.json
 
 # Graphify local runtime & cache (machine-specific; keep .graphify_root tracked)
 graphify-out/cache/

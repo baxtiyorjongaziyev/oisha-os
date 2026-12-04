@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 from src.database import get_db
-from src.services.utils.free_ai_router import FreeAIProviderRouter
+from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS, FreeAIProviderRouter
 from src.settings import settings
 from src.utils.git_sync import push_vault_to_remote
 
@@ -115,6 +115,7 @@ async def _generate_insights(data: str) -> Optional[str]:
             prompt=PROMPT.format(data=data),
             max_tokens=1500,
             temperature=0.3,
+            providers=INTERNAL_TEXT_PROVIDERS,
         )
         content = (result.text or "").strip()
         return content if content else None

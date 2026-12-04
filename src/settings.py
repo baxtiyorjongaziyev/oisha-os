@@ -91,6 +91,11 @@ class AppSettings(BaseSettings):
     ENABLE_VOICE_AGENT: bool = False
     AMOCRM_WEBHOOK_SECRET: Optional[SecretStr] = None
     FREE_AI_PROVIDER_TIMEOUT_SECONDS: int = 45
+    CLAUDE_MAX_ENABLED: bool = False
+    CLAUDE_CODE_OAUTH_TOKEN: Optional[SecretStr] = None
+    CLAUDE_MAX_MODEL: str = "sonnet"
+    CLAUDE_MAX_DAILY_LIMIT: int = 60
+    CLAUDE_MAX_TIMEOUT_SECONDS: int = 180
     ENABLE_PAID_AI_FALLBACK: bool = False
     OPENAI_API_KEY: Optional[SecretStr] = None
     OPENAI_TRANSCRIBE_MODEL: str = "whisper-1"
