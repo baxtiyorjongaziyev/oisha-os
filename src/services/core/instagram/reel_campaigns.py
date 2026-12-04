@@ -46,14 +46,8 @@ REEL_CAMPAIGNS: Dict[str, ReelCampaign] = {
         code="SJ-01",
         first_words=frozenset({"brand", "бранд"}),
         exact_words=frozenset({"brend", "бренд"}),
-        dm_text=(
-            "Assalomu alaykum! Firma ochmasdan brendni patentlash haqidagi video ostida "
-            "«BRAND» deb yozgan ekansiz.\n\n"
-            "Qisqasi: brendni YTT yoki MChJ ochmasdan, oʻz nomingizga roʻyxatdan oʻtkazish "
-            "mumkin. Keyin firma ochsangiz, qayta patentlash shart emas.\n\n"
-            "Sizda brend nomi tanlanganmi yoki hali oʻylayapsizmi?"
-        ),
-        public_ack="Rahmat! Directʼga yozdim, oʻsha yerda davom ettiramiz.",
+        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brend nomi tayyormi yoki hali oʻylayapsizmi?",
+        public_ack="Rahmat! Directʼga yozdim.",
         facts=(
             "Video faktlari: brendni YTT yoki MChJ ochmasdan, jismoniy shaxs sifatida oʻz "
             "nomiga roʻyxatdan oʻtkazish mumkin. Keyin firma ochilsa, qayta patentlash shart "
@@ -73,24 +67,10 @@ PENDING_CAMPAIGNS: Dict[str, ReelCampaign] = {
         code="SJ-02",
         first_words=frozenset({"brand", "бранд", "brend", "бренд"}),
         exact_words=frozenset(),
-        dm_text=(
-            "Assalomu alaykum! Brend nomini tekshirish haqidagi video ostiga yozgan "
-            "izohingiz boʻyicha yozyapman.\n\n"
-            "Expert tekshiruv uchun shularni yuboring:\n\n"
-            "1. Brend nomi. Qanday yozilishi aniq boʻlsin: lotinchami yoki kirillchami.\n"
-            "2. Faoliyat turi. Nima sotasiz yoki qanday xizmat koʻrsatasiz?\n"
-            "3. Logotip, agar tayyor boʻlsa. Boʻlmasa, nomning oʻzi yetarli."
-        ),
-        public_ack="Rahmat, Directʼga yozdim. Nom va faoliyat turini oʻsha yerda yuboring.",
-        details_dm=(
-            "Assalomu alaykum! Izohingizda shunday yozibsiz: «{details}».\n\n"
-            "Expert tekshiruvdan oldin ikki narsani tasdiqlang:\n\n"
-            "1. Brend nomi aynan qanday yoziladi, lotinchami yoki kirillchami? "
-            "Bir harf farq qilsa ham, natija oʻzgarishi mumkin.\n"
-            "2. Faoliyat turi aniq nima?\n\n"
-            "Logotip tayyor boʻlsa, rasmini ham yuboring. Boʻlmasa, nomning oʻzi yetarli."
-        ),
-        details_ack="Rahmat, yozganingizni oldim. Aniqlashtirish uchun Directʼga yozdim.",
+        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Qaysi nomni tekshiramiz?",
+        public_ack="Rahmat! Directʼga yozdim.",
+        details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nom aynan shunday yoziladimi?",
+        details_ack="Rahmat! Directʼga yozdim.",
         dm_failed_ack="Rahmat. Expert tekshiruv uchun nom va faoliyat turini Directʼga yozing.",
         manual_rest=True,
     ),
@@ -98,18 +78,10 @@ PENDING_CAMPAIGNS: Dict[str, ReelCampaign] = {
         code="SJ-03",
         first_words=frozenset({"brand", "бранд"}),
         exact_words=frozenset({"brend", "бренд"}),
-        dm_text=(
-            "Assalomu alaykum! Patent tezligi haqidagi videoga «BRAND» deb yozgan ekansiz.\n\n"
-            "Expert tekshiruvni boshlash uchun brend nomi va sohangizni yozib yuboring. "
-            "Masalan: BONNA, shirinliklar."
-        ),
-        public_ack="Rahmat! Directʼga yozdim, oʻsha yerda davom ettiramiz.",
-        details_dm=(
-            "Assalomu alaykum! Izohingizda «{details}» deb yozibsiz.\n\n"
-            "Expert tekshiruv uchun shu brend nomi va sohani olamiz. "
-            "Toʻgʻrimi yoki tuzatish bormi?"
-        ),
-        details_ack="Rahmat! Directʼga yozdim, oʻsha yerda davom ettiramiz.",
+        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brendingiz nomi nima?",
+        public_ack="Rahmat! Directʼga yozdim.",
+        details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nomi shu, toʻgʻrimi?",
+        details_ack="Rahmat! Directʼga yozdim.",
         min_detail_words=2,
         dm_failed_ack="Rahmat, izohingizni koʻrdim. Menga Directʼda yozing, oʻsha yerda davom ettiramiz.",
         manual_rest=True,
