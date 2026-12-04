@@ -1,7 +1,8 @@
 name: PR Labeler
 
 on:
-  pull_request_target:
+  # GitHub 2026-12-02 dan ochiq repolarda pull_request_target ni bloklaydi.
+  pull_request:
     # synchronize olib tashlandi: har pushda 1 daqiqa Actions kvotasi ketardi.
     types: [opened, reopened, ready_for_review]
 
@@ -15,6 +16,8 @@ concurrency:
 
 jobs:
   label:
+    # Fork PR da token faqat oʻqiydi, yorliq qoʻya olmaydi.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Label changed areas

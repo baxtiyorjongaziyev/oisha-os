@@ -3352,3 +3352,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/api/routes/{oisha_crm_routes,openclaw_gateway,amocrm_integration,chat_widget}.py`, `src/api/routes/ai_analytics_pkg/*`, `src/services/api_server/{oauth,telegram_extension}.py`, `src/services/core/hisobchi_mcp.py`, `docs/security/rbac-matrix.md`, testlar.
 - **Tekshiruv dalili:** `tests/test_protected_route_permissions.py` FastAPI 0.128 va lock versiyalarida (FastAPI 0.165.0, `opentelemetry-api` 1.45.2) oʻtdi; `opentelemetry-api` 1.46.0 bilan ilova `/healthz` da ham yiqiladi; u ruxsatsiz yangi himoyalangan yoʻlda yiqiladi. Toʻliq toʻplam (Windows): 5251 oʻtdi, 12 yiqildi; oʻsha 4 faylda `origin/main` da ham 12 ta yiqiladi (masalan, lokalda `jq` yoʻq).
 - **Qolgan ish:** deploydan oldin prod servis tokenlari scope larini `docs/security/rbac-matrix.md` jadvali bilan solishtirish. Prodga tegilmadi, jonli xabar yuborilmadi.
+
+## 2026-12-04 — Claude — `labeler.yml` tuzatildi (`fix/labeler-pull-request-trigger`)
+- **Sabab:** auto-merge bilan bir xil: GitHub ochiq repolarda `pull_request_target` ni bloklaydi (run 47380298319, `startup_failure`).
+- **Bajarilgan ish:** trigger `pull_request` ga oʻtdi, fork PR lari oʻtkazib yuboriladi.
+- **Oʻzgargan fayllar:** `.github/workflows/labeler.yml`.
+- **Tekshiruv dalili:** actionlint; jonli run shu PR sahifasida.
+- **Qolgan ish:** yoʻq. `pull_request_target` ishlatadigan boshqa workflow qolmadi.
