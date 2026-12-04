@@ -9,11 +9,12 @@ from typing import Any, Dict, Optional, Tuple
 
 from src.services.core.crm.lead_owner_resolver import _tag_names, canonical_name, owners_from_tags
 from src.services.core.crm.phone_hunter.alert_store import (
+    AMBIGUOUS_SEND_BACKOFF_SEC,
     get_alert_row,
     mark_task_created,
     record_seller_prompt,
     release_prompt_slot,
-    try_claim_prompt_slot,
+    try_claim_prompt_lease,
 )
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
 from src.time_utils import is_quiet_hours
@@ -172,6 +173,30 @@ def _build_missing_phone_prompt_html(
     )
 
 
+async def _create_crm_task_if_needed(
+    *, crm: Any, db_pool: Any, lead_id: int, seller_name: str
+) -> None:
+    if hasattr(crm, "get_lead_open_tasks"):
+        try:
+            open_tasks = await crm.get_lead_open_tasks(lead_id) or []
+            if any(
+                "telefon raqamini aniqlashtirib" in str(t.get("text") or "").lower()
+                for t in open_tasks
+                if isinstance(t, dict)
+            ):
+                await mark_task_created(db_pool, lead_id)
+                return
+        except Exception as exc:
+            logger.debug("[PHONE-HUNTER] open tasks check skipped lead=%s: %s", lead_id, type(exc).__name__)
+    due_ts = int(time.time()) + 4 * 3600
+    t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lead_id})"
+    try:
+        if await crm.create_task(element_id=lead_id, text=t_text, complete_till=due_ts):
+            await mark_task_created(db_pool, lead_id)
+    except Exception as exc:
+        logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lead_id, type(exc).__name__)
+
+
 async def _persist_prompt_and_task(
     *,
     crm: Any,
@@ -185,8 +210,10 @@ async def _persist_prompt_and_task(
     seller_name: str,
     task_created: bool,
     create_crm_task: bool,
+    claim_token: str = "",
 ) -> None:
     lid = int(lead["id"])
+    persisted = False
     try:
         await record_seller_prompt(
             db_pool,
@@ -198,17 +225,15 @@ async def _persist_prompt_and_task(
             prompt_msg_id=int(msg_id) if msg_id else None,
             tg_username=tg_username,
             task_created=task_created,
+            claim_token=claim_token,
         )
+        persisted = True
     except Exception as exc:
         logger.warning("[PHONE-HUNTER] prompt saqlanmadi lead=%s: %s", lid, type(exc).__name__)
-    if create_crm_task and not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        try:
-            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
-                await mark_task_created(db_pool, lid)
-        except Exception as exc:
-            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
+    if persisted and create_crm_task and not task_created and hasattr(crm, "create_task"):
+        await _create_crm_task_if_needed(
+            crm=crm, db_pool=db_pool, lead_id=lid, seller_name=seller_name
+        )
 
 
 async def _dispatch_missing_phone_prompt(
@@ -230,10 +255,11 @@ async def _dispatch_missing_phone_prompt(
     lid = int(lead["id"])
     existing_row = await get_alert_row(db_pool, lid)
     task_created = bool(existing_row and existing_row.get("task_created"))
-    if not await try_claim_prompt_slot(
+    claim_token = await try_claim_prompt_lease(
         db_pool, lead_id=lid, lead_name=str(lead.get("name") or ""), seller_key=alert_key,
         tg_chat_id=group_id, tg_topic_id=topic_id, tg_username=tg_username,
-    ):
+    )
+    if not claim_token:
         return False
 
     subdomain = getattr(crm, "subdomain", "") or "jonbranding"
@@ -248,15 +274,21 @@ async def _dispatch_missing_phone_prompt(
         sent = await bot_runtime.send_message(
             group_id, msg_html, parse_mode="html", message_thread_id=topic_id
         )
-    except Exception:
-        await release_prompt_slot(db_pool, lid)
+    except Exception as exc:
+        is_ambiguous = isinstance(exc, (TimeoutError, ConnectionError, OSError))
+        await release_prompt_slot(
+            db_pool,
+            lid,
+            claim_token=str(claim_token),
+            backoff_sec=AMBIGUOUS_SEND_BACKOFF_SEC if is_ambiguous else 0,
+        )
         raise
 
     msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
     await _persist_prompt_and_task(
         crm=crm, db_pool=db_pool, lead=lead, alert_key=alert_key, group_id=group_id,
         topic_id=topic_id, msg_id=msg_id, tg_username=tg_username, seller_name=seller_name,
-        task_created=task_created, create_crm_task=create_crm_task,
+        task_created=task_created, create_crm_task=create_crm_task, claim_token=str(claim_token),
     )
     return True
 
