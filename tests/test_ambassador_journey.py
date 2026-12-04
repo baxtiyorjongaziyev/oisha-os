@@ -121,7 +121,7 @@ async def test_generate_nps_survey_text_gemini_success():
     manager.genai_client.aio.models.generate_content.assert_called_once()
     assert (
         manager.genai_client.aio.models.generate_content.call_args.kwargs["model"]
-        == "gemini-2.5-flash"
+        == "gemini-3.8-flash"
     )
 
 

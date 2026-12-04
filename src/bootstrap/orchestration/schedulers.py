@@ -11,6 +11,7 @@ from typing import Any
 from src.settings import settings
 
 logger = logging.getLogger("OishaBootstrap")
+_BACKGROUND_TASKS: set = set()
 
 
 def start_background_schedulers(bot_runtime: Any) -> None:
@@ -211,6 +212,16 @@ def start_background_schedulers(bot_runtime: Any) -> None:
         start_cockpit_autopilot_scheduler(bot_runtime)
     except ImportError as exc:
         logger.warning("COCKPIT AUTOPILOT scheduler unavailable: %s", exc)
+
+    try:
+        from src.schedulers.missing_phone_scheduler import missing_phone_hunter_loop
+        _phone_hunter_task = asyncio.create_task(
+            missing_phone_hunter_loop(bot_runtime), name="missing_phone_hunter_loop"
+        )
+        _BACKGROUND_TASKS.add(_phone_hunter_task)
+        _phone_hunter_task.add_done_callback(_BACKGROUND_TASKS.discard)
+    except ImportError as exc:
+        logger.warning("[PHONE-HUNTER] scheduler unavailable: %s", exc)
 
     try:
         from src.handlers.metasell_menu import configure_telegram_menu_button

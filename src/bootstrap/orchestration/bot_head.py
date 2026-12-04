@@ -150,9 +150,17 @@ async def init_aiogram_bot_head(
     from src.handlers.airtable_gap_handler import register_airtable_gap_handlers
 
     register_airtable_gap_handlers(dispatcher, db=db)
+    from src.handlers.missing_phone_reply import register_missing_phone_reply_handlers
+
     # Check-in reply'lari Hamroh'dan oldin: aks holda Hamroh ularni oddiy savol deb oladi.
     # Kunlik "eng muhim ish" suhbati: faqat shaxsiy chat va bugun savol ketgan aʼzo.
     register_daily_priority_handlers(dispatcher)
+    register_missing_phone_reply_handlers(
+        dispatcher,
+        get_amocrm_client=_get_amocrm_client,
+        is_admin=access_manager.is_admin,
+        db=db,
+    )
     register_seller_reply_handlers(dispatcher)
     register_team_dm_handlers(
         dispatcher, msg_controller=msg_controller, is_admin=access_manager.is_admin

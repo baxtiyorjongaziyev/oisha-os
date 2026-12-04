@@ -189,6 +189,16 @@ async def process_elite_intake(
                 except Exception as exc:
                     logger.debug("[PHONE] Telethon get_entity xato: %s", exc)
 
+        if not phone and sender:
+            from src.services.core.crm.phone_hunter.dm_hook import recover_phone_from_dm_history
+
+            phone = await recover_phone_from_dm_history(
+                sender_id=sender.id,
+                sender_name=sender_name,
+                db=msg_controller.db,
+                client=getattr(event, "client", None) or bot_client,
+            )
+
         if not phone:
             phone = "Raqam yo'q"
 
@@ -236,7 +246,9 @@ async def process_elite_intake(
         await welcome_manager.send_welcome(event.sender_id)
 
         sync_line = (
-            "✅ AmoCRM-ga saqlandi."
+            "ℹ️ Bitimni amoCRM Telegram integratsiyasi ochadi."
+            if crm_sync.get("state") == "skipped"
+            else "✅ AmoCRM-ga saqlandi."
             if crm_sync.get("success")
             else f"⚠️ CRM sync xato: {crm_sync.get('error', 'nomaʼlum')}"
         )

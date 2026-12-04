@@ -11,6 +11,10 @@ ham yo'qolmaydi). Shaxs `hunter_keys` orqali aniqlanadi: telefon va manba ID
 - Kunlik limit (`HUNTER_DAILY_LIMIT`, default 20) faqat `kind != "inbound"`
   nomzodlarga. Mijozning o'zi yozgan (inbound) lidi hech qachon tashlanmaydi.
 
+- `telegram_dm` hech qachon yangi bitim ochmaydi: amoCRMʼning Telegram integratsiyasi
+  har yozgan mijozni oʻzi "Неразобранное"/yangi bitimga tushiradi. Hunter faqat
+  mavjud aktiv bitimga izoh qoʻshadi, topilmasa `skipped`.
+
 Rejani ko'ring: `docs/agents/hunter-flow-plan.md`.
 """
 from __future__ import annotations
@@ -35,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 INBOUND = "inbound"
 SIGNAL = "signal"
+TELEGRAM_DM = "telegram_dm"
 DEFAULT_DAILY_LIMIT = 20
 STATUS_LOST = 143
 _CLOSED_STATUSES = {STATUS_WON, STATUS_LOST}
@@ -71,9 +76,10 @@ _SCHEMA = [
 ]
 
 # pending: yozilmadi, qayta urinish kerak; sent: yangi bitim; duplicate: aktiv
-# bitimga izoh qo'shildi; limited: kunlik limit; busy: shu shaxs hozir yozilmoqda.
-PENDING, SENT, DUPLICATE, LIMITED, FAILED, BUSY = (
-    "pending", "sent", "duplicate", "limited", "failed", "busy",
+# bitimga izoh qoʻshildi; limited: kunlik limit; busy: shu shaxs hozir yozilmoqda;
+# skipped: Telegram DM, bitimni amoCRM oʻzi ochadi.
+PENDING, SENT, DUPLICATE, LIMITED, FAILED, BUSY, SKIPPED = (
+    "pending", "sent", "duplicate", "limited", "failed", "busy", "skipped",
 )
 
 
@@ -168,24 +174,29 @@ class HunterWriter:
             candidate, keys[0], name, phone, state, lead_id, error, day
         )
 
-        if not (phone or username):
+        is_dm = candidate.source == TELEGRAM_DM
+        if not (phone or username or is_dm):
             await log(FAILED, error="no_contact_channel")
             return WriteResult(False, FAILED, error="no_contact_channel")
 
         known = await self._known_lead(keys)
         if known is not None:
             lead = await self.amocrm.get_lead(known)
-            if lead is None:
+            if lead is None and not is_dm:
                 await log(PENDING, known, "lead_check_failed")
                 return WriteResult(False, PENDING, known, "lead_check_failed")
-            if lead.get("status_id") not in _CLOSED_STATUSES:
+            if lead and lead.get("status_id") not in _CLOSED_STATUSES:
                 return await self._append(candidate, keys, known, log)
-            # Yopilgan bitim: yangi murojaat yangi bitim bo'ladi.
-        elif phone and hasattr(self.amocrm, "find_active_lead_by_phone"):
+            # Yopilgan bitim: yangi murojaat yangi bitim boʻladi (DMʼda uni amoCRM ochadi).
+        if (known is None or is_dm) and phone and hasattr(self.amocrm, "find_active_lead_by_phone"):
             # Hunter'dan oldin ochilgan aktiv bitim (masalan Muzokarada) — "Yangi"ga qaytarilmaydi.
             active = await asyncio.to_thread(self.amocrm.find_active_lead_by_phone, phone)
             if active and active.get("id"):
                 return await self._append(candidate, keys, int(active["id"]), log)
+
+        if is_dm:
+            await log(SKIPPED)
+            return WriteResult(True, SKIPPED)
 
         if candidate.kind != INBOUND and await self._used_today(day) >= daily_limit():
             await log(LIMITED, error="daily_limit")

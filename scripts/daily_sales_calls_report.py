@@ -57,7 +57,10 @@ def _api_url(domain: str) -> str:
     return f"https://{domain}/api/v1"
 
 
-def fetch_calls(email: str, api_key: str, from_ts: int, to_ts: int, domain: str = "") -> List[dict]:
+def fetch_calls(
+    email: str, api_key: str, from_ts: int, to_ts: int, domain: str = "",
+    deadline: Optional[float] = None,
+) -> List[dict]:
     """Admin nomidan barcha xodimlar qo'ng'iroqlarini sahifalab oladi."""
     url = _api_url(domain)
     calls: List[dict] = []
@@ -73,7 +76,12 @@ def fetch_calls(email: str, api_key: str, from_ts: int, to_ts: int, domain: str 
             "from_offset": offset,
             "supervised": 1,
         }
-        resp = requests.post(url, json=payload, timeout=60)
+        timeout = 60.0
+        if deadline is not None:
+            timeout = min(timeout, deadline - time.monotonic())
+            if timeout <= 0:
+                raise TimeoutError("Moizvonki calls.list umumiy muddati tugadi")
+        resp = requests.post(url, json=payload, timeout=timeout)
         if resp.status_code != 200:
             raise RuntimeError(f"Moizvonki calls.list http={resp.status_code}: {resp.text[:200]}")
         data = resp.json()

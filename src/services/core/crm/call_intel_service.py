@@ -128,7 +128,7 @@ class CallIntelService:
 
                 client = genai.Client(api_key=gemini_key)
                 part = types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
-                model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-2.0-flash")
+                model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-3.8-flash")
                 resp = await asyncio.to_thread(
                     client.models.generate_content,
                     model=model_name,
@@ -185,7 +185,7 @@ Talab qilinadigan JSON formati (faqat JSON qaytaring):
                 client = genai.Client(api_key=gemini_key)
                 resp = await asyncio.to_thread(
                     client.models.generate_content,
-                    model="gemini-2.0-flash",
+                    model="gemini-3.8-flash",
                     contents=prompt,
                 )
                 text = (getattr(resp, "text", "") or "").strip()

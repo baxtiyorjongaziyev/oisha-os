@@ -107,6 +107,8 @@ _PUBLIC_PATHS = frozenset(
         "/api/crm/dialer/auth/login-by-phone",
         "/api/crm/dialer/auth/logout",
         "/api/moizvonki/webhook",
+        # Sotuvchi paneli sahifasi statik (login redirect); /data himoyalangan.
+        "/api/seller-panel",
     }
 )
 

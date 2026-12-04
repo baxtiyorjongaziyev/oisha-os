@@ -264,6 +264,8 @@ ALLOW_LOCAL_RUN, ENABLE_CLOUD_USERBOT, SURGICAL_MODE, ENABLE_AI_NEGOTIATION
 - `src/services/debug/` — excluded from bandit, must NEVER be imported in production
 - **O'zbekcha matn:** faqat ikki tirnoq ichida yoziladi; ASCII `'` so'z ichida taqiqlanadi (`'qo'ng'iroq'` SyntaxError beradi). `oʻ`/`gʻ` → `ö`/`ğ` yoki `ʻ` (U+02BB), tutuq → `ʼ` (U+02BC). Identifikator, email, teg, username — ASCII. Tekshiruv: `python scripts/check_uzbek_text.py --staged`. Batafsil: `.agents/skills/uzbek-text/SKILL.md`.
 - **Code Mode:** Koʻp qadamli API/MCP operatsiyalarida yoki katta maʼlumotlar tahlilida ketma-ket tool chaqirib kontekst oynasini toʻldirmang; uning oʻrniga ixcham skript yozib (`execute`), lokal filtrlab faqat yakuniy natijani oling. Batafsil: `.claude/skills/code-mode/SKILL.md`.
+- **Graphify (token tejash):** arxitektura, modul bogʻliqligi yoki chaqiruv zanjirini qidirishda `graphify-out/graph.json` mavjud boʻlsa, oʻnlab faylni oʻqishdan oldin `graphify query "<savol>" --budget 1500` yoki `graphify path "<A>" "<B>"` dan foydalaning; kod oʻzgarganda `graphify update .` (`0` LLM token) bilan yangilang.
+- **Handoff (SHART VA MAJBURIY):** har bir AI agent (Claude, Codex, Gemini, Antigravity) oʻzi bajargan har qanday ishni foydalanuvchi eslatishini kutmasdan yakunda `docs/agents/handoff-log.md` oxiriga yozishi shart (sana/agent, bajarilgan ish, oʻzgargan fayllar, tekshiruv dalili, qolgan ish/bloker). Handoff yozilmagan ish tugallanmagan hisoblanadi.
 - **Harness loop (majburiy):** har bir kod ishi Sync → Reja → Branch (`origin/main` dan) → Gate → PR → CI/Review loop → Merge → Post-merge → Handoff siklidan oʻtadi. Har push dan oldin `gh pr view --json state` — `MERGED` boʻlsa push qilinmaydi, yangi branch ochiladi. Merge dan keyin qolgan commitlar uchun `followup-pr.yml` avtomatik PR ochadi. Batafsil: `.agents/skills/harness-loop/SKILL.md`.
 - Do not run a local userbot while Hetzner prod (`2.29.198.0`) owns the session (see Runtime)
 
@@ -339,6 +341,15 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
 - `DEV_LOG.md` and `AGENTS.md` track running history/coordination — skim them for context
   on recent work before starting.
 - **Skills:** Telegram community/networking lidlarini CRM va Obsidianga sinxronlashda `.agents/skills/community-lead-sync/SKILL.md` hamda O'zbekiston soliq hisobotlari (JShDS 11101_20, Aylanma 10104_36, solishtirma va qaytarish) bo'yicha `.agents/skills/soliq-ops/SKILL.md` dan foydalaning.
+
+- **Kod grafi (graphify):** "buni nima chaqiradi", "oʻzgartirsam nima buziladi" savollarida avval graf,
+  aniq matn yoki fayl qidirishda `grep`. Graf faqat asosiy checkoutda turadi, worktree dan ham shu yoʻl ishlaydi:
+  `G="$(git rev-parse --path-format=absolute --git-common-dir)/../graphify-out/graph.json"`, keyin
+  `graphify affected "fayl.py" --graph "$G"` yoki `graphify explain "funksiya" --graph "$G"`.
+  `graphify query` va `GRAPH_REPORT.md` koʻp token oladi, faqat keng arxitektura savolida ishlating.
+  `$G` fayli yoki `graphify` boʻlmasa (yangi clone, bulut), graf qurmang, `grep` bilan davom eting.
+  Graf eskirishi mumkin: natijani kodda tasdiqlang. Yangilash (LLM tokensiz, ~4 daqiqa): `main` dagi toza
+  checkoutda `graphify update . --force`, soʻng `graph.json` ni asosiy checkoutga nusxalang.
 
 ## VS Code: uch agent
 

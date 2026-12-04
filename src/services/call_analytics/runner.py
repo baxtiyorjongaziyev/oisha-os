@@ -42,7 +42,7 @@ class CallRunnerMixin(NoteExtractorMixin):
         from src.services.utils.free_ai_router import get_free_ai_router
 
         self._settings = settings
-        self.model_name = model_name or getattr(settings, "GEMINI_CALL_MODEL", "gemini-2.5-flash") or "gemini-2.5-flash"
+        self.model_name = model_name or getattr(settings, "GEMINI_CALL_MODEL", "gemini-3.8-flash") or "gemini-3.8-flash"
         self.max_audio_mb = int(getattr(settings, "AMOCRM_CALL_MAX_AUDIO_MB", 19) or 19)
         self.max_transcript_note_chars = int(getattr(settings, "AMOCRM_CALL_TRANSCRIPT_NOTE_CHARS", 6000) or 6000)
         self.create_tasks = bool(getattr(settings, "ENABLE_AMOCRM_CALL_TASKS", True))

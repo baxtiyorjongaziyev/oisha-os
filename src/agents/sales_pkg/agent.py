@@ -49,7 +49,7 @@ class SalesAgent(BaseAgent, SalesActionsMixin):
         from src.services.utils.gemini_fallback import generate_content_with_fallback
         return await generate_content_with_fallback(
             prompt=prompt,
-            model="gemini-1.5-flash",
+            model="gemini-3.8-flash",
             temperature=0.7,
         )
 
