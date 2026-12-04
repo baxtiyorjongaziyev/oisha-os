@@ -142,6 +142,11 @@ class CallScorerMixin:
                 "}\n\n"
                 f"Transkripsiya:\n{transcript}"
             )
+            claude_result = await self._analyze_with_claude_max(
+                prompt, transcript, duration_seconds, omnichannel_context
+            )
+            if claude_result:
+                return claude_result
             response = await self._gemini_generate_content(
                 contents=prompt,
                 config=types.GenerateContentConfig(
@@ -178,6 +183,27 @@ class CallScorerMixin:
             if fallback_analysis:
                 return fallback_analysis
             return self._fallback_analysis(transcript)
+
+    async def _analyze_with_claude_max(
+        self, prompt: str, transcript: str, duration_seconds: int, omnichannel_context: Optional[Any]
+    ) -> Optional[Dict[str, Any]]:
+        """Claude Max obunasi bilan tahlil; yoqilmagan yoki xato boʻlsa None (keyin Gemini)."""
+        if self.free_ai_router.available("claude_max") is not True:
+            return None
+        try:
+            result = await self.free_ai_router.generate_text(
+                prompt, system="Faqat JSON qaytaring.", providers=("claude_max",)
+            )
+            data = _extract_json_object(result.text)
+            if not data:
+                return None
+            res = self._normalise_analysis(data, transcript, duration_seconds)
+        except Exception as exc:
+            logger.warning("[CALL] Claude Max analysis failed, using Gemini: %s", exc)
+            return None
+        if omnichannel_context:
+            res["omnichannel_context"] = omnichannel_context
+        return res
 
     async def _analyze_transcript_openai(
         self,

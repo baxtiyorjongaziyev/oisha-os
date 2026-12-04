@@ -217,15 +217,16 @@ async def mine_skills(db: Any = None, router: Any = None) -> List[int]:
         _row_get(r, "name", 0)
         for r in await _fetchall(conn, "SELECT name FROM learned_skills WHERE status != 'rejected'")
     ]
-    if router is None:
-        from src.services.utils.free_ai_router import get_free_ai_router
-        router = get_free_ai_router()
+    from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS, get_free_ai_router
+    router = router or get_free_ai_router()
     prompt = _PROMPT.format(
         existing=", ".join(existing) or "yo'q",
         actions=_format_actions(list(reversed(rows))),
     )
     try:
-        result = await router.generate_text(prompt, system=_SYSTEM, max_tokens=1500, temperature=0.2)
+        result = await router.generate_text(
+            prompt, system=_SYSTEM, max_tokens=1500, temperature=0.2, providers=INTERNAL_TEXT_PROVIDERS
+        )
         drafts = parse_skill_drafts(getattr(result, "text", "") or "")
     except Exception as exc:
         logger.warning("[SKILL_LEARNER] LLM xatosi, keyinroq qayta uriniladi: %s", exc)

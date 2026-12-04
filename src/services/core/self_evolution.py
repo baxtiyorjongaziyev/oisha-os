@@ -97,7 +97,10 @@ class SelfEvolutionEngine:
     async def _generate_evolution_json(self, prompt: str) -> Optional[Dict[str, Any]]:
         raw_text = ""
         system_inst = "Faqat valid JSON qaytaring. Kod logikasini oʻzgartirmang."
-        if self._router is None and self.client is not None:
+        from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS, get_free_ai_router
+
+        claude_first = self._router is None and get_free_ai_router().available("claude_max")
+        if self._router is None and self.client is not None and not claude_first:
             try:
                 from src.utils.ai_utils import safe_ai_call
 
@@ -111,11 +114,10 @@ class SelfEvolutionEngine:
             except Exception as exc:
                 logger.debug("[EVOLVE] safe_ai_call fallback to free router: %s", exc)
         if not raw_text.strip():
-            from src.services.utils.free_ai_router import get_free_ai_router
-
             router = self._router or get_free_ai_router()
             res = await router.generate_text(
-                prompt, system=system_inst, max_tokens=1000, temperature=0.2
+                prompt, system=system_inst, max_tokens=1000, temperature=0.2,
+                providers=INTERNAL_TEXT_PROVIDERS,
             )
             raw_text = getattr(res, "text", "") or ""
         text = raw_text.strip()

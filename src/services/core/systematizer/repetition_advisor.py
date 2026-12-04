@@ -152,8 +152,9 @@ async def propose(pattern: Pattern, router: Any) -> tuple[str, dict | None]:
     prompt = _PROMPT.format(who=who, hint=hint, count=pattern.count, days=pattern.days,
                             chats=len(pattern.chats), samples=safe_samples)
     try:
-        res = await router.generate_text(prompt, system=_SYSTEM_INSTRUCTION,
-                                         max_tokens=500, temperature=0.2)
+        from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS
+        res = await router.generate_text(prompt, system=_SYSTEM_INSTRUCTION, max_tokens=500,
+                                         temperature=0.2, providers=INTERNAL_TEXT_PROVIDERS)
         raw = (getattr(res, "text", "") or "").strip()
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
     except Exception as exc:

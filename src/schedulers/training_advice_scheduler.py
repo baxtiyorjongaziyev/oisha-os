@@ -16,7 +16,7 @@ from typing import Any, Dict, List
 from src.database import get_db
 from src.services.sales_quality.helpers import _fetch_call_analysis_rows, _row_to_dict
 from src.services.sales_quality.weak_stages import _compute_weak_stages
-from src.services.utils.free_ai_router import FreeAIProviderRouter
+from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS, FreeAIProviderRouter
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +111,9 @@ async def run_training_advice_cycle() -> None:
 
     try:
         router = FreeAIProviderRouter()
-        result = await router.generate_text(prompt=prompt, max_tokens=400, temperature=0.4)
+        result = await router.generate_text(
+            prompt=prompt, max_tokens=400, temperature=0.4, providers=INTERNAL_TEXT_PROVIDERS
+        )
         advice_text = (result.text or "").strip()
     except Exception as exc:
         logger.warning("[TRAINING-ADVICE] AI generation failed: %s", exc)
