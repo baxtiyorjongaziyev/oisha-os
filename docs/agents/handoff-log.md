@@ -3244,6 +3244,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
 
+## 2026-12-04 — Claude: PR 1235 telefon topish tizimining prod tekshiruvi (`fix/phone-hunter-prod-audit`)
+- **Prod holati (faqat oʻqildi, 2026-12-04):** skaner 2026-12-03 14:21 UTC dan beri har ~35 daqiqada ishlaydi. 538 ochiq bitimdan 4 tasi telefonsiz (birinchi ishga tushishda 20 ta edi; boshqalari asosan yopilgan). Avtomatik 2 ta raqam kiritilgan. Sotuvchilarga 0 ta xabar ketgan, `missing_phone_alerts` boʻsh, demak takror yoki notoʻgʻri topicga xabar boʻlmagan.
+- **Backfill:** yozmaydigan sinovda kiritiladigan raqam 0 ta, shuning uchun ommaviy backfill kerak emas. Qolgan 4 bitimda (55053997, 54929583, 54865377, 54743081) sotuvchi belgilanmagan, shu sabab eslatma ham ketmaydi.
+- **Namuna:** telefoni maʼlum 107 bitimda ajratilgan raqam 100 tasida kontaktga mos, 6 tasida topilmagan, 1 tasida tavsiya qilgan odamniki chiqqan. Tuzatilgan kod bilan shu namunada: 93 tasi mos, 0 tasi notoʻgʻri, 14 tasida olinmaydi (shubhali boʻlsa sotuvchidan soʻraladi). Kiritilgan 2 raqamdan biri bitim nomidagi raqamga mos; 54910579 da ism mos, lekin Telegram username boshqa, uni egasi tekshirishi kerak.
+- **Tuzatildi:** xabar `message_thread_id` bilan sotuvchi topiciga ketadi (`reply_to` bilan General ga tushishi mumkin edi); xabar ketmasa har 30 daqiqada yangi vazifa ochilmaydi; kontakt soʻrovi xato bersa skan toʻxtaydi (soxta eslatma boʻlmaydi); izohdagi begona yoki bir nechta raqam olinmaydi; 9 xonali summa va «STIR raqami» telefon emas, «Vohid 90…» esa telefon; barcha sahifalar oʻqiladi (avval 538 dan 408 ta); har skanda ~400 ortiqcha DB yozuvi yoʻq; `commit` dagi Rust panic fon siklini oʻldirmaydi; jurnalda raqam yashirildi.
+- **Fayllar:** `src/services/core/crm/phone_hunter/{scanner,seller_notify,context_extractor,alert_store,amo_binder}.py`, `src/database_pool.py`, `tests/test_phone_hunter.py`.
+- **Review tuzatishlari:** tavsiya/hamkor belgisi raqamning yonidagi qatorda boʻlsa ham raqam olinmaydi; summa oldidagi valyuta belgisi hisobga olinadi; eslatma vazifadan oldin saqlanadi; telefonsiz soni xatoda ham toʻgʻri chiqadi. Egasi merge va deployga ruxsat berdi (chat, 2026-12-04).
+- **Qolgan:** PR CI, merge, deploydan keyin `[PHONE-HUNTER] checked=` soni ~538 ga chiqishini koʻrish. Jonli sotuvchi xabari sinalmagan. amoCRM ga yozilmadi, hech kimga yuborilmadi.
+
 ## 2026-12-04 — Claude: sotuvchi paneli
 
 - Bajarilgan: `/api/seller-panel/` (faqat oʻqish). Rayxon, Mumtozmaxal, Shahnoza uchun real tushum va bonus pogʻonasi, qoʻngʻiroq KPI, lidlar, sotuv summasi, tushgan pul, qarz, narxi boʻsh loyihalar. Sotuvchi faqat oʻzinikini koʻradi (`OISHA_CRM_SELLER_ENUM_MAP_JSON`), owner/admin hammasini, boshqa rollar 403.
@@ -3324,6 +3333,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
 
+
 ## 2026-12-04 — Claude — Notion Job Offer bonus matni tuzatildi (`docs/job-offer-bonus-handoff`)
 - **Bajarilgan ish:** egasi tasdigʻi bilan Notion «Sotuv menejeri — Job Offer» jadvalidagi bitta zid katak tuzatildi. Boshqa shartlarga tegilmadi, hech kimga yuborilmadi. Shartlar bu yerga yozilmaydi: log GitHub Pages da ochiq.
 - **Oʻzgargan fayllar:** faqat shu qayd.
@@ -3344,6 +3354,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
 
+
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
@@ -3363,12 +3375,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
 
-## 2026-12-04 — Claude — Himoyalangan API yoʻllariga RBAC ruxsatlari qoʻyildi (`fix/protected-route-permissions`)
-- **Bajarilgan ish:** eski `/api/*`, `/mcp/*` va `/v1/*` yoʻllari endi `src/api/rbac.py` dagi aniq ruxsatni talab qiladi. Telegram login faqat owner, rol berilgan foydalanuvchi, `WHITELIST_IDS` va faol xodimga sessiya beradi; yangi xodim botdagi `/ulanish` orqali ulanadi.
-- **Oʻzgargan fayllar:** `src/api/routes/{oisha_crm_routes,openclaw_gateway,amocrm_integration,chat_widget}.py`, `src/api/routes/ai_analytics_pkg/*`, `src/services/api_server/{oauth,telegram_extension}.py`, `src/services/core/hisobchi_mcp.py`, `docs/security/rbac-matrix.md`, testlar.
-- **Tekshiruv dalili:** `tests/test_protected_route_permissions.py` FastAPI 0.128 va lock versiyalarida (FastAPI 0.165.0, `opentelemetry-api` 1.45.2) oʻtdi; `opentelemetry-api` 1.46.0 bilan ilova `/healthz` da ham yiqiladi; u ruxsatsiz yangi himoyalangan yoʻlda yiqiladi. Toʻliq toʻplam (Windows): 5251 oʻtdi, 12 yiqildi; oʻsha 4 faylda `origin/main` da ham 12 ta yiqiladi (masalan, lokalda `jq` yoʻq).
-- **Qolgan ish:** deploydan oldin prod servis tokenlari scope larini `docs/security/rbac-matrix.md` jadvali bilan solishtirish. Prodga tegilmadi, jonli xabar yuborilmadi.
-
 ## 2026-12-04 — Claude — `labeler.yml` tuzatildi (`fix/labeler-pull-request-trigger`)
 - **Sabab:** auto-merge bilan bir xil: GitHub ochiq repolarda `pull_request_target` ni bloklaydi (run 47380298319, `startup_failure`).
 - **Bajarilgan ish:** trigger `pull_request` ga oʻtdi, fork PR lari oʻtkazib yuboriladi.
@@ -3381,6 +3387,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
 
+
+
+## 2026-12-04 — Claude — Himoyalangan API yoʻllariga RBAC ruxsatlari qoʻyildi (`fix/protected-route-permissions`)
+- **Bajarilgan ish:** eski `/api/*`, `/mcp/*` va `/v1/*` yoʻllari endi `src/api/rbac.py` dagi aniq ruxsatni talab qiladi. Telegram login faqat owner, rol berilgan foydalanuvchi, `WHITELIST_IDS` va faol xodimga sessiya beradi; yangi xodim botdagi `/ulanish` orqali ulanadi.
+- **Oʻzgargan fayllar:** `src/api/routes/{oisha_crm_routes,openclaw_gateway,amocrm_integration,chat_widget}.py`, `src/api/routes/ai_analytics_pkg/*`, `src/services/api_server/{oauth,telegram_extension}.py`, `src/services/core/hisobchi_mcp.py`, `docs/security/rbac-matrix.md`, testlar.
+- **Tekshiruv dalili:** `tests/test_protected_route_permissions.py` FastAPI 0.128 va lock versiyalarida (FastAPI 0.165.0, `opentelemetry-api` 1.45.2) oʻtdi; `opentelemetry-api` 1.46.0 bilan ilova `/healthz` da ham yiqiladi; u ruxsatsiz yangi himoyalangan yoʻlda yiqiladi. Toʻliq toʻplam (Windows): 5251 oʻtdi, 12 yiqildi; oʻsha 4 faylda `origin/main` da ham 12 ta yiqiladi (masalan, lokalda `jq` yoʻq).
+- **Qolgan ish:** deploydan oldin prod servis tokenlari scope larini `docs/security/rbac-matrix.md` jadvali bilan solishtirish. Prodga tegilmadi, jonli xabar yuborilmadi.
 - **2026-12-04 — Claude (PR #1252, review javobi):** `POST /api/crm/native/intake` endi boshqa CRM yozuv yoʻllari kabi `lead:read:all` + `lead:write` talab qiladi. `telegram_callback` rad etilgan foydalanuvchini bazaga yozmaydi. `EXEMPT` dagi kalitli yoʻllarga salbiy test qoʻshildi. Tekshiruv: `tests/test_protected_route_permissions.py` va tegishli CRM/OAuth/OpenClaw testlari. Qolgan: CI yashil boʻlgach merge, deploy va prod tekshiruvi.
 
 ## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
