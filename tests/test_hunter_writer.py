@@ -105,19 +105,19 @@ def test_normalize_username(raw, expected):
 
 async def test_new_lead_goes_to_sales_new(setup):
     amo, pool, w = setup
-    r = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567", note="logo"))
+    r = await w.submit(Candidate(source="site", name="Ali", phone="901234567", note="logo"))
     assert r.ok and r.state == "sent" and r.lead_id == 501
     assert amo.ensured[0]["pipeline_id"] == SALES_PIPELINE_ID
     assert amo.ensured[0]["status_id"] == SALES_NEW_STATUS_ID
     assert amo.ensured[0]["phone"] == "+998901234567"
-    assert "telegram_dm" in amo.ensured[0]["note"] and "logo" in amo.ensured[0]["note"]
+    assert "site" in amo.ensured[0]["note"] and "logo" in amo.ensured[0]["note"]
     assert states(pool) == ["sent"]
-    assert amo.tags == [(501, "hunter:telegram_dm")]
+    assert amo.tags == [(501, "hunter:site")]
 
 
 async def test_same_phone_twice_adds_note_not_lead(setup):
     amo, pool, w = setup
-    await w.submit(Candidate(source="telegram_dm", name="Ali", phone="+998901234567"))
+    await w.submit(Candidate(source="site", name="Ali", phone="+998901234567"))
     r = await w.submit(Candidate(source="meta", name="Ali V", phone="90 123 45 67"))
     assert r.state == "duplicate" and r.lead_id == 501
     assert len(amo.ensured) == 1
@@ -128,7 +128,7 @@ async def test_no_phone_uses_username(setup):
     amo, pool, w = setup
     r1 = await w.submit(
         Candidate(
-            source="telegram_dm",
+            source="site",
             name="Ali",
             phone="Raqam yo'q",
             username="@ali_dev",
@@ -137,7 +137,7 @@ async def test_no_phone_uses_username(setup):
     )
     r2 = await w.submit(
         Candidate(
-            source="telegram_dm",
+            source="site",
             name="Ali",
             username="ali_dev",
             external_id="tg:7",
@@ -145,7 +145,7 @@ async def test_no_phone_uses_username(setup):
     )
     assert r1.state == "sent" and r2.state == "duplicate"
     assert len(amo.standalone) == 1
-    assert "hunter:telegram_dm" in amo.standalone[0]["tags"]
+    assert "hunter:site" in amo.standalone[0]["tags"]
     assert "tg:@ali_dev" in amo.standalone[0]["tags"]
     assert "Username: @ali_dev" in amo.standalone[0]["note"]
 
@@ -154,7 +154,7 @@ async def test_no_phone_and_no_username_rejected(setup):
     amo, pool, w = setup
     r = await w.submit(
         Candidate(
-            source="telegram_dm",
+            source="site",
             name="Ali",
             phone="Raqam yo'q",
             username="Username yo'q",
@@ -181,7 +181,7 @@ async def test_daily_limit_only_for_non_inbound(setup, monkeypatch):
     monkeypatch.setenv("HUNTER_DAILY_LIMIT", "2")
     for i in range(3):
         await w.submit(Candidate(source="channel", kind="signal", name=f"S{i}", phone=f"90000000{i}"))
-    r = await w.submit(Candidate(source="telegram_dm", name="Inbound", phone="901111111"))
+    r = await w.submit(Candidate(source="site", name="Inbound", phone="901111111"))
     assert states(pool) == ["sent", "sent", "limited", "sent"]
     assert r.ok
 
@@ -194,12 +194,12 @@ def test_default_limit_is_20(monkeypatch):
 async def test_amocrm_failure_stays_pending(setup):
     amo, pool, w = setup
     amo.fail = True
-    r = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     assert not r.ok and r.state == "pending"
     row = pool.conn.execute("SELECT state, attempts, error FROM hunter_candidates").fetchone()
     assert tuple(row) == ("pending", 1, "amocrm_rejected")
     amo.fail = False
-    r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r2 = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     assert r2.state == "sent"  # band qilingan kalit bo'shatilgan
 
 
@@ -214,8 +214,8 @@ async def test_in_flight_key_blocks_second_writer(setup):
 
 async def test_phone_learned_later_matches_telegram_identity(setup):
     amo, pool, w = setup
-    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", username="ali_dev", external_id="tg:7"))
-    r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567", external_id="tg:7"))
+    r1 = await w.submit(Candidate(source="site", name="Ali", username="ali_dev", external_id="tg:7"))
+    r2 = await w.submit(Candidate(source="site", name="Ali", phone="901234567", external_id="tg:7"))
     r3 = await w.submit(Candidate(source="meta", name="Ali", phone="+998901234567"))
     assert (r1.state, r2.state, r3.state) == ("sent", "duplicate", "duplicate")
     assert r1.lead_id == r2.lead_id == r3.lead_id
@@ -224,24 +224,24 @@ async def test_phone_learned_later_matches_telegram_identity(setup):
 
 async def test_closed_lead_gets_new_deal(setup):
     amo, pool, w = setup
-    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r1 = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     amo.lead_status[r1.lead_id] = STATUS_WON
-    r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r2 = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     assert r2.state == "sent" and r2.lead_id != r1.lead_id
 
 
 async def test_unreadable_lead_stays_pending(setup):
     amo, pool, w = setup
-    r1 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r1 = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     amo.lead_status[r1.lead_id] = None
-    r2 = await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    r2 = await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     assert (r2.ok, r2.state, r2.error) == (False, "pending", "lead_check_failed")
     assert len(amo.ensured) == 1
 
 
 async def test_failed_duplicate_note_is_not_success(setup):
     amo, pool, w = setup
-    await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     amo.note_ok = False
     r = await w.submit(Candidate(source="meta", name="Ali", phone="901234567"))
     assert (r.ok, r.state, r.error) == (False, "pending", "note_failed")
@@ -266,7 +266,9 @@ async def test_crm_service_routes_through_hunter(monkeypatch):
     monkeypatch.setattr("src.database_pool.db_pool", pool)
     svc = crm_service.CRMService.__new__(crm_service.CRMService)
     svc.amocrm = amo
-    out = await svc.sync_lead(42, "Ali", "+998901234567", note="sifatli", price=0, extra_fields={"x": 1})
+    out = await svc.sync_lead(
+        42, "Ali", "+998901234567", note="sifatli", price=0, extra_fields={"x": 1}, source="site"
+    )
     assert out == {"success": True, "lead_id": 501, "state": "sent"}
     assert amo.ensured[0]["status_id"] == SALES_NEW_STATUS_ID
 
@@ -310,7 +312,7 @@ async def test_retry_sends_pending_with_original_data(setup, monkeypatch):
 async def test_retry_skips_recent_and_quiet_hours(setup, monkeypatch):
     amo, pool, w = setup
     amo.fail = True
-    await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
     assert (await w.retry_pending())["retried"] == 0  # hali 10 daqiqa o'tmagan
     _age_rows(pool)
@@ -322,7 +324,7 @@ async def test_retry_gives_up_after_max_attempts(setup, monkeypatch):
     monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
     amo, pool, w = setup
     amo.fail = True
-    await w.submit(Candidate(source="telegram_dm", name="Ali", phone="901234567"))
+    await w.submit(Candidate(source="site", name="Ali", phone="901234567"))
     for _ in range(hunter.MAX_ATTEMPTS + 1):
         _age_rows(pool)
         await w.retry_pending()
@@ -376,3 +378,30 @@ def test_limit_report_summary():
     ]
     text = mod.summarize(leads, 30)
     assert "jami 3 lid" in text and "maks 2" in text and "(33%)" in text
+
+
+def _dm(**kw):
+    return Candidate(source="telegram_dm", name="DM Lead: Ali", external_id="tg:7", **kw)
+
+
+@pytest.mark.parametrize("contact", [{"phone": "901234567"}, {"username": "ali_dev"}, {}])
+async def test_telegram_dm_never_creates_deal(setup, contact):
+    amo, pool, w = setup
+    r = await w.submit(_dm(**contact))
+    assert (r.ok, r.state, r.lead_id) == (True, "skipped", None)
+    assert amo.ensured == [] and amo.standalone == []
+    assert states(pool) == ["skipped"]
+
+
+@pytest.mark.parametrize("old_status", [None, STATUS_WON])
+async def test_telegram_dm_deleted_or_closed_lead_moves_to_active_one(setup, old_status):
+    amo, pool, w = setup
+    await w.init()
+    await w._bind(["ext:tg:7"], 100)
+    amo.lead_status[100] = old_status
+    assert (await w.submit(_dm(phone="901234567"))).state == "skipped"
+    amo.active_by_phone["+998901234567"] = {"id": 200}
+    r = await w.submit(_dm(phone="901234567"))
+    assert (r.state, r.lead_id) == ("duplicate", 200)
+    assert (await w.submit(_dm())).lead_id == 200  # kalit yangi bitimga o'tdi
+    assert amo.ensured == [] and amo.standalone == []

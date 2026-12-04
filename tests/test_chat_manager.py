@@ -35,6 +35,10 @@ class FakeAmo:
     def __init__(self):
         self.created = []
         self.notes = []
+        self.active = None
+
+    def find_active_lead_by_phone(self, phone):
+        return self.active
 
     async def create_lead(self, **kwargs):
         self.created.append(kwargs)
@@ -122,7 +126,7 @@ def test_parse_result_filters_unknown_categories():
 
 
 def test_extract_creates_request_and_one_amocrm_lead():
-    did = store.record_message("telegram", "5", "Logo kerak, raqamim 901234567",
+    did = store.record_message("instagram", "5", "Logo kerak, raqamim 901234567",
                                name="Ali", now=1)
     router = FakeRouter('{"categories": ["lead"], "summary": "Mijoz logo buyurtma qildi", "phone": ""}')
     amo = FakeAmo()
@@ -135,9 +139,22 @@ def test_extract_creates_request_and_one_amocrm_lead():
     assert "Mijoz logo buyurtma qildi" in amo.notes[0][1]
 
     # Yangi xabar → qayta tahlil, lekin ikkinchi amoCRM lid ochilmaydi.
-    store.record_message("telegram", "5", "Qachon tayyor bo'ladi?", now=time_after())
+    store.record_message("instagram", "5", "Qachon tayyor bo'ladi?", now=time_after())
     assert asyncio.run(extractor.extract_dialog(store.get_dialog(did), router, amo)) == []
     assert len(amo.created) == 1 and len(store.list_requests(did)) == 1
+
+
+def test_telegram_dialog_only_notes_active_lead():
+    did = store.record_message("telegram", "5", "Logo kerak, raqamim 901234567", name="Ali", now=1)
+    router = FakeRouter('{"categories": ["lead"], "summary": "Logo", "phone": ""}')
+    amo = FakeAmo()
+    asyncio.run(extractor.extract_dialog(store.get_dialog(did), router, amo))
+    assert amo.created == [] and amo.notes == []  # bitimni amoCRM o'zi ochadi
+
+    amo.active = {"id": 77}
+    asyncio.run(extractor.extract_dialog(store.get_dialog(did), router, amo))
+    assert amo.created == [] and amo.notes[0][0] == 77
+    assert store.list_requests(did)[0]["amocrm_lead_id"] == 77
 
 
 def time_after():
