@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from src.services.core.jamoa_ritm.brain import HamrohBrain
 from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
 from src.services.core.jamoa_ritm.guard import ReplyLimiter, extract_question, is_addressed
 from src.services.core.jamoa_ritm.store import ROLE_HAMROH, ROLE_MEMBER, JamoaStore
 from src.services.core.jamoa_ritm.texts import REPLY_HINT as _RITM_PROMPT_MARK
+from src.services.core.team_pulse import collect_team_pulse, projects_group_id
 
 logger = logging.getLogger(__name__)
 
@@ -64,25 +65,29 @@ class HamrohService:
         brain: HamrohBrain,
         limiter: Optional[ReplyLimiter] = None,
         quiet_check: Callable[[], bool] = _default_quiet_check,
+        pulse_fn: Optional[Callable[[JamoaStore], Awaitable[str]]] = None,
+        watch_group_id: Optional[int] = None,
     ):
         self.cfg = cfg
         self.store = store
         self.brain = brain
         self.limiter = limiter or ReplyLimiter()
         self.quiet_check = quiet_check
+        self.pulse_fn = pulse_fn
+        self.watch_group_id = watch_group_id  # faqat kuzatiladi, bu yerda javob berilmaydi
 
-    def _from_member(self, message: Any) -> bool:
+    def _from_member(self, message: Any, *, watched: bool = False) -> bool:
         chat = getattr(message, "chat", None)
         user = getattr(message, "from_user", None)
         return (
             chat is not None
-            and getattr(chat, "id", None) == self.cfg.group_id
+            and getattr(chat, "id", None) in ({self.cfg.group_id, self.watch_group_id} if watched else {self.cfg.group_id})
             and user is not None
             and not getattr(user, "is_bot", False)
         )
 
     async def observe(self, message: Any) -> None:
-        if not self._from_member(message):
+        if not self._from_member(message, watched=True):
             return
         try:
             await self.store.save_message(
@@ -130,7 +135,10 @@ class HamrohService:
         if question:
             since = int(time.time()) - CONTEXT_SECONDS
             context = await self.store.recent_messages(message.chat.id, since, limit=CONTEXT_LIMIT)
-            answer = await self.brain.answer(question, context, asker=_display_name(message.from_user))
+            pulse = await self.pulse_fn(self.store) if self.pulse_fn else ""
+            answer = await self.brain.answer(
+                question, context, asker=_display_name(message.from_user), team_pulse=pulse
+            )
         else:
             answer = EMPTY_MENTION_REPLY
         await message.reply(answer, parse_mode=None)
@@ -167,7 +175,13 @@ def register_jamoa_hamroh_handlers(
     if not cfg.hamroh_active or getattr(dispatcher, "message", None) is None:
         logger.info("[HAMROH] O'chiq (JAMOA_GROUP_ID yo'q yoki JAMOA_HAMROH_ENABLED=0).")
         return None
-    service = HamrohService(cfg, store or JamoaStore(), brain or HamrohBrain())
+    service = HamrohService(
+        cfg,
+        store or JamoaStore(),
+        brain or HamrohBrain(),
+        pulse_fn=collect_team_pulse,
+        watch_group_id=projects_group_id(),
+    )
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:
         await service.observe(event)

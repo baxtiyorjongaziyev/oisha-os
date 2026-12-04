@@ -3374,3 +3374,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
+## 2026-12-04 — Claude — team_pulse qutqarildi: Hamroh jonli holatni biladi
+- **Vazifa:** 2026-11-16 da yozilib, commit qilinmagan `team_pulse` ishini asosiy checkoutdan qutqarish (checkoutning oʻziga tegilmadi).
+- **Bajarilgan ish:** `src/services/core/team_pulse.py` hozirgi `main` ga moslab qayta yozildi: bugungi qoʻngʻiroqlar, sotuvchilarning bugungi javobi, Airtable faol loyihalari, Loyihalar guruhining oxirgi xabarlari. Hamroh jamoa guruhida savolga javob berganda shu matnni oladi. Loyihalar guruhi faqat kuzatiladi, u yerda Hamroh javob bermaydi.
+- **Ataylab olinmadi:** moliya guruhi (xabarlari jamoa guruhiga chiqib ketardi); `team_companion` (Amina va Oisha chegarasi egasi qarorini kutadi); `message_controller` ulanishi (ichki aʼzo koʻrsatilgan ism boʻyicha aniqlanardi, begona odam ichki maʼlumot olishi mumkin edi); amoCRM satri (birinchi 25 lid "oxirgi faollar" deb berilardi); seller_reply, coach va prompt oʻzgarishlari (`main` da yangirogʻi bor).
+- **Fayllar:** `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/brain.py`, `src/handlers/jamoa_hamroh.py`, `tests/test_team_pulse.py`.
+- **Tekshiruv:** tegishli testlar 67 passed; `check_uzbek_text.py --staged` toza; serverda faqat oʻqish sinovi: qoʻngʻiroqlar 0.4 s, Airtable 1.4 s (78 ta faol loyiha). Toʻliq toʻplam natijasi PR da.
+- **Qolgan ish:** deploydan keyin jamoa guruhida "Oisha, kim nima qilyapti?" deb sinash; bot Loyihalar guruhida xabarlarni koʻrishi (admin yoki Group Privacy oʻchiq) tekshirilmagan.
