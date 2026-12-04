@@ -3622,3 +3622,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Bajarilgan ish:** `pending_alert_lead_ids` da muddati oʻtgan `claiming` yozuvlari (`updated_at <= now - stale_sec`) ham skaner tiklash roʻyxatiga qoʻshildi; `test_phone_hunter_hardening.py` dagi heartbeat testi `reset_done` event orqali 100% deterministik qilindi.
 - **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
 - **Qolgan ish:** PR #1283 CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Eskirgan claimni qayta eslatish va aniq timestamp chegarasi (`fix/phone-hunter-reclaim-expired-claim`)
+- **Bajarilgan ish:** `try_claim_prompt_lease` muddati oʻtgan `claiming` yozuvlarini (`updated_at <= now - stale_sec`) `pending` ga qaytarib eslatma yubora oladigan qilindi; `test_phone_hunter_hardening.py` da `before_renew <= updated_at <= now` tekshiruvi va eskirgan claim prompt testi qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR #1284 CI/merge va yakuniy Hetzner deploy (`/readyz=200`) tekshiruvi.
