@@ -33,16 +33,23 @@ _LOCAL_PHONE_RE = re.compile(
     r"[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}(?!\d)"
 )
 _INTL_PHONE_RE = re.compile(r"(?<!\d)\+[1-9]\d[\d\s\-()]{7,15}\d(?!\d)")
-_NON_PHONE_KEYWORDS = (
-    "stir", "inn", "mfo", "h/r", "hisob", "karta", "card", "summa", "narx",
-    "chek", "id", "lead", "sdelka", "bitim", "#",
+# Whole-word labels only, so names ending in "id" (Vohid, Rashid) keep their phone.
+_NON_PHONE_LABEL_RE = re.compile(
+    r"(?:#|(?<![^\W_])(?:stir|inn|инн|mfo|h/r|hisob\w*|karta\w*|card|summa\w*|narx\w*|"
+    r"chek|id|user|lead|sdelka\w*|bitim\w*))(?:\s+raqam\w*)?[\s:=\-]*$",
+    re.IGNORECASE,
 )
+_MONEY_SUFFIX_RE = re.compile(r"\s*(?:soʻm|so['‘’`]?m|sum|сум|uzs|usd|\$)(?!\w)", re.IGNORECASE)
 
 
-def _looks_like_non_phone_prefix(window: str) -> bool:
-    """True when the text right before a number is a label such as STIR/karta/#."""
-    tail = window.rstrip().rstrip(":=-").rstrip().lower()
-    return tail.endswith(_NON_PHONE_KEYWORDS)
+def _is_non_phone_number(text: str, start: int, end: int) -> bool:
+    """True for labelled IDs (STIR/karta/#) and money sums, which can be 9 digits too."""
+    if _NON_PHONE_LABEL_RE.search(text[max(0, start - 24) : start]):
+        return True
+    raw = text[start:end]
+    return (len(raw) == 9 and raw.endswith("00000")) or _MONEY_SUFFIX_RE.match(text, end) is not None
+
+
 _PHONE_ASK_RE = re.compile(
     r"(?:telefon|raqam|nomer|aloqa|bogʻlan|bogʼlan|bog\x27lan|qoʻngʻiroq|qongiroq)",
     re.IGNORECASE,
@@ -149,8 +156,7 @@ def extract_candidate_phones(text: str) -> List[str]:
     seen_tails: set[str] = set()
     for pattern in (_EXPLICIT_PHONE_RE, _LOCAL_PHONE_RE, _INTL_PHONE_RE):
         for match in pattern.finditer(scrubbed):
-            prefix_window = scrubbed[max(0, match.start() - 24) : match.start()]
-            if _looks_like_non_phone_prefix(prefix_window):
+            if _is_non_phone_number(scrubbed, match.start(), match.end()):
                 continue
             formatted = format_e164_uz(match.group(0))
             if not formatted:

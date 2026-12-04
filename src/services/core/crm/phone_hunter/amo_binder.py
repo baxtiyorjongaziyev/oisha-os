@@ -310,7 +310,7 @@ async def bind_phone_to_lead(
         crm, lead_id=int(lead_id), lead_title=str(lead.get("name") or "").strip(),
         formatted=formatted, owner_kind=owner_kind, clean_name=clean_name, display_name=display_name, source=source,
     )
-    logger.info("[PHONE-BIND] %s lead=%s contact=%s phone=%s kind=%s", action, lead_id, cid, formatted, owner_kind)
+    logger.info("[PHONE-BIND] %s lead=%s contact=%s phone=%s kind=%s", action, lead_id, cid, f"***{formatted[-2:]}", owner_kind)
     return BindResult(True, action, lead_id=int(lead_id), contact_id=int(cid), phone=formatted)
 
 

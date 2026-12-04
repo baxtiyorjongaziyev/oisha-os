@@ -111,14 +111,9 @@ async def notify_assigned_seller(
     if not await should_remind_seller(db_pool, lid, seller_key=seller_key):
         return False
 
-    group_id, topic_id, seller_name, handle = _resolve_seller_destination(seller_key)
     existing_row = await get_alert_row(db_pool, lid)
     task_created = bool(existing_row and existing_row.get("task_created"))
-    if not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        task_created = bool(await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts))
-
+    group_id, topic_id, seller_name, handle = _resolve_seller_destination(seller_key)
     subdomain = getattr(crm, "subdomain", "") or "jonbranding"
     lead_url = f"https://{subdomain}.amocrm.ru/leads/detail/{lid}"
     mention = f"{html.escape(seller_name)} ({html.escape(handle)})" if handle else html.escape(seller_name)
@@ -131,8 +126,18 @@ async def notify_assigned_seller(
         "👉 Mijozdan telefon raqamini aniqlashtirib, <b>shu xabarga reply qilib</b> raqamni "
         "(<code>+998...</code>) yozib yuboring — Oisha uni avtomatik amoCRM kontaktiga kiritib qoʻyadi."
     )
-    sent = await bot_runtime.send_message(group_id, msg_html, parse_mode="html", reply_to=topic_id)
+    sent = await bot_runtime.send_message(
+        group_id, msg_html, parse_mode="html", message_thread_id=topic_id
+    )
     msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
+    # The task comes after the message: a failed send must not open a new task on every pass.
+    if not task_created and hasattr(crm, "create_task"):
+        due_ts = int(time.time()) + 4 * 3600
+        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
+        try:
+            task_created = bool(await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts))
+        except Exception as exc:
+            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
     await record_seller_prompt(
         db_pool,
         lead_id=lid,

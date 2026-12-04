@@ -389,3 +389,120 @@ async def test_seller_reply_handler_writes_phone_into_amocrm_contact():
     created_contact = crm.contacts[linked[0]["id"]]
     assert created_contact["name"] == "Behzod Isamov"
     assert created_contact["custom_fields_values"][0]["values"][0]["value"] == "+998905556677"
+
+
+def _seller_lead(lead_id: int) -> Dict[str, Any]:
+    return {
+        "id": lead_id,
+        "name": f"DM Lead: Test {lead_id}",
+        "status_id": 87609514,
+        "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": 1390507}]}],
+        "_embedded": {"contacts": [], "tags": []},
+    }
+
+
+class _RecordingRuntime:
+    def __init__(self, fail_times: int = 0) -> None:
+        self.fail_times = fail_times
+        self.sent: List[Dict[str, Any]] = []
+
+    async def send_message(self, chat_id: int, text: str, **kwargs: Any):
+        if self.fail_times > 0:
+            self.fail_times -= 1
+            raise RuntimeError("telegram down")
+        self.sent.append({"chat_id": chat_id, "text": text, **kwargs})
+        return SimpleNamespace(message_id=100 + len(self.sent))
+
+
+@pytest.fixture
+def _daytime():
+    base = "src.services.core.crm.phone_hunter."
+    with patch(base + "scanner.is_quiet_hours", return_value=False), patch(
+        base + "seller_notify.is_quiet_hours", return_value=False
+    ):
+        yield
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["500000000", "STIR raqami 201234567", "telegram user 901234567", "byudjet 501234567 soʻm"],
+)
+def test_extract_rejects_sums_and_labelled_ids(text):
+    assert extract_candidate_phones(text) == []
+
+
+@pytest.mark.parametrize("text", ["Vohid 901234567", "Rashid: 90 123 45 67", "901234567 Sumaya"])
+def test_extract_keeps_phone_after_name_ending_with_id(text):
+    assert extract_candidate_phones(text) == ["+998901234567"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "notes",
+    [
+        ["Manba: Raʼno (hamkor, +998901112233) tavsiyasi"],
+        ["Tel: +998901112233", "Tel: +998904445566"],
+    ],
+)
+async def test_scanner_skips_third_party_or_ambiguous_note_phones(notes):
+    crm = FakeAmoCRM()
+    crm.leads[1] = {"id": 1, "name": "Networking", "status_id": 1, "_embedded": {"contacts": []}}
+    crm.notes[1] = list(notes)
+    summary = await scan_and_enrich_missing_phones(crm, db_pool=FakePool())
+    assert summary.auto_recovered == 0
+    assert crm.contacts == {}
+
+
+@pytest.mark.asyncio
+async def test_seller_prompt_goes_to_topic_and_send_failure_creates_no_task(_daytime):
+    crm, pool = FakeAmoCRM(), FakePool()
+    crm.leads = {1: _seller_lead(1), 2: _seller_lead(2)}
+    runtime = _RecordingRuntime(fail_times=1)
+
+    first = await scan_and_enrich_missing_phones(crm, db_pool=pool, bot_runtime=runtime)
+    assert first.seller_prompts_sent == 1  # one failed lead does not abort the others
+    assert [t["lead_id"] for t in crm.tasks] == [2]
+
+    await scan_and_enrich_missing_phones(crm, db_pool=pool, bot_runtime=runtime)
+    assert [t["lead_id"] for t in crm.tasks] == [2, 1]
+    assert {m["message_thread_id"] for m in runtime.sent} == {2976}
+    assert all("reply_to" not in m for m in runtime.sent)
+
+
+@pytest.mark.asyncio
+async def test_failed_contact_batch_aborts_pass_without_prompts(_daytime):
+    crm = FakeAmoCRM()
+    lead = _seller_lead(1)
+    lead["_embedded"]["contacts"] = [{"id": 5}]
+    crm.leads = {1: lead}
+    crm.base_url = "https://example.test"
+    crm._get_headers = lambda: {}
+    crm._load_token = lambda: None
+    runtime = _RecordingRuntime()
+    with patch(
+        "src.services.core.crm.phone_hunter.scanner.requests.get",
+        return_value=SimpleNamespace(status_code=429),
+    ), pytest.raises(RuntimeError):
+        await scan_and_enrich_missing_phones(crm, db_pool=FakePool(), bot_runtime=runtime)
+    assert runtime.sent == [] and crm.tasks == []
+
+
+@pytest.mark.asyncio
+async def test_pool_commit_turns_rust_panic_into_regular_exception():
+    from src.database_pool import DatabasePool
+
+    class _Panic(BaseException):
+        pass
+
+    class _Conn:
+        def commit(self) -> None:
+            raise _Panic("Option::unwrap() on None")
+
+        def close(self) -> None:
+            pass
+
+    pool = object.__new__(DatabasePool)
+    pool._connection = _Conn()
+    with pytest.raises(RuntimeError, match="database_pool_commit_failed"):
+        await pool.commit()
+    assert pool._connection is None
