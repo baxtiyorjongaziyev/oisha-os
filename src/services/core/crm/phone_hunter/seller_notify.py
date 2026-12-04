@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 from src.services.core.crm.lead_owner_resolver import _tag_names, canonical_name, owners_from_tags
 from src.services.core.crm.phone_hunter.alert_store import (
     get_alert_row,
+    mark_task_created,
     record_seller_prompt,
     should_remind_seller,
 )
@@ -111,14 +112,9 @@ async def notify_assigned_seller(
     if not await should_remind_seller(db_pool, lid, seller_key=seller_key):
         return False
 
-    group_id, topic_id, seller_name, handle = _resolve_seller_destination(seller_key)
     existing_row = await get_alert_row(db_pool, lid)
     task_created = bool(existing_row and existing_row.get("task_created"))
-    if not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        task_created = bool(await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts))
-
+    group_id, topic_id, seller_name, handle = _resolve_seller_destination(seller_key)
     subdomain = getattr(crm, "subdomain", "") or "jonbranding"
     lead_url = f"https://{subdomain}.amocrm.ru/leads/detail/{lid}"
     mention = f"{html.escape(seller_name)} ({html.escape(handle)})" if handle else html.escape(seller_name)
@@ -131,7 +127,9 @@ async def notify_assigned_seller(
         "👉 Mijozdan telefon raqamini aniqlashtirib, <b>shu xabarga reply qilib</b> raqamni "
         "(<code>+998...</code>) yozib yuboring — Oisha uni avtomatik amoCRM kontaktiga kiritib qoʻyadi."
     )
-    sent = await bot_runtime.send_message(group_id, msg_html, parse_mode="html", reply_to=topic_id)
+    sent = await bot_runtime.send_message(
+        group_id, msg_html, parse_mode="html", message_thread_id=topic_id
+    )
     msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
     await record_seller_prompt(
         db_pool,
@@ -144,4 +142,13 @@ async def notify_assigned_seller(
         tg_username=tg_username,
         task_created=task_created,
     )
+    # The prompt is stored first, so a quick reply finds its deal and a task error cannot repeat it.
+    if not task_created and hasattr(crm, "create_task"):
+        due_ts = int(time.time()) + 4 * 3600
+        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
+        try:
+            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
+                await mark_task_created(db_pool, lid)
+        except Exception as exc:
+            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
     return True
