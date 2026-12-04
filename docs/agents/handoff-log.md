@@ -3598,3 +3598,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - `ruff` (`F821,F822,ASYNC210,ASYNC221`) va `check_uzbek_text.py --base origin/main`: yashil.
   - Toʻliq lokal `pytest` (`SKIP_LIVE=1`): `5443 passed, 19 skipped`; phone/hunter modullarida **0 fail**, lokal Windows muhitiga xos oldindan mavjud 11 fail (`test_auto_merge_reconcile.py` [8], `test_drive_oauth_onboarding.py` [1], `test_gemini_telegram_mcp.py` [2]). Toʻliq Linux CI natijasi PR checklarida tekshiriladi.
 - **Qolgan ish:** PR CI/Sourcery tekshiruvi, `main` ga merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — amoCRM 204 task javobi va qatʼiy token egaligi (`fix/phone-hunter-204-and-tokens`)
+- **Sabab:** PR #1280 Sourcery review (`6196639378`) amoCRM ochiq vazifa lookupʼi boʻsh boʻlganda HTTP `204` qaytarishini (`200` dan tashqari holat xato deb talqin qilinib CRM vazifa ochilmay qolishini) hamda `NULL` tokenlar boʻsh emas tokenni oʻtkazib yubormasligini aniqladi.
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/seller_notify.py`: `_fetch_open_tasks_strict` da HTTP `204` boʻsh roʻyxat (`[]`) sifatida qaytariladi; faqat haqiqiy tarmoq/`non-200/204` xatolarda vazifa ochish toʻxtatiladi.
+  2. `src/services/core/crm/phone_hunter/alert_store.py`: `record_seller_prompt` va `mark_phone_resolved` da qatʼiy egalik tekshiruvi (`claim_token != ''` faqat aktiv `claiming` va mos `reply_claim_token` bilan, boʻsh tokenli skaner esa `'claiming'` ni yopmasdan ishlaydi).
+  3. `tests/test_phone_hunter_hardening.py`: HTTP `204` task yaratish, `notify_assigned_seller` timeout, tokensiz/`stale` token `mark_phone_resolved` himoyasi va heartbeat `updated_at` yangilanishi testlari qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (`test_phone_hunter*` + `test_hunter_writer`: **73 passed**), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR CI/review, `main` ga merge va Hetzner yakuniy `/readyz` tekshiruvi.

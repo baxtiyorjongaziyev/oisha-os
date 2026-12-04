@@ -53,9 +53,11 @@ async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplica
     state3, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1020, stale_sec=120)
     assert state3 == "already_claiming"
 
-    # Stale claim token must not resolve over newer owner; active token resolves cleanly.
+    # Stale/tokenless calls must not override active claim; matching token resolves; stale retry cannot overwrite.
+    assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", now_ts=1021) is False
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", claim_token="stale_tok", now_ts=1022) is False
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", claim_token=tok1, now_ts=1025) is True
+    assert await alert_store.mark_phone_resolved(pool, 777001, "+998909998877", claim_token=tok1, now_ts=1026) is False
     state4, _ = await alert_store.claim_reply_lease(pool, 777001, now_ts=1030, stale_sec=120)
     assert state4 == "already_resolved"
 
@@ -170,20 +172,31 @@ async def test_timeout_backoff_persist_fail_and_task_lookup_dedup(pool: Database
     bot = SimpleNamespace(send_message=AsyncMock(side_effect=TimeoutError("tg timeout")))
 
     with pytest.raises(TimeoutError):
-        await seller_notify.notify_unassigned_missing_phone(
-            bot_runtime=bot, crm=crm, db_pool=pool, lead={"id": 777004, "name": "Timeout Lead"}
+        await seller_notify.notify_assigned_seller(
+            bot_runtime=bot, crm=crm, db_pool=pool, lead={"id": 777004, "name": "Timeout Lead"},
+            seller_key="rayxona", tg_username="client_u",
         )
     row = await alert_store.get_alert_row(pool, 777004)
     assert row is not None and int(row["prompt_claim_until"]) > int(time.time()) + 1800
     assert crm.create_task.await_count == 0
 
-    # If get_lead_open_tasks fails, do not risk creating a duplicate CRM task.
+    # amoCRM 204 No Content on open-task check means zero tasks -> must create CRM task cleanly.
+    crm_204 = SimpleNamespace(
+        subdomain="jonbranding",
+        base_url="https://jonbranding.amocrm.ru",
+        _authed_request=AsyncMock(return_value=SimpleNamespace(status_code=204)),
+        create_task=AsyncMock(return_value=True),
+    )
+    await seller_notify._create_crm_task_if_needed(crm=crm_204, db_pool=pool, lead_id=777005, seller_name="Rayxona")
+    assert crm_204.create_task.await_count == 1
+
+    # If get_lead_open_tasks fails (e.g. 500), do not risk creating a duplicate CRM task.
     crm_err = SimpleNamespace(
         subdomain="jonbranding",
         get_lead_open_tasks=AsyncMock(side_effect=RuntimeError("crm 500")),
         create_task=AsyncMock(return_value=True),
     )
-    await seller_notify._create_crm_task_if_needed(crm=crm_err, db_pool=pool, lead_id=777005, seller_name="Rayxona")
+    await seller_notify._create_crm_task_if_needed(crm=crm_err, db_pool=pool, lead_id=777006, seller_name="Rayxona")
     assert crm_err.create_task.await_count == 0
 
     # Existing open phone-hunter task skips create_task even if mark_task_created fails.
@@ -193,7 +206,7 @@ async def test_timeout_backoff_persist_fail_and_task_lookup_dedup(pool: Database
         create_task=AsyncMock(return_value=True),
     )
     with patch.object(seller_notify, "mark_task_created", side_effect=RuntimeError("db blip")):
-        await seller_notify._create_crm_task_if_needed(crm=crm_dup, db_pool=pool, lead_id=777006, seller_name="Rayxona")
+        await seller_notify._create_crm_task_if_needed(crm=crm_dup, db_pool=pool, lead_id=777007, seller_name="Rayxona")
     assert crm_dup.create_task.await_count == 0
 
 
@@ -201,11 +214,12 @@ async def test_timeout_backoff_persist_fail_and_task_lookup_dedup(pool: Database
 async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool: DatabasePool):
     await alert_store.ensure_alert_schema(pool)
     replies = []
+    seen_updated = []
 
     class _Msg:
         chat = SimpleNamespace(id=-1003854308552, type="supergroup")
         from_user = SimpleNamespace(id=1, first_name="Mumtoz", username="mumtoz", is_bot=False)
-        text = "#777007 +998901234567"
+        text = "#777008 +998901234567"
         caption = None
         reply_to_message = None
 
@@ -215,8 +229,13 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
     crm = SimpleNamespace(subdomain="jonbranding", get_lead=AsyncMock(return_value={"name": "Lead"}))
 
     async def _slow_bind(*_args, **_kwargs):
+        await pool.execute("UPDATE missing_phone_alerts SET updated_at = 100 WHERE lead_id = 777008", [])
+        await pool.commit()
         await asyncio.sleep(0.05)
-        return BindResult(True, "added_to_contact", lead_id=777007, contact_id=55, phone="+998901234567")
+        after = await alert_store.get_alert_row(pool, 777008)
+        if after:
+            seen_updated.append(int(after["updated_at"]))
+        return BindResult(True, "added_to_contact", lead_id=777008, contact_id=55, phone="+998901234567")
 
     with (
         patch("src.database_pool.db_pool", pool),
@@ -228,7 +247,8 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
         await missing_phone_reply._process_seller_phone_submission(_Msg(), get_amocrm_client=lambda: crm, db=None)
 
     assert spy_renew.await_count >= 1
+    assert seen_updated and seen_updated[0] > 100
     assert mock_mark.await_count == 2
-    row = await alert_store.get_alert_row(pool, 777007)
+    row = await alert_store.get_alert_row(pool, 777008)
     assert row is not None and row["status"] == "claiming"
     assert replies and "amoCRM bitimi" in replies[0] and "DB holati vaqtincha yangilanmadi" in replies[0]

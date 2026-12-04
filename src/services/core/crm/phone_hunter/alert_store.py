@@ -243,8 +243,7 @@ async def record_seller_prompt(
             prompt_claim_token = excluded.prompt_claim_token,
             prompt_claim_until = excluded.prompt_claim_until,
             updated_at = excluded.updated_at
-        WHERE ? = '' OR missing_phone_alerts.prompt_claim_token IS NULL
-           OR missing_phone_alerts.prompt_claim_token = ?
+        WHERE ? = '' OR missing_phone_alerts.prompt_claim_token = ?
         RETURNING lead_id"""
     topic_val = int(tg_topic_id) if tg_topic_id is not None else None
     msg_val = int(prompt_msg_id) if prompt_msg_id is not None else None
@@ -257,7 +256,7 @@ async def record_seller_prompt(
     if rows and prompt_msg_id:
         await _save_prompt_msg_map(db_pool, int(tg_chat_id), int(prompt_msg_id), int(lead_id), now)
     await db_pool.commit()
-    return bool(rows) or not bool(claim_token)
+    return bool(rows)
 
 
 async def mark_task_created(db_pool: Any, lead_id: int) -> None:
@@ -370,11 +369,12 @@ async def mark_phone_resolved(
         ON CONFLICT(lead_id) DO UPDATE SET
             status = 'resolved', resolved_phone = excluded.resolved_phone, prompt_claim_token = NULL,
             prompt_claim_until = 0, reply_claim_token = NULL, updated_at = excluded.updated_at
-        WHERE ? = '' OR missing_phone_alerts.reply_claim_token IS NULL OR missing_phone_alerts.reply_claim_token = ?
+        WHERE (? = '' AND missing_phone_alerts.status != 'claiming')
+           OR (? != '' AND missing_phone_alerts.status = 'claiming' AND missing_phone_alerts.reply_claim_token = ?)
         RETURNING lead_id""",
-        [int(lead_id), str(phone or ""), now, now, claim_token, claim_token],
+        [int(lead_id), str(phone or ""), now, now, claim_token, claim_token, claim_token],
     )
     if rows:
         await db_pool.execute("DELETE FROM missing_phone_prompt_msgs WHERE lead_id = ?", [int(lead_id)])
     await db_pool.commit()
-    return bool(rows) or not bool(claim_token)
+    return bool(rows)

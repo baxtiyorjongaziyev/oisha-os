@@ -191,10 +191,12 @@ async def _fetch_open_tasks_strict(crm: Any, lead_id: int) -> Any:
             params={"filter[is_completed]": 0, "filter[entity_type]": "leads", "filter[entity_id]": int(lead_id)},
             timeout=25,
         )
-        if resp is None or getattr(resp, "status_code", 0) != 200:
-            code = getattr(resp, "status_code", "none")
-            raise RuntimeError(f"amocrm_tasks_http_{code}")
-        return resp.json().get("_embedded", {}).get("tasks", [])
+        code = int(getattr(resp, "status_code", 0) or 0) if resp is not None else 0
+        if code == 204:
+            return []
+        if code != 200:
+            raise RuntimeError(f"amocrm_tasks_http_{code or 'none'}")
+        return (resp.json() or {}).get("_embedded", {}).get("tasks", [])
     return await crm.get_lead_open_tasks(lead_id)
 
 
