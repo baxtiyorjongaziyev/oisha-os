@@ -1,6 +1,7 @@
 """OAuth-protected Gemini access to the sales Task topic."""
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -42,11 +43,12 @@ GOOGLE_CALLBACKS = {
 }
 
 
+@functools.lru_cache(maxsize=2048)
 def _lookup_key(key):
     # Keys are high-entropy random tokens / client IDs; a slow salted KDF
     # keeps them out of the store in plaintext (deterministic for lookups).
     return hashlib.pbkdf2_hmac(
-        "sha256", key.encode(), b"oisha-gemini-oauth-store", 10000).hex()
+        "sha256", key.encode(), b"oisha-gemini-oauth-store", 600000).hex()
 
 
 def valid_callback(uri):
