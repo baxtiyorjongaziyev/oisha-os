@@ -3269,6 +3269,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: seller_panel (route, core), tests.
 - Qolgan: Notion Job Offer dagi zid matn tuzatilmagan; merge/deploy va sotuvchi xaritasi tekshiruvi.
 
+## 2026-12-04 — Claude: sotuvchilar uchun panelga Telegram orqali kirish
+- **Sabab:** faqat `OISHA_CRM_SELLER_ENUM_MAP_JSON` yetmas edi: bot kirishni faqat egasi va `WHITELIST_IDS` ga berardi. Prodda (faqat oʻqildi) sotuvchi web hisobi yoʻq, whitelist boʻsh.
+- **Bajarilgan ish:** jamoa roʻyxatida faol sotuvchi va xaritada bor Telegram ID `seller` roli bilan parolsiz kiradi. Sotuvchi sessiyasi faqat `/api/seller-panel` ostida ishlaydi. Kirishdan keyin panel ochiladi.
+- **Xarita formati:** `{"<Telegram ID>": <«Sotuvchi» enum ID>}`. Jonli amoCRM: Rayxon 1390507, Shahnoza 1390509, Mumtozmaxal 1390511 (bitta enum; ikki yozuv Airtable «Jamoa» da).
+- **Oʻzgargan fayllar:** `src/api/{auth_service,rbac,security}.py`, `src/api/routes/seller_panel.py`, `src/services/api_server/oauth.py`, `src/services/core/crm/seller_field.py`, `src/services/core/dispatcher/handlers_web_auth.py`, `tests/test_seller_panel_login.py`.
+- **Tekshiruv:** toʻliq pytest: 9 ta xato `origin/main` da ham bor (auto_merge_reconcile, drive_oauth, metasell), qolgani oʻtdi; yangi testlar kirish, ajratish va 403 ni qamraydi.
+- **Qolgan / bloker:** egasi ruxsati bilan merge, `.env` ga xarita, restart va jonli tekshiruv. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
+
 ## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
 - **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
 - **Bajarilgan ish:** `reel_campaigns.py` reel shortcode boʻyicha qoida saqlaydi. Avval DM, muvaffaqiyatli boʻlsa ochiq javob. Har izohga DM koʻpi bilan bir marta uriniladi (`kv_settings`, kalit `ig_reel_campaign:<comment_id>`); xato boʻlsa CRM guruhiga xabar ketadi. Shu reeldagi oddiy savollar uchun AI kontekstiga post faktlari qoʻshildi. Webhook ham shu qoida va holatdan foydalanadi.

@@ -233,12 +233,17 @@ def authorize_request_values(
     if role not in _ALLOWED_SESSION_ROLES or not subject:
         return None
 
-    return Principal(subject=subject, role=role, auth_type="session")
+    return Principal(
+        subject=subject,
+        role=role,
+        auth_type="session",
+        path_prefix=_clean(payload.get("path_prefix")),
+    )
 
 
 def authorize_connection(connection: HTTPConnection) -> Principal | None:
     client_host = connection.client.host if connection.client else ""
-    return authorize_request_values(
+    principal = authorize_request_values(
         authorization=connection.headers.get("Authorization", ""),
         api_secret=_auth_setting("OISHA_API_SECRET"),
         proxy_user=connection.headers.get("X-Oisha-Authenticated-User", ""),
@@ -248,6 +253,11 @@ def authorize_connection(connection: HTTPConnection) -> Principal | None:
         service_tokens_json=_auth_setting("OISHA_SERVICE_TOKENS_JSON"),
         proxy_role_map_json=_auth_setting("OISHA_PROXY_ROLE_MAP_JSON"),
     )
+    if principal is not None and principal.path_prefix:
+        path = connection.scope.get("path", "")
+        if path != principal.path_prefix and not path.startswith(f"{principal.path_prefix}/"):
+            return None
+    return principal
 
 
 def require_admin_access(connection: HTTPConnection) -> Principal:
