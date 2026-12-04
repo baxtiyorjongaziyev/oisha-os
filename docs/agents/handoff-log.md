@@ -3346,3 +3346,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.claude/skills/` va `.agents/skills/` dagi uch skill, `AGENTS.md`, shu log.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
+
+## 2026-12-04 — Claude — `labeler.yml` tuzatildi (`fix/labeler-pull-request-trigger`)
+- **Sabab:** auto-merge bilan bir xil: GitHub ochiq repolarda `pull_request_target` ni bloklaydi (run 47380298319, `startup_failure`).
+- **Bajarilgan ish:** trigger `pull_request` ga oʻtdi, fork PR lari oʻtkazib yuboriladi.
+- **Oʻzgargan fayllar:** `.github/workflows/labeler.yml`.
+- **Tekshiruv dalili:** actionlint; jonli run shu PR sahifasida.
+- **Qolgan ish:** yoʻq. `pull_request_target` ishlatadigan boshqa workflow qolmadi.
