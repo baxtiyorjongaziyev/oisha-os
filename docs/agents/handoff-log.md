@@ -3538,3 +3538,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Server kuzatuvi:** `~/amocrm_webhook_watch.sh` (cron, har daqiqa) yopilgandan keyingi birinchi kalitli hodisani kutadi. 200 boʻlsa vaqtinchalik kalit faylini oʻchiradi, 401 boʻlsa kalitni `.env` dan olib, servisni restart qiladi. Ikkala holda ham natijani `~/amocrm_webhook_watch.log` ga yozadi va oʻzini crondan oʻchiradi.
 - **Oʻzgargan fayllar:** faqat shu log.
 - **Qolgan ish:** `~/amocrm_webhook_watch.log` da `OK` yozuvini koʻrish (yozilgan paytda yopilgandan keyingi haqiqiy hodisa hali kelmagan edi). Kalit almashtirilsa, avval amoCRM obunalari, keyin `.env` yangilanadi.
+
+## 2026-12-05 — Claude — amoCRM webhooklaridagi nginx 499 (`fix/amocrm-webhook-loop-block`)
+- **Sabab:** webhook javobi oʻzi tez, lekin API bitta event loopda ishlaydi va fon ishlari uni sinxron amoCRM soʻrovlari bilan toʻxtatadi. 2026-12-04 logida webhooklar toʻplanib qolgan 61 ta toʻxtash bor (mediana 4,3 soniya); hatto darhol 401 beradigan `/webhook/amocrm/chats` ham 499 olgan. Servisni profillashda (taxminan 2 daqiqa) `get_user_name` loopni 6,6 soniya ushlagani koʻrindi.
+- **Bajarilgan ish:** webhook, vazifa xabarnomasi va qoʻngʻiroq tahlilidagi `get_lead_phone` / `get_user_name` alohida threadga oʻtdi. Autentifikatsiya va takrorlanish himoyasi oʻzgarmadi.
+- **Fayllar:** `src/api/routes/amocrm_integration.py`, `src/services/call_analytics/crm_tasks.py`, `src/services/core/crm/task_notifier/notifier.py`, `tests/test_amocrm_webhook_lead_processing.py`.
+- **Oldingi son (2026-12-04 UTC, 00:00 dan 19:51 gacha):** 806 ta 499: `/webhook/amocrm` 361, `/chats` 423, `/tasks` 16, `/chats/<id>` 6.
+- **Qolgan ish:** merge va deploydan keyin ish vaqtida teng oraliqdagi 499 sonini solishtirish. `/chats` obunasi 19:24 UTC da oʻchirilgan, shuning uchun faqat `/webhook/amocrm` va `/tasks` ni solishtiring. Boshqa `async` funksiyalarda ham sinxron amoCRM chaqiruvlari bor (masalan `call_analysis_scheduler.py`, `mission_control.py`, `daily_report/fetcher.py`); 499 qolsa, shulardan boshlang. Serverda `/tmp/o499.txt` va `/tmp/pyspy499` vaqtinchalik fayllarini oʻchirish kerak.

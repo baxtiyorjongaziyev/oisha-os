@@ -63,3 +63,41 @@ async def test_webhook_no_longer_calls_nonexistent_agent_method():
     source = inspect.getsource(mod._process_amocrm_event)
     assert "process_new_lead" not in source
     assert "AutonomousSalesAgent" not in source
+
+
+@pytest.mark.asyncio
+async def test_blocking_amocrm_lookups_run_off_the_event_loop():
+    """Sync amoCRM HTTP on the loop delays every webhook reply (nginx 499)."""
+    import threading
+
+    from src.api.routes.state import api_state
+    from src.services.call_analytics.crm_tasks import CallCrmTasksMixin
+
+    threads = {}
+
+    def lookup(name, value):
+        def _call(_id):
+            threads[name] = threading.current_thread()
+            return value
+        return _call
+
+    amocrm = MagicMock()
+    amocrm.get_lead = AsyncMock(return_value={"id": 556})
+    amocrm.get_lead_phone = lookup("phone", None)
+    amocrm.get_user_name = lookup("user", "Manager")
+
+    with patch.object(api_state, "db_instance", MagicMock()), patch.object(
+        api_state, "amocrm_instance", amocrm
+    ), patch(
+        "src.services.core.crm.amocrm_webhook_dedup.is_duplicate_lead_event", return_value=False
+    ), patch("src.settings.settings.ENABLE_AMOCRM_LEAD_ENRICHMENT", False), patch(
+        "src.settings.settings.ENABLE_AMOCRM_CALL_ANALYSIS", False
+    ):
+        await _process_amocrm_event({"leads[update][0][id]": "556"})
+
+    caller = CallCrmTasksMixin()
+    caller.amocrm = amocrm
+    assert await caller._resolve_manager_name(7) == "Manager"
+
+    assert set(threads) == {"phone", "user"}
+    assert threading.main_thread() not in threads.values()
