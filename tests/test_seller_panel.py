@@ -10,7 +10,8 @@ RAYXON = {"recDbMupPcviBctAd"}
 
 
 def test_bonus_tiers():
-    assert panel.bonus_for(29_900_000)["bonus"] is None
+    assert panel.bonus_for(29_900_000)["bonus"] == 897_000
+    assert panel.bonus_for(0)["bonus"] == 0
     assert panel.bonus_for(30_000_000)["bonus"] == 900_000
     assert panel.bonus_for(79_000_000)["bonus"] == 3_600_000
     assert panel.bonus_for(150_000_000) == {"bonus": 8_000_000, "tier": 100_000_000, "next": None}

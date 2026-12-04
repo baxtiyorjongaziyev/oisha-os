@@ -291,7 +291,7 @@ function render(d){const g=d.goals,root=$("root");root.replaceChildren();
   grid.append(r?card("Real tushum (asosiy KPI)",airSrc+"; sotuvchi tranzaksiyadan, boʻsh boʻlsa loyihadan",s=>{
     s.append(el("div",money(r.month),"big"));bar(s,r.month,g.min_revenue);
     line(s,"Minimal chegara",money(g.min_revenue));line(s,"Oʻtgan oy",money(r.previous));
-    line(s,"Sotuv bonusi",r.bonus==null?"30 mln dan past: sahifada «3%» va «jami 2,5 mln» zid, hisoblanmadi":money(r.bonus));
+    line(s,"Sotuv bonusi",money(r.bonus)+(r.tier==null?" (30 mln dan past: tushumdan 3%)":""));
     if(r.next)line(s,"Keyingi pogʻona",money(r.next.revenue)+" (yana "+money(r.next.left)+", bonus "+money(r.next.bonus)+")");
     line(s,"FIX",money(g.fix));
     if(r.below_two_months)s.append(el("p",(d.current_month?"Joriy oy tugamagan. ":"")+"Ikki oy ketma-ket 30 mln dan past: sahifa qoidasi boʻyicha hamkorlik xavfda","warn"))

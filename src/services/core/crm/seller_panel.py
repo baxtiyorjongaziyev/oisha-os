@@ -45,12 +45,13 @@ T_PROJECT = "fldaeKPD8tJsfELh0"
 T_INCOME_UZS = "fldz5Ru5dEp5bWr97"  # "Xizmat tushumi UZS"
 TX_FIELDS = [T_DATE, T_SELLER, T_PROJECT, T_INCOME_UZS]
 
-# Sahifadagi jadval: (tushum chegarasi, bonus). 30 mln dan pasti sahifada ziddiyatli.
+# Sahifadagi jadval: (tushum chegarasi, bonus). 30 mln dan pasti: tushumdan 3% (egasi, 2026-12-04).
 BONUS_TIERS: List[Tuple[int, int]] = [
     (100_000_000, 8_000_000), (80_000_000, 5_600_000), (60_000_000, 3_600_000),
     (50_000_000, 2_500_000), (40_000_000, 1_600_000), (30_000_000, 900_000),
 ]
 MIN_REVENUE = 30_000_000
+BELOW_MIN_RATE = 0.03
 FIX = 2_500_000
 WORK_DAYS = 25
 DAILY_ANSWERED = 50
@@ -69,13 +70,13 @@ def previous_month(month: str) -> str:
 
 
 def bonus_for(revenue: float) -> Dict[str, Any]:
-    """Erishilgan oxirgi pogʼona. 30 mln dan past boʼlsa bonus hisoblanmaydi."""
+    """Erishilgan oxirgi pogʼona. 30 mln dan past boʼlsa tushumdan 3%."""
     nxt = None
     for threshold, bonus in BONUS_TIERS:
         if revenue >= threshold:
             return {"bonus": bonus, "tier": threshold, "next": nxt}
         nxt = {"revenue": threshold, "bonus": bonus, "left": threshold - revenue}
-    return {"bonus": None, "tier": None, "next": nxt}
+    return {"bonus": round(max(revenue, 0) * BELOW_MIN_RATE), "tier": None, "next": nxt}
 
 
 def _num(value: Any) -> float:

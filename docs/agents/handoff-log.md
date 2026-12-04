@@ -3263,3 +3263,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: seller_panel (route, core), security.py, daily_sales_calls_report.py, tests.
 - Tekshiruv: pytest (panel, API xavfsizlik, call testlari), bandit, node --check.
 - Qolgan: 30 mln dan past bonus qoidasi egasidan; deploydan oldin OISHA_CRM_SELLER_ENUM_MAP_JSON da uch sotuvchi tekshirilsin; jonli sinov va merge qilinmagan.
+
+## 2026-12-04 — Claude: 30 mln dan past bonus
+- Egasi qarori (2026-12-04, chat): tushumdan 3%. Panelga kiritildi.
+- Fayllar: seller_panel (route, core), tests.
+- Qolgan: Notion Job Offer dagi zid matn tuzatilmagan; merge/deploy va sotuvchi xaritasi tekshiruvi.
