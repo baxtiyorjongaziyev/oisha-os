@@ -323,8 +323,10 @@ async def telegram_callback(
     role = user.get("role", "client") if user else "client"
     if str(id) == str(settings.OWNER_ID):
         role = "owner"
-    elif is_mapped_seller(id):
+    elif role not in {"owner", "admin"} and is_mapped_seller(id):
         role = "seller"
+    elif role == "seller":
+        role = "client"  # bazadagi eski rol jamoa roʼyxatini chetlab oʼtmasin
 
     # Dedicated JWT secret (strictly separate from Telegram bot_token)
     raw_secret = os.environ.get("JWT_SECRET") or getattr(settings, "JWT_SECRET", "")

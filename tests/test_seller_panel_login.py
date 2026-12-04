@@ -83,3 +83,28 @@ def test_each_seller_sees_only_own_panel(monkeypatch):
 ])
 def test_seller_session_is_confined_to_panel(method, path):
     assert _client(IDS["rayxona"]).request(method, path, json={}).status_code == 401
+
+
+def test_roster_override_revokes_seller(monkeypatch):
+    from src.services.core.crm import team_roster
+
+    monkeypatch.setattr(team_roster, "_read_db_overrides", lambda *_: {"rayxona": {"role": "specialist"}})
+    assert web_auth._get_authorized_role(IDS["rayxona"]) is None
+    assert web_auth._get_authorized_role(IDS["shahnoza"]) == "seller"
+
+
+def test_root_sends_seller_to_panel():
+    res = _client(IDS["rayxona"]).get("/", follow_redirects=False)
+    assert res.headers["location"] == PANEL
+
+
+def test_active_otp_is_not_overwritten(monkeypatch):
+    from src.api import web_auth_store as store
+
+    for state in ("otp_100007", "otp_100008"):
+        store.poll_tg_login_state(state)
+    numbers = iter([7, 7, 8])
+    monkeypatch.setattr(store.secrets, "randbelow", lambda _: next(numbers))
+    assert [store.issue_tg_otp_code(i, "u", "U") for i in (1, 2)] == ["100007", "100008"]
+    assert store.poll_tg_login_state("otp_100007")["user_id"] == 1
+    store.poll_tg_login_state("otp_100008")

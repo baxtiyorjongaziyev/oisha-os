@@ -64,7 +64,7 @@ def is_mapped_seller(user_id: int) -> bool:
     """Telegram orqali kira oladigan sotuvchi: faol jamoa roʼyxatida ham, xaritada ham bor."""
     from src.services.core.crm.team_roster import get_active_staff
 
-    if not any(m.tg_user_id == int(user_id) for m in get_active_staff(roles=("seller",))):
+    if not any(m.tg_user_id == int(user_id) and m.role == "seller" for m in get_active_staff()):
         return False
     try:
         seller_enum(Principal(subject=str(user_id), role=Role.SELLER, auth_type="session"))
