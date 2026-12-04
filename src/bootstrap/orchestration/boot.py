@@ -44,6 +44,7 @@ async def boot_application():
     print("Oisha-OS Tizimi tayyorlanmoqda (Dual-Head Architecture)...")
 
     health_api_task = None
+    api_state.booting = True
     if not settings.RUN_USERBOT_ONLY:
         health_api_task = asyncio.create_task(m.run_health_check_api(), name="health_check_api")
     m._restore_cloud_artifacts()
@@ -84,6 +85,7 @@ async def boot_application():
     api_state.db_instance = msg_controller.db
     api_state.msg_controller = msg_controller
     api_state.action_parser = agents["action_parser"]
+    api_state.booting = False
     api_module.set_runtime_context(
         service_name=os.getenv("K_SERVICE") or "oisha-main",
         canonical_entrypoint="src/main.py",
@@ -249,9 +251,9 @@ async def boot_application():
     done, pending = await asyncio.wait({disc_task, shutdown_task}, return_when=asyncio.FIRST_COMPLETED)
     if shutdown_task in done:
         await graceful_drain(client, bot_client, msg_controller, health_api_task, m)
-        arm_exit_deadline()
         for t in pending:
             t.cancel()
     else:
         logger.warning("[SHUTDOWN] Telegram client disconnected unexpectedly.")
         shutdown_task.cancel()
+    arm_exit_deadline()

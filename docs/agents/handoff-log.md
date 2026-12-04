@@ -3395,7 +3395,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ## 2026-12-04 — Claude — deploy paytidagi 502 qisqartirildi (`fix/deploy-downtime`)
 - **Sabab:** deploy restartida 8080-port yopiq turgan: (1) API davomat sxemasini 24–29 s kutib, keyin port ochgan; (2) drain tugagach ham jarayon osilgan Google Sheets oqimlarini kutgan (17:48:51 dan 17:49:55 UTC gacha, 64 s).
-- **Bajarilgan ish:** davomat tayyorgarligi fonga oʻtdi (davomat soʻrovlari uni oʻzi kutadi, xato boʻlsa keyingi soʻrov qayta urinadi); drain dan keyin jarayon koʻpi bilan 10 s da yopiladi.
+- **Bajarilgan ish:** davomat tayyorgarligi fonga oʻtdi (davomat soʻrovlari uni oʻzi kutadi, xato boʻlsa keyingi soʻrov qayta urinadi); drain dan keyin jarayon koʻpi bilan 10 s da yopiladi. Servislar ulanguncha webhook POST lari 503 oladi; davomat sxemasi xatosidan keyin 30 s kutiladi.
 - **Oʻzgargan fayllar:** `src/services/api_server/core.py`, `src/bootstrap/orchestration/drain.py`, `src/bootstrap/orchestration/boot.py`, `tests/test_attendance_startup.py`, `tests/test_shutdown_exit_deadline.py`.
 - **Tekshiruv dalili:** yangi testlar tuzatishdan oldin yiqildi, keyin oʻtdi; toʻliq pytest va bandit natijasi PR da.
 - **Qolgan ish:** har restartda qisqa uzilish qoladi (bitta jarayon); toʻliq yoʻqotish uchun API ni userbot jarayonidan ajratish kerak.

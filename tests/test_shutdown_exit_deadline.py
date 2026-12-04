@@ -1,5 +1,5 @@
 """A hung worker thread must not hold the stopped process (and port 8080) open."""
-import subprocess
+import subprocess  # nosec B404
 import sys
 import time
 from pathlib import Path
@@ -19,7 +19,7 @@ asyncio.run(main())
 
 
 def test_process_exits_despite_hung_executor_thread():
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603  # nosemgrep
         [sys.executable, "-c", _CODE],
         cwd=Path(__file__).resolve().parent.parent,
         capture_output=True,

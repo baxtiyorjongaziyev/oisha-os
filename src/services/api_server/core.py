@@ -19,6 +19,7 @@ from slowapi.util import get_remote_address
 import src.services.api_server.dashboard as dashboard_module
 import src.services.api_server.oauth as oauth_module
 import src.services.api_server.webhooks as webhooks_module
+from src.api.routes.state import api_state
 from src.services.api_server.helpers import (
     add_activity,
     mark_heartbeat,
@@ -62,6 +63,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Oisha-OS Enterprise API", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+@app.middleware("http")
+async def hold_webhooks_during_boot(request: Request, call_next):
+    """503 makes senders retry; a 200 before services are wired would lose the event."""
+    path = request.url.path
+    if api_state.booting and request.method == "POST" and ("webhook" in path or path.endswith("/payme")):
+        return JSONResponse({"detail": "starting"}, status_code=503, headers={"Retry-After": "30"})
+    return await call_next(request)
 
 
 # OAuth2 Middleware for MCP Endpoints
