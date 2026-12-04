@@ -9,15 +9,25 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import sys
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 
-from src.services.core.crm.amocrm_sync import AmoCRMSync
-from src.services.core.gdrive import GoogleDriveSync
-from src.services.core.crm.safe_drive_automation import SafeCRMDriveAutomation
-from src.settings import settings
+# systemd runs this file directly, so the repository root is not on sys.path.
+_REPO_ROOT = str(Path(__file__).resolve().parents[1])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from src.services.core.crm.amocrm_sync import AmoCRMSync  # noqa: E402
+from src.services.core.gdrive import GoogleDriveSync  # noqa: E402
+from src.services.core.crm.safe_drive_automation import (  # noqa: E402
+    FILE_NOTE_TYPES,
+    SafeCRMDriveAutomation,
+)
+from src.settings import settings  # noqa: E402
 
 LOG = logging.getLogger(__name__)
 CLOSED_STATUSES = {142, 143}
@@ -176,7 +186,7 @@ async def main() -> None:
     amo = AmoCRMSync()
     automation = SafeCRMDriveAutomation(amo, drive, root)
     stats = {"scanned": 0, "folders": 0, "files_found": 0,
-             "copied": 0, "skipped": 0, "errors": 0}
+             "copied": 0, "skipped": 0, "missing": 0, "errors": 0}
 
     async def process(lead: dict) -> None:
         identifier = int(lead["id"])
@@ -189,14 +199,17 @@ async def main() -> None:
                     notes = await amo.get_lead_notes(identifier)
                     if amo.last_error:
                         raise RuntimeError(f"CRM notes unavailable: {amo.last_error}")
-                    stats["files_found"] += sum(n.get("note_type") == "file" for n in notes)
+                    stats["files_found"] += sum(n.get("note_type") in FILE_NOTE_TYPES for n in notes)
                 return
-            await automation.ensure_lead_folder(identifier)
-            stats["folders"] += 1
-            if args.stage_existing:
-                result = await automation.stage_lead(identifier)
-                for key in ("copied", "skipped", "errors"):
-                    stats[key] += result[key]
+            if not args.stage_existing:
+                await automation.ensure_lead_folder(identifier)
+                stats["folders"] += 1
+                return
+            result = await automation.stage_lead(identifier)
+            for key in ("copied", "skipped", "missing", "errors"):
+                stats[key] += result[key]
+            stats["files_found"] += sum(result.values())
+            stats["folders"] += bool(result["copied"] or result["skipped"])
         except Exception:
             LOG.exception("Lead sync failed: %s", identifier)
             stats["errors"] += 1
@@ -233,6 +246,7 @@ async def main() -> None:
         f"Fayllar koʼrilgan: {stats['files_found']}\n"
         f"Nusxalangan: {stats['copied']}\n"
         f"Oldin ishlangan: {stats['skipped']}\n"
+        f"amoCRM da fayl yoʻq: {stats['missing']}\n"
         f"Xatolar: {stats['errors']}\n"
         "Original CRM fayllari oʼchirilmadi."
     )

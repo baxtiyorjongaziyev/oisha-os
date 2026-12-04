@@ -76,7 +76,8 @@ jobs:
               - 'requirements*.txt'
               - 'pyproject.toml'
               - 'deploy/**'
-              - '.github/workflows/test.yml'
+              # Workflow shartnoma testlari tests/ ichida.
+              - '.github/workflows/**'
 
   pull-request-tests:
     needs: changes

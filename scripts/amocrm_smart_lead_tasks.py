@@ -430,7 +430,10 @@ class SmartLeadTaskPipeline:
                 file_name = str(params.get("file_name") or params.get("original_name") or "").lower()
                 file_uuid = str(params.get("file_uuid") or "")
                 if file_uuid and file_name.endswith(AUDIO_EXTENSIONS):
-                    data = await asyncio.to_thread(self.amocrm.download_file, file_uuid)
+                    try:
+                        data = await asyncio.to_thread(self.amocrm.download_file, file_uuid)
+                    except FileNotFoundError:
+                        continue
                     if data:
                         audio_bytes = data
                         mime_type = self.call_analyzer._detect_mime(file_name) if hasattr(self.call_analyzer, "_detect_mime") else "audio/mpeg"

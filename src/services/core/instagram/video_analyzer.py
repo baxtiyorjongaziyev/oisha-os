@@ -6,10 +6,10 @@ re-downloaded/re-analyzed for every comment it receives.
 """
 from __future__ import annotations
 
-import logging
 from typing import Any, Dict, Optional
 
 import requests
+import structlog
 
 try:
     from google import genai
@@ -21,7 +21,7 @@ except ImportError:  # pragma: no cover - optional dependency
 from src.settings import settings
 from src.services.core.instagram.graph_version import graph_base
 
-logger = logging.getLogger("InstagramVideoAnalyzer")
+logger = structlog.get_logger("InstagramVideoAnalyzer")
 
 # Gemini inline-bytes requests are capped well under its ~20MB request-body
 # limit once base64-encoded; skip analysis instead of sending an oversized
