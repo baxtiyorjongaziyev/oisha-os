@@ -3394,6 +3394,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** Gemini chatida `read_sales_task` 8 xabar va `last_activity` 2026-10-27 ni qaytardi (12 soniya).
 - **Maʼlum kamchilik:** birinchi sinovda chaqiruv 15,7 soniya davom etdi va Gemini "ulana olmayman" dedi. Sabab aniqlanmagan, kutish muddati tugagan boʻlishi mumkin. Takrorlansa, `SCAN_LIMIT` ni kamaytirish yoki natijani keshlash kerak.
 
+## 2026-12-05 — Claude — Sotuvchilarga davomatga ulanish taklifi rejalashtirildi
+
+- **Bajarilgan ish:** egasining roziligi bilan Mumtozmaxal (topic 120) va Rayxona (topic 2976) ga bir martalik xabar 2026-12-05 09:45 (Toshkent) ga qoʻyildi: `/ulanish Ism Familiya`, egasi tasdiqlaydi, keyin har kuni `/keldim`.
+- **Serverda:** `oisha-attendance-invite.timer` (systemd-run, vaqtinchalik; server qayta yuklansa yoʻqoladi), skript `/home/deploy/attendance_invite.py`. Xabar ketmasa egasiga yoziladi.
+- **Fayllar:** repoda faqat shu qayd.
+- **Tekshiruv:** ikkala topicga bot ruxsati `sendChatAction` bilan tekshirildi, ofis hududi bazada faol, yuz tekshiruvi oʻchiq.
+- **Qolgan ish:** sotuvchilar ulangach va birinchi `check_in` dan keyin lidlarni avtomatik biriktirish oʻzi yoqilishini tekshirish; xabar ketgach skriptni oʻchirish.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
