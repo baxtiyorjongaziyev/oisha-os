@@ -3243,3 +3243,25 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/systematizer/collector.py`, `src/services/core/systematizer/proposal_guard.py`, `src/services/core/systematizer/repetition_advisor.py`, `tests/test_repetition_advisor.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
+
+
+## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
+- **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
+- **Bajarilgan ish:** `reel_campaigns.py` reel shortcode boʻyicha qoida saqlaydi. Avval DM, muvaffaqiyatli boʻlsa ochiq javob. Har izohga DM koʻpi bilan bir marta uriniladi (`kv_settings`, kalit `ig_reel_campaign:<comment_id>`); xato boʻlsa CRM guruhiga xabar ketadi. Shu reeldagi oddiy savollar uchun AI kontekstiga post faktlari qoʻshildi. Webhook ham shu qoida va holatdan foydalanadi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{reel_campaigns.py,backfill.py,webhook_processor.py}`, `tests/test_instagram_reel_campaigns.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalillari:** `SKIP_LIVE=1 pytest tests/test_instagram_*.py` — 95 passed; `bandit -ll` Instagram modulida 0 medium/high; CI tanlagan `ruff` qoidalari va `check_uzbek_text.py --staged` toza. Toʻliq test toʻplami PR CI da tekshiriladi.
+- **Qolgan ish:** Merge va deploy uchun owner ruxsati kerak (PR draft, `no-automerge`). Reel Oisha ulangan akkauntning media roʻyxatida borligi tekshirilmagan. Jonli «BRAND» sinovi qilinmagan. DM ga kelgan javobni hozircha odam yozadi.
+- **Review tuzatishlari (Codex):** baza xatosida AI javobi yozilmaydi va DM keyin qayta uriniladi; backfill limiti va pauzasi DM yuborishga ham qoʻllanadi. Instagram testlari: 96 passed.
+
+
+## 2026-12-04 — Claude — SJ-02 va SJ-03 qoidalari `reel_campaigns.py` ga qoʻshildi (`feat/ig-sj01-brand-keyword`, PR #1237)
+- **Bajarilgan ish:** izohda nom/soha berilgan holat uchun alohida DM, DM ketmaganda ochiq javob, savol va kalit soʻzsiz matnni CRM guruhiga uzatish. PR #1238 dagi parallel dvigatel oʻrniga shu modul ishlatiladi.
+- **Holat:** SJ-02 va SJ-03 `PENDING_CAMPAIGNS` da, reel shortcode yoʻq, hech qaysi postda ishlamaydi. SJ-01 merge va deploydan keyin darhol ishlaydi.
+- **Yoqish:** reel chiqqach `REEL_CAMPAIGNS["<shortcode>"] = PENDING_CAMPAIGNS["SJ-02"]` (alohida PR).
+- **Qolgan ish:** owner ruxsati bilan merge/deploy va jonli sinov. Jonli izoh yoki DM yuborilmagan.
+
+- **2026-12-04 — Claude Code — PR #1237 review tuzatishlari (Instagram «BRAND» qoidalari):**
+  - **Bajarilgan ish:** eng yangi 25 postdan tushib qolgan kampaniya reeli sahifalab topiladi va eslab qolinadi (topilmasa 10 daqiqada bir qidiriladi); izoh mavjud atomar `claim_job_run` bilan olinadi; ochiq javob chiqmasa CRM xabarida yoziladi; webhookdagi oddiy savolga ham post faktlari beriladi.
+  - **O'zgargan fayllar:** `src/services/core/instagram/{backfill,graph_client,reel_campaigns,webhook_processor}.py`, `tests/test_instagram_reel_campaigns.py`.
+  - **Tekshiruv dalili:** PR #1237 tavsifida.
+  - **Qolgan ish:** merge va deploy owner ruxsatini kutadi; jonli izoh/DM sinovi qilinmagan.
