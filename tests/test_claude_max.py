@@ -51,6 +51,11 @@ def test_unavailable_when_not_configured(override):
     assert claude_max.is_available(_settings(**override)) is False
 
 
+def test_damaged_usage_file_turns_provider_off():
+    claude_max.USAGE_FILE.write_text("{", encoding="utf-8")
+    assert claude_max.is_available(_settings()) is False
+
+
 def test_child_env_drops_other_secrets(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     monkeypatch.setenv("BOT_TOKEN", "x")
@@ -97,7 +102,11 @@ async def test_timeout_kills_process(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("text,gemini_calls", [('{"summary": "claude"}', 0), ("JSON emas", 1)])
+@pytest.mark.parametrize("text,gemini_calls", [
+    ('{"summary": "claude", "rubrik_baholar": {}}', 0),
+    ('{"summary": "chala"}', 1),
+    ("JSON emas", 1),
+])
 async def test_call_scoring_prefers_claude_then_gemini(text, gemini_calls):
     scorer = CallScorerMixin()
     scorer.free_ai_router = MagicMock()

@@ -10,7 +10,7 @@ import structlog
 
 from src.settings import settings
 from src.services.core.agent_policy import SENSITIVE_NEGOTIATION_WORDS
-from src.services.core.instagram.comment_ai import answer_comment, comment_ai_enabled
+from src.services.core.instagram.comment_ai import answer_comment, comment_ai_enabled, thread_replies
 from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
@@ -19,6 +19,7 @@ from src.services.core.instagram.reel_campaigns import (
     campaign_for_permalink,
     handle_reel_keyword,
     plan_reply,
+    shortcode_of,
     with_facts,
 )
 
@@ -55,7 +56,7 @@ def _fetch_media_comments(media_id: str, access_token: str) -> list:
     """Returns top-level comments on a post, following pagination."""
     url = f"{graph_base()}/{media_id}/comments"
     params = {
-        "fields": "id,text,from,timestamp,like_count,replies{id,from,text}",
+        "fields": "id,text,from,timestamp,like_count,replies.limit(50){id,from,text,timestamp}",
         "limit": 50,
         "access_token": access_token,
     }
@@ -89,14 +90,14 @@ async def _older_campaign_media(client, first_page: dict) -> list[dict]:
     def remember(page: dict) -> set[str]:
         found = set()
         for media in page.get("data", []):
-            campaign = campaign_for_permalink(media.get("permalink"))
-            if campaign and media.get("id"):
+            code = shortcode_of(media.get("permalink"))
+            if code in REEL_CAMPAIGNS and media.get("id"):
                 # comments_count eskiradi, saqlanmaydi
-                _campaign_media[campaign.code] = {k: media.get(k) for k in ("id", "permalink", "caption")}
-                found.add(campaign.code)
+                _campaign_media[code] = {k: media.get(k) for k in ("id", "permalink", "caption")}
+                found.add(code)
         return found
 
-    codes = {c.code for c in REEL_CAMPAIGNS.values()}
+    codes = set(REEL_CAMPAIGNS)  # bitta kampaniyada bir nechta reel boʻlishi mumkin
     recent = remember(first_page)
     if codes - _campaign_media.keys() and time.monotonic() >= _next_media_search:
         page = first_page
@@ -112,7 +113,7 @@ async def _older_campaign_media(client, first_page: dict) -> list[dict]:
         missing = codes - _campaign_media.keys()
         if missing:
             _next_media_search = time.monotonic() + _MEDIA_SEARCH_RETRY_SEC
-            logger.warning("[META] Campaign reel not found in account media", campaigns=sorted(missing))
+            logger.warning("[META] Campaign reel not found in account media", reels=sorted(missing))
     return [_campaign_media[code] for code in sorted(codes - recent) if code in _campaign_media]
 
 
@@ -165,6 +166,8 @@ async def backfill_unanswered_comments(
         caption = with_facts(campaign, media.get("caption", "") or "")
 
         comments = await asyncio.to_thread(_fetch_media_comments, media_id, token)
+        if comment_ai_enabled():
+            comments = [*comments, *thread_replies(comments, own_id)]
         for comment in comments:
             if summary["answered"] >= max_replies:
                 logger.info("[META] Backfill hit max_replies cap", cap=max_replies)

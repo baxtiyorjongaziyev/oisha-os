@@ -3371,6 +3371,21 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Cheklov:** 1000 xabar oynasidan eski Task xabarlari (masalan, avgustdagi) chiqmaydi.
 - **Qolgan ish:** deploydan keyin `oisha-gemini-telegram-mcp` qayta ishga tushirilsin. Gemini hisobini egasi ulaydi.
 
+## 2026-12-05 — Claude — Gemini tasdiqlash sahifasida soʻrov kodi koʻrinadi (`fix/gemini-approval-code`)
+
+- **Sabab:** kod faqat sahifa manzilida edi, egasi esa sahifa matnini nusxalab yuborardi. 5 daqiqa ham kamlik qildi.
+- **Bajarilgan ish:** sahifada `Request code` chiqadi, kutish muddati 15 daqiqa, sahifa 10 soniyada bir yangilanadi. Tasdiqlash tartibi oʻzgarmadi: `--approve` aynan shu kodni soʻraydi.
+- **Fayllar:** `scripts/run_gemini_telegram_mcp.py`, `tests/test_gemini_telegram_mcp.py`.
+- **Tekshiruv:** HTTP oqimi testi kodni sahifada tekshiradi (CI; lokal `mcp` versiyasi eski).
+- **Qolgan ish:** deploydan keyin `oisha-gemini-telegram-mcp` qayta ishga tushirilsin, egasi Gemini hisobini ulasin.
+
+## 2026-12-05 — Claude — Gemini hisobi Task topicga ulandi (PR #1259, #1261 davomi)
+
+- **Bajarilgan ish:** egasining topshirigʻi bilan uning Gemini hisobiga `Jon Branding Telegram Task` konnektori qoʻshildi va bir martalik kod bilan tasdiqlandi. Servis yangi kodda qayta yoqildi.
+- **Fayllar:** faqat shu qayd.
+- **Tekshiruv:** Gemini chatida `read_sales_task` 8 xabar va `last_activity` 2026-10-27 ni qaytardi (12 soniya).
+- **Maʼlum kamchilik:** birinchi sinovda chaqiruv 15,7 soniya davom etdi va Gemini "ulana olmayman" dedi. Sabab aniqlanmagan, kutish muddati tugagan boʻlishi mumkin. Takrorlansa, `SCAN_LIMIT` ni kamaytirish yoki natijani keshlash kerak.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
@@ -3455,7 +3470,28 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ## 2026-12-05 — Claude — Claude Max obunasi ichki fon ishlariga ulandi (`feat/claude-max-provider`)
 - **Qaror (egasi, 2026-12-05):** ichki AI ishlari `claude setup-token` tokeni bilan Claude Max obunasidan foydalansin. Mijozga javoblar hozirgi modellarda qoladi, chunki Anthropic qoidasi obuna orqali boshqa foydalanuvchilar soʻrovini oʻtkazishni taqiqlaydi.
-- **Bajarilgan ish:** rasmiy `claude -p` ustida `claude_max` provayderi. Ulangan joylar: qoʻngʻiroq baholash, kunlik bilim xulosasi, sotuv maslahati, koʻnikma oʻrganish, prompt evolyutsiyasi, takroriy ish tahlili. Xato yoki limitda hozirgi modellarga oʻtadi. Bir vaqtda bitta chaqiruv, kunlik chegara 60, vositalarsiz, toza muhit. `self_learning.py` ulanmadi: u shaxsiy yozishmalarni ham oʻqiydi.
+- **Bajarilgan ish:** rasmiy `claude -p` ustida `claude_max` provayderi. Ulangan joylar: qoʻngʻiroq baholash, kunlik bilim xulosasi, sotuv maslahati, prompt evolyutsiyasi, takroriy ish tahlili. Xato yoki limitda hozirgi modellarga oʻtadi. Bir vaqtda bitta chaqiruv, kunlik chegara 60, vositalarsiz, toza muhit. `self_learning.py` va `skill_learner.py` ulanmadi: ular shaxsiy yozishmalarni ham oʻqiydi.
 - **Fayllar:** `src/services/utils/claude_max.py`, `free_ai_router.py`, `settings.py`, yuqoridagi chaqiruv joylari, `.env.example`, `tests/test_claude_max.py`.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** `CLAUDE_MAX_ENABLED` standart holatda oʻchiq. Egasi serverdagi `.env` ga tokenni qoʻyadi, keyin yoqib jonli sinash kerak.
+## 2026-12-05 — Claude Code — Instagram: izoh ostidagi javoblar ham koʻriladi (`feat/ig-thread-replies`)
+- **Sabab:** jonli testda izoh ostiga yozilgan «Brand» javobsiz qoldi: backfill faqat alohida izohlarni koʻrardi.
+- **Bajarilgan ish:** `INSTAGRAM_COMMENT_AI_ENABLED=1` boʻlsa, 7 kungacha boʻlgan javoblar ham tekshiriladi. Faqat lead ga DM ketadi, boshqa suhbatga aralashilmaydi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** merge egasining ruxsati bilan.
+
+## 2026-12-05 — Claude — «BRAND» avtojavobi barcha reellarda (`feat/all-reels-leadgen`)
+- **Qaror (egasi, 2026-12-05):** barcha reels lid yigʻsin.
+- **Bajarilgan ish:** 10 ta Trial reel (T01-T10) SJ-01, SJ-02, SJ-03 matnlariga ulandi. Roʻyxatda yoʻq har qanday reelda «BRAND» izohi SJ-01 DM matnini oladi; oddiy postlar va boshqa izohlar oldingidek. Skaner bitta kampaniyaning bir nechta reelini koʻradi (kesh shortcode boʻyicha).
+- **Fayllar:** `src/services/core/instagram/{reel_campaigns,backfill}.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Cheklov:** skaner eng yangi 25 ta post va roʻyxatdagi reellarni koʻradi; undan eski, roʻyxatda yoʻq reellar faqat webhook kelsa ishlaydi. Meta 7 kundan eski izohga DM yubormaydi.
+- **Qolgan ish:** deploydan keyin Trial reelda jonli «BRAND» sinovi.
+
+## 2026-12-05 — Claude — Notoʻgʻri manzilli amoCRM webhook obunasi oʻchirildi
+- **Sabab:** oddiy amoCRM webhook (`X-Signature` siz) faqat imzolangan amoJo hooklarni qabul qiladigan `/webhook/amocrm/chats` ga yuborilardi, hamma soʻrov 401 olardi (kuniga 1200 ga yaqin).
+- **Bajarilgan ish:** amoCRM API orqali faqat shu obuna oʻchirildi (2026-12-04 19:24 UTC). Kod, `.env` va servisga tegilmadi. `add_lead` va `update_lead` asosiy `/webhook/amocrm` obunasida bor. `add_talk` va `add_message` ataylab ulanmadi: ularni kutadigan jonli funksiya yoʻq (chat koʻprigi `/api/v4/talks` ni oʻzi oʻqiydi), ulansa yangi boyitish va qoʻngʻiroq tahlili ishga tushardi.
+- **Qaytarish:** `POST /api/v4/webhooks`, `destination` = `https://oisha.jonbranding.uz/webhook/amocrm/chats`, `settings` = `add_lead`, `add_talk`, `add_message`, `update_lead`.
+- **Oʻzgargan fayllar:** faqat shu log.
+- **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
+- **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.

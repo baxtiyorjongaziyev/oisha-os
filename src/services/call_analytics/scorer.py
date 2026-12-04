@@ -192,10 +192,10 @@ class CallScorerMixin:
             return None
         try:
             result = await self.free_ai_router.generate_text(
-                prompt, system="Faqat JSON qaytaring.", providers=("claude_max",)
+                prompt, system="Faqat JSON qaytaring.", max_tokens=4000, providers=("claude_max",)
             )
             data = _extract_json_object(result.text)
-            if not data:
+            if not data or not data.get("summary") or not isinstance(data.get("rubrik_baholar"), dict):
                 return None
             res = self._normalise_analysis(data, transcript, duration_seconds)
         except Exception as exc:

@@ -44,7 +44,7 @@ attrs==26.1.0
     #   aiohttp
     #   jsonschema
     #   referencing
-babel==2.18.0
+babel==2.19.0
     # via sphinx
 bcrypt==5.0.0
     # via -r requirements.txt
@@ -85,7 +85,7 @@ dotenv==0.9.9
     # via telegram-mcp
 fastapi==0.165.0
     # via -r requirements.txt
-fonttools==4.68.0
+fonttools==4.69.1
     # via fpdf2
 fpdf2==2.9.0
     # via -r requirements.txt
@@ -127,12 +127,12 @@ googleapis-common-protos==1.76.0
     #   grpcio-status
 greenlet==3.5.6
     # via playwright
-grpcio==1.85.3
+grpcio==1.85.4
     # via
     #   google-analytics-data
     #   google-api-core
     #   grpcio-status
-grpcio-status==1.85.3
+grpcio-status==1.85.4
     # via google-api-core
 gspread==6.2.1
     # via -r requirements.txt
@@ -173,7 +173,7 @@ idna==3.20
     #   yarl
 imagesize==2.0.1
     # via sphinx
-instagrapi==3.2.19
+instagrapi==3.2.24
     # via -r requirements.txt
 jinja2==3.1.6
     # via sphinx
@@ -217,13 +217,13 @@ oauthlib==4.0.1
     # via
     #   -r requirements.txt
     #   requests-oauthlib
-openai==3.57.0
+openai==3.60.0
     # via -r requirements.txt
 opentelemetry-api==1.45.2
     # via
     #   fastapi
     #   google-api-core
-packaging==26.3
+packaging==26.4
     # via
     #   limits
     #   sphinx
@@ -412,7 +412,7 @@ truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
-typer==0.29.2
+typer==0.29.3
     # via mcp
 typing-extensions==4.16.0
     # via
@@ -451,7 +451,7 @@ urllib3==2.8.0
     # via
     #   -r requirements.txt
     #   requests
-uvicorn==0.54.0
+uvicorn==0.55.0
     # via
     #   -r requirements.txt
     #   mcp

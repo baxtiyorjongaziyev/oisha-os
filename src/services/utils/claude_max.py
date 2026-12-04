@@ -35,26 +35,33 @@ def _today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
 
-def _used_today() -> int:
+def _used_on(day: str) -> Optional[int]:
+    """Shu kundagi chaqiruvlar soni; fayl buzilgan boʻlsa None (chaqiruv toʻxtatiladi)."""
     try:
         data = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
-        return int(data["count"]) if data["day"] == _today() else 0
+        return int(data["count"]) if data["day"] == day else 0
     except FileNotFoundError:
         return 0
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        logger.warning("[CLAUDE_MAX] usage file unreadable, counting from 0: %s", exc)
-        return 0
+        logger.warning("[CLAUDE_MAX] usage file unreadable, provider off: %s", exc)
+        return None
 
 
-def _record_call() -> None:
+def _reserve_call(settings_obj: Any) -> bool:
+    """Kunlik chegaradan bitta chaqiruvni band qiladi (atomar yozuv)."""
+    day = _today()
+    if _limit_reached(settings_obj, day):
+        return False
     USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    USAGE_FILE.write_text(
-        json.dumps({"day": _today(), "count": _used_today() + 1}), encoding="utf-8"
-    )
+    tmp = USAGE_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"day": day, "count": (_used_on(day) or 0) + 1}), encoding="utf-8")
+    os.replace(tmp, USAGE_FILE)
+    return True
 
 
-def _limit_reached(settings_obj: Any) -> bool:
-    return _used_today() >= int(getattr(settings_obj, "CLAUDE_MAX_DAILY_LIMIT", 0) or 0)
+def _limit_reached(settings_obj: Any, day: str) -> bool:
+    used = _used_on(day)
+    return used is None or used >= int(getattr(settings_obj, "CLAUDE_MAX_DAILY_LIMIT", 0) or 0)
 
 
 def is_available(settings_obj: Any) -> bool:
@@ -62,7 +69,7 @@ def is_available(settings_obj: Any) -> bool:
         getattr(settings_obj, "CLAUDE_MAX_ENABLED", False) is True
         and _token(settings_obj)
         and shutil.which("claude")
-        and not _limit_reached(settings_obj)
+        and not _limit_reached(settings_obj, _today())
     )
 
 
@@ -112,14 +119,15 @@ def _parse(stdout: bytes) -> dict[str, Any]:
     return data
 
 
-async def generate(settings_obj: Any, prompt: str, system: Optional[str]) -> dict[str, Any]:
+async def generate(
+    settings_obj: Any, prompt: str, system: Optional[str], max_tokens: int
+) -> dict[str, Any]:
     """Bitta matnli soʻrov. Vositalar, MCP, sozlama va sessiya yozuvi oʻchirilgan."""
     model = str(getattr(settings_obj, "CLAUDE_MAX_MODEL", "") or "sonnet")
     timeout = float(getattr(settings_obj, "CLAUDE_MAX_TIMEOUT_SECONDS", 180) or 180)
     async with _lock:
-        if _limit_reached(settings_obj):
+        if not _reserve_call(settings_obj):
             raise RuntimeError("claude_max quota: daily limit reached")
-        _record_call()
         args = [
             shutil.which("claude") or "claude", "-p",
             "--model", model,
@@ -128,7 +136,9 @@ async def generate(settings_obj: Any, prompt: str, system: Optional[str]) -> dic
             "--strict-mcp-config",
             "--safe-mode",
             "--no-session-persistence",
-            "--system-prompt", system or _DEFAULT_SYSTEM,
+            # CLI da chiqish chegarasi yoʻq, shuning uchun koʻrsatma sifatida beriladi.
+            "--system-prompt",
+            f"{system or _DEFAULT_SYSTEM}\nJavob {max_tokens} tokendan oshmasin.",
         ]
         data = _parse(await _run(args, prompt, _token(settings_obj), timeout))
     usage = data.get("usage") or {}

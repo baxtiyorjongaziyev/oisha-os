@@ -216,7 +216,7 @@ class FreeAIProviderRouter:
                 continue
             try:
                 if provider == "claude_max":
-                    data = await claude_max.generate(self.settings, prompt, system)
+                    data = await claude_max.generate(self.settings, prompt, system, max_tokens)
                     return ProviderResult(provider=provider, **data)
                 if provider == "groq":
                     return await self._groq_text(prompt, system, max_tokens, temperature)
