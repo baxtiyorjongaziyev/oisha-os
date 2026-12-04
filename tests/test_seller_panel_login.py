@@ -1,5 +1,6 @@
 """Sotuvchi Telegram orqali kiradi va faqat oʼz paneliga yetadi."""
 import json
+import secrets
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,7 +12,7 @@ from src.services.api_server.core import app
 from src.services.core.crm.team_roster import CANONICAL_STAFF
 from src.services.core.dispatcher import handlers_web_auth as web_auth
 
-SECRET = "test-dedicated-jwt-secret-at-least-32-bytes-long!"
+SECRET = secrets.token_hex(32)
 IDS = {m.slug: m.tg_user_id for m in CANONICAL_STAFF}
 ENUMS = {"rayxona": 1390507, "shahnoza": 1390509, "mumtozmaxal": 1390511}
 PANEL = "/api/seller-panel/"
