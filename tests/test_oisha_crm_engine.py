@@ -147,10 +147,11 @@ def test_ai_coach_surgical_mission(test_store):
     assert len(ai_events) == 1
 
 
-def test_oisha_crm_fastapi_endpoints():
+def test_oisha_crm_fastapi_endpoints(monkeypatch):
+    monkeypatch.setenv("OISHA_API_SECRET", "test-secret")
     app = FastAPI()
     app.include_router(router)
-    client = TestClient(app)
+    client = TestClient(app, headers={"Authorization": "Bearer test-secret"})
 
     # 1. Pipelines
     res = client.get("/api/crm/native/pipelines")

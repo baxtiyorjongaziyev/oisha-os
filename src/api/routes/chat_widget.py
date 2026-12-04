@@ -150,7 +150,7 @@ async def get_widget_token():
     }
 
 
-@router.get("/api/chat/lookup/{phone}")
+@router.get("/api/chat/lookup/{phone}", dependencies=[require_permissions(Permission.LEAD_READ_ALL)])
 async def lookup_user_by_phone(
     phone: str,
     secret_key: Optional[str] = None,
@@ -172,7 +172,7 @@ async def lookup_user_by_phone(
     return {"status": "not_found"}
 
 
-@router.get("/api/chat/history/{user_id}")
+@router.get("/api/chat/history/{user_id}", dependencies=[require_permissions(Permission.LEAD_READ_ALL)])
 async def get_chat_history(
     user_id: str,
     secret_key: Optional[str] = None,

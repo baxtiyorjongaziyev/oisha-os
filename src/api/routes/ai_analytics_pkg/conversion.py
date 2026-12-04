@@ -72,7 +72,7 @@ async def get_conversion_overview(days: int = 30):
         return _fail("/api/ai/conversion/overview", exc)
 
 
-@router.get("/conversion/trend")
+@router.get("/conversion/trend", dependencies=[require_permissions(Permission.FINANCE_READ)])
 async def get_conversion_trend(days: int = 30):
     engine = _engine()
     if engine is None:
@@ -109,7 +109,7 @@ async def sync_revenue(request: Request):
         return _fail("/api/ai/conversion/sync-revenue", exc)
 
 
-@router.get("/conversion/volume")
+@router.get("/conversion/volume", dependencies=[require_permissions(Permission.CALL_READ_ALL)])
 async def get_conversion_volume(days: int = 30):
     engine = _engine()
     if engine is None:
@@ -149,7 +149,7 @@ async def get_seller_card(seller_name: str, days: int = 30):
         return _fail("/api/ai/conversion/seller-card", exc)
 
 
-@router.get("/deal-hygiene")
+@router.get("/deal-hygiene", dependencies=[require_permissions(Permission.LEAD_READ_ALL, Permission.LEAD_WRITE)])
 async def get_deal_hygiene(dry_run: bool = True):
     from src.context import app_ctx
     if not getattr(app_ctx, "amocrm", None):
@@ -167,7 +167,7 @@ async def get_deal_hygiene(dry_run: bool = True):
         return _fail("/api/ai/deal-hygiene", exc)
 
 
-@router.post("/deal-hygiene/apply")
+@router.post("/deal-hygiene/apply", dependencies=[require_permissions(Permission.LEAD_READ_ALL, Permission.LEAD_WRITE)])
 async def apply_deal_hygiene(request: Request):
     try:
         body = await request.json()
