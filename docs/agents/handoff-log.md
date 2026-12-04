@@ -3374,3 +3374,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
+## 2026-12-04 — Claude — Kechki qoʻngʻiroq hisoboti matni va PR #1248 jonli tekshiruvi (`fix/evening-report-today-wording`)
+- **Bajarilgan ish:** 19:30 hisobot bugungi kun haqida boʻlsa ham sotuvchiga «Kecha…» va «Bugungi vazifa» deb yozardi. Endi natija «Bugun», vazifalar «Ertangi». Ertalabki hisobot matni oʻzgarmadi.
+- **Oʻzgargan fayllar:** `src/services/call_analytics/call_report_formatter.py`, `tests/test_daily_sales_calls_report.py`.
+- **Tekshiruv dalili (PR #1248, prod `254e6895`, 2026-12-04):** `oisha-crm-drive-poll` 17:50 UTC da `success`: 100 bitim, 1 fayl nusxalandi, 0 xato. `daily_sales_calls_report.py --date today --dry-run` hisobotni xatosiz tuzdi.
+- **Qolgan ish:** `oisha-crm-drive-daily` (22:30 UTC) va 19:30 hisobotining birinchi haqiqiy ishga tushishini koʻrish.

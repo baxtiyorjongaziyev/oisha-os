@@ -292,10 +292,18 @@ def format_report_rop(report: any, names: Optional[Dict[str, str]] = None) -> st
             lines.append(f"   … yana {len(report.missed_no_callback) - 20} ta")
 
     # 5. ROP Xulosasi va Motivatsiya
-    lines += [""]
-    lines += _build_rop_feedback(active, names, report.hourly)
+    advice = [""]
+    advice += _build_rop_feedback(active, names, report.hourly)
 
     # 6. Bugungi asosiy vazifalar
-    lines += _build_action_items(report.missed_no_callback, report.hourly, names)
+    advice += _build_action_items(report.missed_no_callback, report.hourly, names)
 
-    return "\n".join(lines)
+    # Matn ertalabki (kechagi kun) hisobot uchun yozilgan. Kechqurun shu kunning
+    # oʻzi haqida yuborilganda natija bugungi, vazifalar esa ertangi boʻladi.
+    if report.day == datetime.now(TASHKENT).strftime("%Y-%m-%d"):
+        advice = [
+            line.replace("Bugungi", "Ertangi").replace("Kecha birorta", "Bugun birorta")
+            for line in advice
+        ]
+
+    return "\n".join(lines + advice)
