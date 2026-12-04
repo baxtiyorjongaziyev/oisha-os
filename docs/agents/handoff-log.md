@@ -3326,3 +3326,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `scripts/run_gemini_telegram_mcp.py`, `src/services/core/telegram_mcp/gemini_task.py`, `deploy/systemd/oisha-gemini-telegram-mcp.service`, `tests/test_gemini_telegram_mcp.py`.
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
+
+## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
+- **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
+- **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
+- **Oʻzgargan fayllar:** `scripts/{daily_sales_calls_report,safe_crm_drive_sync}.py`, `src/services/core/crm/safe_drive_automation.py`, `src/services/core/crm/amocrm/files_reports.py`, testlar.
+- **Tekshiruv dalillari:** PR tavsifida. Sotuvchi sinxroni sinov rejimida 3013 bitimda xatosiz oʻtdi.
+- **Qolgan ish:** deploydan keyin Drive nusxalash va 19:30 hisobotini jonli tasdiqlash. `oisha-seller-sync.py` repoda emas, faqat serverda.

@@ -19,6 +19,8 @@ from src.services.core.gdrive import GoogleDriveSync
 log = logging.getLogger(__name__)
 LINK_MARKER = "[OISHA_DRIVE_FOLDER]"
 COPY_MARKER = "[OISHA_DRIVE_COPY]"
+# amoCRM v4 returns deal files as "attachment"; "file" is kept for old payloads.
+FILE_NOTE_TYPES = frozenset({"attachment", "file"})
 
 
 @dataclass
@@ -79,7 +81,7 @@ class SafeCRMDriveAutomation:
 
     async def stage_file(self, lead_id: int, note: dict[str, Any]) -> Optional[CopyRecord]:
         """Copy and verify bytes, then save a CRM receipt; never delete original."""
-        if note.get("note_type") != "file":
+        if note.get("note_type") not in FILE_NOTE_TYPES:
             return None
         params = note.get("params") or {}
         file_uuid = params.get("file_uuid")
@@ -135,17 +137,20 @@ class SafeCRMDriveAutomation:
         return CopyRecord(lead_id, note_id, file_uuid, file_id, url, digest, len(data))
 
     async def stage_lead(self, lead_id: int) -> dict[str, int]:
-        await self.ensure_lead_folder(lead_id)
+        """Copy deal files. Deals without files get no folder and no CRM note."""
         notes = await self.amo.get_lead_notes(lead_id)
         if getattr(self.amo, "last_error", None):
             raise RuntimeError("CRM notes unavailable for file staging")
         result = {"copied": 0, "skipped": 0, "errors": 0}
         for n in notes:
-            if n.get("note_type") != "file":
+            if n.get("note_type") not in FILE_NOTE_TYPES:
                 continue
             try:
                 copied = await self.stage_file(lead_id, n)
                 result["copied" if copied else "skipped"] += 1
+            except FileNotFoundError:
+                log.warning("File already gone from amoCRM: lead=%s note=%s", lead_id, n.get("id"))
+                result["skipped"] += 1
             except Exception:
                 log.exception("CRM->Drive stage failed for lead=%s note=%s", lead_id, n.get("id"))
                 result["errors"] += 1
