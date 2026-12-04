@@ -75,7 +75,7 @@ def test_uzbek_guard_runs_inside_import_guard_on_pull_requests():
 
 
 def test_labeler_does_not_run_on_every_push():
-    types = load_workflow("labeler.yml")[True]["pull_request_target"]["types"]
+    types = load_workflow("labeler.yml")[True]["pull_request"]["types"]
     assert "synchronize" not in types
 
 

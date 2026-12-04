@@ -169,3 +169,11 @@ def test_send_telegram_retries_on_502():
          patch.object(rpt.time, "sleep"):
         rpt.send_telegram("tok", "-1001", "hi", "115")
     assert post.call_count == 2
+
+
+def test_day_bounds_accepts_today():
+    before = rpt.datetime.now(rpt.TASHKENT).date()
+    start, end = rpt._day_bounds("today")
+    assert before <= start.date() <= rpt.datetime.now(rpt.TASHKENT).date()
+    assert (start.hour, start.minute) == (0, 0)
+    assert end - start == rpt.timedelta(days=1)

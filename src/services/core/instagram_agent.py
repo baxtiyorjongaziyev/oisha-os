@@ -155,11 +155,14 @@ def notify_crm(source: str, user_name: str, user_id: str, message: str, reply: s
         "text": crm_msg,
         "parse_mode": "HTML"
     }
-    if settings.CRM_TOPIC_ID is not None:
+    if settings.CRM_TOPIC_ID not in (None, 1):  # 1 = General: Telegram uni thread sifatida qabul qilmaydi
         payload["message_thread_id"] = settings.CRM_TOPIC_ID
 
     try:
         resp = requests.post(url, json=payload, timeout=10)
+        if resp.status_code == 400 and "thread not found" in resp.text and payload.pop("message_thread_id", None):
+            logger.warning("[CRM] Topic not found, sending to General")
+            resp = requests.post(url, json=payload, timeout=10)
         if resp.status_code != 200:
             logger.error("[CRM] Failed to notify CRM", status_code=resp.status_code, body=resp.text)
     except Exception as exc:

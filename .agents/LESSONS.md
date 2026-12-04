@@ -6,6 +6,9 @@
 
 - LLM javobini guruhga yuborishdan oldin prompt aks-sadosini tekshiring: javob koʻrsatma matnini takrorlasa, yubormang. _(evidence: PR#1228, PR#1236)_
 - Gemini modelini chaqirganda 400/404/429 boʻlsa keyingi modelga oʻting; yopilgan gemini-2.5-flash nomini yangi kodga yozmang. _(evidence: PR#1187, PR#1228)_
+## ci
+
+- Ochiq repoda pull_request_target ishlatmang: GitHub uni bloklaydi va workflow startup_failure beradi. _(evidence: PR#1231, PR#1250)_
 ## crm
 
 - Yangi bitim ochishdan oldin telefon yoki username boʻyicha aktiv bitimni qidiring; aloqa kanali yoʻq nomzodga bitim ochmang. Telegram DM hech qachon yangi bitim ochmaydi. _(evidence: PR#1221, PR#1242)_

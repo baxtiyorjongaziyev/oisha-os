@@ -3275,7 +3275,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Xarita formati:** `{"<Telegram ID>": <«Sotuvchi» enum ID>}`. Jonli amoCRM: Rayxon 1390507, Shahnoza 1390509, Mumtozmaxal 1390511 (bitta enum; ikki yozuv Airtable «Jamoa» da).
 - **Oʻzgargan fayllar:** `src/api/{auth_service,rbac,security}.py`, `src/api/routes/seller_panel.py`, `src/services/api_server/oauth.py`, `src/services/core/crm/seller_field.py`, `src/services/core/dispatcher/handlers_web_auth.py`, `tests/test_seller_panel_login.py`.
 - **Tekshiruv:** toʻliq pytest: 9 ta xato `origin/main` da ham bor (auto_merge_reconcile, drive_oauth, metasell), qolgani oʻtdi; yangi testlar kirish, ajratish va 403 ni qamraydi.
-- **Qolgan / bloker:** egasi ruxsati bilan merge, `.env` ga xarita, restart va jonli tekshiruv. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
+- **Prod (egasi ruxsati bilan):** PR 1245 (`db2683de`) deploy qilindi, `.env` zaxirasi olinib xarita qoʻshildi, servis restart boʻldi, `/readyz` 200. Ishlab turgan servisda sinov sessiyasi bilan: uch sotuvchi faqat oʻz maʼlumotini koʻrdi, amoCRM/Moizvonki/Airtable boʻlimlari xatosiz; viewer, targetolog va bogʻlanmagan sotuvchi 403, panel tashqarisi 401.
+- **Paket:** `opentelemetry-api<1.46.0`. 1.46.0 da FastAPI 0.165.x har soʻrovda `TypeError` beradi.
+- **Qolgan:** sotuvchining oʻzi Telegram orqali kirib koʻrishi sinalmagan. Shahnozaning dekabr qoʻngʻiroqlari 0, Airtable loyihalarida «Sotuvchi» boʻsh joylar bor. Alohida xavf: `/api/telegram/extension/send`, `/api/crm/native/*`, `/mcp/query` kabi yoʻllarda rol tekshiruvi yoʻq, `viewer` sessiyasi ham yetadi.
 
 ## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
 - **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
@@ -3302,6 +3304,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** SJ-01 jonli sinovi oʻtdi (DM va ochiq javob ketdi), lekin egasi matnni juda uzun dedi. Yangi matnlarni egasi chatda tasdiqladi.
 - **Oʻzgargan fayllar:** `src/services/core/instagram/reel_campaigns.py` (faqat matnlar).
 - **Qolgan ish:** SJ-02 va SJ-03 reellari chiqqach shortcode qoʻshish.
+
+- **2026-12-04 — Claude Code — Instagram izohlariga video mazmunidan AI javob va lead DM suhbati (flag oʻchiq):**
+  - **Bajarilgan ish:** reel bir marta STT qilinadi (`ig_reel_stt:<media_id>`); izoh savol/lead/fikr/spam/jamoa deb ajratiladi; lead DM suhbati Conversations API orqali davom etadi, telefon AmoCRM va CRM guruhiga tushadi; `CRM_TOPIC_ID=1` sabab yetmayotgan CRM xabari tuzatildi. Flaglar (standart 0): `INSTAGRAM_COMMENT_AI_ENABLED` (izoh va birinchi DM), `INSTAGRAM_LEAD_DIALOG_ENABLED` (DM suhbati; Meta Advanced Access kerak).
+  - **O'zgargan fayllar:** `src/services/core/instagram/{comment_ai,comment_brain,lead_dialog,reel_transcripts,backfill,webhook_processor,video_analyzer}.py`, `src/services/core/instagram_agent.py`, `src/schedulers/instagram_comment_backfill_scheduler.py`, `scripts/instagram_comment_ai_dry_run.py`, `tests/test_instagram_comment_ai.py`.
+  - **Tekshiruv dalili:** PR tavsifida.
+  - **Qolgan ish:** haqiqiy izohlarda dry-run va flagni yoqish owner ruxsatini kutadi.
+
 
 ## 2026-12-02 - Codex - Gemini read-only Telegram Task
 - Added scoped MCP, owner-paired OAuth, service and HTTPS proxy snippet, and regression tests in branch `codex/gemini-telegram-task`.
@@ -3335,6 +3344,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Dalil: `mcp==1.30.0` bilan 5 test: redirect URI, PKCE, bir martalik kod, refresh, revoke, yagona oʻqish vositasi. Hetznerda 8765/8766 faqat loopback.
 - Qolgan ish: systemd servis va Nginx include prodga oʻrnatilmagan, egasining ha/yoʻq javobi kerak. Keyin Gemini hisobini egasi ulaydi.
 
+## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
+- **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
+- **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
+- **Oʻzgargan fayllar:** `scripts/{daily_sales_calls_report,safe_crm_drive_sync}.py`, `src/services/core/crm/safe_drive_automation.py`, `src/services/core/crm/amocrm/files_reports.py`, testlar.
+- **Tekshiruv dalillari:** PR tavsifida. Sotuvchi sinxroni: 2026-12-04 da serverda `/home/deploy/oisha-seller-sync.py` sinov rejimida (yozmasdan) barcha bitimlar boʻyicha yurgizildi, skript chiqishi: 3013 bitim koʻrildi, 0 nomzod, 3 `existing_conflict` (tegilmadi).
+- **Qolgan ish:** deploydan keyin Drive nusxalash va 19:30 hisobotini jonli tasdiqlash. `oisha-seller-sync.py` repoda emas, faqat serverda.
+
 ## 2026-12-04 — Claude — `REPO_ADMIN_PAT` ruxsati berildi (PR #1231 davomi)
 - **Bajarilgan ish:** egasining koʻrsatmasi bilan GitHub dagi `Oisha-Os` fine-grained tokeniga faqat `oisha-os` reposi uchun Contents va Pull requests (Read and write) berildi. Oldin tokenda repo ham, ruxsat ham yoʻq edi. Token qiymati va secret oʻzgarmagan.
 - **Tekshiruv dalili:** shu qaydning PR i auto-merge ning jonli sinovi; natija PR sahifasida.
@@ -3347,9 +3363,21 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
 
+## 2026-12-04 — Claude — `labeler.yml` tuzatildi (`fix/labeler-pull-request-trigger`)
+- **Sabab:** auto-merge bilan bir xil: GitHub ochiq repolarda `pull_request_target` ni bloklaydi (run 47380298319, `startup_failure`).
+- **Bajarilgan ish:** trigger `pull_request` ga oʻtdi, fork PR lari oʻtkazib yuboriladi.
+- **Oʻzgargan fayllar:** `.github/workflows/labeler.yml`.
+- **Tekshiruv dalili:** actionlint; jonli run shu PR sahifasida.
+- **Qolgan ish:** yoʻq. `pull_request_target` ishlatadigan boshqa workflow qolmadi.
+
+## 2026-12-04 — Claude — labeler shartnoma testi tuzatildi (`fix/labeler-contract-test`)
+- **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
+- **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
+- **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
 ## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
 - **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
-- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 9 tasi ikki dalil bilan `adopted`, 5 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
 - **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
 - **Tekshiruv dalili:** PR tavsifida.
 - **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
