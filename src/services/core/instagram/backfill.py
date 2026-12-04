@@ -10,7 +10,7 @@ import structlog
 
 from src.settings import settings
 from src.services.core.agent_policy import SENSITIVE_NEGOTIATION_WORDS
-from src.services.core.instagram.comment_ai import answer_comment, comment_ai_enabled
+from src.services.core.instagram.comment_ai import answer_comment, comment_ai_enabled, thread_replies
 from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
@@ -56,7 +56,7 @@ def _fetch_media_comments(media_id: str, access_token: str) -> list:
     """Returns top-level comments on a post, following pagination."""
     url = f"{graph_base()}/{media_id}/comments"
     params = {
-        "fields": "id,text,from,timestamp,like_count,replies{id,from,text}",
+        "fields": "id,text,from,timestamp,like_count,replies.limit(50){id,from,text,timestamp}",
         "limit": 50,
         "access_token": access_token,
     }
@@ -166,6 +166,8 @@ async def backfill_unanswered_comments(
         caption = with_facts(campaign, media.get("caption", "") or "")
 
         comments = await asyncio.to_thread(_fetch_media_comments, media_id, token)
+        if comment_ai_enabled():
+            comments = [*comments, *thread_replies(comments, own_id)]
         for comment in comments:
             if summary["answered"] >= max_replies:
                 logger.info("[META] Backfill hit max_replies cap", cap=max_replies)
