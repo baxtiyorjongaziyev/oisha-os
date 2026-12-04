@@ -3528,6 +3528,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** 4 ta yangi test eski kodda yiqiladi, yangisida oʻtadi; Hisobchi va moliya testlari yashil.
 - **Cheklov:** tranzaksiya egaligi (biznes/shaxsiy) keyin oʻzgartirilsa, qator boshqa varaqqa koʻchmaydi va restartdan keyin eski egalik qaytadi.
 
+## 2026-12-05 — Claude — Claude Max serverda yoqildi
+- **Bajarilgan ish:** Hetznerga Claude Code 2.1.337 oʻrnatildi, egasi `claude setup-token` ruxsatini berdi, token `.env` ga (600) saqlandi, `CLAUDE_MAX_ENABLED=True`, `oisha.service` qayta ishga tushdi.
+- **Tekshiruv dalili:** serverda `INTERNAL_TEXT_PROVIDERS` bilan jonli soʻrovga `claude_max` 4,8 soniyada javob berdi; restartdan keyin `/readyz` 200, uchala bot servisi `active`.
+- **Qolgan ish:** haqiqiy qoʻngʻiroqni baholash hali kuzatilmagan. Token bir yillik: 2027-yil dekabrgacha `claude setup-token` bilan yangilash kerak. Oʻchirish: `CLAUDE_MAX_ENABLED=False` va restart.
+
 ## 2026-12-05 — Claude — Tayyor lid va «Men olaman» (`feat/ready-lead-claim`)
 - **Qaror (egasi, 2026-12-05):** guruhga lid tayyor holatda chiqadi va kim olishi soʻraladi. Ishxonada boʻlmagan odam ololmaydi. Olgan odam darhol qoʻngʻiroq qiladi; Moizvonki tasdiqlamasa, lid olinmagan hisoblanadi.
 - **Bajarilgan ish:** telefoni bor Instagram lidi `NEW_LEAD` topigiga «Kim oladi?» tugmasi bilan chiqadi, raqam olinguncha yashirin. Faqat bugun ishga kelgan sotuvchi oladi. 5 daqiqa ichida boshlangan chiquvchi qoʻngʻiroq kerak (javobsizi ham hisob); olinganidan 10 daqiqa oʻtib Moizvonkida boʻlmasa, lid qaytadi. Moizvonki ishlamasa hech kimdan qaytarilmaydi. amoCRM masʼuli faqat tasdiqdan keyin yoziladi. Telefonsiz izoh «hali tayyor lid emas» deb chiqadi; xodim unga raqam bilan javob yozsa, tayyor lid boʻladi. amoCRM da mavjud kontakt va sotuv bitimi qayta ishlatiladi.
@@ -3535,3 +3540,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** `tests/test_ready_leads.py` va Instagram testlari, bandit, oʻzbekcha matn guardi. Toʻliq toʻplam lokalda vaqt chegarasiga yetdi, yakuniy natija CI da.
 - **Bloker:** (1) prod davomatida sotuvchilar ulanmagan: `/ulanish` va `/keldim` qilmaguncha hech kim lid ololmaydi. (2) Meta ilovasida `instagram_manage_messages` uchun Advanced Access yoʻq (403, subcode 2534048): bot Direct javobini oʻqiy olmaydi, raqamni hozircha xodim yozadi.
 - **Qolgan ish:** sotuvchilar ulangach jonli sinov.
+
+## 2026-12-05 — Claude — amoCRM webhook kalit bilan yopildi
+- **Bajarilgan ish:** kalitli manzilga haqiqiy amoCRM hodisalari 200 olgani koʻrilgach, serverdagi `.env` ga `AMOCRM_WEBHOOK_SECRET` qoʻshildi va `oisha` bir marta restart qilindi (2026-12-04 19:45 UTC). Kod oʻzgarmadi.
+- **Tekshiruv dalili:** `/readyz` 200; kalitsiz soʻrov `/webhook/amocrm`, `/webhook/amocrm/tasks`, `/webhook/amocrm_notes` va `/api/amocrm/tasks/webhook` da 401; ishlayotgan jarayondagi kalit obunadagi kalit bilan bir xil. `/webhook/amocrm_notes` ga nginx loglarida murojaat yoʻq. Deploy workflow mavjud `.env` ni saqlaydi.
+- **Server kuzatuvi:** `~/amocrm_webhook_watch.sh` (cron, har daqiqa) yopilgandan keyingi birinchi kalitli hodisani kutadi. 200 boʻlsa vaqtinchalik kalit faylini oʻchiradi, 401 boʻlsa kalitni `.env` dan olib, servisni restart qiladi. Ikkala holda ham natijani `~/amocrm_webhook_watch.log` ga yozadi va oʻzini crondan oʻchiradi.
+- **Oʻzgargan fayllar:** faqat shu log.
+- **Qolgan ish:** `~/amocrm_webhook_watch.log` da `OK` yozuvini koʻrish (yozilgan paytda yopilgandan keyingi haqiqiy hodisa hali kelmagan edi). Kalit almashtirilsa, avval amoCRM obunalari, keyin `.env` yangilanadi.
