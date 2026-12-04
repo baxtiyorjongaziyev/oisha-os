@@ -3519,6 +3519,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
 - **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.
 
+## 2026-12-05 — Claude — Instagram: 25 tadan eski postlardagi yangi izohlar ham koʻriladi
+- **Bajarilgan ish:** AI izoh yoqilganda skaner har aylanishda eski postlardan bitta sahifa (25 ta) koʻradi. Izohlar soni oʻzgargan yoki 7 kundan yangi izohi bor postgina ochiladi. Eski postlarda 7 kundan eski izohga javob ham, CRM xabari ham ketmaydi.
+- **Fayllar:** `src/services/core/instagram/{older_posts,backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
+- **Tekshiruv dalili:** Instagram testlari 219 ta oʻtdi. Serverda faqat oʻqish bilan oʻlchandi: 357 ta eski post, 209 tasida izoh bor, oxirgi 7 kunda 7 ta izoh, javobsizi yoʻq.
+- **Qolgan ish:** egasi tasdigʻi bilan merge; deploydan keyin eski postda jonli sinov.
+
 ## 2026-12-05 — Claude — Claude Max serverda yoqildi
 - **Bajarilgan ish:** Hetznerga Claude Code 2.1.337 oʻrnatildi, egasi `claude setup-token` ruxsatini berdi, token `.env` ga (600) saqlandi, `CLAUDE_MAX_ENABLED=True`, `oisha.service` qayta ishga tushdi.
 - **Tekshiruv dalili:** serverda `INTERNAL_TEXT_PROVIDERS` bilan jonli soʻrovga `claude_max` 4,8 soniyada javob berdi; restartdan keyin `/readyz` 200, uchala bot servisi `active`.

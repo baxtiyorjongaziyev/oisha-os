@@ -10,7 +10,7 @@ import pytest
 from src.services.core import instagram_agent
 from src.services.core.instagram import (
     ai_router, api_helpers, backfill, comment_ai, comment_brain, lead_dialog, lead_qualifier,
-    reel_transcripts, webhook_processor,
+    older_posts, reel_transcripts, webhook_processor,
 )
 from src.services.core.leads import ready_leads
 from src.services.utils import free_ai_router
@@ -59,8 +59,9 @@ def ig(monkeypatch):
     monkeypatch.setattr(reel_transcripts, "_transcribe", out.stt)
     monkeypatch.setattr(backfill, "_REPLY_THROTTLE_SEC", 0)
     for module, name in ((backfill, "_campaign_media"), (comment_ai, "_ai_retry_at"),
-                         (lead_dialog, "_next_poll"), (reel_transcripts, "_retry_at")):
+                         (lead_dialog, "_next_poll"), (older_posts, "_settled"), (reel_transcripts, "_retry_at")):
         monkeypatch.setattr(module, name, {})
+    monkeypatch.setattr(older_posts, "_cursor", "")
     webhook_processor._auto_reply_log.clear()
     return out
 
@@ -491,3 +492,86 @@ async def test_thread_is_ignored_when_ai_is_off(monkeypatch, ig):
     monkeypatch.delenv("INSTAGRAM_COMMENT_AI_ENABLED")
     await scan_thread(monkeypatch, FakeDB(), ("r1", "u1", "Brand", 10), permalink=REEL)
     ig.dm.assert_not_called()
+
+
+def older_account(monkeypatch, comments, pages=3):
+    """Har sahifada bitta post (p0 eng yangi). Ochilgan postlar va soʻralgan cursorlar qaytadi."""
+    opened, asked = [], []
+    monkeypatch.setattr(backfill, "REEL_CAMPAIGNS", {})
+
+    def list_media(limit=10, after=""):
+        asked.append(after)
+        n = int(after or 0)
+        paging = {"cursors": {"after": str(n + 1)}, **({"next": "x"} if n + 1 < pages else {})}
+        post = {"id": f"p{n}", "permalink": OTHER, "caption": "Matn", "comments_count": len(comments.get(f"p{n}", []))}
+        return {"ok": True, "data": [post], "paging": paging}
+
+    monkeypatch.setattr(backfill, "InstagramGraphClient", lambda: SimpleNamespace(
+        configured=True, access_token="test-token", instagram_account_id="own", list_media=list_media))
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda mid, _: opened.append(mid) or comments.get(mid, []))
+    return opened, asked
+
+
+def top(cid, days):
+    return {"id": cid, "text": "Brand", "from": {"id": f"u-{cid}"}, "timestamp": stamp(days * 1440), "replies": {"data": []}}
+
+
+async def test_new_comment_on_older_post_is_answered_once(monkeypatch, ig):
+    _, asked = older_account(monkeypatch, {"p2": [top("new", 1), top("old", 30)]})
+    db = FakeDB()
+    for _ in range(4):
+        await backfill.backfill_unanswered_comments(db)
+    assert asked == ["", "1", "", "2", "", "1", "", "2"]  # har aylanishda bitta eski sahifa
+    ig.dm.assert_called_once()
+    assert ig.dm.call_args[0][0] == "new"
+    ig.crm.assert_not_called()  # 30 kunlik izoh CRM guruhiga ham chiqmaydi
+
+
+async def test_quiet_older_post_reopens_only_when_count_changes(monkeypatch, ig):
+    comments = {"p1": [top("old", 30)]}
+    opened, _ = older_account(monkeypatch, comments, pages=2)
+    db = FakeDB()
+    for _ in range(3):
+        await backfill.backfill_unanswered_comments(db)
+    assert opened == ["p1"]
+    ig.dm.assert_not_called()
+    comments["p1"].append(top("new", 0))
+    await backfill.backfill_unanswered_comments(db)
+    assert ig.dm.call_args[0][0] == "new"
+
+
+async def test_failed_comment_fetch_is_retried(monkeypatch, ig):
+    older_account(monkeypatch, {"p1": [top("new", 1)]}, pages=2)
+    works = backfill._fetch_media_comments
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda *a: [])
+    await backfill.backfill_unanswered_comments(FakeDB())
+    monkeypatch.setattr(backfill, "_fetch_media_comments", works)
+    await backfill.backfill_unanswered_comments(FakeDB())
+    ig.dm.assert_called_once()
+
+
+async def test_older_posts_are_not_scanned_when_ai_is_off(monkeypatch, ig):
+    monkeypatch.delenv("INSTAGRAM_COMMENT_AI_ENABLED")
+    _, asked = older_account(monkeypatch, {"p1": [top("new", 1)]})
+    await backfill.backfill_unanswered_comments(FakeDB())
+    assert asked == [""]
+
+
+async def test_partly_fetched_post_is_opened_again(monkeypatch, ig):
+    fetch = backfill._fetch_media_comments
+    older_account(monkeypatch, {"p1": [top("old", 30), top("new", 1)]}, pages=2)
+    monkeypatch.setattr(backfill, "_fetch_media_comments", fetch)
+    second_page_status = [500, 200]
+
+    def get(url, params, timeout):
+        if "p1/comments" in url:
+            body = {"data": [top("old", 30)], "paging": {"next": "https://graph/page2"}}
+            return SimpleNamespace(status_code=200, json=lambda: body)
+        return SimpleNamespace(status_code=second_page_status.pop(0), json=lambda: {"data": [top("new", 1)]})
+
+    monkeypatch.setattr(backfill.requests, "get", get)
+    db = FakeDB()
+    await backfill.backfill_unanswered_comments(db)
+    ig.dm.assert_not_called()
+    await backfill.backfill_unanswered_comments(db)
+    assert ig.dm.call_args[0][0] == "new"
