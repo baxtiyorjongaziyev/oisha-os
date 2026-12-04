@@ -3579,3 +3579,22 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   4. `tests/test_phone_hunter_hardening.py`: barcha poyga, crash-recovery, schema reconfig, DB xatosi va lease renewal holatlari uchun 6 ta unit test qoʻshildi.
 - **Tekshiruv dalili:** `pytest` (73 passed `test_phone_hunter*` + `test_hunter_writer`; 429 passed `-k "phone or hunter or seller or missing_phone or intake"`), `verify_standards.py` (`<=400` / `<=60`), `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil; Hetzner `jon-ai-prod-01` da `oisha.service` (`active`) va `/readyz` `200 OK` tekshirildi.
 - **Qolgan ish:** PR CI/review, `main` ga merge va yangi deployni yakuniy tekshirish.
+
+
+## 2026-12-05 — Antigravity — PR #1279 Sourcery polish (`fix/phone-hunter-review-polish`)
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`:
+     - `ensure_alert_schema`: `_SCHEMA_LOCK` (`asyncio.Lock`) va `duplicate column` guard bilan parallel migratsiya xavfsiz qilindi.
+     - `try_claim_prompt_lease`: `seller_key` almashganda oldingi sotuvchining `reminded_at` cooldownini tozalaydi va `reminded_at <= 0` ni inobatga oladi.
+     - `record_seller_prompt`: `prompt_claim_token` mos kelgandagina yangilaydi (`RETURNING lead_id`) va CRM vazifa tekshiruvi tugaguncha qisqa `keep_lease_sec` ushlab turadi.
+     - `mark_phone_resolved`: `reply_claim_token` egaligini tekshirib, eskirgan chaqiriq yangi lockni yopishini bloklaydi (`bool`).
+  2. `src/services/core/crm/phone_hunter/seller_notify.py`: amoCRM `_authed_request` orqali ochiq vazifalar lookup xatosini (`non-200`/tarmoq) boʻsh roʻyxatdan ajratib dublikat vazifani bloklaydi, `record_seller_prompt` ni bir marta qayta urinadi va CRM vazifa bosqichi tugagach leaseʼni boʻshatadi (`src/services/core/crm/amocrm/tasks_notes.py` oʻzgartirilmadi).
+  3. `src/handlers/missing_phone_reply.py`: `get_lead()` fallback ham `_run_with_reply_lease` ichida lease renewal (`lease_lost` event) bilan himoyalandi; DB persistence xatosi (`db_error`) yoki lease yoʻqotilishi (`lost`) foydalanuvchiga ochiq koʻrsatiladi.
+  4. `tests/test_phone_hunter_hardening.py`: `DatabasePool` + temp `libsql` fayli orqali (xom `sqlite3` siz) bir xil URL reconnect, parallel schema migratsiya, fondagi `_keep_reply_lease_alive`, `mark_phone_resolved` qayta urinishi va task lookup xato testlari yangilandi.
+- **Tekshiruv dalili (faqat haqiqiy natijalar):**
+  - `pytest` (`test_phone_hunter*` + `test_hunter_writer`): **73 passed** (`0` fail).
+  - `bandit -r src/ -ll`: **0 issues** (`exit 0`).
+  - `verify_standards.py`: `SUCCESS: All 10 files comply with code standards (<= 400 lines)`.
+  - `ruff` (`F821,F822,ASYNC210,ASYNC221`) va `check_uzbek_text.py --base origin/main`: yashil.
+  - Toʻliq lokal `pytest` (`SKIP_LIVE=1`): `5443 passed, 19 skipped`; phone/hunter modullarida **0 fail**, lokal Windows muhitiga xos oldindan mavjud 11 fail (`test_auto_merge_reconcile.py` [8], `test_drive_oauth_onboarding.py` [1], `test_gemini_telegram_mcp.py` [2]). Toʻliq Linux CI natijasi PR checklarida tekshiriladi.
+- **Qolgan ish:** PR CI/Sourcery tekshiruvi, `main` ga merge va yakuniy Hetzner `/readyz` tekshiruvi.
