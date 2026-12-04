@@ -329,15 +329,8 @@ async def telegram_callback(
     if not auth_service.is_auth_date_fresh(auth_date):
         raise HTTPException(status_code=403, detail="Auth date is expired")
 
-    # 2. Get or Create user in DB, sync role
+    # 2. Sync role (the user row is written only after the eligibility check)
     db = get_db()
-    # Ensure they exist in our users table
-    await db.users.upsert_user(
-        user_id=id,
-        username=username,
-        first_name=first_name,
-        last_name=last_name
-    )
     user = await db.users.get_user(id)
     role = user.get("role", "client") if user else "client"
     if str(id) == str(settings.OWNER_ID):
@@ -367,6 +360,13 @@ async def telegram_callback(
             status_code=403,
             detail="Siz Oisha-OS xodimlari roʻyxatida yoʻqsiz. Yangi xodim boʻlsangiz, botga /ulanish Ism Familiya deb yozing.",
         )
+
+    await db.users.upsert_user(
+        user_id=id,
+        username=username,
+        first_name=first_name,
+        last_name=last_name
+    )
 
     token = auth_service.issue_session_jwt(
         user_id=id,

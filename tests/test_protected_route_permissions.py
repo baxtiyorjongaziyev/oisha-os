@@ -214,3 +214,25 @@ def test_telegram_callback_rejects_strangers(client, monkeypatch, db_role, emplo
     )
     assert res.status_code == expected
     assert ("oisha_token=" in res.headers.get("set-cookie", "")) is (expected == 307)
+    # Rad etilgan odam bazaga yozilmaydi
+    assert db.users.upsert_user.await_count == (1 if expected == 307 else 0)
+    if expected == 307:
+        # Cookie himoyalangan yoʻllarda haqiqatan taniladi ("client" roli viewer boʻladi)
+        cookie = {"Cookie": f"oisha_token={res.cookies['oisha_token']}"}
+        assert client.get("/openapi.json", headers=cookie).status_code == 200
+
+
+@pytest.mark.parametrize("path", [
+    "/api/leads",
+    "/api/twenty/calls",
+    "/api/callmaster/webhook",
+    "/api/attendance/auto/wifi",
+])
+def test_key_guarded_exempt_routes_reject_session_without_key(client, path):
+    # Body toʻliq: 422 emas, aynan kalit tekshiruvi javob berishi kerak
+    body = {
+        "name": "T", "phone": "998900000000", "call_id": "c1",
+        "direction": "in", "duration": 1, "event": "join",
+    }
+    res = client.post(path, headers=_session("viewer"), json=body)
+    assert res.status_code in {401, 403, 503}, res.text

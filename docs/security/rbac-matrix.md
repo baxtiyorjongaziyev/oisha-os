@@ -30,7 +30,6 @@ permission dependency. Service tokens calling these routes need:
 | `POST /api/telegram/extension/send` | `telegram:send` |
 | `/api/crm/native/*` read | `lead:read:all` |
 | `/api/crm/native/*` write | `lead:read:all` and `lead:write` |
-| `POST /api/crm/native/intake` | `lead:write` |
 | `/mcp/query`, `/mcp/tool/*` | `finance:read` |
 | `/api/ai/analyze-conversation`, `/metasell-dashboard`, `/coach/*` | `transcript:read:all` |
 | `/api/ai/conversion/trend` | `finance:read` |

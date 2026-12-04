@@ -131,7 +131,7 @@ async def run_surgical_mission(deal_id: int):
     return res
 
 
-@router.post("/intake", dependencies=[require_permissions(Permission.LEAD_WRITE)])
+@router.post("/intake", dependencies=_WRITE)
 async def public_lead_intake(payload: IntakeLeadPayload):
     """Veb-sayt, Bot yoki Tashqi formadan kiruvchi yangi lidni qabul qilish."""
     result = intake.process_incoming_lead(payload)

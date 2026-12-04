@@ -3380,3 +3380,5 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** PR #1250 `labeler.yml` triggerini oʻzgartirdi, lekin `test_labeler_does_not_run_on_every_push` eski triggerni kutardi. CI faqat `.github/` oʻzgarganda Python testlarini oʻtkazib yuborgani uchun xato main ga oʻtdi.
 - **Bajarilgan ish:** test yangi triggerga moslandi; `test.yml` da `.github/workflows/**` oʻzgarsa ham PR testlari ishlaydi.
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
+
+- **2026-12-04 — Claude (PR #1252, review javobi):** `POST /api/crm/native/intake` endi boshqa CRM yozuv yoʻllari kabi `lead:read:all` + `lead:write` talab qiladi. `telegram_callback` rad etilgan foydalanuvchini bazaga yozmaydi. `EXEMPT` dagi kalitli yoʻllarga salbiy test qoʻshildi. Tekshiruv: `tests/test_protected_route_permissions.py` va tegishli CRM/OAuth/OpenClaw testlari. Qolgan: CI yashil boʻlgach merge, deploy va prod tekshiruvi.
