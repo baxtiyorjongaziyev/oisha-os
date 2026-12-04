@@ -63,6 +63,14 @@ def _force_local_sqlite(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_observation_inbox(tmp_path, monkeypatch):
+    """Tests must never write the shared observation inbox (data/observations.jsonl)."""
+    from src.services.core.systematizer import observations
+
+    monkeypatch.setattr(observations, "OBS_PATH", tmp_path / "observations.jsonl")
+
+
+@pytest.fixture(autouse=True)
 def _reset_gemini_model_quota_cooldowns():
     """Keep process-level Gemini cooldown state isolated between tests."""
     from src.services.utils.gemini_fallback import reset_model_quota_cooldowns

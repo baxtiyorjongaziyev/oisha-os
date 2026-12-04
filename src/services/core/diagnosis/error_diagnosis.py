@@ -174,7 +174,7 @@ class ErrorDiagnosisMixin:
         try:
             import google.generativeai as genai
             genai.configure(api_key=self._gemini_api_key)
-            model = genai.GenerativeModel("gemini-1.5-flash")
+            model = genai.GenerativeModel("gemini-3.8-flash")
             prompt = f"Ushbu xatolikning ildiz sababi (root cause) nima bo'lishi mumkin va qanday yechim taklif qilasan? 1-2 ta qisqa gap bilan yozing:\n\n{error_msg[:1000]}"
             response = await model.generate_content_async(prompt)
             root_cause = response.text.strip() if response.text else ""

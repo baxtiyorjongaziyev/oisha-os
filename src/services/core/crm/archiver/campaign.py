@@ -77,7 +77,7 @@ async def generate_outreach_campaign(
         from google.genai import types
 
         client = genai.Client(api_key=api_key)
-        model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-2.0-flash")
+        model_name = os.getenv("GEMINI_CALL_MODEL", "gemini-3.8-flash")
         if model_name.startswith("models/"):
             model_name = model_name.replace("models/", "", 1)
 

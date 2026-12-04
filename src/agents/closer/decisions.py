@@ -87,7 +87,7 @@ Qoidalar:
         try:
             return await generate_content_with_fallback(
                 prompt=prompt,
-                model="gemini-1.5-flash",
+                model="gemini-3.8-flash",
                 temperature=0.7,
             )
         except Exception as e:

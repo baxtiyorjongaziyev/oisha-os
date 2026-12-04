@@ -23,7 +23,7 @@ def test_oisha_brain_logs_with_database_contract():
 def test_oisha_brain_uses_shared_gemini_model(monkeypatch):
     monkeypatch.delenv("GEMINI_BRAIN_MODEL", raising=False)
 
-    assert OishaBrain().gemini_model == "gemini-2.5-flash"
+    assert OishaBrain().gemini_model == "gemini-3.8-flash"
 
 
 def test_agent_orchestrator_logs_with_database_contract():

@@ -7,6 +7,8 @@ import os
 from google import genai
 from pydantic import BaseModel
 
+from src.services.utils.gemini_fallback import generate_content_with_fallback
+
 logger = structlog.get_logger()
 
 class TaskPriorityAnalysis(BaseModel):
@@ -41,15 +43,22 @@ class FrogAgent:
         prompt += "motivation_message - bu telegram xabar matni bo'lib, o'zbek tilida, energiya beradigan, motivatsion bo'lsin. 'Xayrli tong, Bosing! Bugungi Qurbaqa...' kabi."
         
         try:
-            response = self.client.models.generate_content(
-                model='gemini-2.5-flash',
+            response, _model = await generate_content_with_fallback(
+                self.client,
+                primary_model="gemini-3.8-flash",
                 contents=prompt,
                 config={
                     'response_mime_type': 'application/json',
                     'response_schema': TaskPriorityAnalysis,
                 },
+                log_prefix="[FROG_AGENT]",
             )
-            return response.parsed
+            parsed = getattr(response, "parsed", None)
+            if parsed is not None:
+                return parsed
+            # Gemini boʻlmagan zaxira provayder faqat matn qaytaradi
+            text = response.text or ""
+            return TaskPriorityAnalysis.model_validate_json(text[text.find("{"): text.rfind("}") + 1])
         except Exception as e:
             logger.error(f"[FROG_AGENT] Error identifying frog: {e}")
             return None

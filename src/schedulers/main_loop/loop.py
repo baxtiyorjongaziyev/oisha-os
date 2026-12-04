@@ -27,7 +27,7 @@ async def background_monitor_task() -> None:
             now = get_local_now()
 
             # _sent_jobs kalitlari sana bilan tugaydi — kun almashganda eski
-            # kalitlarni tozalaymiz (aks holda to'plam cheksiz o'sadi)
+            # kalitlarni tozalaymiz (aks holda toʻplam cheksiz oʻsadi)
             _today = now.strftime("%Y-%m-%d")
             if getattr(background_monitor_task, "_sent_jobs_day", None) != _today:
                 background_monitor_task._sent_jobs = set()

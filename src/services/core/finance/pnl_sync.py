@@ -31,6 +31,7 @@ PNL_TABLE_ID = "tblAgVaGlVory2yAW"
 # live in Airtable 2026-09-15: the old "Oylik P&L (Hisobot)" automation/link
 # flow was removed, and "[TEXNIK] Oylik P&L link" is the current live link.
 PNL_LINK_FIELD = "[TEXNIK] Oylik P&L link"
+PNL_PERIOD_OVERRIDE_FIELD = "P&L — Davr sanasi (override)"
 
 UZBEK_MONTHS = {
     "01": "Yanvar", "02": "Fevral", "03": "Mart", "04": "Aprel",
@@ -83,7 +84,8 @@ async def _sync_monthly_pnl() -> dict[str, Any]:
         trx_to_link = []
         for r in trx_records:
             f = r["fields"]
-            sana = f.get("Sana", "")
+            # Davr override (masalan oktabr oyligi noyabrda toʻlangan) toʻlov sanasidan ustun.
+            sana = f.get(PNL_PERIOD_OVERRIDE_FIELD) or f.get("Sana", "")
             if not sana or len(sana) < 7:
                 continue
 
