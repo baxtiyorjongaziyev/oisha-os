@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+import asyncio
 import structlog
 from src.services.core.call_analyses_schema import ensure_call_analysis_schema
 from src.services.core.sales_playbook import (
@@ -42,7 +43,7 @@ class CallCrmTasksMixin:
             return ""
         try:
             name = await _maybe_await(
-                self.amocrm.get_user_name(int(responsible_user_id))
+                await asyncio.to_thread(self.amocrm.get_user_name, int(responsible_user_id))
             )
         except Exception as exc:
             logger.warning(
