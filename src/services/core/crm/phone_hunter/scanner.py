@@ -192,11 +192,15 @@ async def _recover_from_telegram_sources(
 def _client_phone_from_notes(note_texts: Sequence[str]) -> str:
     """Return the only phone in the notes, or empty when ambiguous or a third party's."""
     phones: set[str] = set()
-    for line in (ln for text in note_texts for ln in text.splitlines()):
-        found = extract_candidate_phones(line)
-        if found and (_THIRD_PARTY_CUE_RE.search(line) or _REFERRAL_RE.search(line)):
-            return ""
-        phones.update(found)
+    for text in note_texts:
+        lines = [ln for ln in text.splitlines() if ln.strip()]
+        for idx, line in enumerate(lines):
+            found = extract_candidate_phones(line)
+            # The cue often sits on a neighbouring line ("Tavsiya qildi: Ali" / "Tel: ...").
+            context = "\n".join(lines[max(0, idx - 2) : idx + 2])
+            if found and (_THIRD_PARTY_CUE_RE.search(context) or _REFERRAL_RE.search(context)):
+                return ""
+            phones.update(found)
     return phones.pop() if len(phones) == 1 else ""
 
 
@@ -300,7 +304,6 @@ async def scan_and_enrich_missing_phones(
                     await mark_phone_resolved(db_pool, lid, res.phone)
                     continue
 
-            summary.still_missing += 1
             seller_key = await resolve_deal_seller(lead, db_pool=db_pool)
             if not quiet and seller_key and summary.seller_prompts_sent < max_seller_alerts_per_run:
                 if await notify_assigned_seller(
@@ -310,6 +313,7 @@ async def scan_and_enrich_missing_phones(
                     summary.seller_prompts_sent += 1
         except Exception as exc:
             logger.warning("[PHONE-HUNTER] lead=%s oʻtkazib yuborildi: %s", lead.get("id"), type(exc).__name__)
+    summary.still_missing = summary.missing_before - summary.auto_recovered
     return summary
 
 

@@ -128,6 +128,13 @@ async def record_seller_prompt(
     await db_pool.commit()
 
 
+async def mark_task_created(db_pool: Any, lead_id: int) -> None:
+    if db_pool is None:
+        return
+    await db_pool.execute("UPDATE missing_phone_alerts SET task_created = 1 WHERE lead_id = ?", [int(lead_id)])
+    await db_pool.commit()
+
+
 async def find_lead_by_prompt_msg(
     db_pool: Any, tg_chat_id: int, prompt_msg_id: int
 ) -> Optional[Dict[str, Any]]:

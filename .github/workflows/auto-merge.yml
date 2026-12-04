@@ -5,15 +5,22 @@ name: auto-merge
 # Opt out per PR with the "no-automerge" label (adding it later disables a
 # pending auto-merge).
 #
-# pull_request_target: the workflow file always comes from main, so a PR can
-# not alter it to read secrets. It never checks out PR code.
+# pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+# pull_request_target in public repositories (every run was startup_failure).
+# Fork and Dependabot runs get no secrets, so they are skipped and need a manual
+# merge. PR code is never checked out.
+# pull_request does not fire while a PR has a merge conflict, so the scheduled
+# sweep disables a pending auto-merge whose opt-out was missed.
 # REPO_ADMIN_PAT: a merge performed with GITHUB_TOKEN does not trigger push
 # workflows (production deploy). Enabling auto-merge with a PAT makes the merge
-# run as that user, so oracle-deploy.yml fires on the merge commit.
+# run as that user, so oracle-deploy.yml fires on the merge commit. Fine-grained
+# PAT permissions: Contents and Pull requests, both read and write.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, synchronize]
     branches: [main]
+  schedule:
+    - cron: "*/30 * * * *"
 
 permissions:
   contents: write
@@ -25,6 +32,9 @@ concurrency:
 
 jobs:
   reconcile:
+    if: >-
+      github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Reconcile current PR state
@@ -51,12 +61,34 @@ jobs:
           test -n "$MERGE_TOKEN" || { echo '::error::REPO_ADMIN_PAT is required for auto-merge'; exit 1; }
           if [[ "$pending" != true ]]; then
             GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --auto --squash --repo "$REPO" \
-              --match-head-commit "$(jq -r '.headRefOid' <<< "$state")"
+              --match-head-commit "$(jq -r '.headRefOid' <<< "$state")" || {
+                echo '::error::Auto-merge was not enabled. If the line above says "Resource not accessible by personal access token", give REPO_ADMIN_PAT Contents and Pull requests read/write on this repository.'
+                exit 1
+              }
             test "$(gh pr view "$PR" --repo "$REPO" --json state,autoMergeRequest \
               --jq '.state == "MERGED" or .autoMergeRequest != null')" = true
           fi
         env:
-          GH_TOKEN: ${{ secrets.REPO_ADMIN_PAT || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           MERGE_TOKEN: ${{ secrets.REPO_ADMIN_PAT }}
           PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+
+  sweep-opt-outs:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disable pending auto-merge on opted-out PRs
+        shell: bash
+        run: |
+          set -euo pipefail
+          prs=$(gh pr list --repo "$REPO" --state open --limit 1000 \n            --json number,isDraft,isCrossRepository,labels,autoMergeRequest)
+          numbers=$(jq -r '.[] | select(.autoMergeRequest != null) |
+            select(.isDraft or .isCrossRepository or
+              ([.labels[].name] | index("no-automerge") != null)) | .number' <<< "$prs")
+          for pr in $numbers; do
+            gh pr merge "$pr" --disable-auto --repo "$REPO"
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

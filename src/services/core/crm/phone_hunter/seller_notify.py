@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 from src.services.core.crm.lead_owner_resolver import _tag_names, canonical_name, owners_from_tags
 from src.services.core.crm.phone_hunter.alert_store import (
     get_alert_row,
+    mark_task_created,
     record_seller_prompt,
     should_remind_seller,
 )
@@ -130,14 +131,6 @@ async def notify_assigned_seller(
         group_id, msg_html, parse_mode="html", message_thread_id=topic_id
     )
     msg_id = getattr(sent, "message_id", None) or getattr(sent, "id", None)
-    # The task comes after the message: a failed send must not open a new task on every pass.
-    if not task_created and hasattr(crm, "create_task"):
-        due_ts = int(time.time()) + 4 * 3600
-        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
-        try:
-            task_created = bool(await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts))
-        except Exception as exc:
-            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
     await record_seller_prompt(
         db_pool,
         lead_id=lid,
@@ -149,4 +142,13 @@ async def notify_assigned_seller(
         tg_username=tg_username,
         task_created=task_created,
     )
+    # The prompt is stored first, so a quick reply finds its deal and a task error cannot repeat it.
+    if not task_created and hasattr(crm, "create_task"):
+        due_ts = int(time.time()) + 4 * 3600
+        t_text = f"📞 [{seller_name}] Mijozning telefon raqamini aniqlashtirib kontaktga kiriting (bitim #{lid})"
+        try:
+            if await crm.create_task(element_id=lid, text=t_text, complete_till=due_ts):
+                await mark_task_created(db_pool, lid)
+        except Exception as exc:
+            logger.warning("[PHONE-HUNTER] vazifa ochilmadi lead=%s: %s", lid, type(exc).__name__)
     return True

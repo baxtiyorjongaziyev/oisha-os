@@ -425,7 +425,7 @@ def _daytime():
 
 @pytest.mark.parametrize(
     "text",
-    ["500000000", "STIR raqami 201234567", "telegram user 901234567", "byudjet 501234567 soʻm"],
+    ["500000000", "STIR raqami 201234567", "telegram user 901234567", "byudjet 501234567 soʻm", "$ 501234567", "UZS 501234567"],
 )
 def test_extract_rejects_sums_and_labelled_ids(text):
     assert extract_candidate_phones(text) == []
@@ -441,6 +441,7 @@ def test_extract_keeps_phone_after_name_ending_with_id(text):
     "notes",
     [
         ["Manba: Raʼno (hamkor, +998901112233) tavsiyasi"],
+        ["Tavsiya qildi: Ali\nTel: +998901112233"],
         ["Tel: +998901112233", "Tel: +998904445566"],
     ],
 )
@@ -465,6 +466,8 @@ async def test_seller_prompt_goes_to_topic_and_send_failure_creates_no_task(_day
 
     await scan_and_enrich_missing_phones(crm, db_pool=pool, bot_runtime=runtime)
     assert [t["lead_id"] for t in crm.tasks] == [2, 1]
+    rows = await pool.execute("SELECT task_created FROM missing_phone_alerts")
+    assert [r["task_created"] for r in rows] == [1, 1]
     assert {m["message_thread_id"] for m in runtime.sent} == {2976}
     assert all("reply_to" not in m for m in runtime.sent)
 

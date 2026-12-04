@@ -41,10 +41,13 @@ _NON_PHONE_LABEL_RE = re.compile(
 )
 _MONEY_SUFFIX_RE = re.compile(r"\s*(?:soʻm|so['‘’`]?m|sum|сум|uzs|usd|\$)(?!\w)", re.IGNORECASE)
 
+_MONEY_PREFIX_RE = re.compile(r"(?:\$|€|(?<!\w)(?:usd|uzs|sum|soʻm))\s*$", re.IGNORECASE)
+
 
 def _is_non_phone_number(text: str, start: int, end: int) -> bool:
     """True for labelled IDs (STIR/karta/#) and money sums, which can be 9 digits too."""
-    if _NON_PHONE_LABEL_RE.search(text[max(0, start - 24) : start]):
+    before = text[max(0, start - 24) : start]
+    if _NON_PHONE_LABEL_RE.search(before) or _MONEY_PREFIX_RE.search(before):
         return True
     raw = text[start:end]
     return (len(raw) == 9 and raw.endswith("00000")) or _MONEY_SUFFIX_RE.match(text, end) is not None
