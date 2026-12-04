@@ -3243,3 +3243,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/systematizer/collector.py`, `src/services/core/systematizer/proposal_guard.py`, `src/services/core/systematizer/repetition_advisor.py`, `tests/test_repetition_advisor.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
+
+## 2026-12-04 — Claude: sotuvchi paneli
+
+- Bajarilgan: `/api/seller-panel/` (faqat oʻqish). Rayxon, Mumtozmaxal, Shahnoza uchun real tushum va bonus pogʻonasi, qoʻngʻiroq KPI, lidlar, sotuv summasi, tushgan pul, qarz, narxi boʻsh loyihalar. Sotuvchi faqat oʻzinikini koʻradi (`OISHA_CRM_SELLER_ENUM_MAP_JSON`), owner/admin hammasini, boshqa rollar 403.
+- Fayllar: `src/api/routes/seller_panel.py`, `src/services/core/crm/seller_panel.py`, `src/services/api_server/core.py`, `tests/test_seller_panel.py`.
+- Tekshiruv: seller_panel + simple_crm + api_server_security testlari 49 passed; oʻzbek matn guard toza; bandit -ll da yangi topilma koʻrinmadi (faqat mavjud nosec ogohlantirishlari). Koʻrinish Airtable surati bilan lokal HTML da skrinshot qilindi.
+- Qayta ishlatilmadi: `agency_dashboard.py` va `sales_targets.py` qattiq yozilgan namunaviy raqamlar beradi, manba sifatida yaroqsiz.
+- Qolgan / bloker: merge va deploy qilinmagan; amoCRM va Moizvonki jonli maʼlumot bilan sinalmagan; prod da sotuvchi akkauntlari enum xaritasiga bogʻlanganini tekshirish kerak; Airtable loyihalarining koʻpida «Sotuvchi» boʻsh; Notion sahifada 30 mln dan past bonus qatori ziddiyatli. Airtable ga yozilmadi, hech kimga yuborilmadi.
