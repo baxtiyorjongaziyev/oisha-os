@@ -152,6 +152,8 @@ def load_context(path: str = CONTEXT_FILE) -> Dict[str, Any]:
 
 def save_context(update: Dict[str, Any], path: str = CONTEXT_FILE) -> None:
     data = load_context(path)
+    if update.get("date") and update["date"] != data.get("date"):
+        data = {}  # yangi kun: kechagi javob bugungi boʻlib koʻrinmasin
     data.update(update)
     try:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)

@@ -3409,3 +3409,4 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/handlers/jamoa_hamroh.py`, `src/services/core/team_pulse.py`, `src/services/core/jamoa_ritm/texts.py`, `tests/test_team_pulse.py`.
 - **Tekshiruv:** Hamroh, pulse va bot_head testlari; serverda bot Loyihalar va Moliya guruhlarida admin ekani, Group Privacy oʻchiqligi tasdiqlandi.
 - **Qolgan ish:** deploydan keyin har guruhda bittadan jonli savol bilan sinash.
+- **Review tuzatishi:** `checkin_composer.save_context` yangi kunda eski yozuvni tashlaydi, kechagi javob bugungi boʻlib koʻrinmaydi; `tests/test_checkin_composer.py` ga test qoʻshildi.
