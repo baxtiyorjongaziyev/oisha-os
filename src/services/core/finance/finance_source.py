@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol, Sequence
 
-from src.services.core.hisobchi_gsheets import SHEET_PUL_OQIMI
+from src.services.core.finance.gsheets.constants import SHEET_PUL_OQIMI, read_records
 from src.services.core.finance.accounting_period import (
     DEFAULT_TRACKING_START_DATE,
     is_on_or_after_start,
@@ -114,7 +114,7 @@ class GoogleSheetsFinanceSource:
         worksheet = self._store._worksheets.get(SHEET_PUL_OQIMI)
         if worksheet is None:
             raise FinanceSourceUnavailable("Hisobchi Pul oqimi worksheet is unavailable")
-        rows: Sequence[dict[str, Any]] = worksheet.get_all_records()
+        rows: Sequence[dict[str, Any]] = read_records(worksheet)
         fetched_at = datetime.now(timezone.utc)
         month = fetched_at.strftime("%Y-%m")
         income = Decimal("0")

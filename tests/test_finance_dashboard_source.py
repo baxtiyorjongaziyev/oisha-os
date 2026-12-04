@@ -110,10 +110,11 @@ class _Worksheet:
     def __init__(self, rows):
         self.rows = rows
 
-    def get_all_records(self):
+    def get(self, **_options):
         if isinstance(self.rows, Exception):
             raise self.rows
-        return self.rows
+        headers = list(dict.fromkeys(key for row in self.rows for key in row))
+        return [headers, *([row.get(key, "") for key in headers] for row in self.rows)]
 
 
 class _Store:

@@ -3467,3 +3467,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/{reel_campaigns,backfill}.py`, `tests/test_instagram_reel_campaigns.py`.
 - **Cheklov:** skaner eng yangi 25 ta post va roʻyxatdagi reellarni koʻradi; undan eski, roʻyxatda yoʻq reellar faqat webhook kelsa ishlaydi. Meta 7 kundan eski izohga DM yubormaydi.
 - **Qolgan ish:** deploydan keyin Trial reelda jonli «BRAND» sinovi.
+
+## 2026-12-05 — Claude — Hisobchi jadvalidagi `TimeoutError` (`fix/hisobchi-sheets-cold-read`)
+- **Sabab:** barcha `TimeoutError` tracebacklari servis ishga tushganda Hisobchi Google jadvalini oʻqishdan chiqqan: 9 varaq × 15 soniya, har restartda 9 ta xato (har xatoda 3 ta traceback). `FORMATTED_VALUE` soʻrovi butun jadval (Dashboard `QUERY`/`SUMIFS`) qayta hisoblanishini kutadi. Serverdagi oʻlchov: bitta katak 120 soniyada ham kelmadi, oʻsha varaq `FORMULA` rejimida 0.3 soniyada keldi.
+- **Bajarilgan ish:** `read_records()` xom qiymatlarni oʻqiydi, sanalar matn boʻlib qoladi; varaqda formula boʻlsa, hisoblangan qiymatga qaytadi. Hisobchining barcha varaq oʻqishlari shu funksiyaga oʻtdi.
+- **Fayllar:** `src/services/core/finance/gsheets/{constants,client,budget_salary,reporting}.py`, `src/services/core/finance/finance_source.py`, `src/services/core/hisobchi_mcp.py`, `tests/test_hisobchi_sheet_cold_read.py`, `tests/test_finance_dashboard_source.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi; oldin/keyin sonlari PR izohida.
+- **Qolgan ish:** (1) `SHEET_KEY_TO_HEADER` teskari tuzilgan (sarlavha → kalit), shuning uchun `_get()` varaqdan oʻqilgan fingerprint, qoida va kategoriyani topmaydi; alohida PR kerak. (2) amoCRM webhookdagi nginx 499 lar bu xato bilan vaqt boʻyicha mos kelmadi, sababi alohida tekshiriladi.

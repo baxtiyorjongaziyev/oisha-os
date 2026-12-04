@@ -14,7 +14,7 @@ class GsheetBudgetSalaryMixin:
         ws = self._worksheets.get(SHEET_BYUDJET)
         if not ws:
             return 0
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             if (_get(SHEET_BYUDJET, r, "category", "") == category
                 and _get(SHEET_BYUDJET, r, "period", "") == period):
@@ -45,7 +45,7 @@ class GsheetBudgetSalaryMixin:
         if not ws:
             return []
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return []
@@ -68,7 +68,7 @@ class GsheetBudgetSalaryMixin:
         ws = self._worksheets.get(SHEET_BYUDJET)
         if not ws:
             return
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             if (_get(SHEET_BYUDJET, r, "category", "") == category
                 and _get(SHEET_BYUDJET, r, "period", "") == period):
@@ -113,7 +113,7 @@ class GsheetBudgetSalaryMixin:
         if not ws:
             return {"total": 0, "oylik": 0, "avans": 0, "bonus": 0, "entries": []}
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return {"total": 0, "oylik": 0, "avans": 0, "bonus": 0, "entries": []}
@@ -151,7 +151,7 @@ class GsheetBudgetSalaryMixin:
             return
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         today = datetime.datetime.now().strftime("%Y-%m-%d")
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             if _get(SHEET_VALYUTA, r, "currency", "").upper() == currency.upper():
                 row_num = i + 2
@@ -177,7 +177,7 @@ class GsheetBudgetSalaryMixin:
         if not ws:
             return {}
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return {}
@@ -214,7 +214,7 @@ class GsheetBudgetSalaryMixin:
         if not ws:
             return []
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return []
@@ -254,7 +254,7 @@ class GsheetBudgetSalaryMixin:
         if not ws:
             return []
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             return []
@@ -306,7 +306,7 @@ class GsheetBudgetSalaryMixin:
         now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         ws = self._worksheets.get(SHEET_KASSA)
-        rows = ws.get_all_records()
+        rows = read_records(ws)
         for i, r in enumerate(rows):
             rid = int(_get(SHEET_KASSA, r, "id", 0))
             if rid == from_kassa_id:
