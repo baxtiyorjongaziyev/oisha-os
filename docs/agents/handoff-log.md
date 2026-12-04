@@ -3531,3 +3531,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** `tests/test_ready_leads.py` va Instagram testlari, bandit, oʻzbekcha matn guardi. Toʻliq toʻplam lokalda vaqt chegarasiga yetdi, yakuniy natija CI da.
 - **Bloker:** (1) prod davomatida sotuvchilar ulanmagan: `/ulanish` va `/keldim` qilmaguncha hech kim lid ololmaydi. (2) Meta ilovasida `instagram_manage_messages` uchun Advanced Access yoʻq (403, subcode 2534048): bot Direct javobini oʻqiy olmaydi, raqamni hozircha xodim yozadi.
 - **Qolgan ish:** sotuvchilar ulangach jonli sinov.
+
+## 2026-12-05 — Claude — amoCRM webhook kalit bilan yopildi
+- **Bajarilgan ish:** kalitli manzilga haqiqiy amoCRM hodisalari 200 olgani koʻrilgach, serverdagi `.env` ga `AMOCRM_WEBHOOK_SECRET` qoʻshildi va `oisha` bir marta restart qilindi (2026-12-04 19:45 UTC). Kod oʻzgarmadi.
+- **Tekshiruv dalili:** `/readyz` 200; kalitsiz soʻrov `/webhook/amocrm`, `/webhook/amocrm/tasks`, `/webhook/amocrm_notes` va `/api/amocrm/tasks/webhook` da 401; ishlayotgan jarayondagi kalit obunadagi kalit bilan bir xil. `/webhook/amocrm_notes` ga nginx loglarida murojaat yoʻq. Deploy workflow mavjud `.env` ni saqlaydi.
+- **Server kuzatuvi:** `~/amocrm_webhook_watch.sh` (cron, har daqiqa) yopilgandan keyingi birinchi kalitli hodisani kutadi. 200 boʻlsa vaqtinchalik kalit faylini oʻchiradi, 401 boʻlsa kalitni `.env` dan olib, servisni restart qiladi. Ikkala holda ham natijani `~/amocrm_webhook_watch.log` ga yozadi va oʻzini crondan oʻchiradi.
+- **Oʻzgargan fayllar:** faqat shu log.
+- **Qolgan ish:** `~/amocrm_webhook_watch.log` da `OK` yozuvini koʻrish (yozilgan paytda yopilgandan keyingi haqiqiy hodisa hali kelmagan edi). Kalit almashtirilsa, avval amoCRM obunalari, keyin `.env` yangilanadi.
