@@ -3244,6 +3244,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
 
+## 2026-12-05 — Claude — Egasiz 4 bitim biriktirildi, Dependabot PRlar qoʻshildi
+
+- **Bitimlar:** egasining topshirigʻi bilan amoCRM da teg qoʻyildi. `sotuvchi:Mumtozmaxal`: 55053997, 54865377. `sotuvchi:Rayxona`: 54929583, 54743081. Bitimlarda sotuvchi izi yoʻq edi, 2026-11-27 qoidasi boʻyicha teng boʻlindi. Boshqa maydonlar oʻzgarmadi.
+- **PRlar:** #1229, #1230, #1232 merge qilindi (CI yashil edi).
+- **Fayllar:** faqat shu qayd.
+- **Tekshiruv:** `resolve_deal_seller` toʻrtala bitimda sotuvchini topdi. Prod `3bc6d42f`, `/readyz` ready, `pip check` toza.
+- **Topildi:** `employees` jadvalida faqat egasi bor, davomat boʻsh, `lead_assignments` jadvali yaratilmagan. Demak lidlarni avtomatik biriktirish hali yoqilmagan: sotuvchilar davomatga ulanib, bir marta `check_in` qilishi kerak.
+
 ## 2026-12-04 — Claude: PR 1235 telefon topish tizimining prod tekshiruvi (`fix/phone-hunter-prod-audit`)
 - **Prod holati (faqat oʻqildi, 2026-12-04):** skaner 2026-12-03 14:21 UTC dan beri har ~35 daqiqada ishlaydi. 538 ochiq bitimdan 4 tasi telefonsiz (birinchi ishga tushishda 20 ta edi; boshqalari asosan yopilgan). Avtomatik 2 ta raqam kiritilgan. Sotuvchilarga 0 ta xabar ketgan, `missing_phone_alerts` boʻsh, demak takror yoki notoʻgʻri topicga xabar boʻlmagan.
 - **Backfill:** yozmaydigan sinovda kiritiladigan raqam 0 ta, shuning uchun ommaviy backfill kerak emas. Qolgan 4 bitimda (55053997, 54929583, 54865377, 54743081) sotuvchi belgilanmagan, shu sabab eslatma ham ketmaydi.
