@@ -12,6 +12,7 @@ from src.services.core.instagram import (
     ai_router, api_helpers, backfill, comment_ai, comment_brain, lead_dialog, lead_qualifier,
     older_posts, reel_transcripts, webhook_processor,
 )
+from src.services.core.leads import ready_leads
 from src.services.utils import free_ai_router
 
 REEL = "https://www.instagram.com/reel/DgYJeqgtWXb/"
@@ -43,7 +44,7 @@ def ig(monkeypatch):
     out = SimpleNamespace(
         dm=MagicMock(return_value=True), ack=MagicMock(return_value=True), crm=MagicMock(),
         chat=MagicMock(return_value=True), amo=MagicMock(return_value=77),
-        ai=AsyncMock(), stt=AsyncMock(return_value=""), legacy=AsyncMock(return_value="eski AI"),
+        ready=AsyncMock(return_value=True), ai=AsyncMock(), stt=AsyncMock(return_value=""), legacy=AsyncMock(return_value="eski AI"),
     )
     monkeypatch.setenv("INSTAGRAM_COMMENT_AI_ENABLED", "1")
     monkeypatch.setenv("INSTAGRAM_LEAD_DIALOG_ENABLED", "1")
@@ -53,6 +54,7 @@ def ig(monkeypatch):
     monkeypatch.setattr(instagram_agent, "generate_comment_reply", out.legacy)
     monkeypatch.setattr(api_helpers, "send_ig_message_payload", out.chat)
     monkeypatch.setattr(lead_qualifier, "sync_lead_to_amocrm", out.amo)
+    monkeypatch.setattr(ready_leads, "add_ready_lead", out.ready)
     monkeypatch.setattr(comment_brain, "_ask", out.ai)
     monkeypatch.setattr(reel_transcripts, "_transcribe", out.stt)
     monkeypatch.setattr(backfill, "_REPLY_THROTTLE_SEC", 0)
@@ -307,13 +309,16 @@ async def test_phone_goes_to_crm_and_team(monkeypatch, ig):
     db = await dialog_db()
     await poll(monkeypatch, db, ("a", False, "Salom", 7200), ("b", True, "Mana 90 123 45 67", 60))
     assert ig.amo.call_args[0][1] == "+998901234567"
-    assert "+998901234567" in ig.crm.call_args[0][4] and "77" in ig.crm.call_args[0][4]
+    ready = ig.ready.await_args.kwargs
+    assert (ready["client_id"], ready["phone"], ready["amo_id"]) == ("u1", "+998901234567", 77)
+    ig.crm.assert_not_called()  # guruhga faqat tayyor lid kartasi chiqadi
     ig.chat.assert_called_once_with({"id": "u1"}, lead_dialog.THANKS, "test-token", "Lead DM")
     assert not await lead_dialog.has_dialog(db, "u1")
 
 
-async def test_crm_failure_is_reported_with_phone(monkeypatch, ig):
+async def test_lead_survives_crm_and_ready_store_failure(monkeypatch, ig):
     ig.amo.return_value = None
+    ig.ready.side_effect = RuntimeError("db")
     await poll(monkeypatch, await dialog_db(), ("b", True, "901234567", 60))
     assert "TUSHMADI" in ig.crm.call_args[0][4] and "+998901234567" in ig.crm.call_args[0][4]
 
@@ -519,7 +524,7 @@ async def test_new_comment_on_older_post_is_answered_once(monkeypatch, ig):
     assert asked == ["", "1", "", "2", "", "1", "", "2"]  # har aylanishda bitta eski sahifa
     ig.dm.assert_called_once()
     assert ig.dm.call_args[0][0] == "new"
-    ig.crm.assert_called_once()  # 30 kunlik izoh CRM guruhiga ham chiqmaydi
+    ig.crm.assert_not_called()  # 30 kunlik izoh CRM guruhiga ham chiqmaydi
 
 
 async def test_quiet_older_post_reopens_only_when_count_changes(monkeypatch, ig):

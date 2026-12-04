@@ -69,6 +69,7 @@ async def test_mention_event_is_processed(mock_notify, mock_reply, _mock_like, _
 @patch("src.services.core.crm.amocrm.sync.AmoCRMSync")
 def test_crm_sync_uses_supported_amocrm_contract(mock_cls):
     instance = MagicMock()
+    instance.get_contact_by_phone.return_value = None
     instance.create_contact.return_value = 11
     instance.create_lead_for_contact.return_value = 22
     mock_cls.return_value = instance
@@ -81,3 +82,17 @@ def test_crm_sync_uses_supported_amocrm_contract(mock_cls):
     instance.create_contact.assert_called_once_with(name="Ali", phone="+998901234567")
     instance.add_lead_note.assert_called_once()
 
+
+@patch("src.services.core.crm.amocrm.sync.AmoCRMSync")
+def test_crm_sync_reuses_only_sales_deal(mock_cls):
+    from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
+
+    amo = mock_cls.return_value
+    amo.get_contact_by_phone.return_value = {"id": 11}
+    amo.create_lead_for_contact.return_value = 22
+    amo.get_active_leads_for_contact.return_value = [{"id": 5, "pipeline_id": 1}]
+    assert sync_lead_to_amocrm("Ali", "+998901234567") == 22
+    amo.get_active_leads_for_contact.return_value.append({"id": 6, "pipeline_id": SALES_PIPELINE_ID})
+    assert sync_lead_to_amocrm("Ali", "+998901234567") == 6
+    amo.create_contact.assert_not_called()
+    amo.create_lead_for_contact.assert_called_once()

@@ -204,7 +204,7 @@ class GsheetClientMixin:
         if not ws:
             return
         try:
-            rows = ws.get_all_records()
+            rows = read_records(ws)
         except Exception:
             logger.error("Exception handled in %s", __name__, exc_info=True)
             rows = []

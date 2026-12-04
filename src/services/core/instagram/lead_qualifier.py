@@ -261,13 +261,18 @@ def sync_lead_to_amocrm(
             redirect_url=settings.AMOCRM_REDIRECT_URL,
         )
         contact_name = name or "Instagram Mijoz"
-        contact_id = amocrm.create_contact(
-            name=contact_name,
-            phone=phone,
-        )
+        from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
+
+        existing = amocrm.get_contact_by_phone(phone)
+        contact_id = existing["id"] if existing else amocrm.create_contact(name=contact_name, phone=phone)
         if contact_id:
             deal_title = lead_name or f"Instagram: {contact_name}"
-            lead_id = amocrm.create_lead_for_contact(
+            # Faqat sotuv voronkasi: loyiha (Farmer) bitimiga lid yozilmaydi
+            active = [
+                lead for lead in (amocrm.get_active_leads_for_contact(contact_id) if existing else [])
+                if lead.get("pipeline_id") == SALES_PIPELINE_ID
+            ]
+            lead_id = active[0]["id"] if active else amocrm.create_lead_for_contact(
                 contact_id=contact_id,
                 lead_name=deal_title,
             )

@@ -257,3 +257,32 @@ def _get(sheet: str, row: dict, key: str, default: Any = "") -> Any:
     return row.get(h, default)
 
 
+def read_records(ws: Any) -> list[dict[str, Any]]:
+    """Read a sheet as records without waiting for a workbook recalculation.
+
+    Asking Google for computed values blocks until every formula in the workbook
+    (the Dashboard QUERY/SUMIFS cells) is recalculated, which takes minutes when
+    the workbook is cold. The data sheets hold literals, so read those directly.
+    """
+    from gspread.utils import (
+        DateTimeOption,
+        ValueRenderOption,
+        numericise_all,
+        to_records,
+    )
+
+    rows = ws.get(
+        value_render_option=ValueRenderOption.formula,
+        date_time_render_option=DateTimeOption.formatted_string,
+        pad_values=True,
+    )
+    if not rows or rows == [[]]:
+        return []
+    headers = rows[0]
+    has_formula = any(
+        isinstance(cell, str) and cell.startswith("=") for row in rows for cell in row
+    )
+    if has_formula or len(set(headers)) != len(headers):
+        # Computed values are really needed, or gspread should report the bad header.
+        return ws.get_all_records()
+    return to_records(headers, [numericise_all(row) for row in rows[1:]])

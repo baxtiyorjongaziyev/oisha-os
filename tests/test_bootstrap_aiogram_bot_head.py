@@ -152,6 +152,8 @@ def patched(monkeypatch):
         "src.bootstrap.orchestration.bot_head.register_group_lead_assign_handlers",
         lambda dp, *, is_admin, get_amocrm_client: None,
     )
+    monkeypatch.setattr(
+        "src.handlers.ready_lead_claim.register_ready_lead_handlers", lambda dp, *, is_admin: None)
     return SimpleNamespace(
         built=built,
         hisobchi_calls=hisobchi_calls,

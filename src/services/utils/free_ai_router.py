@@ -12,6 +12,7 @@ from typing import Any, Iterable, Optional
 
 import httpx
 
+from src.services.utils import claude_max
 from src.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -119,6 +120,8 @@ DEFAULT_TEXT_PROVIDERS: tuple[str, ...] = (
     "gemini", "groq", "cerebras", "sambanova", "together",
     "openrouter", "nvidia", "mistral", "huggingface", "cloudflare", "ollama",
 )
+# Ichki fon ishlari: avval Claude Max obunasi. Mijozga javobda ISHLATILMAYDI (claude_max.py).
+INTERNAL_TEXT_PROVIDERS: tuple[str, ...] = ("claude_max", *DEFAULT_TEXT_PROVIDERS)
 
 
 def _parse_openai_result(provider: str, model: str, payload: Any) -> ProviderResult:
@@ -166,6 +169,8 @@ class FreeAIProviderRouter:
     def available(self, provider: str) -> bool:
         if self.blocked_until.get(provider, 0) > time.time():
             return False
+        if provider == "claude_max":
+            return claude_max.is_available(self.settings)
         if provider == "groq":
             return bool(_text(getattr(self.settings, "GROQ_API_KEY", None)))
         if provider == "cloudflare":
@@ -210,6 +215,9 @@ class FreeAIProviderRouter:
             if not self.available(provider):
                 continue
             try:
+                if provider == "claude_max":
+                    data = await claude_max.generate(self.settings, prompt, system, max_tokens)
+                    return ProviderResult(provider=provider, **data)
                 if provider == "groq":
                     return await self._groq_text(prompt, system, max_tokens, temperature)
                 if provider == "cloudflare":
@@ -222,7 +230,7 @@ class FreeAIProviderRouter:
                     )
             except Exception as exc:
                 self._pause(provider, exc)
-                detail = str(exc)
+                detail = str(exc) or type(exc).__name__
                 if isinstance(exc, httpx.HTTPStatusError):
                     detail = f"{exc.response.status_code} {exc.response.text[:200]}"
                 errors.append(f"{provider}:{detail}")

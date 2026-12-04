@@ -3244,6 +3244,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
 - **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
 
+## 2026-12-05 — Claude — Egasiz 4 bitim biriktirildi, Dependabot PRlar qoʻshildi
+
+- **Bitimlar:** egasining topshirigʻi bilan amoCRM da teg qoʻyildi. `sotuvchi:Mumtozmaxal`: 55053997, 54865377. `sotuvchi:Rayxona`: 54929583, 54743081. Bitimlarda sotuvchi izi yoʻq edi, 2026-11-27 qoidasi boʻyicha teng boʻlindi. Boshqa maydonlar oʻzgarmadi.
+- **PRlar:** #1229, #1230, #1232 merge qilindi (CI yashil edi).
+- **Fayllar:** faqat shu qayd.
+- **Tekshiruv:** `resolve_deal_seller` toʻrtala bitimda sotuvchini topdi. Prod `3bc6d42f`, `/readyz` ready, `pip check` toza.
+- **Topildi:** `employees` jadvalida faqat egasi bor, davomat boʻsh, `lead_assignments` jadvali yaratilmagan. Demak lidlarni avtomatik biriktirish hali yoqilmagan: sotuvchilar davomatga ulanib, bir marta `check_in` qilishi kerak.
+
 ## 2026-12-04 — Claude: PR 1235 telefon topish tizimining prod tekshiruvi (`fix/phone-hunter-prod-audit`)
 - **Prod holati (faqat oʻqildi, 2026-12-04):** skaner 2026-12-03 14:21 UTC dan beri har ~35 daqiqada ishlaydi. 538 ochiq bitimdan 4 tasi telefonsiz (birinchi ishga tushishda 20 ta edi; boshqalari asosan yopilgan). Avtomatik 2 ta raqam kiritilgan. Sotuvchilarga 0 ta xabar ketgan, `missing_phone_alerts` boʻsh, demak takror yoki notoʻgʻri topicga xabar boʻlmagan.
 - **Backfill:** yozmaydigan sinovda kiritiladigan raqam 0 ta, shuning uchun ommaviy backfill kerak emas. Qolgan 4 bitimda (55053997, 54929583, 54865377, 54743081) sotuvchi belgilanmagan, shu sabab eslatma ham ketmaydi.
@@ -3386,6 +3394,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** Gemini chatida `read_sales_task` 8 xabar va `last_activity` 2026-10-27 ni qaytardi (12 soniya).
 - **Maʼlum kamchilik:** birinchi sinovda chaqiruv 15,7 soniya davom etdi va Gemini "ulana olmayman" dedi. Sabab aniqlanmagan, kutish muddati tugagan boʻlishi mumkin. Takrorlansa, `SCAN_LIMIT` ni kamaytirish yoki natijani keshlash kerak.
 
+## 2026-12-05 — Claude — Sotuvchilarga davomatga ulanish taklifi rejalashtirildi
+
+- **Bajarilgan ish:** egasining roziligi bilan Mumtozmaxal (topic 120) va Rayxona (topic 2976) ga bir martalik xabar 2026-12-05 09:45 (Toshkent) ga qoʻyildi: `/ulanish Ism Familiya`, egasi tasdiqlaydi, keyin har kuni `/keldim`.
+- **Serverda:** `oisha-attendance-invite.timer` (systemd-run, vaqtinchalik; server qayta yuklansa yoʻqoladi), skript `/home/deploy/attendance_invite.py`. Xabar ketmasa egasiga yoziladi.
+- **Fayllar:** repoda faqat shu qayd.
+- **Tekshiruv:** ikkala topicga bot ruxsati `sendChatAction` bilan tekshirildi, ofis hududi bazada faol, yuz tekshiruvi oʻchiq.
+- **Qolgan ish:** sotuvchilar ulangach va birinchi `check_in` dan keyin lidlarni avtomatik biriktirish oʻzi yoqilishini tekshirish; xabar ketgach skriptni oʻchirish.
+
 ## 2026-12-04 — Claude — Serverdagi yiqilayotgan 5 ta systemd ishi (`fix/failed-server-timers`)
 - **Sabab:** `/readyz` toza edi, lekin `systemctl --failed` 5 ta ishni koʻrsatdi.
 - **Bajarilgan ish:** (1) `daily_sales_calls_report.py --date today` qoʻllab-quvvatlanadi (19:30 hisobot). (2) `safe_crm_drive_sync.py` systemd dan toʻgʻridan-toʻgʻri ishlaydi; amoCRM fayl izohi turi `attachment`; yuklash akkauntning `drive_url` manzilidan; faylsiz bitimga papka va izoh yozilmaydi; amoCRM dan oʻchirilgan fayl xato emas. (3) Serverdagi `/home/deploy/oisha-seller-sync.py` «Sotuvchi» roʻyxatiga qoʻshilgan Baxtiyorjon va Hasanboyni eʼtiborsiz qoldiradi (zaxira: `.bak-20261204`). (4) Muddati 23-noyabrda tugagan `oisha-call-credit-pilot.timer` oʻchirildi.
@@ -3468,6 +3484,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** tegishli 7 ta test moduli va bandit toza. CI dagi `phone_hunter` sokin soat xatosi `main` dagi tuzatish bilan yopildi.
 - **Qolgan ish:** deploydan keyin har guruhda "Oisha, bugun kim nima qilyapti?" deb sinash.
 
+## 2026-12-05 — Claude — Claude Max obunasi ichki fon ishlariga ulandi (`feat/claude-max-provider`)
+- **Qaror (egasi, 2026-12-05):** ichki AI ishlari `claude setup-token` tokeni bilan Claude Max obunasidan foydalansin. Mijozga javoblar hozirgi modellarda qoladi, chunki Anthropic qoidasi obuna orqali boshqa foydalanuvchilar soʻrovini oʻtkazishni taqiqlaydi.
+- **Bajarilgan ish:** rasmiy `claude -p` ustida `claude_max` provayderi. Ulangan joylar: qoʻngʻiroq baholash, kunlik bilim xulosasi, sotuv maslahati, prompt evolyutsiyasi, takroriy ish tahlili. Xato yoki limitda hozirgi modellarga oʻtadi. Bir vaqtda bitta chaqiruv, kunlik chegara 60, vositalarsiz, toza muhit. `self_learning.py` va `skill_learner.py` ulanmadi: ular shaxsiy yozishmalarni ham oʻqiydi.
+- **Fayllar:** `src/services/utils/claude_max.py`, `free_ai_router.py`, `settings.py`, yuqoridagi chaqiruv joylari, `.env.example`, `tests/test_claude_max.py`.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** `CLAUDE_MAX_ENABLED` standart holatda oʻchiq. Egasi serverdagi `.env` ga tokenni qoʻyadi, keyin yoqib jonli sinash kerak.
 ## 2026-12-05 — Claude Code — Instagram: izoh ostidagi javoblar ham koʻriladi (`feat/ig-thread-replies`)
 - **Sabab:** jonli testda izoh ostiga yozilgan «Brand» javobsiz qoldi: backfill faqat alohida izohlarni koʻrardi.
 - **Bajarilgan ish:** `INSTAGRAM_COMMENT_AI_ENABLED=1` boʻlsa, 7 kungacha boʻlgan javoblar ham tekshiriladi. Faqat lead ga DM ketadi, boshqa suhbatga aralashilmaydi.
@@ -3482,6 +3504,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Cheklov:** skaner eng yangi 25 ta post va roʻyxatdagi reellarni koʻradi; undan eski, roʻyxatda yoʻq reellar faqat webhook kelsa ishlaydi. Meta 7 kundan eski izohga DM yubormaydi.
 - **Qolgan ish:** deploydan keyin Trial reelda jonli «BRAND» sinovi.
 
+## 2026-12-05 — Claude — Hisobchi jadvalidagi `TimeoutError` (`fix/hisobchi-sheets-cold-read`)
+- **Sabab:** barcha `TimeoutError` tracebacklari servis ishga tushganda Hisobchi Google jadvalini oʻqishdan chiqqan: 9 varaq × 15 soniya, har restartda 9 ta xato (har xatoda 3 ta traceback). `FORMATTED_VALUE` soʻrovi butun jadval (Dashboard `QUERY`/`SUMIFS`) qayta hisoblanishini kutadi. Serverdagi oʻlchov: bitta katak 120 soniyada ham kelmadi, oʻsha varaq `FORMULA` rejimida 0.3 soniyada keldi.
+- **Bajarilgan ish:** `read_records()` xom qiymatlarni oʻqiydi, sanalar matn boʻlib qoladi; varaqda formula boʻlsa, hisoblangan qiymatga qaytadi. Hisobchining barcha varaq oʻqishlari shu funksiyaga oʻtdi.
+- **Fayllar:** `src/services/core/finance/gsheets/{constants,client,budget_salary,reporting}.py`, `src/services/core/finance/finance_source.py`, `src/services/core/hisobchi_mcp.py`, `tests/test_hisobchi_sheet_cold_read.py`, `tests/test_finance_dashboard_source.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi; oldin/keyin sonlari PR izohida.
+- **Qolgan ish:** (1) `SHEET_KEY_TO_HEADER` teskari tuzilgan (sarlavha → kalit), shuning uchun `_get()` varaqdan oʻqilgan fingerprint, qoida va kategoriyani topmaydi; alohida PR kerak. (2) amoCRM webhookdagi nginx 499 lar bu xato bilan vaqt boʻyicha mos kelmadi, sababi alohida tekshiriladi.
+
 ## 2026-12-05 — Claude — Notoʻgʻri manzilli amoCRM webhook obunasi oʻchirildi
 - **Sabab:** oddiy amoCRM webhook (`X-Signature` siz) faqat imzolangan amoJo hooklarni qabul qiladigan `/webhook/amocrm/chats` ga yuborilardi, hamma soʻrov 401 olardi (kuniga 1200 ga yaqin).
 - **Bajarilgan ish:** amoCRM API orqali faqat shu obuna oʻchirildi (2026-12-04 19:24 UTC). Kod, `.env` va servisga tegilmadi. `add_lead` va `update_lead` asosiy `/webhook/amocrm` obunasida bor. `add_talk` va `add_message` ataylab ulanmadi: ularni kutadigan jonli funksiya yoʻq (chat koʻprigi `/api/v4/talks` ni oʻzi oʻqiydi), ulansa yangi boyitish va qoʻngʻiroq tahlili ishga tushardi.
@@ -3495,3 +3524,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/{older_posts,backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
 - **Tekshiruv dalili:** Instagram testlari 219 ta oʻtdi. Serverda faqat oʻqish bilan oʻlchandi: 357 ta eski post, 209 tasida izoh bor, oxirgi 7 kunda 7 ta izoh, javobsizi yoʻq.
 - **Qolgan ish:** egasi tasdigʻi bilan merge; deploydan keyin eski postda jonli sinov.
+
+## 2026-12-05 — Claude — Tayyor lid va «Men olaman» (`feat/ready-lead-claim`)
+- **Qaror (egasi, 2026-12-05):** guruhga lid tayyor holatda chiqadi va kim olishi soʻraladi. Ishxonada boʻlmagan odam ololmaydi. Olgan odam darhol qoʻngʻiroq qiladi; Moizvonki tasdiqlamasa, lid olinmagan hisoblanadi.
+- **Bajarilgan ish:** telefoni bor Instagram lidi `NEW_LEAD` topigiga «Kim oladi?» tugmasi bilan chiqadi, raqam olinguncha yashirin. Faqat bugun ishga kelgan sotuvchi oladi. 5 daqiqa ichida boshlangan chiquvchi qoʻngʻiroq kerak (javobsizi ham hisob); olinganidan 10 daqiqa oʻtib Moizvonkida boʻlmasa, lid qaytadi. Moizvonki ishlamasa hech kimdan qaytarilmaydi. amoCRM masʼuli faqat tasdiqdan keyin yoziladi. Telefonsiz izoh «hali tayyor lid emas» deb chiqadi; xodim unga raqam bilan javob yozsa, tayyor lid boʻladi. amoCRM da mavjud kontakt va sotuv bitimi qayta ishlatiladi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `src/handlers/ready_lead_claim.py`, `src/services/core/instagram/{lead_dialog,comment_ai,reel_campaigns,lead_qualifier}.py`, `src/services/core/instagram_agent.py`, `src/bootstrap/orchestration/{bot_head,schedulers}.py`, testlar.
+- **Tekshiruv:** `tests/test_ready_leads.py` va Instagram testlari, bandit, oʻzbekcha matn guardi. Toʻliq toʻplam lokalda vaqt chegarasiga yetdi, yakuniy natija CI da.
+- **Bloker:** (1) prod davomatida sotuvchilar ulanmagan: `/ulanish` va `/keldim` qilmaguncha hech kim lid ololmaydi. (2) Meta ilovasida `instagram_manage_messages` uchun Advanced Access yoʻq (403, subcode 2534048): bot Direct javobini oʻqiy olmaydi, raqamni hozircha xodim yozadi.
+- **Qolgan ish:** sotuvchilar ulangach jonli sinov.
