@@ -1,0 +1,113 @@
+"""Har izohga video mazmunidan javob. Standart holatda oʻchiq.
+
+INSTAGRAM_COMMENT_AI_ENABLED=1 boʻlsa ishlaydi (INSTAGRAM_ bilan boshlangan
+sozlamalar deployda saqlanadi).
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
+
+import structlog
+
+from src.services.core.instagram import comment_brain as brain
+from src.services.core.instagram.lead_dialog import has_dialog, open_dialog
+from src.services.core.instagram.reel_campaigns import (
+    _CLAIM_JOB,
+    ReelCampaign,
+    handle_reel_keyword,
+    plan_reply,
+)
+from src.services.core.instagram.reel_transcripts import reel_context
+
+logger = structlog.get_logger("InstagramCommentAI")
+
+PUBLIC_ACK = "Rahmat! Directʼga yozdim."
+_PRIVATE_REPLY_WINDOW = timedelta(days=7)  # Meta qoidasi
+_AI_RETRY_SEC = 600
+_ai_retry_at: dict[str, float] = {}
+
+
+def comment_ai_enabled() -> bool:
+    return os.getenv("INSTAGRAM_COMMENT_AI_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def parse_time(value: Any) -> Optional[datetime]:
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%S%z").astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _dm_allowed(timestamp: Any) -> bool:
+    written = parse_time(timestamp)
+    return written is not None and datetime.now(timezone.utc) - written < _PRIVATE_REPLY_WINDOW
+
+
+async def answer_comment(
+    *, media_id: str, caption: str, campaign: Optional[ReelCampaign], comment: dict,
+    commenter_name: str, token: str, db: Any,
+) -> str:
+    """"sent", "failed" yoki "held" (hech narsa yuborilmadi)."""
+    if db is None:
+        return "held"
+    comment_id, text = str(comment["id"]), str(comment.get("text") or "").strip()
+    user_id = str((comment.get("from") or {}).get("id") or "")
+    plan = plan_reply(campaign, text) if campaign else None
+    if plan and plan[0]:
+        outcome = await handle_reel_keyword(
+            campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
+            commenter_name=commenter_name, access_token=token, db=db,
+        )
+        if outcome == "sent":
+            await open_dialog(db, user_id, commenter_name, media_id, caption, text, plan[0])
+        return outcome or "held"
+
+    if time.monotonic() < _ai_retry_at.get(comment_id, 0):
+        return "held"
+    decision = await brain.decide_comment(text, await reel_context(media_id, caption, token, db))
+    if decision is None:
+        _ai_retry_at[comment_id] = time.monotonic() + _AI_RETRY_SEC
+        return "held"
+    try:
+        if not await db.claim_job_run(_CLAIM_JOB, comment_id):
+            return "held"
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa yubormaymiz
+        logger.error("[IG-AI] Izoh holati saqlanmadi", comment_id=comment_id, error=str(exc))
+        return "held"
+    return await _send(decision, comment, media_id, caption, user_id, commenter_name, token, db)
+
+
+async def _send(
+    decision: brain.Decision, comment: dict, media_id: str, caption: str,
+    user_id: str, name: str, token: str, db: Any,
+) -> str:
+    from src.services.core.instagram.webhook_processor import allow_auto_reply
+    from src.services.core.instagram_agent import notify_crm, reply_to_comment, send_ig_private_reply
+    comment_id, text, public = str(comment["id"]), str(comment.get("text") or ""), decision.public
+    result, note = "held", ""
+    if decision.kind == brain.LEAD:
+        if await has_dialog(db, user_id):
+            public, note = "", "Bu odam bilan DM suhbati ochiq, ikkinchi DM yuborilmadi."
+        elif _dm_allowed(comment.get("timestamp")) and await asyncio.to_thread(
+            send_ig_private_reply, comment_id, decision.dm, token
+        ):
+            await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
+            result, public, note = "sent", PUBLIC_ACK, decision.dm
+        else:
+            result, public, note = "failed", "", "DM YUBORILMADI. Izohga qoʻlda javob bering."
+    elif decision.kind == brain.TEAM:
+        note = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
+    if public and allow_auto_reply(user_id):
+        if await asyncio.to_thread(reply_to_comment, comment_id, public, token):
+            result = "sent"
+        else:
+            result = "failed" if result == "held" else result
+            note = f"{note}\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering.".strip()
+    if note:
+        await asyncio.to_thread(notify_crm, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
+    logger.info("[IG-AI] Izoh koʻrildi", comment_id=comment_id, kind=decision.kind, result=result)
+    return result
