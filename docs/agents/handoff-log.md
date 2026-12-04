@@ -3339,3 +3339,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Bajarilgan ish:** egasining koʻrsatmasi bilan GitHub dagi `Oisha-Os` fine-grained tokeniga faqat `oisha-os` reposi uchun Contents va Pull requests (Read and write) berildi. Oldin tokenda repo ham, ruxsat ham yoʻq edi. Token qiymati va secret oʻzgarmagan.
 - **Tekshiruv dalili:** shu qaydning PR i auto-merge ning jonli sinovi; natija PR sahifasida.
 - **Eslatma:** Dependabot PR lari qoʻlda merge qilinadi. `.github/workflows/` ni oʻzgartiradigan PR larga Workflows ruxsati kerak boʻlishi mumkin (sinalmagan). `labeler.yml` hali `pull_request_target` sababli ishlamaydi.
+
+## 2026-12-04 — Claude — Yoʻqolgan skilllar tiklandi (`fix/restore-missing-skills`)
+- **Sabab:** `AGENTS.md` va `CLAUDE.md` havola qilgan skilllar `main` da yoʻq edi. `.agents/skills` `.claude/skills` ning nusxasi, sinxronlash faqat `.agents` ga yozilgan skillni oʻchiradi.
+- **Bajarilgan ish:** `soliq-ops`, `community-lead-sync`, `finance-workflow-learning` eski commit, stash va lokal nusxalardan tiklandi. Repo ochiq: rekvizit, oylik summalari, xodim va guruh ID lari olib tashlandi. Topshirish, toʻlov va ommaviy CRM yozuvi uchun egasi ruxsati sharti qoʻshildi. Nusxasi topilmagan `telegram-lead-discovery` havolasi olib tashlandi.
+- **Oʻzgargan fayllar:** `.claude/skills/` va `.agents/skills/` dagi uch skill, `AGENTS.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** soliq portali qadamlari jonli tekshirilmagan. Rekvizitlar shu logning eski yozuvlarida va git tarixida hali ochiq, egasi qarori kerak.
