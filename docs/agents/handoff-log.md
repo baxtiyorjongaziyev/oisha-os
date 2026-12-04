@@ -3382,3 +3382,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `tests/test_runner_workflow_contract.py`, `.github/workflows/test.yml`.
 
 - **2026-12-04 — Claude (PR #1252, review javobi):** `POST /api/crm/native/intake` endi boshqa CRM yozuv yoʻllari kabi `lead:read:all` + `lead:write` talab qiladi. `telegram_callback` rad etilgan foydalanuvchini bazaga yozmaydi. `EXEMPT` dagi kalitli yoʻllarga salbiy test qoʻshildi. Tekshiruv: `tests/test_protected_route_permissions.py` va tegishli CRM/OAuth/OpenClaw testlari. Qolgan: CI yashil boʻlgach merge, deploy va prod tekshiruvi.
+
+## 2026-12-04 — Claude — Saboqlar reestri toʻldirildi (`feat/harness-seed-lessons`)
+- **Sabab:** Harness² uslubidagi reestr kodi bor edi, lekin `.agents/lessons.jsonl` yoʻq, `LESSONS.md` boʻsh edi va `AGENTS.md`, `CLAUDE.md`, `harness-loop` uni oʻqishni buyurmasdi.
+- **Bajarilgan ish:** PR tarixi va shu logdan 14 saboq kiritildi: 10 tasi ikki dalil bilan `adopted`, 4 tasi bitta dalil bilan `proposed`. `harness-loop` (0- va 9-bosqich) va `CLAUDE.md` endi reestrga yoʻnaltiradi. `CLAUDE.md` dagi yopilgan `gemini-2.5-flash` tavsiyasi `gemini-3.8-flash` ga almashtirildi.
+- **Oʻzgargan fayllar:** `.agents/lessons.jsonl`, `.agents/LESSONS.md`, ikkala `harness-loop/SKILL.md`, `CLAUDE.md`, shu log.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** serverdagi runtime reestr (`data/lessons.jsonl`) tekshirilmagan va oʻzgartirilmagan.
