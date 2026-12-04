@@ -52,32 +52,18 @@ DIALOG = SimpleNamespace(id=11, name="Ali", entity=SimpleNamespace(username="ali
 
 
 @pytest.mark.asyncio
-async def test_dm_lead_with_phone_uses_ensure_lead():
-    amocrm = MagicMock(ensure_lead=AsyncMock(return_value=5), create_standalone_lead=AsyncMock())
+@pytest.mark.parametrize("ok,state", [(True, "skipped"), (True, "duplicate"), (False, "pending")])
+async def test_dm_sync_goes_through_hunter_and_never_creates(monkeypatch, ok, state):
+    from src.services.core.leads import hunter
+
+    submit = AsyncMock(return_value=hunter.WriteResult(ok, state))
+    monkeypatch.setattr(hunter.HunterWriter, "submit", submit)
+    amocrm = MagicMock(ensure_lead=AsyncMock(), create_standalone_lead=AsyncMock())
     syncer = _dm_syncer(amocrm)
 
-    assert await syncer._dm_save_to_crm(DIALOG, "998901112233", "HOT", {"summary": "x"}) is True
+    assert await syncer._dm_save_to_crm(DIALOG, "998901112233", "HOT", {"summary": "x"}) is ok
 
-    assert amocrm.ensure_lead.await_args.kwargs["phone"] == "998901112233"
-    amocrm.create_standalone_lead.assert_not_awaited()
-    syncer.db.set_crm_synced.assert_awaited_once_with(11)
-
-
-@pytest.mark.asyncio
-async def test_dm_lead_without_phone_creates_tagged_standalone_deal():
-    amocrm = MagicMock(ensure_lead=AsyncMock(), create_standalone_lead=AsyncMock(return_value=6))
-    syncer = _dm_syncer(amocrm)
-
-    assert await syncer._dm_save_to_crm(DIALOG, "Unknown", "HOT", {"summary": "x"}) is True
-
+    assert submit.await_args.args[0].source == "telegram_dm"
     amocrm.ensure_lead.assert_not_awaited()
-    assert amocrm.create_standalone_lead.await_args.kwargs["tags"] == ["TELEGRAM_DM_LEAD"]
-
-
-@pytest.mark.asyncio
-async def test_dm_lead_failure_is_not_marked_synced():
-    amocrm = MagicMock(ensure_lead=AsyncMock(return_value=None))
-    syncer = _dm_syncer(amocrm)
-
-    assert await syncer._dm_save_to_crm(DIALOG, "+998901112233", "HOT", {}) is False
-    syncer.db.set_crm_synced.assert_not_awaited()
+    amocrm.create_standalone_lead.assert_not_awaited()
+    assert syncer.db.set_crm_synced.await_count == int(ok)

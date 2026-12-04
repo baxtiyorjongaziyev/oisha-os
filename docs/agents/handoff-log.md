@@ -3294,3 +3294,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** SJ-01 jonli sinovi oʻtdi (DM va ochiq javob ketdi), lekin egasi matnni juda uzun dedi. Yangi matnlarni egasi chatda tasdiqladi.
 - **Oʻzgargan fayllar:** `src/services/core/instagram/reel_campaigns.py` (faqat matnlar).
 - **Qolgan ish:** SJ-02 va SJ-03 reellari chiqqach shortcode qoʻshish.
+
+## 2026-12-04 — Claude — Telegram DM dan dubl bitim ochish toʻxtatildi (`fix/telegram-dm-no-duplicate-deals`)
+- **Sabab:** amoCRM Telegram integratsiyasi har yozgan mijozga oʻzi bitim ochadi; Hunter 1–2 daqiqa keyin shu raqamga ikkinchi «DM Lead:» bitimini ochardi (prodda tasdiqlandi). `lead_check_failed` xabari: Hunter eslab qolgan bitim amoCRM da oʻchirilgan (HTTP 204), mijozning boshqa aktiv bitimi bor edi.
+- **Bajarilgan ish:** `telegram_dm` manbasi yangi bitim ochmaydi. Aktiv bitim topilsa izoh qoʻshiladi, topilmasa `skipped`. Oʻchirilgan yoki yopilgan bitim oʻrniga telefon boʻyicha aktivi qidiriladi. AI Chat Manager ham Telegram suhbatidan bitim ochmaydi, faqat aktiv bitimga izoh yozadi. Meta, Instagram, sayt va guruh manbalari oʻzgarmadi.
+- **Oʻzgargan fayllar:** `src/services/core/leads/hunter.py`, `src/services/core/leads/scraper/dialog_sync.py`, `src/services/core/chat_manager/extractor.py`, `src/handlers/msg_pipeline/lead_intake.py`, testlar.
+- **Tekshiruv dalili:** PR tavsifida.
+- **Qolgan ish:** avval ochilgan dubl bitimlar birlashtirilmagan.
