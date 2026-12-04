@@ -63,9 +63,11 @@ async def test_direct_reply_without_prior_alert_creates_claim_and_blocks_duplica
 
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", now_ts=1021) is False
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998900000000", claim_token="stale_tok", now_ts=1022) is False
-    # After 120s expiry, tokenless scanner recovers stale claiming row cleanly.
+    # After 120s expiry, pending_alert_lead_ids and tokenless scanner recover stale claiming row cleanly.
     _, tok_exp = await alert_store.claim_reply_lease(pool, 777010, now_ts=1000, stale_sec=120)
     assert tok_exp
+    assert 777010 not in await alert_store.pending_alert_lead_ids(pool, now_ts=1050, stale_sec=120)
+    assert 777010 in await alert_store.pending_alert_lead_ids(pool, now_ts=1130, stale_sec=120)
     assert await alert_store.mark_phone_resolved(pool, 777010, "+998905554433", now_ts=1130, stale_sec=120) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998901112233", claim_token=tok1, now_ts=1025) is True
     assert await alert_store.mark_phone_resolved(pool, 777001, "+998909998877", claim_token=tok1, now_ts=1026) is False
@@ -241,11 +243,14 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
             replies.append(text)
 
     crm = SimpleNamespace(subdomain="jonbranding", get_lead=AsyncMock(return_value={"name": "Lead"}))
+    reset_done = asyncio.Event()
     renewed_event = asyncio.Event()
     renew_calls = 0
 
     async def _tracked_renew(dbp, lid, *, claim_token, now_ts=None):
         nonlocal renew_calls
+        if not reset_done.is_set():
+            return True
         res = await alert_store.renew_reply_lease(dbp, lid, claim_token=claim_token, now_ts=now_ts)
         renew_calls += 1
         renewed_event.set()
@@ -254,6 +259,7 @@ async def test_reply_handler_renews_background_lease_and_surfaces_db_error(pool:
     async def _slow_bind(*_args, **_kwargs):
         await pool.execute("UPDATE missing_phone_alerts SET updated_at = 100 WHERE lead_id = 777008", [])
         await pool.commit()
+        reset_done.set()
         await asyncio.wait_for(renewed_event.wait(), timeout=2.0)
         after = await alert_store.get_alert_row(pool, 777008)
         if after:

@@ -3616,3 +3616,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   2. `tests/test_phone_hunter_hardening.py`: heartbeat renewal testi `asyncio.Event` bilan sinxronlandi, backoff chegarasi aniq tekshirildi va yoʻq qatorga `claim_token` yozmaslik testi qoʻshildi.
 - **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
 - **Qolgan ish:** PR CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Eskirgan claim recovery va sinxron heartbeat testi (`fix/phone-hunter-stale-recovery-flake`)
+- **Bajarilgan ish:** `pending_alert_lead_ids` da muddati oʻtgan `claiming` yozuvlari (`updated_at <= now - stale_sec`) ham skaner tiklash roʻyxatiga qoʻshildi; `test_phone_hunter_hardening.py` dagi heartbeat testi `reset_done` event orqali 100% deterministik qilindi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR #1283 CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.

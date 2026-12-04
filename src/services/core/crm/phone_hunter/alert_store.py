@@ -92,11 +92,17 @@ async def get_alert_row(db_pool: Any, lead_id: int) -> Optional[Dict[str, Any]]:
     return dict(rows[0]) if rows else None
 
 
-async def pending_alert_lead_ids(db_pool: Any) -> set[int]:
+async def pending_alert_lead_ids(
+    db_pool: Any, *, now_ts: Optional[int] = None, stale_sec: int = 120
+) -> set[int]:
     if db_pool is None:
         return set()
     await ensure_alert_schema(db_pool)
-    rows = await db_pool.execute("SELECT lead_id FROM missing_phone_alerts WHERE status = 'pending'", [])
+    cutoff = int(now_ts if now_ts is not None else time.time()) - int(stale_sec)
+    rows = await db_pool.execute(
+        "SELECT lead_id FROM missing_phone_alerts WHERE status = 'pending' OR (status = 'claiming' AND updated_at <= ?)",
+        [cutoff],
+    )
     return {int(r["lead_id"]) for r in rows}
 
 
