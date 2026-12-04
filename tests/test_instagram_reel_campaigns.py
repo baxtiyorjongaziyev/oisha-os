@@ -99,10 +99,20 @@ async def test_failed_dm_has_no_ack_or_retry_and_alerts_team(monkeypatch, meta):
 
 
 @pytest.mark.asyncio
-async def test_other_reel_keeps_ai_reply(monkeypatch, meta):
+async def test_unlisted_reel_keyword_gets_default_dm(monkeypatch, meta):
     await scan(monkeypatch, "BRAND", permalink=OTHER, db=FakeDB())
+    meta.dm.assert_called_once_with("c1", reel_campaigns.DEFAULT_CAMPAIGN.dm_text, "test-token")
+    assert meta.calls == ["dm", "ack"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text,permalink", [
+    ("Zoʻr video", OTHER), ("BRAND", "https://www.instagram.com/p/OtherPost01/"),
+])
+async def test_other_comments_keep_ai_reply(monkeypatch, meta, text, permalink):
+    await scan(monkeypatch, text, permalink=permalink, db=FakeDB())
     meta.dm.assert_not_called()
-    meta.ai.assert_awaited_once_with("BRAND", "Matn", "ali")
+    meta.ai.assert_awaited_once_with(text, "Matn", "ali")
 
 
 @pytest.mark.asyncio
@@ -178,8 +188,8 @@ def test_public_ack_passes_safety_filter():
     assert len(SJ01.facts) < 900
 
 
-SJ02 = reel_campaigns.PENDING_CAMPAIGNS["SJ-02"]
-SJ03 = reel_campaigns.PENDING_CAMPAIGNS["SJ-03"]
+SJ02 = reel_campaigns.SJ02
+SJ03 = reel_campaigns.SJ03
 REEL2 = "https://www.instagram.com/reel/TestReel02/"
 
 
@@ -188,8 +198,12 @@ def sj02_live(monkeypatch):
     monkeypatch.setitem(reel_campaigns.REEL_CAMPAIGNS, "TestReel02", SJ02)
 
 
-def test_unpublished_campaigns_are_not_bound_to_any_reel():
-    assert {c.code for c in reel_campaigns.REEL_CAMPAIGNS.values()} == {"SJ-01"}
+@pytest.mark.parametrize("shortcode,campaign", [
+    ("DgiZC9-s-JQ", SJ01), ("DgiYmBKMtxq", SJ02), ("Dgiat_Qs28i", SJ03),
+])
+def test_trial_reels_use_their_campaign(shortcode, campaign):
+    link = f"https://www.instagram.com/reel/{shortcode}/"
+    assert reel_campaigns.campaign_for_permalink(link) is campaign
 
 
 @pytest.mark.parametrize("campaign,text,details", [
@@ -257,6 +271,7 @@ def test_new_public_texts_pass_safety_filter(campaign):
 def paged_client(monkeypatch, pages):
     """pages[0] eng yangi sahifa; chaqirilgan cursorlar roʻyxati qaytadi."""
     asked = []
+    monkeypatch.setattr(backfill, "REEL_CAMPAIGNS", {"DgYJeqgtWXb": SJ01})
 
     def list_media(limit=10, after=""):
         asked.append(after)
@@ -284,6 +299,17 @@ async def test_campaign_reel_beyond_first_page_is_scanned_and_remembered(monkeyp
     await backfill.backfill_unanswered_comments(db)
     assert asked == ["", "1", "2", ""]
     assert meta.calls == ["dm", "ack"]
+
+
+@pytest.mark.asyncio
+async def test_two_old_reels_of_one_campaign_are_both_scanned(monkeypatch, meta):
+    reels = [{"id": "a", "permalink": REEL}, {"id": "b", "permalink": REEL2}]
+    paged_client(monkeypatch, [[{"id": "new", "permalink": OTHER}], reels])
+    monkeypatch.setattr(backfill, "REEL_CAMPAIGNS", {"DgYJeqgtWXb": SJ01, "TestReel02": SJ01})
+    seen = []
+    monkeypatch.setattr(backfill, "_fetch_media_comments", lambda mid, _: seen.append(mid) or [])
+    await backfill.backfill_unanswered_comments(FakeDB())
+    assert sorted(seen) == ["a", "b", "new"]
 
 
 @pytest.mark.asyncio

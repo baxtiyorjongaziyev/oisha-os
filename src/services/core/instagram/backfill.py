@@ -19,6 +19,7 @@ from src.services.core.instagram.reel_campaigns import (
     campaign_for_permalink,
     handle_reel_keyword,
     plan_reply,
+    shortcode_of,
     with_facts,
 )
 
@@ -89,14 +90,14 @@ async def _older_campaign_media(client, first_page: dict) -> list[dict]:
     def remember(page: dict) -> set[str]:
         found = set()
         for media in page.get("data", []):
-            campaign = campaign_for_permalink(media.get("permalink"))
-            if campaign and media.get("id"):
+            code = shortcode_of(media.get("permalink"))
+            if code in REEL_CAMPAIGNS and media.get("id"):
                 # comments_count eskiradi, saqlanmaydi
-                _campaign_media[campaign.code] = {k: media.get(k) for k in ("id", "permalink", "caption")}
-                found.add(campaign.code)
+                _campaign_media[code] = {k: media.get(k) for k in ("id", "permalink", "caption")}
+                found.add(code)
         return found
 
-    codes = {c.code for c in REEL_CAMPAIGNS.values()}
+    codes = set(REEL_CAMPAIGNS)  # bitta kampaniyada bir nechta reel boʻlishi mumkin
     recent = remember(first_page)
     if codes - _campaign_media.keys() and time.monotonic() >= _next_media_search:
         page = first_page
@@ -112,7 +113,7 @@ async def _older_campaign_media(client, first_page: dict) -> list[dict]:
         missing = codes - _campaign_media.keys()
         if missing:
             _next_media_search = time.monotonic() + _MEDIA_SEARCH_RETRY_SEC
-            logger.warning("[META] Campaign reel not found in account media", campaigns=sorted(missing))
+            logger.warning("[META] Campaign reel not found in account media", reels=sorted(missing))
     return [_campaign_media[code] for code in sorted(codes - recent) if code in _campaign_media]
 
 

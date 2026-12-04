@@ -144,8 +144,10 @@ def test_http_oauth_flow_is_scoped_and_read_only(tmp_path, monkeypatch):
         def new_code():
             response = http.get("/authorize", params={**query, "code_challenge": challenge})
             pairing = response.headers["location"]
-            assert "Waiting for the owner" in http.get(pairing).text
-            assert store.approve(parse_qs(urlsplit(pairing).query)["request"][0])
+            request_code = parse_qs(urlsplit(pairing).query)["request"][0]
+            page = http.get(pairing).text
+            assert "Waiting for the owner" in page and request_code in page
+            assert store.approve(request_code)
             target = http.get(pairing).headers["location"]
             assert target.startswith(callback)
             return parse_qs(urlsplit(target).query)["code"][0]

@@ -1,14 +1,14 @@
-"""Bitta reelga bogʻlangan kalit soʻz qoidalari: izoh -> DM -> ochiq javob.
+"""Reels kalit soʻz qoidalari: izoh -> DM -> ochiq javob.
 
-Qoida reelning permalink kodi (shortcode) boʻyicha topiladi, shuning uchun
-boshqa videolardagi izohlarga taʼsir qilmaydi. Har izohga DM koʻpi bilan bir
-marta uriniladi: holat yuborishdan OLDIN bazaga yoziladi.
+Qoida reelning permalink kodi (shortcode) boʻyicha topiladi. Roʻyxatda yoʻq
+reellarga umumiy DEFAULT_CAMPAIGN ishlaydi, oddiy postlarga hech narsa.
+Har izohga DM koʻpi bilan bir marta uriniladi: holat yuborishdan OLDIN bazaga yoziladi.
 """
 from __future__ import annotations
 
 import asyncio
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Optional
 
 import requests
@@ -19,7 +19,7 @@ from src.services.core.instagram.lead_qualifier import QUESTION_MARKERS, _to_lat
 
 logger = structlog.get_logger("InstagramReelCampaigns")
 
-_SHORTCODE = re.compile(r"instagram\.com/(?:[\w.]+/)?(?:reel|reels|p)/([\w-]+)")
+_SHORTCODE = re.compile(r"instagram\.com/(?:[\w.]+/)?(reel|reels|p)/([\w-]+)")
 _WORD = re.compile(r"(?:\w|[‘’\u0027])+")
 _MAX_DETAILS_CHARS = 60
 _CLAIM_JOB = "ig_reel_campaign"
@@ -41,57 +41,76 @@ class ReelCampaign:
     manual_rest: bool = False  # savol va kalit soʻzsiz koʻp soʻzli izoh AI ga emas, odamga
 
 
+SJ01 = ReelCampaign(
+    code="SJ-01",
+    first_words=frozenset({"brand", "бранд"}),
+    exact_words=frozenset({"brend", "бренд"}),
+    dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brend nomi tayyormi yoki hali oʻylayapsizmi?",
+    public_ack="Rahmat! Directʼga yozdim.",
+    facts=(
+        "Video faktlari: brendni YTT yoki MChJ ochmasdan, jismoniy shaxs sifatida oʻz "
+        "nomiga roʻyxatdan oʻtkazish mumkin. Keyin firma ochilsa, qayta patentlash shart "
+        "emas; zarur boʻlsa, firmaga foydalanish huquqi alohida hujjat bilan beriladi. "
+        "Faktlarda yoʻq huquqiy savolga taxmin bilan javob berma: aniqlashtirish "
+        "kerakligini ayt."
+    ),
+)
+
+SJ02 = ReelCampaign(
+    code="SJ-02",
+    first_words=frozenset({"brand", "бранд", "brend", "бренд"}),
+    exact_words=frozenset(),
+    dm_text="Assalomu alaykum! Izohingizni koʻrdim. Qaysi nomni tekshiramiz?",
+    public_ack="Rahmat! Directʼga yozdim.",
+    details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nom aynan shunday yoziladimi?",
+    details_ack="Rahmat! Directʼga yozdim.",
+    dm_failed_ack="Rahmat. Expert tekshiruv uchun nom va faoliyat turini Directʼga yozing.",
+    manual_rest=True,
+)
+
+SJ03 = ReelCampaign(
+    code="SJ-03",
+    first_words=frozenset({"brand", "бранд"}),
+    exact_words=frozenset({"brend", "бренд"}),
+    dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brendingiz nomi nima?",
+    public_ack="Rahmat! Directʼga yozdim.",
+    details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nomi shu, toʻgʻrimi?",
+    details_ack="Rahmat! Directʼga yozdim.",
+    min_detail_words=2,
+    dm_failed_ack="Rahmat, izohingizni koʻrdim. Menga Directʼda yozing, oʻsha yerda davom ettiramiz.",
+    manual_rest=True,
+)
+
+# Roʻyxatda yoʻq har qanday reel: faqat kalit soʻz, qolgan izohlar oddiy oqimda.
+DEFAULT_CAMPAIGN = replace(SJ01, code="REELS", facts="")
+
 REEL_CAMPAIGNS: Dict[str, ReelCampaign] = {
-    "DgYJeqgtWXb": ReelCampaign(
-        code="SJ-01",
-        first_words=frozenset({"brand", "бранд"}),
-        exact_words=frozenset({"brend", "бренд"}),
-        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brend nomi tayyormi yoki hali oʻylayapsizmi?",
-        public_ack="Rahmat! Directʼga yozdim.",
-        facts=(
-            "Video faktlari: brendni YTT yoki MChJ ochmasdan, jismoniy shaxs sifatida oʻz "
-            "nomiga roʻyxatdan oʻtkazish mumkin. Keyin firma ochilsa, qayta patentlash shart "
-            "emas; zarur boʻlsa, firmaga foydalanish huquqi alohida hujjat bilan beriladi. "
-            "Faktlarda yoʻq huquqiy savolga taxmin bilan javob berma: aniqlashtirish "
-            "kerakligini ayt."
-        ),
-    ),
+    "DgYJeqgtWXb": SJ01,
+    # Trial reellar, 2026-12-04 (T01-T10)
+    "DgiY0OOMJZi": SJ01,  # T01
+    "DgiYT1uMqnv": SJ01,  # T02
+    "DgiZC9-s-JQ": SJ01,  # T03
+    "DgiYmBKMtxq": SJ02,  # T04
+    "DgiaMegsOJm": SJ02,  # T05
+    "DgiZWG8MfVh": SJ02,  # T06
+    "Dgiat_Qs28i": SJ03,  # T07
+    "DgiaZpIs5Ur": SJ03,  # T08
+    "DgiXpZ7MCDw": SJ03,  # T09
+    "DgibEzhsjnP": SJ03,  # T10
 }
 
 
-# Reellari hali chiqmagan: shortcode yoʻq, shuning uchun hech qaysi postda ishlamaydi.
-# Yoqish: reel chiqqach REEL_CAMPAIGNS ga bitta qator qoʻshing, masalan
-#     REEL_CAMPAIGNS["<reel shortcode>"] = PENDING_CAMPAIGNS["SJ-02"]
-PENDING_CAMPAIGNS: Dict[str, ReelCampaign] = {
-    "SJ-02": ReelCampaign(
-        code="SJ-02",
-        first_words=frozenset({"brand", "бранд", "brend", "бренд"}),
-        exact_words=frozenset(),
-        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Qaysi nomni tekshiramiz?",
-        public_ack="Rahmat! Directʼga yozdim.",
-        details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nom aynan shunday yoziladimi?",
-        details_ack="Rahmat! Directʼga yozdim.",
-        dm_failed_ack="Rahmat. Expert tekshiruv uchun nom va faoliyat turini Directʼga yozing.",
-        manual_rest=True,
-    ),
-    "SJ-03": ReelCampaign(
-        code="SJ-03",
-        first_words=frozenset({"brand", "бранд"}),
-        exact_words=frozenset({"brend", "бренд"}),
-        dm_text="Assalomu alaykum! Izohingizni koʻrdim. Brendingiz nomi nima?",
-        public_ack="Rahmat! Directʼga yozdim.",
-        details_dm="Assalomu alaykum! «{details}» deb yozibsiz. Nomi shu, toʻgʻrimi?",
-        details_ack="Rahmat! Directʼga yozdim.",
-        min_detail_words=2,
-        dm_failed_ack="Rahmat, izohingizni koʻrdim. Menga Directʼda yozing, oʻsha yerda davom ettiramiz.",
-        manual_rest=True,
-    ),
-}
+def shortcode_of(permalink: Optional[str]) -> str:
+    match = _SHORTCODE.search(permalink or "")
+    return match.group(2) if match else ""
 
 
 def campaign_for_permalink(permalink: Optional[str]) -> Optional[ReelCampaign]:
     match = _SHORTCODE.search(permalink or "")
-    return REEL_CAMPAIGNS.get(match.group(1)) if match else None
+    if not match:
+        return None
+    kind, code = match.groups()
+    return REEL_CAMPAIGNS.get(code) or (None if kind == "p" else DEFAULT_CAMPAIGN)
 
 
 def _words(text: Optional[str]) -> list[str]:
