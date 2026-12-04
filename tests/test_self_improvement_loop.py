@@ -233,7 +233,7 @@ async def test_evolution_scheduler_isolates_failing_diagnosis():
 async def test_oisha_brain_falls_back_to_free_ai_router_when_primary_fails(monkeypatch):
     monkeypatch.delenv("GEMINI_BRAIN_MODEL", raising=False)
     brain = OishaBrain()
-    assert brain.gemini_model == "gemini-2.5-flash"
+    assert brain.gemini_model == "gemini-3.8-flash"
 
     class FailingModels:
         def generate_content(self, **kwargs):

@@ -59,7 +59,7 @@ async def _ask_ai_for_signal(message_text: str) -> Optional[dict]:
         client = genai.Client(api_key=api_key)
         response, _model_used = await generate_content_with_fallback(
             client,
-            primary_model=getattr(settings, "GEMINI_CALL_MODEL", "gemini-2.5-flash"),
+            primary_model=getattr(settings, "GEMINI_CALL_MODEL", "gemini-3.8-flash"),
             contents=_SIGNAL_PROMPT.format(text=message_text[:2000]),
             log_prefix="[EXISTING_CONTACT_SIGNAL]",
         )

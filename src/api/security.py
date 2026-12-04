@@ -107,6 +107,8 @@ _PUBLIC_PATHS = frozenset(
         "/api/crm/dialer/auth/login-by-phone",
         "/api/crm/dialer/auth/logout",
         "/api/moizvonki/webhook",
+        # Sotuvchi paneli sahifasi statik (login redirect); /data himoyalangan.
+        "/api/seller-panel",
     }
 )
 
@@ -276,6 +278,9 @@ def is_protected_path(path: str) -> bool:
         return False
     # Shared lesson ledger uses the same per-bot TASK_REGISTRY_TOKENS bearer guard.
     if normalized == "/api/lessons" or normalized.startswith("/api/lessons/"):
+        return False
+    # Observation inbox (Amina/Mr.Jon) uses the same per-bot bearer guard.
+    if normalized == "/api/observations" or normalized.startswith("/api/observations/"):
         return False
     if "/telephony/webhook" in normalized:
         return False

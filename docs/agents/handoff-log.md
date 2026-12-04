@@ -3204,6 +3204,97 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalillari:** fokus va toʻliq pytest suite, `ruff`, `bandit -r src/ -ll`, `node --check`, `check_uzbek_text.py` va fayl/funksiya hajmi (`<=400` / `<=60`) gate'lari tekshirildi.
 - **Qolgan ish/Bloker:** PR CI, merge va Hetzner production deploy (`/readyz`) tekshiruvi.
 
+## 2026-11-24 — Antigravity — Hetzner Nginx/TLS tekshiruvi, `/tg-media/` hardering va GDrive OAuth yoʻl tuzatishlari (`fix/tg-amo-media-proxy-hardening`)
+- **Sabab:** PR #1155 (`tg-amo-media`) deployidan keyin Hetzner Nginx/TLS holatini jonli tekshirish, `/tg-media/` streaming proxy sozlash, Devin Review aniqlagan jiddiy buglarni (`httplib2` thread-safety, Range 416 temp fayl oqishi, shared contact phone leak, link preview photo, >1024 caption qirqilishi) tuzatish, `/api/integrations/gdrive/*` 401 blokini ochish va amoCRM menejer media webhook strukturasini PIIʻsiz loglash.
+- **Oʻzgargan fayllar:** `src/api/routes/tg_media.py`, `src/services/core/crm/tg_amo_bridge/{media.py,inbound.py,outbound.py}`, `src/api/security.py`, `src/services/core/crm/drive_oauth_onboarding.py`, `deploy/nginx-oisha.conf`, `docs/agents/state-and-history.md`, `tests/test_tg_amo_media.py`, `docs/agents/handoff-log.md`.
+- **Hetzner jonli tekshiruvi:** `oisha.jonbranding.uz` A-record → `2.29.198.0`, Letʻs Encrypt ECDSA TLS (2027-02-14 gacha), `/etc/nginx/sites-available/oisha.conf` da `client_max_body_size 55m` va alohida `location ^~ /tg-media/` (`proxy_buffering off`, `proxy_read_timeout 300s`) qoʻshildi va `nginx -t && systemctl reload nginx` oʻtdi; `/readyz` `200 OK` (`ready: true`).
+- **Qolgan ish / Owner harakati:** Google Drive 5 TB shaxsiy akkaunt OAuth ruxsatini bir marta tasdiqlash (`gdrive_oauth_token.json` Hetzner `/home/deploy/oisha-os/data/` ga oʻrnatish), keyin `GDRIVE_AUTH_MODE=oauth` + `TG_AMO_MEDIA_ENABLED=1` yoqib amoCRMʻdan bitta sinov fayl yuborish va `journalctl` da `[TG-AMO] outbound shape` ni tasdiqlash.
+
+## 2026-12-03 — Antigravity — Graphify kod bazasi xaritasi va barcha agentlar uchun token-tejash qoidasi (`graphify_token_efficiency`)
+- **Sabab:** Eski `graphify-out/GRAPH_REPORT.md` `19c67fb8` (2026-07-02) da qolib 1,803 ta commit orqada edi va `graphify-out/graph.json` `.gitignore` (`*.json`) sababli mavjud emasdi, natijada `graphify query` ishlamayotgan edi.
+- **Oʻzgargan fayllar:** `.graphifyignore`, `graphify-out/GRAPH_REPORT.md`, `graphify-out/manifest.json`, `AGENTS.md`, `CLAUDE.md`, `docs/agents/handoff-log.md` (lokal gitignored: `graphify-out/graph.json`, `graphify-out/cache/`).
+- **Bajarilgan ish:**
+  1. `.graphifyignore` qoʻshildi (`.agents/`, `.claude/`, `.codex/`, `docs/`, `prototypes/`, `patches/`, `data/`, `*.md`, `*.txt`, `*.pdf`, rasmlar chiqarib tashlandi) — graf faqat kod va konfiguratsiya uchun **0 LLM token** bilan yangilanadi.
+  2. AST-graf qayta qurildi: **2,359 ta fayl** (~993,638 soʻz, shundan 2,342 ta kod fayli) → **26,793 node**, **63,992 edge**, **916 community**.
+  3. `AGENTS.md` (14-qoida) va `CLAUDE.md` ga barcha AI agentlar (Claude, Codex, Antigravity) uchun `graphify query` / `graphify path` va `graphify update .` qoidalari kiritildi, hamda har bir agent oʻz ishini `docs/agents/handoff-log.md` ga yozishi **shart va majburiy** etib kuchaytirildi (6-qoida va `CLAUDE.md`).
+- **Tekshiruv dalillari:**
+  - `graphify query "NegotiationEngine" --budget 800`: muvaffaqiyatli ishladi (57 ta bogʻliq tugundan top-30 tasini aniq fayl va qator bilan qaytardi).
+  - Graph health check: `missing_endpoint_edges: 0`, `unverified_code_nodes: 0` (5 ta `.sql` fayl `tree_sitter_sql` yoʻqligi sabab oʻtkazildi).
+- **Qolgan ish / Eslatma:** `graphify-out/graph.json` `.gitignore` dagi `*.json` qoidasi tufayli git’ga kirmaydi; yangi worktree/checkout da bir marta `0` tokenli AST build/update qilish kifoya.
+
+
+## 2026-12-03 — Antigravity — Suhbat kontekstidan telefon raqamni aniqlash, amoCRM kontaktga kiritish va sotuvchi eslatma sikli (`feat/amocrm-context-phone-enrichment`)
+- **Sabab:** Telegram DM suhbatlarida mijoz avvalroq yoki keyinroq yuborgan telefon raqamlari (masalan, Jonibek Vafoyev suhbatida `973535344`) `DM Lead:` standalone sdelkalarida kontakt boʻlimiga kirmay qolayotgani hamda sotuvchi biriktirilgan telefonsiz sdelkalarni aniqlashtirish avtomatlashmagani.
+- **Bajarilgan ish:**
+  1. **Kontekstli telefon ajratuvchi (`src/services/core/crm/phone_hunter/context_extractor.py`, `turn_loader.py`):** suhbat tarixi va ulashilgan Telegram kontaktlaridan 16 xonali karta, STIR/INN va ichki korporativ SIM (`+998336450097` va xodim raqamlari) ni filtrlab, raqam kimniki ekanini (`self` — mijozning oʻzi, `deal_contact` — shu loyiha masʼuli/hamkori, `other_card` — boshqa sdelka/kompaniya kartochkasi, `ignore`) deterministik + Gemini failover orqali tasniflaydi.
+  2. **amoCRM Kontakt bogʻlovchi (`src/services/core/crm/phone_hunter/amo_binder.py`, `dm_hook.py`):** mavjud kontaktda `PHONE` boʻlmasa qoʻshadi (`add_phone_to_contact_async`), kontaktsiz standalone `DM Lead:` sdelkalarida esa kontaktni topib/yaratib `link_contact_to_lead_async` orqali ulaydi, `hunter_keys`, `users` va `tg_amo_bridge` `chat_links` jadvallarini sinxronlaydi; `lead_intake.py`, `message_event.py` va `tg_amo_bridge/phone_enrichment.py` ga ulandi.
+  3. **Telefonsiz sdelkalar skaneri va sotuvchi sikli (`src/services/core/crm/phone_hunter/{scanner.py,seller_notify.py,alert_store.py}`, `src/schedulers/missing_phone_scheduler.py`, `src/handlers/missing_phone_reply.py`):** barcha ochiq bitimlarni paketli (`filter[id][]`) tekshirib, sdelka nomi/izohlari, Oisha DB va Telegram DM tarixidan raqamlarni avtomatik tiklaydi; raqami topilmagan va sotuvchi biriktirilgan (`Sotuvchi` field `1559389`, teglar yoki `lead_assignments`) sdelkalar boʻyicha sotuvchining Sales guruhidagi shaxsiy topicʼiga xabar yuboradi va sotuvchi reply qilganda raqamni avtomatik amoCRM kontaktiga kiritib beradi.
+- **Oʻzgargan fayllar:** `src/services/core/crm/phone_hunter/{__init__.py,context_extractor.py,turn_loader.py,amo_binder.py,dm_hook.py,alert_store.py,seller_notify.py,scanner.py}`, `src/handlers/missing_phone_reply.py`, `src/schedulers/missing_phone_scheduler.py`, `src/handlers/msg_pipeline/lead_intake.py`, `src/entrypoint/message_event.py`, `src/services/core/crm/tg_amo_bridge/phone_enrichment.py`, `src/bootstrap/orchestration/{bot_head.py,schedulers.py}`, `tests/test_phone_hunter.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalillari:** `tests/test_phone_hunter.py` + `tests/test_hunter_writer.py` + `tests/test_tg_amo_media.py` (64 passed), `verify_standards.py` (`<=400` fayl / `<=60` yangi funksiyalar), `ruff`, `bandit -r src/ -ll`, `check_uzbek_text.py` toza.
+- **Qolgan ish:** PR CI, `main` ga merge va Hetzner prod deploydan keyin joriy telefonsiz sdelkalarda bir martalik jonli backfill tekshiruvi.
+
+
+## 2026-12-04 — Antigravity — Repetition Advisor shovqin filtri, oʻzbekcha prompt va prompt-echo himoyasi (`fix/repetition-advisor-noise-echo`)
+- **Sabab:** 2026-12-03 va 2026-12-04 soat 10:32 da `Biznes asisstant` guruhiga yuborilgan 6 ta taklifda: (1) ichki guruh va bot xabarlari (`Call Intelligence` va h.k.) `client` deb tasniflangan, (2) oddiy salomlashishlar takroriy mijoz savoli sifatida tushgan, (3) kuchsiz bepul AI fallback inglizcha prompt shablonini (`What is being done by hand (short, Uzbek)?`, `Propose an auto-answer, FAQ, bot flow or form`) va toʻqima mavzularni (`What is the best internet plan?`) oʻzgartirmasdan qaytargan.
+- **Bajarilgan ish:**
+  1. **Ichki guruhlar va bot xabarlarini filtrlash (`src/services/core/systematizer/collector.py`):** barcha ichki operatsion/hisobot guruhlari (`CRM_GROUP_ID`, `TEAM_GROUP_ID`, `PROJECTS_GROUP_ID`, `BUSINESS_ASSISTANT_GROUP_ID`, `CALL_ANALYSIS_GROUP_ID` va `-100…`/musbat ID juftliklari) hamda bot/avtomatik tizim xabarlari (`sender.bot`, `via_bot_id`, `fwd_from`, hisobot prefikslari) dialog skaneridan chiqarildi.
+  2. **Salomlashish shovqinini kesish (`src/services/core/systematizer/repetition_advisor.py`):** `signature()` funksiyasida faqat umumiy salomlashish/odob soʻzlari va redaksiya teglari (`[link]`, `[phone]`) dan iborat qisqa iboralar filtrlandi (kamida 2 ta mazmunli kalit soʻz talab qilinadi).
+  3. **Tabiiy oʻzbekcha prompt va Echo/Inglizcha Guard (`src/services/core/systematizer/repetition_advisor.py`):** prompt toʻliq tabiiy oʻzbek tiliga oʻtkazildi (inglizcha placeholderlar olib tashlandi) va `_is_echo_or_english()` tekshiruvi qoʻshildi — prompt aks-sadosi yoki inglizcha galutsinatsiya chiqsa guruhga yuborilmasdan `"error"` sifatida qaytariladi (`ProposalStore` ifloslanmaydi).
+- **Oʻzgargan fayllar:** `src/services/core/systematizer/collector.py`, `src/services/core/systematizer/proposal_guard.py`, `src/services/core/systematizer/repetition_advisor.py`, `tests/test_repetition_advisor.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalillari:** `pytest tests/test_repetition_advisor.py` (41 passed), CI `pull-request-tests` (`SKIP_LIVE=1 pytest --cov=src --cov-fail-under=50` — yashil), `ruff`, `bandit -r src/ -ll` (0 high/medium), `verify_standards.py` (3 fayl `<=400` qator), `check_uzbek_text.py --staged` va `--base origin/main` toza, `graphify update .` (27,124 nodes / 67,261 edges).
+- **Qolgan ish:** PR CI, squash-merge va Hetzner production deploy (`/readyz`) tekshiruvi.
+
+## 2026-12-04 — Claude: sotuvchi paneli
+
+- Bajarilgan: `/api/seller-panel/` (faqat oʻqish). Rayxon, Mumtozmaxal, Shahnoza uchun real tushum va bonus pogʻonasi, qoʻngʻiroq KPI, lidlar, sotuv summasi, tushgan pul, qarz, narxi boʻsh loyihalar. Sotuvchi faqat oʻzinikini koʻradi (`OISHA_CRM_SELLER_ENUM_MAP_JSON`), owner/admin hammasini, boshqa rollar 403.
+- Fayllar: `src/api/routes/seller_panel.py`, `src/services/core/crm/seller_panel.py`, `src/services/api_server/core.py`, `tests/test_seller_panel.py`.
+- Tekshiruv: seller_panel + simple_crm + api_server_security testlari 49 passed; oʻzbek matn guard toza; bandit -ll da yangi topilma koʻrinmadi (faqat mavjud nosec ogohlantirishlari). Koʻrinish Airtable surati bilan lokal HTML da skrinshot qilindi.
+- Qayta ishlatilmadi: `agency_dashboard.py` va `sales_targets.py` qattiq yozilgan namunaviy raqamlar beradi, manba sifatida yaroqsiz.
+- Qolgan / bloker: merge va deploy qilinmagan; amoCRM va Moizvonki jonli maʼlumot bilan sinalmagan; prod da sotuvchi akkauntlari enum xaritasiga bogʻlanganini tekshirish kerak; Airtable loyihalarining koʻpida «Sotuvchi» boʻsh; Notion sahifada 30 mln dan past bonus qatori ziddiyatli. Airtable ga yozilmadi, hech kimga yuborilmadi.
+
+## 2026-12-04 — Claude: sotuvchilar uchun dekabr rejasi
+- Bajarildi: egasi soʻrovi boʻyicha uch sotuvchiga daromad maqsadi, ustuvor mijozlar va gap skripti rejasi. Fayl maxfiy, repoga kiritilmagan.
+- Oʻzgargan fayllar: faqat shu qayd.
+- Tekshiruv: amoCRM, Airtable, Telegram faqat oʻqildi; hech narsa yozilmadi va yuborilmadi.
+- Qolgan: 1–4 dekabr qoʻngʻiroqlari tekshirilmagan; PR 1239 merge/deploy egasi qarorini kutyapti.
+
+## 2026-12-04 — Claude: PR 1239 review tuzatishlari
+- Bajarildi: nomaʼlum summa nol deb sanalmaydi; ikki sotuvchili loyiha jamga qoʻshilmaydi; Mumtozmaxal ikki yozuvi bitta; lid bir marta sanaladi; Airtable kesh va 429 qayta urinish; Moizvonki umumiy muddati; sahifa login redirect uchun ochiq, /data himoyalangan.
+- Fayllar: seller_panel (route, core), security.py, daily_sales_calls_report.py, tests.
+- Tekshiruv: pytest (panel, API xavfsizlik, call testlari), bandit, node --check.
+- Qolgan: 30 mln dan past bonus qoidasi egasidan; deploydan oldin OISHA_CRM_SELLER_ENUM_MAP_JSON da uch sotuvchi tekshirilsin; jonli sinov va merge qilinmagan.
+
+## 2026-12-04 — Claude: 30 mln dan past bonus
+- Egasi qarori (2026-12-04, chat): tushumdan 3%. Panelga kiritildi.
+- Fayllar: seller_panel (route, core), tests.
+- Qolgan: Notion Job Offer dagi zid matn tuzatilmagan; merge/deploy va sotuvchi xaritasi tekshiruvi.
+
+## 2026-12-04 — Claude — SJ-01 reeli uchun «BRAND» izohi → DM (`feat/ig-sj01-brand-keyword`)
+- **Sabab:** SJ-01 reeli (`DgYJeqgtWXb`) «BRAND» deb yozishga chaqiradi, lekin Oisha bu izohga DM yubormas edi. Webhook hodisalari jurnalda koʻrinmagani uchun (2026-11-23 dan 0 ta) asosiy ulanish joyi — backfill.
+- **Bajarilgan ish:** `reel_campaigns.py` reel shortcode boʻyicha qoida saqlaydi. Avval DM, muvaffaqiyatli boʻlsa ochiq javob. Har izohga DM koʻpi bilan bir marta uriniladi (`kv_settings`, kalit `ig_reel_campaign:<comment_id>`); xato boʻlsa CRM guruhiga xabar ketadi. Shu reeldagi oddiy savollar uchun AI kontekstiga post faktlari qoʻshildi. Webhook ham shu qoida va holatdan foydalanadi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/{reel_campaigns.py,backfill.py,webhook_processor.py}`, `tests/test_instagram_reel_campaigns.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalillari:** `SKIP_LIVE=1 pytest tests/test_instagram_*.py` — 95 passed; `bandit -ll` Instagram modulida 0 medium/high; CI tanlagan `ruff` qoidalari va `check_uzbek_text.py --staged` toza. Toʻliq test toʻplami PR CI da tekshiriladi.
+- **Qolgan ish:** Merge va deploy uchun owner ruxsati kerak (PR draft, `no-automerge`). Reel Oisha ulangan akkauntning media roʻyxatida borligi tekshirilmagan. Jonli «BRAND» sinovi qilinmagan. DM ga kelgan javobni hozircha odam yozadi.
+- **Review tuzatishlari (Codex):** baza xatosida AI javobi yozilmaydi va DM keyin qayta uriniladi; backfill limiti va pauzasi DM yuborishga ham qoʻllanadi. Instagram testlari: 96 passed.
+
+
+## 2026-12-04 — Claude — SJ-02 va SJ-03 qoidalari `reel_campaigns.py` ga qoʻshildi (`feat/ig-sj01-brand-keyword`, PR #1237)
+- **Bajarilgan ish:** izohda nom/soha berilgan holat uchun alohida DM, DM ketmaganda ochiq javob, savol va kalit soʻzsiz matnni CRM guruhiga uzatish. PR #1238 dagi parallel dvigatel oʻrniga shu modul ishlatiladi.
+- **Holat:** SJ-02 va SJ-03 `PENDING_CAMPAIGNS` da, reel shortcode yoʻq, hech qaysi postda ishlamaydi. SJ-01 merge va deploydan keyin darhol ishlaydi.
+- **Yoqish:** reel chiqqach `REEL_CAMPAIGNS["<shortcode>"] = PENDING_CAMPAIGNS["SJ-02"]` (alohida PR).
+- **Qolgan ish:** owner ruxsati bilan merge/deploy va jonli sinov. Jonli izoh yoki DM yuborilmagan.
+
+- **2026-12-04 — Claude Code — PR #1237 review tuzatishlari (Instagram «BRAND» qoidalari):**
+  - **Bajarilgan ish:** eng yangi 25 postdan tushib qolgan kampaniya reeli sahifalab topiladi va eslab qolinadi (topilmasa 10 daqiqada bir qidiriladi); izoh mavjud atomar `claim_job_run` bilan olinadi; ochiq javob chiqmasa CRM xabarida yoziladi; webhookdagi oddiy savolga ham post faktlari beriladi.
+  - **O'zgargan fayllar:** `src/services/core/instagram/{backfill,graph_client,reel_campaigns,webhook_processor}.py`, `tests/test_instagram_reel_campaigns.py`.
+  - **Tekshiruv dalili:** PR #1237 tavsifida.
+  - **Qolgan ish:** merge va deploy owner ruxsatini kutadi; jonli izoh/DM sinovi qilinmagan.
+
+## 2026-12-04 — Claude — «BRAND» DM matnlari qisqartirildi (`fix/ig-brand-short-dm`)
+- **Sabab:** SJ-01 jonli sinovi oʻtdi (DM va ochiq javob ketdi), lekin egasi matnni juda uzun dedi. Yangi matnlarni egasi chatda tasdiqladi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/reel_campaigns.py` (faqat matnlar).
+- **Qolgan ish:** SJ-02 va SJ-03 reellari chiqqach shortcode qoʻshish.
+
 ## 2026-12-02 - Codex - Gemini read-only Telegram Task
 - Added scoped MCP, owner-paired OAuth, service and HTTPS proxy snippet, and regression tests in branch `codex/gemini-telegram-task`.
 - Hetzner test against installed MCP SDK passed unauthorized-read rejection, discovery, confidential registration, owner pairing, PKCE, one-use codes, refresh and revocation. The live Telegram call returned only topic messages 555 and 556 in the tested window. Coverage is partial where replies lack visible ancestry.
