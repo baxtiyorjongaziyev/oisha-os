@@ -3519,6 +3519,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** `DELETE` 204 qaytardi; qayta oʻqilgan roʻyxatda obuna yoʻq, qolgan 5 tasi oldingisi bilan bir xil. Oʻchirishdan keyingi 1,5 daqiqada yangi 401 yoʻq, lekin bu kuchsiz dalil: tunda bu yoʻlga oxirgi soʻrov 16:50 UTC da kelgan.
 - **Qolgan ish:** ish vaqtida nginx logida `/webhook/amocrm/chats` ga yangi 401 yoʻqligini va `/webhook/amocrm/chats/<scope_id>` 200 qaytarayotganini koʻrish.
 
+## 2026-12-05 — Claude — Hisobchi varaqlarini oʻqish va yozish (`fix/hisobchi-column-map`)
+- **Qaror (egasi, 2026-12-05):** ustun xaritasi xatosi tuzatilsin.
+- **Sabab:** `SHEET_KEY_TO_HEADER` teskari tuzilgan edi (sarlavha → kalit), restartdan keyin varaqdagi qoida, kategoriya va fingerprint tanilmasdi. Bundan tashqari `datetime` import qilinmagani uchun Sheets rejimida har qanday yozuv `NameError` berardi.
+- **Bajarilgan ish:** xarita va import tuzatildi. Matn maydonlari matn boʻlib qaytadi (karta `0123` nolini yoʻqotmaydi). Pul oqimi va Shaxsiy umumiy raqam ketma-ketligini ishlatadi. Qisman yangilash qolgan kataklarga tegmaydi. Guruhdagi reply faqat oʻzi javob bergan tranzaksiyaga bogʻlanadi.
+- **Oʻzgarmadi:** AI avtokiritish (`HISOBCHI_AI_AUTO_ENTRY_ENABLED`) oʻchiq, moliya yozuvlari Airtable orqali yuradi.
+- **Fayllar:** `src/services/core/finance/gsheets/{constants,client,transactions,reporting,budget_salary}.py`, `tests/test_hisobchi_sheet_column_map.py`.
+- **Tekshiruv:** 4 ta yangi test eski kodda yiqiladi, yangisida oʻtadi; Hisobchi va moliya testlari yashil.
+- **Cheklov:** tranzaksiya egaligi (biznes/shaxsiy) keyin oʻzgartirilsa, qator boshqa varaqqa koʻchmaydi va restartdan keyin eski egalik qaytadi.
+
 ## 2026-12-05 — Claude — Instagram: 25 tadan eski postlardagi yangi izohlar ham koʻriladi
 - **Bajarilgan ish:** AI izoh yoqilganda skaner har aylanishda eski postlardan bitta sahifa (25 ta) koʻradi. Izohlar soni oʻzgargan yoki 7 kundan yangi izohi bor postgina ochiladi. Eski postlarda 7 kundan eski izohga javob ham, CRM xabari ham ketmaydi.
 - **Fayllar:** `src/services/core/instagram/{older_posts,backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
@@ -3544,3 +3553,84 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Server kuzatuvi:** `~/amocrm_webhook_watch.sh` (cron, har daqiqa) yopilgandan keyingi birinchi kalitli hodisani kutadi. 200 boʻlsa vaqtinchalik kalit faylini oʻchiradi, 401 boʻlsa kalitni `.env` dan olib, servisni restart qiladi. Ikkala holda ham natijani `~/amocrm_webhook_watch.log` ga yozadi va oʻzini crondan oʻchiradi.
 - **Oʻzgargan fayllar:** faqat shu log.
 - **Qolgan ish:** `~/amocrm_webhook_watch.log` da `OK` yozuvini koʻrish (yozilgan paytda yopilgandan keyingi haqiqiy hodisa hali kelmagan edi). Kalit almashtirilsa, avval amoCRM obunalari, keyin `.env` yangilanadi.
+
+## 2026-12-05 — Claude — amoCRM webhooklaridagi nginx 499 (`fix/amocrm-webhook-loop-block`)
+- **Sabab:** webhook javobi oʻzi tez, lekin API bitta event loopda ishlaydi va fon ishlari uni sinxron amoCRM soʻrovlari bilan toʻxtatadi. 2026-12-04 logida webhooklar toʻplanib qolgan 61 ta toʻxtash bor (mediana 4,3 soniya); hatto darhol 401 beradigan `/webhook/amocrm/chats` ham 499 olgan. Servisni profillashda (taxminan 2 daqiqa) `get_user_name` loopni 6,6 soniya ushlagani koʻrindi.
+- **Bajarilgan ish:** webhook, vazifa xabarnomasi va qoʻngʻiroq tahlilidagi `get_lead_phone` / `get_user_name` alohida threadga oʻtdi. Autentifikatsiya va takrorlanish himoyasi oʻzgarmadi.
+- **Fayllar:** `src/api/routes/amocrm_integration.py`, `src/services/call_analytics/crm_tasks.py`, `src/services/core/crm/task_notifier/notifier.py`, `tests/test_amocrm_webhook_lead_processing.py`.
+- **Oldingi son (2026-12-04 UTC, 00:00 dan 19:51 gacha):** 806 ta 499: `/webhook/amocrm` 361, `/chats` 423, `/tasks` 16, `/chats/<id>` 6.
+- **Qolgan ish:** merge va deploydan keyin ish vaqtida teng oraliqdagi 499 sonini solishtirish. `/chats` obunasi 19:24 UTC da oʻchirilgan, shuning uchun faqat `/webhook/amocrm` va `/tasks` ni solishtiring. Boshqa `async` funksiyalarda ham sinxron amoCRM chaqiruvlari bor (masalan `call_analysis_scheduler.py`, `mission_control.py`, `daily_report/fetcher.py`); 499 qolsa, shulardan boshlang. Serverda `/tmp/o499.txt` va `/tmp/pyspy499` vaqtinchalik fayllarini oʻchirish kerak.
+
+## 2026-12-05 — Antigravity — Sotuvchi belgilanmagan telefonsiz bitimlar uchun Sales umumiy topic eslatmasi (`feat/unassigned-nophone-general-alert`)
+- **Sabab:** Sotuvchi biriktirilmagan telefonsiz ochiq bitimlar (2026-12-04 auditida 15–20 ta edi) avvalgi `phone_hunter` skanerida sotuvchisiz boʻlgani uchun hech kimga yuborilmay qolib ketayotgan edi.
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/seller_notify.py`: `notify_assigned_seller` va yangi `notify_unassigned_missing_phone` uchun umumiy `_dispatch_missing_phone_prompt` yordamchisi chiqarildi; `seller_key` boʻlmaganda `SALES_GROUP_ID` (`-1003854308552`) ning umumiy topikiga (`message_thread_id=None` yoki `MISSING_PHONE_GENERAL_TOPIC_ID`) sotuvchisiz orphan vazifa yaratmasdan reply-ready eslatma yuboradi (`UNASSIGNED_SELLER_KEY = "unassigned"`, 24 soatlik cooldown).
+  2. `src/services/core/crm/phone_hunter/scanner.py` va `src/schedulers/missing_phone_scheduler.py`: `PhoneHuntSummary` ga `general_prompts_sent` va `max_general_alerts_per_run=5` limiti qoʻshildi; keyinchalik sotuvchi biriktirilsa `should_remind_seller` oʻsha zahoti shaxsiy topicga xabar chiqaradi.
+  3. `src/handlers/missing_phone_reply.py`: umumiy topic replylarida `@mention` kontakt ismi boʻlib ketmasligi uchun `@username` lar tozalandi va DB `lead_name` boʻsh boʻlsa `amocrm.get_lead()` dan sarlavhani tiklash qoʻshildi.
+  4. `tests/test_phone_hunter.py`: umumiy topic eslatmasi, per-run limit, sotuvchi birikganda shaxsiy topicga koʻchishi va `@mention` li reply testlari qoʻshildi.
+- **Tekshiruv dalillari:** `tests/test_phone_hunter.py` + `tests/test_hunter_writer.py` (66 passed), kengaytirilgan `pytest -k "phone or hunter or seller or missing_phone or intake"` (422 passed), `verify_standards.py` (`<=400` / `<=60`), `ruff`, `bandit -ll`, `py_compile` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR CI, `main` ga squash-merge va Hetzner deploy (`/readyz`) tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — PR #1278 Sourcery hardening (`fix/phone-hunter-sourcery-hardening`)
+- **Sabab:** PR #1278 merge boʻlgandan soʻng Sourcery (`6196306271`) koʻtarilgan real poyga va barqarorlik muammolari yopildi.
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`:
+     - `try_claim_prompt_lease` / `release_prompt_slot`: qisqa in-flight `prompt_claim_until` (300s) va `prompt_claim_token` joriy etildi; kutilmagan crash 24 soatlik blokka tushirmaydi, `seller_key` poygasida dublikat eslatma chiqmaydi, eski xato yangi claimni oʻchira olmaydi.
+     - `record_seller_prompt`: `status IN ('claiming', 'resolved')` holatini saqlab qoladi, `prompt_claim_token` tekshiriladi va 30 kundan eski `missing_phone_prompt_msgs` yozuvlari tozalanadi.
+     - `claim_reply_lease` / `renew_reply_lease` / `release_reply_claim` / `mark_phone_resolved`: toʻgʻridan-toʻgʻri `#lead_id` murojaatlarida atomik upsert bilan lock yaratadi, token bilan release qilinadi va resolution paytida prompt xaritalari tozalanadi.
+     - `ensure_alert_schema`: mavjud Turso jadvallari uchun idempotent `ALTER TABLE` migratsiyasi va `DatabasePool.configure` uchun `_schema_sig` qoʻshildi.
+  2. `src/services/core/crm/phone_hunter/seller_notify.py`: Telegram `TimeoutError`/tarmoq xatosida 1 soatlik backoff (`AMBIGUOUS_SEND_BACKOFF_SEC`), DB persistence xatosida CRM vazifa yaratmaslik va `get_lead_open_tasks` orqali ochiq vazifa dublikatini oldini olish.
+  3. `src/handlers/missing_phone_reply.py`: `bind_phone_to_lead` davomida fon lease yangilash (`_bind_with_lease_renewal`), `mark_phone_resolved` qayta urinishi (`_persist_resolved_reply`) va muvaffaqiyatli binddan keyin lockni `'pending'` ga qaytarmaslik. (`SALES_GROUP_ID` izohi esa `_is_authorized_staff` bilan cheklangani va Sales umumiy topic talabiga mosligi sabab atayin saqlandi.)
+  4. `tests/test_phone_hunter_hardening.py`: barcha poyga, crash-recovery, schema reconfig, DB xatosi va lease renewal holatlari uchun 6 ta unit test qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed `test_phone_hunter*` + `test_hunter_writer`; 429 passed `-k "phone or hunter or seller or missing_phone or intake"`), `verify_standards.py` (`<=400` / `<=60`), `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil; Hetzner `jon-ai-prod-01` da `oisha.service` (`active`) va `/readyz` `200 OK` tekshirildi.
+- **Qolgan ish:** PR CI/review, `main` ga merge va yangi deployni yakuniy tekshirish.
+
+
+## 2026-12-05 — Antigravity — PR #1279 Sourcery polish (`fix/phone-hunter-review-polish`)
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`:
+     - `ensure_alert_schema`: `_SCHEMA_LOCK` (`asyncio.Lock`) va `duplicate column` guard bilan parallel migratsiya xavfsiz qilindi.
+     - `try_claim_prompt_lease`: `seller_key` almashganda oldingi sotuvchining `reminded_at` cooldownini tozalaydi va `reminded_at <= 0` ni inobatga oladi.
+     - `record_seller_prompt`: `prompt_claim_token` mos kelgandagina yangilaydi (`RETURNING lead_id`) va CRM vazifa tekshiruvi tugaguncha qisqa `keep_lease_sec` ushlab turadi.
+     - `mark_phone_resolved`: `reply_claim_token` egaligini tekshirib, eskirgan chaqiriq yangi lockni yopishini bloklaydi (`bool`).
+  2. `src/services/core/crm/phone_hunter/seller_notify.py`: amoCRM `_authed_request` orqali ochiq vazifalar lookup xatosini (`non-200`/tarmoq) boʻsh roʻyxatdan ajratib dublikat vazifani bloklaydi, `record_seller_prompt` ni bir marta qayta urinadi va CRM vazifa bosqichi tugagach leaseʼni boʻshatadi (`src/services/core/crm/amocrm/tasks_notes.py` oʻzgartirilmadi).
+  3. `src/handlers/missing_phone_reply.py`: `get_lead()` fallback ham `_run_with_reply_lease` ichida lease renewal (`lease_lost` event) bilan himoyalandi; DB persistence xatosi (`db_error`) yoki lease yoʻqotilishi (`lost`) foydalanuvchiga ochiq koʻrsatiladi.
+  4. `tests/test_phone_hunter_hardening.py`: `DatabasePool` + temp `libsql` fayli orqali (xom `sqlite3` siz) bir xil URL reconnect, parallel schema migratsiya, fondagi `_keep_reply_lease_alive`, `mark_phone_resolved` qayta urinishi va task lookup xato testlari yangilandi.
+- **Tekshiruv dalili (faqat haqiqiy natijalar):**
+  - `pytest` (`test_phone_hunter*` + `test_hunter_writer`): **73 passed** (`0` fail).
+  - `bandit -r src/ -ll`: **0 issues** (`exit 0`).
+  - `verify_standards.py`: `SUCCESS: All 10 files comply with code standards (<= 400 lines)`.
+  - `ruff` (`F821,F822,ASYNC210,ASYNC221`) va `check_uzbek_text.py --base origin/main`: yashil.
+  - Toʻliq lokal `pytest` (`SKIP_LIVE=1`): `5443 passed, 19 skipped`; phone/hunter modullarida **0 fail**, lokal Windows muhitiga xos oldindan mavjud 11 fail (`test_auto_merge_reconcile.py` [8], `test_drive_oauth_onboarding.py` [1], `test_gemini_telegram_mcp.py` [2]). Toʻliq Linux CI natijasi PR checklarida tekshiriladi.
+- **Qolgan ish:** PR CI/Sourcery tekshiruvi, `main` ga merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — amoCRM 204 task javobi va qatʼiy token egaligi (`fix/phone-hunter-204-and-tokens`)
+- **Sabab:** PR #1280 Sourcery review (`6196639378`) amoCRM ochiq vazifa lookupʼi boʻsh boʻlganda HTTP `204` qaytarishini (`200` dan tashqari holat xato deb talqin qilinib CRM vazifa ochilmay qolishini) hamda `NULL` tokenlar boʻsh emas tokenni oʻtkazib yubormasligini aniqladi.
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/seller_notify.py`: `_fetch_open_tasks_strict` da HTTP `204` boʻsh roʻyxat (`[]`) sifatida qaytariladi; faqat haqiqiy tarmoq/`non-200/204` xatolarda vazifa ochish toʻxtatiladi.
+  2. `src/services/core/crm/phone_hunter/alert_store.py`: `record_seller_prompt` va `mark_phone_resolved` da qatʼiy egalik tekshiruvi (`claim_token != ''` faqat aktiv `claiming` va mos `reply_claim_token` bilan, boʻsh tokenli skaner esa `'claiming'` ni yopmasdan ishlaydi).
+  3. `tests/test_phone_hunter_hardening.py`: HTTP `204` task yaratish, `notify_assigned_seller` timeout, tokensiz/`stale` token `mark_phone_resolved` himoyasi va heartbeat `updated_at` yangilanishi testlari qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (`test_phone_hunter*` + `test_hunter_writer`: **73 passed**), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR CI/review, `main` ga merge va Hetzner yakuniy `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Qatʼiy SQL update va flake-free heartbeat testi (`fix/phone-hunter-final-sql-polish`)
+- **Bajarilgan ish:**
+  1. `src/services/core/crm/phone_hunter/alert_store.py`: `record_seller_prompt` va `mark_phone_resolved` da `claim_token` boʻlganda `INSERT` oʻrniga faqat `UPDATE ... WHERE ... RETURNING` ishlatildi (oʻchgan/eski qatorlarni qayta yaratmaydi), tokensiz skaner esa muddati oʻtgan (`updated_at <= now - stale_sec`) `claiming` yozuvlarini tiklay oladi.
+  2. `tests/test_phone_hunter_hardening.py`: heartbeat renewal testi `asyncio.Event` bilan sinxronlandi, backoff chegarasi aniq tekshirildi va yoʻq qatorga `claim_token` yozmaslik testi qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Eskirgan claim recovery va sinxron heartbeat testi (`fix/phone-hunter-stale-recovery-flake`)
+- **Bajarilgan ish:** `pending_alert_lead_ids` da muddati oʻtgan `claiming` yozuvlari (`updated_at <= now - stale_sec`) ham skaner tiklash roʻyxatiga qoʻshildi; `test_phone_hunter_hardening.py` dagi heartbeat testi `reset_done` event orqali 100% deterministik qilindi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR #1283 CI/merge va yakuniy Hetzner `/readyz` tekshiruvi.
+
+
+## 2026-12-05 — Antigravity — Eskirgan claimni qayta eslatish va aniq timestamp chegarasi (`fix/phone-hunter-reclaim-expired-claim`)
+- **Bajarilgan ish:** `try_claim_prompt_lease` muddati oʻtgan `claiming` yozuvlarini (`updated_at <= now - stale_sec`) `pending` ga qaytarib eslatma yubora oladigan qilindi; `test_phone_hunter_hardening.py` da `before_renew <= updated_at <= now` tekshiruvi va eskirgan claim prompt testi qoʻshildi.
+- **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
+- **Qolgan ish:** PR #1284 CI/merge va yakuniy Hetzner deploy (`/readyz=200`) tekshiruvi.

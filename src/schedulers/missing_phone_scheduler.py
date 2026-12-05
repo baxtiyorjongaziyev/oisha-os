@@ -55,11 +55,12 @@ async def run_missing_phone_pass_once(bot_runtime: Any = None) -> Any:
         gemini_api_key=_gemini_key(),
     )
     logger.info(
-        "[PHONE-HUNTER] checked=%d missing_before=%d recovered=%d seller_prompts=%d still_missing=%d",
+        "[PHONE-HUNTER] checked=%d missing_before=%d recovered=%d seller_prompts=%d general_prompts=%d still_missing=%d",
         summary.checked_open_leads,
         summary.missing_before,
         summary.auto_recovered,
         summary.seller_prompts_sent,
+        summary.general_prompts_sent,
         summary.still_missing,
     )
     return summary

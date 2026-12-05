@@ -276,7 +276,7 @@ async def _process_amocrm_event(data: Dict[str, Any]):
             logger.info("[Webhook] Duplicate AmoCRM note/notification pass for lead %s, skipping", lead_id)
             return
 
-        phone = amocrm.get_lead_phone(int(lead_id))
+        phone = await asyncio.to_thread(amocrm.get_lead_phone, int(lead_id))
 
         if getattr(settings, "ENABLE_AMOCRM_LEAD_ENRICHMENT", True):
             try:

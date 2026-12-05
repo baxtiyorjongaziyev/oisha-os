@@ -194,7 +194,7 @@ for sheet_name, cols in SHEET_CONFIG_DISPLAY.items():
     keys = [c[1] for c in cols]
     SHEET_HEADERS[sheet_name] = headers
     SHEET_KEYS[sheet_name] = keys
-    SHEET_KEY_TO_HEADER[sheet_name] = dict(cols)
+    SHEET_KEY_TO_HEADER[sheet_name] = {k: h for h, k in cols}
     SHEET_HEADER_TO_KEY[sheet_name] = {h: k for h, k in cols}
 
 
@@ -252,9 +252,24 @@ def _k2h(sheet: str, key: str) -> str:
     return SHEET_KEY_TO_HEADER[sheet].get(key, key)
 
 
+_NUMBER_KEYS = frozenset({
+    "id", "amount", "balance", "repaid", "remaining", "budget_limit", "spent",
+    "buy_rate", "sell_rate", "cb_rate", "use_count", "confirmations", "conflicts",
+})
+
+
 def _get(sheet: str, row: dict, key: str, default: Any = "") -> Any:
-    h = _k2h(sheet, key)
-    return row.get(h, default)
+    """Read `key` from a sheet row (header names) or a cached row (key names).
+
+    Sheets turns digit-only text into numbers, so text fields are converted back.
+    """
+    value = row.get(_k2h(sheet, key), row.get(key))
+    if value is None or value == "":
+        return default
+    if key in _NUMBER_KEYS:
+        return value
+    text = str(value)
+    return text.zfill(4) if key == "card_suffix" and text.isdigit() else text
 
 
 def read_records(ws: Any) -> list[dict[str, Any]]:
