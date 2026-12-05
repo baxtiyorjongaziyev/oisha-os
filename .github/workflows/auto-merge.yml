@@ -82,7 +82,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          prs=$(gh pr list --repo "$REPO" --state open --limit 1000 \n            --json number,isDraft,isCrossRepository,labels,autoMergeRequest)
+          prs=$(gh pr list --repo "$REPO" --state open --limit 1000 \
+            --json number,isDraft,isCrossRepository,labels,autoMergeRequest)
           numbers=$(jq -r '.[] | select(.autoMergeRequest != null) |
             select(.isDraft or .isCrossRepository or
               ([.labels[].name] | index("no-automerge") != null)) | .number' <<< "$prs")
