@@ -3640,3 +3640,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/agents/handoff-log.md`.
 - **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
 - **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.
+## 2026-12-05 — Claude — Tayyor lid ishga tushirish tekshiruvi va «ofisdan tashqaridasiz» xabari (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** tayyor lid oqimi (`ready_leads.py`, `ready_lead_claim.py`, `/ulanish`, `/keldim`, `in_office`) boshidan oxirigacha koʻrildi, kodda bloker yoʻq. Ofis geofence birinchi `/ulanish` tasdigʻida `bootstrap.run` orqali U-Enter koordinatasi bilan oʻzi yaratiladi. Lokatsiya «keldi» qoʻymasa, bot endi sababini aytadi: ulanmagan, ofis sozlanmagan, hududdan tashqarida yoki GPS aniq emas (`auto_presence.location_status`).
+- **Fayllar:** `src/services/core/attendance/auto_presence.py`, `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_auto.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv dalili:** `pytest tests/test_attendance_auto.py tests/test_attendance_location_guards.py tests/test_ready_leads.py` (38 passed), `bandit -ll` toza, `check_uzbek_text.py` yangi qatorlarda xato yoʻq.
+- **Qolgan ish/bloker:** prodda `MOIZVONKI_EMAIL`/`MOIZVONKI_API_KEY` borligi va sotuvchilar `/ulanish` qilgani tekshirilmagan (serverga kirish yoʻq). Sotuvchi yoʻriqnomasi: loyiha fayllarida `tayyor-lid/sotuvchilar-yoriqnoma.md`.

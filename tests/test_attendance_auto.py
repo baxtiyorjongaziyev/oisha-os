@@ -164,3 +164,13 @@ def test_classify_boundary():
 
 def test_time_module_patched_only_in_fixture():
     assert ap.time is _time
+
+
+async def test_location_status_explains_missing_check_in(env):
+    db, _, _, _ = env
+    assert await ap.location_status(db, 999, LAT, LON, 15.0) == "not_linked"
+    assert await ap.location_status(db, 111, LAT, LON, 15.0) == "inside"
+    assert await ap.location_status(db, 111, FAR_LAT, LON, 15.0) == "outside"
+    assert await ap.location_status(db, 111, LAT, LON, 400.0) == "unsure"
+    db.conn.execute("UPDATE geofences SET is_active = 0")
+    assert await ap.location_status(db, 111, LAT, LON, 15.0) == "no_office"
