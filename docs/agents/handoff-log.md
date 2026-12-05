@@ -3528,6 +3528,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** 4 ta yangi test eski kodda yiqiladi, yangisida oʻtadi; Hisobchi va moliya testlari yashil.
 - **Cheklov:** tranzaksiya egaligi (biznes/shaxsiy) keyin oʻzgartirilsa, qator boshqa varaqqa koʻchmaydi va restartdan keyin eski egalik qaytadi.
 
+## 2026-12-05 — Claude — Instagram: 25 tadan eski postlardagi yangi izohlar ham koʻriladi
+- **Bajarilgan ish:** AI izoh yoqilganda skaner har aylanishda eski postlardan bitta sahifa (25 ta) koʻradi. Izohlar soni oʻzgargan yoki 7 kundan yangi izohi bor postgina ochiladi. Eski postlarda 7 kundan eski izohga javob ham, CRM xabari ham ketmaydi.
+- **Fayllar:** `src/services/core/instagram/{older_posts,backfill,comment_ai}.py`, `tests/test_instagram_comment_ai.py`.
+- **Tekshiruv dalili:** Instagram testlari 219 ta oʻtdi. Serverda faqat oʻqish bilan oʻlchandi: 357 ta eski post, 209 tasida izoh bor, oxirgi 7 kunda 7 ta izoh, javobsizi yoʻq.
+- **Qolgan ish:** egasi tasdigʻi bilan merge; deploydan keyin eski postda jonli sinov.
+
 ## 2026-12-05 — Claude — Claude Max serverda yoqildi
 - **Bajarilgan ish:** Hetznerga Claude Code 2.1.337 oʻrnatildi, egasi `claude setup-token` ruxsatini berdi, token `.env` ga (600) saqlandi, `CLAUDE_MAX_ENABLED=True`, `oisha.service` qayta ishga tushdi.
 - **Tekshiruv dalili:** serverda `INTERNAL_TEXT_PROVIDERS` bilan jonli soʻrovga `claude_max` 4,8 soniyada javob berdi; restartdan keyin `/readyz` 200, uchala bot servisi `active`.
@@ -3628,3 +3634,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Bajarilgan ish:** `try_claim_prompt_lease` muddati oʻtgan `claiming` yozuvlarini (`updated_at <= now - stale_sec`) `pending` ga qaytarib eslatma yubora oladigan qilindi; `test_phone_hunter_hardening.py` da `before_renew <= updated_at <= now` tekshiruvi va eskirgan claim prompt testi qoʻshildi.
 - **Tekshiruv dalili:** `pytest` (73 passed), `verify_standards.py`, `ruff`, `bandit -ll` va `check_uzbek_text.py` yashil.
 - **Qolgan ish:** PR #1284 CI/merge va yakuniy Hetzner deploy (`/readyz=200`) tekshiruvi.
+
+## 2026-12-05 — Claude — PR #1268 konflikti va #1277 yopildi
+- **Bajarilgan ish:** #1268 ga `origin/main` merge qilindi; konflikt faqat shu faylda edi, ikkala yozuv saqlandi. #1277 (followup) yopildi: uning commiti `4679dd7` main dagi #1278 (`9893a88`) bilan aynan bir xil (`git patch-id` teng).
+- **Fayllar:** `docs/agents/handoff-log.md`.
+- **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
+- **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.

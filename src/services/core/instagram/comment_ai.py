@@ -49,7 +49,7 @@ def parse_time(value: Any) -> Optional[datetime]:
         return None
 
 
-def _dm_allowed(timestamp: Any) -> bool:
+def is_recent(timestamp: Any) -> bool:
     written = parse_time(timestamp)
     return written is not None and datetime.now(timezone.utc) - written < _PRIVATE_REPLY_WINDOW
 
@@ -69,7 +69,7 @@ def thread_replies(comments: list[dict], own_id: str) -> list[dict]:
         ]
         found += [
             {**r, "replies": {"data": []}, "in_thread": True} for r in replies
-            if (r.get("from") or {}).get("id") and not ours(r) and _dm_allowed(r.get("timestamp"))
+            if (r.get("from") or {}).get("id") and not ours(r) and is_recent(r.get("timestamp"))
             and not any(written > r["timestamp"] for written in by_team)
         ]
     return found
@@ -77,7 +77,7 @@ def thread_replies(comments: list[dict], own_id: str) -> list[dict]:
 
 async def _dm_block(db: Any, user_id: str, comment_id: str, media_id: str, timestamp: Any) -> str:
     """DM yuborib boʻlmaslik sababi. Boʻsh qator: yuborish mumkin va joy band qilindi."""
-    if not _dm_allowed(timestamp):
+    if not is_recent(timestamp):
         return "DM YUBORILMADI: izohga 7 kundan oshgan. Izohga qoʻlda javob bering."
     if await has_dialog(db, user_id) or not await db.claim_job_run(_FIRST_DM_JOB, f"{user_id or comment_id}:{media_id}"):
         return "Bu odamga DM oldin yuborilgan yoki urinib koʻrilgan, qaytarilmadi. Directʼni tekshiring."
