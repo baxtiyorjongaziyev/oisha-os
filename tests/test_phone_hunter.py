@@ -285,7 +285,7 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
         "status_id": 87609514,
         "_embedded": {"contacts": [], "tags": []},
     }
-    # 2) Anonymous call with internal SIM tag — must NOT attach internal SIM, and no seller -> no prompt
+    # 2) Anonymous call with internal SIM tag — must NOT attach internal SIM; no seller -> alerts General topic
     crm.contacts[60753345] = {"id": 60753345, "name": "Anon", "custom_fields_values": []}
     crm.leads[55041231] = {
         "id": 55041231,
@@ -307,8 +307,9 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
 
     class _FakeBotRuntime:
         async def send_message(self, chat_id: int, text: str, **kwargs: Any):
-            sent_messages.append({"chat_id": chat_id, "text": text, **kwargs})
-            return SimpleNamespace(message_id=4242)
+            msg_id = 4240 + len(sent_messages) + 1
+            sent_messages.append({"chat_id": chat_id, "text": text, "msg_id": msg_id, **kwargs})
+            return SimpleNamespace(message_id=msg_id)
 
     summary1 = await scan_and_enrich_missing_phones(
         crm, db_pool=pool, bot_runtime=_FakeBotRuntime()
@@ -321,11 +322,17 @@ async def test_scanner_auto_recovers_and_prompts_assigned_seller_once(_daytime):
     assert (54736051, "+998916617778") in summary1.recovered_leads
     assert crm.contacts[60753345]["custom_fields_values"] == []
     assert summary1.seller_prompts_sent == 1
+    assert summary1.general_prompts_sent == 1
     assert summary2.seller_prompts_sent == 0  # 24h cooldown dedup
-    assert "@behzodisamov" in sent_messages[0]["text"]
-    assert "#55064781" in sent_messages[0]["text"]
+    assert summary2.general_prompts_sent == 0
 
-    stored = await find_lead_by_prompt_msg(pool, sent_messages[0]["chat_id"], 4242)
+    general_msg = next(m for m in sent_messages if m["message_thread_id"] is None)
+    seller_msg = next(m for m in sent_messages if m["message_thread_id"] == 2976)
+    assert "#55041231" in general_msg["text"]
+    assert "@behzodisamov" in seller_msg["text"]
+    assert "#55064781" in seller_msg["text"]
+
+    stored = await find_lead_by_prompt_msg(pool, seller_msg["chat_id"], seller_msg["msg_id"])
     assert stored is not None and stored["lead_id"] == 55064781
 
 

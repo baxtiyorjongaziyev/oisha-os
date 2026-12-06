@@ -23,7 +23,9 @@ from src.services.core.crm.phone_hunter.context_extractor import (
     scan_chat_history_for_phones,
 )
 from src.services.core.crm.phone_hunter.seller_notify import (
+    has_populated_seller,
     notify_assigned_seller,
+    notify_unassigned_missing_phone,
     resolve_deal_seller,
 )
 from src.services.core.crm.tg_amo_bridge.analyzer import CLOSED_STATUS_IDS, contact_phones
@@ -43,6 +45,7 @@ class PhoneHuntSummary:
     missing_before: int = 0
     auto_recovered: int = 0
     seller_prompts_sent: int = 0
+    general_prompts_sent: int = 0
     still_missing: int = 0
     recovered_leads: List[Tuple[int, str]] = field(default_factory=list)
 
@@ -262,6 +265,32 @@ async def _partition_missing_leads(
     return missing
 
 
+async def _notify_missing_phone_lead(
+    *,
+    lead: Dict[str, Any],
+    seller_key: Optional[str],
+    username: str,
+    summary: PhoneHuntSummary,
+    bot_runtime: Any,
+    crm: Any,
+    db_pool: Any,
+    max_seller_alerts_per_run: int,
+    max_general_alerts_per_run: int,
+) -> None:
+    if seller_key and summary.seller_prompts_sent < max_seller_alerts_per_run:
+        if await notify_assigned_seller(
+            bot_runtime=bot_runtime, crm=crm, db_pool=db_pool,
+            lead=lead, seller_key=seller_key, tg_username=username,
+        ):
+            summary.seller_prompts_sent += 1
+    elif not seller_key and not has_populated_seller(lead) and summary.general_prompts_sent < max_general_alerts_per_run:
+        if await notify_unassigned_missing_phone(
+            bot_runtime=bot_runtime, crm=crm, db_pool=db_pool,
+            lead=lead, tg_username=username,
+        ):
+            summary.general_prompts_sent += 1
+
+
 async def scan_and_enrich_missing_phones(
     crm: Any,
     *,
@@ -273,8 +302,9 @@ async def scan_and_enrich_missing_phones(
     gemini_api_key: str = "",
     max_pages: int = 20,
     max_seller_alerts_per_run: int = 10,
+    max_general_alerts_per_run: int = 5,
 ) -> PhoneHuntSummary:
-    """Scan all open amoCRM deals, auto-fill recoverable phones, and notify sellers for the rest."""
+    """Scan all open amoCRM deals, auto-fill recoverable phones, and notify sellers or General topic."""
     summary = PhoneHuntSummary()
     if crm is None:
         return summary
@@ -304,13 +334,14 @@ async def scan_and_enrich_missing_phones(
                     await mark_phone_resolved(db_pool, lid, res.phone)
                     continue
 
-            seller_key = await resolve_deal_seller(lead, db_pool=db_pool)
-            if not quiet and seller_key and summary.seller_prompts_sent < max_seller_alerts_per_run:
-                if await notify_assigned_seller(
+            if not quiet:
+                seller_key = await resolve_deal_seller(lead, db_pool=db_pool)
+                await _notify_missing_phone_lead(
+                    lead=lead, seller_key=seller_key, username=username, summary=summary,
                     bot_runtime=bot_runtime, crm=crm, db_pool=db_pool,
-                    lead=lead, seller_key=seller_key, tg_username=username,
-                ):
-                    summary.seller_prompts_sent += 1
+                    max_seller_alerts_per_run=max_seller_alerts_per_run,
+                    max_general_alerts_per_run=max_general_alerts_per_run,
+                )
         except Exception as exc:
             logger.warning("[PHONE-HUNTER] lead=%s oʻtkazib yuborildi: %s", lead.get("id"), type(exc).__name__)
     summary.still_missing = summary.missing_before - summary.auto_recovered

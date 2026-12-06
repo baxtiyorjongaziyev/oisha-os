@@ -3,6 +3,7 @@ Main notifier class for AmoCRM task alerts.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -137,12 +138,12 @@ class AmoCrmTaskNotifier:
             try:
                 resp_id = task.get("responsible_user_id")
                 if resp_id and hasattr(self.amocrm, "get_user_name"):
-                    responsible_name = self.amocrm.get_user_name(resp_id)
+                    responsible_name = await asyncio.to_thread(self.amocrm.get_user_name, resp_id)
                 if entity_id:
                     if entity_type in ("leads", 2) and hasattr(self.amocrm, "get_lead"):
                         lead_or_contact = await self.amocrm.get_lead(int(entity_id))
                         if hasattr(self.amocrm, "get_lead_phone"):
-                            phone = self.amocrm.get_lead_phone(int(entity_id))
+                            phone = await asyncio.to_thread(self.amocrm.get_lead_phone, int(entity_id))
                         contacts = lead_or_contact.get("_embedded", {}).get("contacts", []) if lead_or_contact else []
                         if contacts and hasattr(self.amocrm, "get_contact_details_async"):
                             first_contact_id = contacts[0].get("id")

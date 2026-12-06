@@ -13,7 +13,6 @@ from typing import Any, Optional
 import structlog
 
 from src.settings import settings
-from src.time_utils import get_local_now, is_quiet_hours
 from src.services.core.instagram.api_helpers import send_ig_message_payload
 from src.services.core.instagram.agent_constants import (
     KEYWORD_AUTOMATION_PUBLIC_ACK,
@@ -145,16 +144,15 @@ async def _dispatch_comment_reply(
     commenter_name: str,
     comment_text: str,
 ) -> None:
-    """Dispatches public comment reply considering quiet hours, safety, and rate limits."""
+    """Ochiq javob 24/7 ketadi (egasi, 2026-12-06): faqat xavfsizlik va limit tekshiriladi."""
     from src.services.core.instagram_agent import reply_to_comment
     if (
-        is_quiet_hours(get_local_now())
-        or _contains_sensitive_terms(comment_text)
+        _contains_sensitive_terms(comment_text)
         or not is_safe_public_reply(clean_reply)
         or not allow_auto_reply(commenter_id)
     ):
         logger.warning(
-            "[META] Auto-post skipped — quiet hours, sensitive/unsafe text or rate limit",
+            "[META] Auto-post skipped — sensitive/unsafe text or rate limit",
             comment_id=comment_id,
             commenter=commenter_name,
         )
@@ -198,8 +196,6 @@ async def _handle_reel_campaign(
     except LookupError as exc:
         logger.warning("[META] Permalink fetch failed, left for backfill", comment_id=comment_id, error=str(exc))
         return True
-    if campaign and is_quiet_hours(get_local_now()):
-        return True  # 07:00 dan keyin backfill DM yuboradi
     return bool(await handle_reel_keyword(
         campaign, comment_id=comment_id, comment_text=comment_text, commenter_id=commenter_id,
         commenter_name=commenter_name, access_token=access_token, db=db,
