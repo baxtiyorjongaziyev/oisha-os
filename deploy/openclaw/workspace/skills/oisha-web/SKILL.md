@@ -9,7 +9,7 @@ kelgan leadlarni avtomatik AmoCRM ga yuboradi.
 
 ## Autentifikatsiya
 
-Har bir so'rovga `Authorization: Bearer ${OISHA_API_SECRET}` sarlavhasi qo'shiladi.
+Har bir soʻrovga `Authorization: Bearer ${OISHA_API_SECRET}` sarlavhasi qoʻshiladi.
 Kalit URL yoki so'rov tanasiga yozilmaydi.
 
 ## Qo'llab-quvvatlanadigan amallar

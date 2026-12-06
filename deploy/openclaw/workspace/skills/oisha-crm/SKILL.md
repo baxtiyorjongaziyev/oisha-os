@@ -15,14 +15,17 @@ Hech qanday tashqi binary kerak emas. Faqat `OISHA_API_URL` va
 
 ## Autentifikatsiya
 
-Har bir so'rovga sarlavha qo'shiladi:
+`/api/...` soʻrovlariga sarlavha qoʻshiladi:
 
 ```
 Authorization: Bearer ${OISHA_API_SECRET}
 ```
 
-Kalitni hech qachon URL (`?secret_key=...`) yoki so'rov tanasiga yozma:
+Kalitni hech qachon URL (`?secret_key=...`) yoki soʻrov tanasiga yozma:
 URL server loglari va proksilarda saqlanib qoladi.
+
+`/webhook/openclaw` boshqacha: u `X-OpenClaw-Signature` sarlavhasida
+`OPENCLAW_SECRET` bilan hisoblangan HMAC imzoni tekshiradi, Bearer emas.
 
 ## Qo'llab-quvvatlanadigan amallar
 
