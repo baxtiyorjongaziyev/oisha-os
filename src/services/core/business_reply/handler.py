@@ -16,7 +16,7 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import llm
+from src.services.core.business_reply import filters, llm
 
 logger = logging.getLogger(__name__)
 
@@ -210,6 +210,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     )
     if ctx.owner_replied_last:
         return {"status": "skipped", "reason": "owner_already_replied"}
+    if filters.is_staff_phone(ctx.phone):
+        return {"status": "skipped", "reason": "team_member"}
     if ctx.newer_incoming:
         return {"status": "skipped", "reason": "newer_message_pending"}
 
@@ -273,6 +275,9 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
         return {"handled": False, "reason": "duplicate_update"}
     # Navbat toʻla boʻlsa ham yozib qoʻyamiz: eski qoralama yangi gapni koʻrmay ketmasin.
     record_business_message(message, owner=False)
+    skip = filters.skip_reason(message)
+    if skip:
+        return {"handled": False, "reason": skip}  # tarixga yozildi, lekin qoralama kerak emas
     if len(_tasks) >= MAX_PENDING:
         logger.warning("[BIZ] navbat toʻla (%s), xabar oʻtkazildi", len(_tasks))
         return {"handled": False, "reason": "busy"}

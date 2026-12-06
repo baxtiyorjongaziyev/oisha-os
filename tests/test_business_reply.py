@@ -202,6 +202,7 @@ async def test_generate_returns_none_when_everything_fails(monkeypatch):
         raise RuntimeError("429")
 
     monkeypatch.setattr(llm, "_router", _router)
+    monkeypatch.setattr(llm, "RETRY_DELAY", 0)
     assert await llm.generate("ctx", "salom") is None
 
 
@@ -387,3 +388,51 @@ async def test_lagging_history_is_not_fresh(monkeypatch):
 def test_username_match_rejects_url_suffix():
     contact = {"custom_fields_values": [{"values": [{"value": "https://evil.example/t.me/aziz_brand"}]}]}
     assert not ctx_mod._mentions_username(contact, "aziz_brand")
+
+
+@pytest.mark.parametrize("text", ["Rahmat katta", "Хоп", "ok!", "👍", "Рахмат ака", ""])
+def test_short_acks_are_skipped(text):
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 77}, "text": text}) == "short_ack"
+
+
+def test_real_question_is_not_skipped():
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 77}, "text": "Logo qachon tayyor?"}) == ""
+
+
+def test_bots_and_team_are_skipped():
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 5, "username": "AvtotestPulBot"}, "text": "Obuna boʻling"}) == "bot"
+    assert filters.skip_reason({"from": {"id": 9, "username": "jonbranding_finansist"}, "text": "Kanalga qoʻshing"}) == "team_member"
+    assert filters.is_staff_phone("998935658055")
+
+
+@pytest.mark.asyncio
+async def test_generate_retries_once_after_failure(monkeypatch):
+    monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "gemini")
+    monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
+    monkeypatch.setattr(llm, "RETRY_DELAY", 0.01)
+    calls = []
+
+    async def _router(provider, prompt, system):
+        calls.append(provider)
+        if len(calls) == 1:
+            raise RuntimeError("429")
+        return "Ertaga yozaman."
+
+    monkeypatch.setattr(llm, "_router", _router)
+    draft = await llm.generate("ctx", "salom")
+    assert draft.text == "Ertaga yozaman." and len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_ack_is_recorded_but_not_queued(wired):
+    handler._seen.clear()
+    ctx_mod._MEMORY.pop(77, None)
+    result = await handler.handle_business_message(_message("Rahmat katta"))
+    assert result["reason"] == "short_ack"
+    assert ctx_mod._memory_rows(77)[-1][2] == "Rahmat katta"

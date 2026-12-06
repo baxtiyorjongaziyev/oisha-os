@@ -3673,3 +3673,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
+
+## 2026-12-06 — Claude (Mr.Jon Business qoralama filtrlari)
+- Bajarildi: Business xabarlarida jamoa aʼzolari (team_roster: ID, username, telefon), botlar va qisqa tasdiqlar ("rahmat", "xop", emoji) uchun qoralama yozilmaydi, lekin tarixga yoziladi. Model yiqilsa 20 s kutib bir marta qayta urinadi; router `max_tokens` 1024. Promptga: mijoz salom bermasa yoki suhbat davom etayotgan boʻlsa qayta salomlashmaslik.
+- Fayllar: `src/services/core/business_reply/{filters.py,handler.py,llm.py}`, `src/services/core/crm/team_roster.py` (Rayxona shaxsiy akkaunti alias), `tests/test_business_reply.py`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch testlari 55 passed; bandit toza; uzbek guard toza.
+- Qolgan: egasi live rejim + 3 yillik yozishmadan oʻrganishni soʻradi (alohida ish). Prodda `MRJON_BUSINESS_MODE=live` va Telegram Business "reply" ruxsati egasi tasdigʻi bilan.
