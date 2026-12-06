@@ -164,6 +164,7 @@ from src.api.routes.finance_dashboard import router as finance_dashboard_router
 from src.api.routes.health import liveness_probe
 from src.api.routes.health import router as health_router
 from src.api.routes.instagram_routes import router as instagram_router
+from src.api.routes.whatsapp_routes import router as whatsapp_router
 from src.api.routes.marketing_dashboard import router as marketing_router
 from src.api.routes.agency_mcp import router as agency_mcp_router
 from src.api.routes.metasell_dashboard import router as metasell_dashboard_router
@@ -200,6 +201,7 @@ app.include_router(openclaw_router)
 app.include_router(ai_router)
 app.include_router(erp_router)
 app.include_router(instagram_router)
+app.include_router(whatsapp_router)
 app.include_router(product_router)
 app.include_router(business_commands_router)
 app.include_router(crm_dashboard_router)
