@@ -65,7 +65,9 @@ def record_message(chat_id: int, who: str, text: str, ts: Optional[float] = None
 
 
 def _memory_rows(chat_id: int) -> List[Tuple[float, str, str]]:
-    return sorted(_MEMORY.get(int(chat_id)) or [], key=lambda row: row[0])
+    # Telegram sanasi butun soniya, oʻzimiz yozgani kasr: bir soniya ichida kelgan
+    # xabarlar kelish tartibida qolsin (barqaror saralash, butun soniya boʻyicha).
+    return sorted(_MEMORY.get(int(chat_id)) or [], key=lambda row: int(row[0]))
 
 
 def _fmt_time(value: Any) -> str:

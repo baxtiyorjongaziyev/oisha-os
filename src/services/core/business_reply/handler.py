@@ -235,12 +235,13 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
         return {"handled": False, "reason": "business_mode_off"}
     if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
         return {"handled": False, "reason": "unauthorized_connection"}
+    if not _claim(message):
+        return {"handled": False, "reason": "duplicate_update"}
+    # Navbat toʻla boʻlsa ham yozib qoʻyamiz: eski qoralama yangi gapni koʻrmay ketmasin.
+    record_business_message(message, owner=False)
     if len(_tasks) >= MAX_PENDING:
         logger.warning("[BIZ] navbat toʻla (%s), xabar oʻtkazildi", len(_tasks))
         return {"handled": False, "reason": "busy"}
-    if not _claim(message):
-        return {"handled": False, "reason": "duplicate_update"}
-    record_business_message(message, owner=False)
     task = asyncio.create_task(_run_safely(message))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)

@@ -330,3 +330,20 @@ async def test_call_rows_as_dicts_are_read_by_column(monkeypatch):
     ctx = ctx_mod.ClientContext(chat_id=1, phone="998901234567")
     await ctx_mod._load_calls(ctx, [5])
     assert "logo kelishildi" in ctx.calls[0]
+
+
+def test_memory_keeps_arrival_order_within_same_second():
+    ctx_mod._MEMORY.pop(654, None)
+    ctx_mod.record_message(654, "Men", "javob", 10.7)
+    ctx_mod.record_message(654, "Mijoz", "yangi savol", 10.0)
+    assert [row[1] for row in ctx_mod._memory_rows(654)] == ["Men", "Mijoz"]
+
+
+@pytest.mark.asyncio
+async def test_busy_queue_still_records_message(wired, monkeypatch):
+    handler._seen.clear()
+    ctx_mod._MEMORY.pop(77, None)
+    monkeypatch.setattr(handler, "MAX_PENDING", 0)
+    result = await handler.handle_business_message(_message("bekor qiling"))
+    assert result["reason"] == "busy"
+    assert ctx_mod._memory_rows(77)[-1][2] == "bekor qiling"
