@@ -107,11 +107,14 @@ async def _load_index() -> List[Tuple[Counter, str, str]]:
     conn = await _conn()
     if conn is None:
         return []  # bazasiz keshlanmaydi, keyingi safar yana urinadi
-    _index = []
     cursor = await _maybe_await(conn.execute(
         "SELECT client_text, owner_reply FROM mrjon_style_examples ORDER BY ts DESC LIMIT ?", (MAX_INDEX,)
     ))
-    for row in await _maybe_await(cursor.fetchall()) or []:
+    rows = list(await _maybe_await(cursor.fetchall()) or [])
+    # Faqat toʻliq oʻqilgach eʼlon qilinadi: xato boʻlsa keyingi chaqiruv qayta urinadi.
+    _index = []
+    _df.clear()
+    for row in rows:
         client_text, reply = (row["client_text"], row["owner_reply"]) if isinstance(row, dict) else (row[0], row[1])
         _add_to_index(str(client_text), str(reply))
     return _index
@@ -170,8 +173,11 @@ async def ensure_harvest(client: Any) -> None:
     global _harvest_started
     if _harvest_started or client is None:
         return
+    count = len(await _load_index())
+    if _index is None:
+        return  # baza hozir yoʻq, keyingi safar yana tekshiriladi
     _harvest_started = True
-    if len(await _load_index()) < MIN_EXAMPLES:
+    if count < MIN_EXAMPLES:
         spawn(_run_harvest(client))
 
 

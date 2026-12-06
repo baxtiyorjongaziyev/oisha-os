@@ -470,3 +470,21 @@ async def test_style_examples_rank_similar_and_mask(monkeypatch):
     style_memory._add_to_index("Qachon uchrashamiz?", "Ertaga soat 3 da")
     found = await style_memory.examples("logotip narxi")
     assert len(found) == 1 and "[raqam]" in found[0] and "@[username]" in found[0]
+
+
+def test_question_marks_are_not_acks():
+    from src.services.core.business_reply import filters
+
+    assert not filters.is_ack("???")
+    assert filters.skip_reason({"from": {"id": 77}, "text": "?"}) == ""
+
+
+def test_owner_reply_to_team_is_not_learned(monkeypatch):
+    learned = []
+    monkeypatch.setattr(handler, "_learn_from_owner", lambda chat_id, text: learned.append(text))
+    monkeypatch.setattr(handler, "_authorized", lambda conn: True)
+    msg = {"business_connection_id": "c", "chat": {"id": 8611068511, "username": "jonbranding_finansist"}, "text": "Xop, qilaman"}
+    handler.record_business_message(msg, owner=True)
+    assert learned == []
+    handler.record_business_message({**msg, "chat": {"id": 555, "username": "client1"}}, owner=True)
+    assert learned == ["Xop, qilaman"]

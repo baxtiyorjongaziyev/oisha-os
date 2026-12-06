@@ -19,6 +19,8 @@ _NOISE = re.compile("[^\\w\\s\u0027ʻʼ]+", re.UNICODE)
 
 def is_ack(text: str) -> bool:
     """"Rahmat", "Хоп", faqat emoji kabi xabarlar: javob kutilmaydi."""
+    if "?" in (text or ""):
+        return False  # "?" yoki "???" — javob kutilyapti
     clean = " ".join(_NOISE.sub(" ", (text or "").lower()).split()).replace("\u0027", "ʼ")
     return not clean or clean in _ACKS
 

@@ -109,7 +109,9 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
         return  # begona ulanish xabari umumiy tarixga tushmaydi
     if chat_id and text:
         if owner:
-            _learn_from_owner(int(chat_id), text)
+            peer = message.get("chat") or {}
+            if not (filters.is_team(peer) or str(peer.get("username") or "").lower().endswith("bot")):
+                _learn_from_owner(int(chat_id), text)  # jamoa/bot suhbati uslub namunasiga kirmaydi
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
 
 
