@@ -16,8 +16,8 @@ from src.services.core.instagram.lead_qualifier import _to_latin
 logger = structlog.get_logger("InstagramCommentBrain")
 
 LEAD, QUESTION, OPINION, SPAM, TEAM = "lead", "savol", "fikr", "spam", "jamoa"
-OPENER = "Assalomu alaykum! Izohingizni koʻrdim. Brend nomi tayyormi yoki hali oʻylayapsizmi?"
-ASK_PHONE = "Batafsil gaplashish uchun telefon raqamingizni yozib yuborasizmi?"
+OPENER = "Assalomu alaykum! Brend nomingiz bormi yoki hali oʻylayapsizmi?"
+ASK_PHONE = "Raqamingizni qoldirasizmi? Qoʻngʻiroq qilib gaplashamiz."
 MAX_CHARS = 200
 
 _BANNED = re.compile(

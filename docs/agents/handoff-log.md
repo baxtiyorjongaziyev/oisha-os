@@ -3663,6 +3663,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
 - **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
 
+## 2026-12-06 — Claude (Opus 5.5) — IG izoh xabari takrori
+- Muammo: "INSTAGRAM IZOH: hali tayyor lid emas" xabari bitta izohga (gzyva_, "Brand") 12:22–12:24 da 9 marta ketdi. Backfill sikli har 20 s; `answer_comment` da xabar `ig_reel_campaign` claimi bilan himoyalangan edi, claim prodda saqlanmagan (har siklda True).
+- Fix: `comment_ai._alert_once` — har izoh id uchun bitta xabar: bazada `ig_comment_alert` claimi + jarayon xotirasidagi set (baza yozuvi yoʻqolsa ham takror yoʻq). Ikkala yoʻl (kalit soʻz va AI `_send`) shu orqali.
+- Fayllar: `src/services/core/instagram/comment_ai.py`, `tests/test_instagram_comment_ai.py`.
+- Tekshiruv: IG testlari 149 passed; toʻliq `SKIP_LIVE=1 pytest`: 5452 passed, 12 failed (aloqasiz: test_auto_merge_reconcile, test_drive_oauth_onboarding, test_gemini_telegram_mcp — lokal muhit); bandit -ll: 0 issue.
+- Blog/LinkedIn `redirect: "error"` xatosi: oisha-os da emas, `jonbranding-web` da. U yerda 8e32e1c2 (2026-12-06 12:12) bilan `redirect: "manual"` ga oʻtgan, worker 12:21 da deploy boʻlgan; 09:00/11:00 xatolari fixdan oldin. Bu yerda oʻzgarish yoʻq.
+- Qolgan: nega `scheduled_jobs` claimi prodda saqlanmayotgani (Turso commit) alohida tekshirilishi kerak.
 ## 2026-12-06 — Claude — Mr.Jon Business javoblari kontekst bilan (`claude/project-thread-1t37e3`)
 - **Bajarilgan ish:** @jonairobot Business xabarlari endi `src/services/core/business_reply/` orqali: userbot (faqat owner akkaunti boʻlsa) dan chat tarixi, telefon, umumiy guruhlar va u yerdagi oxirgi gaplar; amoCRM kontakt/bitim/izohlar; `call_analyses` dan qoʻngʻiroq xulosasi va transkript. Qisqa, odamdek uslub prompti, `JIM` (javob kerak emas) va `EGAGA:` (egasi hal qilsin) belgilari.
 - **Rejim:** `MRJON_BUSINESS_MODE=draft` (standart) — qoralama egaga bot orqali boradi, mijoz xabari oʻqilgan deb belgilanmaydi. `live` da ham shikoyat soʻzi, tungi soat, `EGAGA` yoki reply ruxsati yoʻqligida qoralamaga tushadi. Egasi allaqachon javob bergan yoki mijoz yangi xabar yozgan boʻlsa — oʻtkaziladi.

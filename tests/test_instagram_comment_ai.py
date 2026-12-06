@@ -62,6 +62,7 @@ def ig(monkeypatch):
                          (lead_dialog, "_next_poll"), (older_posts, "_settled"), (reel_transcripts, "_retry_at")):
         monkeypatch.setattr(module, name, {})
     monkeypatch.setattr(older_posts, "_cursor", "")
+    monkeypatch.setattr(comment_ai, "_alerted", set())
     webhook_processor._auto_reply_log.clear()
     return out
 
@@ -620,3 +621,34 @@ async def test_lead_ack_unchanged_when_dialog_reads_dm(monkeypatch, ig):
     ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
     await scan(monkeypatch, FakeDB(), "Menga brend nomi kerak")
     assert ig.ack.call_args[0][1] == comment_ai.PUBLIC_ACK
+class LossyDB(FakeDB):
+    """Prod holati: claim yozuvi saqlanmaydi, har siklda yana "yangi" deydi."""
+
+    async def is_job_run(self, job, key):
+        return False
+
+    async def claim_job_run(self, job, key):
+        return True
+
+
+async def test_blocked_dm_alert_sent_once_per_comment(ig, monkeypatch):
+    """2026-12-06: gzyva_ "Brand" izohi uchun 9 ta bir xil xabar ketgan."""
+    db = LossyDB()
+    monkeypatch.setattr(comment_ai, "has_dialog", AsyncMock(return_value=True))
+    campaign = SimpleNamespace(code="SJ-01")
+    monkeypatch.setattr(comment_ai, "plan_reply", lambda c, t: ("DM matni",))
+    comment = {"id": "c9", "text": "Brand", "from": {"id": "846259631289071"},
+               "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")}
+    for _ in range(9):
+        await comment_ai.answer_comment(
+            media_id="m1", caption="", campaign=campaign, comment=comment,
+            commenter_name="gzyva_", token="t", db=db,
+        )
+    assert ig.crm.call_count == 1
+
+
+async def test_alert_skipped_when_db_already_has_claim(ig):
+    db = FakeDB()
+    db.claims.add((comment_ai._ALERT_JOB, "c7"))
+    await comment_ai._alert_once(db, "c7", "Instagram izoh", "ali", "u1", "Brand", "note")
+    ig.crm.assert_not_called()
