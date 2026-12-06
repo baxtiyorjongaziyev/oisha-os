@@ -3673,3 +3673,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
+
+## 2026-12-06 — Claude: tashqi kuzatuv (External Uptime)
+- **Sabab:** Owner arxitektura sharhidan keyin soʻradi. Ichki `oisha-watchdog` servislarni tiklaydi, lekin server butunlay oʻchsa yoki watchdog oʻlsa, hech kim xabar bermaydi.
+- **Bajarilgan ish:** `.github/workflows/external-uptime.yml` (har 10 daqiqa, GitHub-hosted runner): `https://oisha.jonbranding.uz/healthz` + SSH orqali `oisha`, `openclaw-gateway`, `hermes-gateway` holati (faqat oʻqish). `scripts/uptime_probe.py` holatni `actions/cache` da saqlaydi; 2 marta ketma-ket yiqilsa "toʻxtadi", qaytsa "tiklandi" xabarini `BOT_TOKEN` orqali Ownerga (150074828) yuboradi.
+- **Oʻzgargan fayllar:** `.github/workflows/external-uptime.yml`, `scripts/uptime_probe.py`, `tests/test_uptime_probe.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `pytest tests/test_uptime_probe.py` 7/7; `check_uzbek_text.py --staged` toza; bandit 0; ruff (CI qoidalari) toza; YAML parse OK.
+- **Qolgan ish:** merge'dan keyin Actions'da `External Uptime` ni bir marta qoʻlda ishga tushirib, SSH qadami `HETZNER_*` secretlari bilan ulanishini tasdiqlash. Agar `deploy` foydalanuvchisi `systemctl is-active` ni oʻqiy olmasa, servislar "toʻxtadi" deb chiqadi.
