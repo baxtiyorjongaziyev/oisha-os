@@ -1,8 +1,7 @@
-"""Claude Max obunasi orqali matn generatsiyasi (rasmiy `claude -p`).
+"""Claude obuna tokeni (`CLAUDE_CODE_OAUTH_TOKEN`) orqali matn generatsiyasi (`claude -p`).
 
-Faqat ICHKI fon ishlari uchun. Mijozga javob yozadigan oqimlar bu provayderdan
-foydalanmaydi: Anthropic qoidasi obuna orqali boshqa foydalanuvchilar soʻrovini
-oʻtkazishni taqiqlaydi. Shuning uchun u DEFAULT_TEXT_PROVIDERS ga kirmaydi.
+Asosiy LLM provayderi sifatida ishlaydi; vositalar, MCP va sessiya yozuvi oʻchirilgan,
+bola jarayonga faqat toza muhit va stdin orqali prompt beriladi.
 """
 
 from __future__ import annotations
@@ -27,8 +26,25 @@ _lock = asyncio.Lock()
 
 def _token(settings_obj: Any) -> str:
     value = getattr(settings_obj, "CLAUDE_CODE_OAUTH_TOKEN", None)
+    if value is None:
+        return os.getenv("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
     getter = getattr(value, "get_secret_value", None)
     return str((getter() if callable(getter) else value) or "").strip()
+
+
+def _find_claude_bin() -> Optional[str]:
+    found = shutil.which("claude")
+    if found:
+        return found
+    for candidate in (
+        Path.home() / ".local" / "bin" / "claude",
+        Path("/home/deploy/.local/bin/claude"),
+        Path("/home/deploy/.npm-global/bin/claude"),
+        Path("/usr/local/bin/claude"),
+    ):
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
 
 
 def _today() -> str:
@@ -66,16 +82,21 @@ def _limit_reached(settings_obj: Any, day: str) -> bool:
 
 def is_available(settings_obj: Any) -> bool:
     return bool(
-        getattr(settings_obj, "CLAUDE_MAX_ENABLED", False) is True
+        getattr(settings_obj, "CLAUDE_MAX_ENABLED", True) is not False
         and _token(settings_obj)
-        and shutil.which("claude")
+        and _find_claude_bin()
         and not _limit_reached(settings_obj, _today())
     )
 
 
-def _child_env(token: str, home: str) -> dict[str, str]:
+def _child_env(token: str, home: str, claude_bin: str = "") -> dict[str, str]:
     """Toza muhit: botning boshqa sirlari va ANTHROPIC_API_KEY oʻtmaydi (u tokendan ustun)."""
     env = {k: os.environ[k] for k in ("PATH", "LANG", "SYSTEMROOT") if k in os.environ}
+    if claude_bin:
+        bin_dir = str(Path(claude_bin).parent)
+        cur_path = env.get("PATH", "")
+        if bin_dir and bin_dir not in cur_path.split(os.pathsep):
+            env["PATH"] = f"{bin_dir}{os.pathsep}{cur_path}" if cur_path else bin_dir
     env.update(
         HOME=home,
         CLAUDE_CODE_OAUTH_TOKEN=token,
@@ -86,6 +107,7 @@ def _child_env(token: str, home: str) -> dict[str, str]:
 
 
 async def _run(args: list[str], prompt: str, token: str, timeout: float) -> bytes:
+    claude_bin = args[0] if args else ""
     with tempfile.TemporaryDirectory(prefix="claude-max-", ignore_cleanup_errors=True) as home:
         proc = await asyncio.create_subprocess_exec(
             *args,
@@ -93,7 +115,7 @@ async def _run(args: list[str], prompt: str, token: str, timeout: float) -> byte
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
             cwd=home,
-            env=_child_env(token, home),
+            env=_child_env(token, home, claude_bin),
         )
         try:
             stdout, _ = await asyncio.wait_for(proc.communicate(prompt.encode("utf-8")), timeout)
@@ -120,16 +142,21 @@ def _parse(stdout: bytes) -> dict[str, Any]:
 
 
 async def generate(
-    settings_obj: Any, prompt: str, system: Optional[str], max_tokens: int
+    settings_obj: Any,
+    prompt: str,
+    system: Optional[str],
+    max_tokens: int,
+    *,
+    timeout_seconds: Optional[float] = None,
 ) -> dict[str, Any]:
     """Bitta matnli soʻrov. Vositalar, MCP, sozlama va sessiya yozuvi oʻchirilgan."""
     model = str(getattr(settings_obj, "CLAUDE_MAX_MODEL", "") or "sonnet")
-    timeout = float(getattr(settings_obj, "CLAUDE_MAX_TIMEOUT_SECONDS", 180) or 180)
+    timeout = float(timeout_seconds or getattr(settings_obj, "CLAUDE_MAX_TIMEOUT_SECONDS", 180) or 180)
     async with _lock:
         if not _reserve_call(settings_obj):
             raise RuntimeError("claude_max quota: daily limit reached")
         args = [
-            shutil.which("claude") or "claude", "-p",
+            _find_claude_bin() or "claude", "-p",
             "--model", model,
             "--output-format", "json",
             "--tools", "",

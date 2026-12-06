@@ -25,6 +25,8 @@ class SpecialistAgent(BaseAgent):
             for key, label in self.CONTEXT_FIELDS
             if context.get(key)
         ]
+        if context.get("client_context_block"):
+            lines.append(str(context["client_context_block"]))
         return "\n\n[KONTEKST]\n" + "\n".join(lines) if lines else ""
 
     def _build_contents(self, user_id: int, note: str) -> List[Dict[str, Any]]:

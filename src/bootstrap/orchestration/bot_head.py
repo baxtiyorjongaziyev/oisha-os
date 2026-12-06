@@ -147,6 +147,9 @@ async def init_aiogram_bot_head(
     register_existing_contact_signal_callbacks(
         dispatcher, msg_controller=msg_controller, owner_id=access_manager.owner_id
     )
+    from src.services.core.business_reply import register_business_draft_callbacks
+
+    register_business_draft_callbacks(dispatcher)
     from src.handlers.airtable_gap_handler import register_airtable_gap_handlers
 
     register_airtable_gap_handlers(dispatcher, db=db)

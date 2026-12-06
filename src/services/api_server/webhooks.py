@@ -119,6 +119,18 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
         result = await get_widget_router().handle_update(update)
         return {"ok": True, "update_type": update_type, **result}
 
+    cb_query = update.get("callback_query")
+    if isinstance(cb_query, dict) and str(cb_query.get("data") or "").startswith("bizdraft:"):
+        from src.services.core.business_reply import execute_draft_action
+
+        parts = str(cb_query.get("data") or "").split(":", 2)
+        if len(parts) == 3:
+            actor_id = int((cb_query.get("from") or {}).get("id") or 0)
+            client = TelegramBotAPI10Client(token)
+            res = await execute_draft_action(parts[1], parts[2], actor_id, client=client)
+            await client.call("answerCallbackQuery", {"callback_query_id": cb_query.get("id"), "text": res.get("message", "")})
+            return {"ok": True, "handled": True, "update_type": "callback_query", **res}
+
     return {"handled": False, "reason": f"unhandled_update_type:{update_type}"}
 
 

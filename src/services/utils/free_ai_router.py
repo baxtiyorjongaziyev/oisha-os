@@ -66,62 +66,24 @@ def _text(value: Any) -> str:
     return str(value or "").strip()
 
 
-# OpenAI-compatible chat-completion providers offering free / trial tiers
-# (see github.com/cheahjs/free-llm-api-resources). Each entry maps a provider
-# name to its chat-completions endpoint plus the settings attributes that hold
-# the API key and default model. They all speak the OpenAI wire format, so a
-# single helper (`_openai_compatible_text`) serves them.
+# OpenAI-compatible chat-completion providers.
 _OPENAI_COMPATIBLE: dict[str, dict[str, str]] = {
-    "gemini": {
-        "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        "key": "GEMINI_API_KEY",
-        "model": "FREE_AI_GEMINI_MODEL",
-    },
-    "cerebras": {
-        "url": "https://api.cerebras.ai/v1/chat/completions",
-        "key": "CEREBRAS_API_KEY",
-        "model": "CEREBRAS_MODEL",
-    },
-    "sambanova": {
-        "url": "https://api.sambanova.ai/v1/chat/completions",
-        "key": "SAMBANOVA_API_KEY",
-        "model": "SAMBANOVA_MODEL",
-    },
-    "together": {
-        "url": "https://api.together.xyz/v1/chat/completions",
-        "key": "TOGETHERAI_API_KEY",
-        "model": "TOGETHERAI_MODEL",
-    },
-    "openrouter": {
-        "url": "https://openrouter.ai/api/v1/chat/completions",
-        "key": "OPENROUTER_API_KEY",
-        "model": "OPENROUTER_TEXT_MODEL",
-    },
-    "nvidia": {
-        "url": "https://integrate.api.nvidia.com/v1/chat/completions",
-        "key": "NVIDIA_NIM_API_KEY",
-        "model": "NVIDIA_NIM_MODEL",
-    },
-    "mistral": {
-        "url": "https://api.mistral.ai/v1/chat/completions",
-        "key": "MISTRAL_API_KEY",
-        "model": "MISTRAL_MODEL",
-    },
-    "huggingface": {
-        "url": "https://router.huggingface.co/v1/chat/completions",
-        "key": "HUGGINGFACE_API_KEY",
-        "model": "HUGGINGFACE_MODEL",
-    },
+    "gemini": {"url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "key": "GEMINI_API_KEY", "model": "FREE_AI_GEMINI_MODEL"},
+    "cerebras": {"url": "https://api.cerebras.ai/v1/chat/completions", "key": "CEREBRAS_API_KEY", "model": "CEREBRAS_MODEL"},
+    "sambanova": {"url": "https://api.sambanova.ai/v1/chat/completions", "key": "SAMBANOVA_API_KEY", "model": "SAMBANOVA_MODEL"},
+    "together": {"url": "https://api.together.xyz/v1/chat/completions", "key": "TOGETHERAI_API_KEY", "model": "TOGETHERAI_MODEL"},
+    "openrouter": {"url": "https://openrouter.ai/api/v1/chat/completions", "key": "OPENROUTER_API_KEY", "model": "OPENROUTER_TEXT_MODEL"},
+    "nvidia": {"url": "https://integrate.api.nvidia.com/v1/chat/completions", "key": "NVIDIA_NIM_API_KEY", "model": "NVIDIA_NIM_MODEL"},
+    "mistral": {"url": "https://api.mistral.ai/v1/chat/completions", "key": "MISTRAL_API_KEY", "model": "MISTRAL_MODEL"},
+    "huggingface": {"url": "https://router.huggingface.co/v1/chat/completions", "key": "HUGGINGFACE_API_KEY", "model": "HUGGINGFACE_MODEL"},
 }
 
-# Default free-first fallback order: Gemini first (1M TPM), fast hardware next, hosted
-# free tiers next, local Ollama last.
+# Asosiy zanjir: birinchi oʻrinda Claude obuna tokeni (`claude_max`), keyin Gemini va bepul routerlar.
 DEFAULT_TEXT_PROVIDERS: tuple[str, ...] = (
-    "gemini", "groq", "cerebras", "sambanova", "together",
+    "claude_max", "gemini", "groq", "cerebras", "sambanova", "together",
     "openrouter", "nvidia", "mistral", "huggingface", "cloudflare", "ollama",
 )
-# Ichki fon ishlari: avval Claude Max obunasi. Mijozga javobda ISHLATILMAYDI (claude_max.py).
-INTERNAL_TEXT_PROVIDERS: tuple[str, ...] = ("claude_max", *DEFAULT_TEXT_PROVIDERS)
+INTERNAL_TEXT_PROVIDERS: tuple[str, ...] = DEFAULT_TEXT_PROVIDERS
 
 
 def _parse_openai_result(provider: str, model: str, payload: Any) -> ProviderResult:
@@ -209,6 +171,7 @@ class FreeAIProviderRouter:
         temperature: float = 0.3,
         providers: Iterable[str] = DEFAULT_TEXT_PROVIDERS,
         reasoning_effort: Optional[str] = None,
+        timeout_seconds: Optional[float] = None,
     ) -> ProviderResult:
         errors: list[str] = []
         for provider in providers:
@@ -216,7 +179,9 @@ class FreeAIProviderRouter:
                 continue
             try:
                 if provider == "claude_max":
-                    data = await claude_max.generate(self.settings, prompt, system, max_tokens)
+                    data = await claude_max.generate(
+                        self.settings, prompt, system, max_tokens, timeout_seconds=timeout_seconds
+                    )
                     return ProviderResult(provider=provider, **data)
                 if provider == "groq":
                     return await self._groq_text(prompt, system, max_tokens, temperature)
