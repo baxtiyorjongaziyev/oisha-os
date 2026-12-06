@@ -147,12 +147,13 @@ async def generate(
     settings_obj: Any,
     prompt: str,
     system: Optional[str],
-    max_tokens: int,
+    max_tokens,
     *,
     timeout_seconds: Optional[float] = None,
 ) -> dict[str, Any]:
     """Bitta matnli soʻrov. Vositalar, MCP, sozlama va sessiya yozuvi oʻchirilgan."""
     model = str(getattr(settings_obj, "CLAUDE_MAX_MODEL", "") or "sonnet")
+    token_budget = int(max_tokens)
     timeout = float(timeout_seconds or getattr(settings_obj, "CLAUDE_MAX_TIMEOUT_SECONDS", 180) or 180)
     async with _lock:
         if not _reserve_call(settings_obj):
@@ -167,7 +168,7 @@ async def generate(
             "--no-session-persistence",
             # CLI da chiqish chegarasi yoʻq, shuning uchun koʻrsatma sifatida beriladi.
             "--system-prompt",
-            f"{system or _DEFAULT_SYSTEM}\nJavob {max_tokens} tokendan oshmasin.",
+            f"{system or _DEFAULT_SYSTEM}\nJavob {token_budget} tokendan oshmasin.",
         ]
         data = _parse(await _run(args, prompt, _token(settings_obj), timeout))
     usage = data.get("usage") or {}
