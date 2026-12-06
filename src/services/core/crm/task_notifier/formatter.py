@@ -35,7 +35,7 @@ STATUS_MAP = {
     88871062: "KP",
     88871066: "Muzokara",
     88871070: "Avans kutilmoqda",
-    87609534: "Uchrashuv o'tdi",
+    87609534: "Uchrashuv oʻtdi",
     87609538: "KP / Taklif",
     87609542: "Muzokara",
     87609546: "Shartnoma tayyorlanmoqda",
@@ -45,11 +45,11 @@ STATUS_MAP = {
 }
 
 TASK_TYPE_MAP = {
-    1: "📞 Qo'ng'iroq",
+    1: "📞 Qoʻngʻiroq",
     2: "🤝 Uchrashuv",
     3: "✉️ Xat",
     4061818: "⏰ Eslatma",
-    4082430: "💳 To'lov olish",
+    4082430: "💳 Toʻlov olish",
     4266998: "📂 Portfolio Send",
     4267854: "📝 Vazifa",
 }
@@ -58,7 +58,7 @@ TASK_TYPE_MAP = {
 def _format_timestamp(ts: Optional[int | float]) -> str:
     """Format unix timestamp into Tashkent local time string."""
     if not ts:
-        return "Noma'lum"
+        return "Nomaʼlum"
     try:
         dt = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone()
         return dt.strftime("%d.%m.%Y %H:%M")
@@ -73,7 +73,7 @@ def _format_price(price: Any) -> Optional[str]:
         val = int(price)
         if val <= 0:
             return None
-        return f"{val:,}".replace(",", " ") + " so'm"
+        return f"{val:,}".replace(",", " ") + " soʻm"
     except (ValueError, TypeError):
         return str(price)
 
@@ -93,10 +93,10 @@ def _extract_custom_field_value(entity: Dict[str, Any], field_id: int) -> Option
 
 def _alert_title(alert_type: str) -> str:
     if alert_type == "overdue":
-        return "⚠️ <b>Просроченная задача! (Muddati o'tgan)</b>"
+        return "⚠️ <b>Muddati oʻtgan vazifa</b>"
     elif alert_type == "new":
         return "📋 <b>Yangi vazifa biriktirildi</b>"
-    return "🔔 <b>Пора выполнить задачу! (Vazifa vaqti keldi)</b>"
+    return "🔔 <b>Vazifa vaqti keldi</b>"
 
 
 def _resolve_stage(lead_data: Optional[Dict[str, Any]]) -> Optional[str]:
@@ -174,16 +174,16 @@ def _entity_lines(
 def _task_lines(task: Dict[str, Any], responsible_name: Optional[str]) -> List[str]:
     task_type_id = task.get("task_type_id") or task.get("task_type")
     task_type_str = TASK_TYPE_MAP.get(task_type_id, "📝 Vazifa" if task_type_id else None)
-    task_text = (task.get("text") or "").strip() or "Vazifa matni ko'rsatilmagan"
+    task_text = (task.get("text") or "").strip() or "Vazifa matni koʻrsatilmagan"
     safe_task_text = html.escape(task_text)
-    safe_resp_name = html.escape(responsible_name or "Mas'ul xodim")
+    safe_resp_name = html.escape(responsible_name or "Masʼul xodim")
     due_str = _format_timestamp(task.get("complete_till"))
 
     lines = [""]
     if task_type_str:
         lines.append(f"🏷️ <b>Vazifa turi:</b> {task_type_str}")
     lines.append(f"📝 <b>Vazifa:</b> {safe_task_text}")
-    lines.append(f"👤 <b>Mas'ul:</b> {safe_resp_name}")
+    lines.append(f"👤 <b>Masʼul:</b> {safe_resp_name}")
     lines.append(f"⏰ <b>Muddat:</b> {due_str}")
     return lines
 
@@ -193,7 +193,7 @@ def _crm_buttons(entity_type: Any, entity_id: Any, subdomain: str) -> Optional[L
     if entity_id:
         url_path = "leads" if entity_type in ("leads", 2) else "contacts"
         crm_url = f"https://{subdomain}.amocrm.ru/{url_path}/detail/{entity_id}"
-        button_row.append({"text": "🌐 Перейти в amoCRM", "url": crm_url})
+        button_row.append({"text": "🌐 amoCRMda ochish", "url": crm_url})
 
     return [button_row] if button_row else None
 
@@ -221,7 +221,7 @@ def format_task_notification(
     lead_data = lead_or_contact if entity_type in ("leads", 2) else None
     contact_data = contact_details or (lead_or_contact if entity_type in ("contacts", 1) else None)
 
-    lead_name = lead_data.get("name") if lead_data else ("Noma'lum" if entity_type in ("leads", 2) else None)
+    lead_name = lead_data.get("name") if lead_data else ("Nomaʼlum" if entity_type in ("leads", 2) else None)
     contact_name = contact_data.get("name") if contact_data else None
 
     # Resolve phone

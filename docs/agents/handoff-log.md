@@ -3722,3 +3722,25 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `deploy/openclaw/workspace/skills/oisha-crm/SKILL.md`, `deploy/openclaw/workspace/skills/oisha-web/SKILL.md`.
 - Tekshiruv: `grep secret_key deploy/openclaw` faqat ogohlantirish matnini topadi.
 - Qolgan ish: prodda skillar `deploy/openclaw/setup.sh` orqali `~/.openclaw/workspace/oisha/skills/` ga nusxalanadi — merge dan keyin serverda setup.sh qayta ishlatilishi va `openclaw-gateway` restart qilinishi kerak. Kalit avval URL orqali ishlatilgan boʻlsa, nginx loglarida qolgan: `OISHA_API_SECRET` ni almashtirish tavsiya etiladi.
+## 2026-12-04 — Claude Code: Davlatyor aka uchrashuvi (travertin)
+
+- Bajarildi: jamoa chatidagi hisobot brain Memory Intake ga yozildi; keyingi qadam rejasi chatda berildi. Kod oʻzgarmadi.
+- Oʻzgargan fayl: shu log.
+- Tekshiruv: brain_search "Davlatyor"/"Travertin" boʻsh edi; brain_capture muvaffaqiyatli.
+- Qoldi: mahsulotlar roʻyxati, patent obyektlari, budjet va muddat aniqlanmagan; commit qilinmadi; mijozga xabar yuborilmadi.
+
+## 2026-12-04 — Claude Code: sotuv guruhida bot shovqini oʻlchovi
+
+- Bajarildi: sotuv guruhi (-1003854308552) tarixidan 150 xabar (02.12 01:00 – 03.12 05:01 UTC, ~28 soat) tahlil qilindi. Kod oʻzgarmadi.
+- Natija: 134/150 xabar Oisha AI dan. 69 tasi AmoCRM vazifa eslatmasi (topic 443; 51 tasi Oisha oʻzi yaratgan "Oisha-OS Keyingi Qadam" vazifasi, hammasida masʼul "Sotuv boʻlimi", 5 tasi yopilgan bitimda), 38 tasi topic 1020 (19 "masʼul belgilanmagan" + 19 qoʻngʻiroq tahlili/ogohlantirish), 9 tasi "Sotuv nazorati" (topic 115).
+- Oʻzgargan fayl: shu log.
+- Tekshiruv: Telegram MCP list_messages, lokal Python hisob. Namuna 150 ta bilan cheklangan, 03–04.12 kirmagan.
+- Qoldi: shovqinni kamaytirish oʻzgarishlari (task_notifier, audit_actions) egasi tasdigʻini kutmoqda.
+
+## 2026-12-06 — Claude Code: AmoCRM vazifa eslatmalari kunlik roʻyxatga yigʻildi
+
+- Bajarildi: `AMOCRM_TASK_ALERT_MODE` (default `digest`, `instant` = eski holat). Kuniga bitta xabar (dush–shan 10:00–18:00, topic 443): "Muddati oʻtgan" + "Bugun", yopilgan (142/143) va mijoz-emas bitimlar tashlanadi. Alohida due/overdue xabarlar (polling va webhook) digest rejimida oʻchiq. Ruscha sarlavhalar oʻzbekchaga oʻtdi.
+- Review tuzatishlari: kun yuborishdan OLDIN belgilanadi (restart/cancel takror bermaydi), kuniga max 2 urinish, DB oʻqish xatosida tsikl oʻtkaziladi, mijoz-emas tekshiruvi izohlar soʻrovisiz (amoCRM yuklamasi), kompaniya havolasi, string id.
+- Oʻzgargan fayllar: `src/services/core/crm/task_notifier/{digest.py,notifier.py,formatter.py}`, `tests/test_amocrm_task_digest.py`, `tests/test_amocrm_task_notifier.py`, `tests/fixtures/snapshots/task_notifications.json`.
+- Tekshiruv: notifier/formatter/digest + bogʻliq testlar 42 passed; toʻliq suite 549 passed, 1 failed (`test_auto_merge_reconcile.py`, bu branch tegmagan); bandit rc=0; check_uzbek_text toza.
+- Qoldi: `filter[id][]` batch soʻrovi jonli amoCRMda sinalmagan (ishlamasa bitta-bitta 4 parallel soʻrovga tushadi); instant rejimdagi yoʻq `is_non_client_lead` importi (eski xato) tuzatilmadi; ikki alohida jarayon bir kunda ikki marta yuborishi mumkin (atomik emas, prodda bitta loop).
