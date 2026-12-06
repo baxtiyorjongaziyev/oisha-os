@@ -165,6 +165,20 @@ async def on_location(db, telegram_id: int, latitude: float, longitude: float,
     return None
 
 
+async def location_status(db, telegram_id: int, latitude: float, longitude: float,
+                          accuracy_m: Optional[float]) -> str:
+    """Belgi qoʻyilmagan lokatsiya sababi: not_linked, no_office, outside, unsure yoki inside."""
+    if await _actor_for_telegram(db, telegram_id) is None:
+        return "not_linked"
+    row = await repo.active_geofence(db)
+    if row is None:
+        return "no_office"
+    fence = gf.Geofence(float(row["latitude"]), float(row["longitude"]),
+                        int(row["radius_m"]), int(row["max_accuracy_m"]))
+    inside = classify(fence, latitude, longitude, accuracy_m or DEFAULT_ACCURACY_M)
+    return {None: "unsure", False: "outside"}.get(inside, "inside")
+
+
 # ---- Wi-Fi avtomatika: shaxsiy kalit ----
 async def create_token(db, *, actor: str, employee_id: int, ip: str | None = None) -> str:
     await init_tables(db)

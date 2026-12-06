@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 import aiosqlite
 import pytest
 
+from src.services.core.instagram.lead_dialog import COMMENT_PHONE_ASK
+
 from src.services.core import instagram_agent
 from src.services.core.instagram import backfill, reel_campaigns, webhook_processor
 
@@ -78,7 +80,8 @@ async def test_backfill_sends_dm_then_ack_once(monkeypatch, meta, text):
     await scan(monkeypatch, text, db=db)
     assert meta.calls == ["dm", "ack"]
     meta.dm.assert_called_once_with("c1", SJ01.dm_text, "test-token")
-    meta.ack.assert_called_once_with("c1", SJ01.public_ack, "test-token")
+    # Direct javobini oʻqib boʻlmaydi: raqam ochiq izohda soʻraladi
+    meta.ack.assert_called_once_with("c1", f"{SJ01.public_ack} {COMMENT_PHONE_ASK}", "test-token")
 
     await scan(monkeypatch, text, db=db)
     assert meta.calls == ["dm", "ack"]

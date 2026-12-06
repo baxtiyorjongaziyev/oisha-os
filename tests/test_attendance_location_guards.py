@@ -90,3 +90,27 @@ async def test_keldim_sends_request_location_button():
     await h.handle_keldim(msg)
     button = sent[0]["reply_markup"].keyboard[0][0]
     assert button.request_location is True
+
+
+@pytest.mark.asyncio
+async def test_outside_office_gets_clear_reason(monkeypatch):
+    from src.services.core.attendance import auto_presence, face_verify
+
+    async def none(*a, **k):
+        return None
+
+    async def outside(*a, **k):
+        return "outside"
+
+    monkeypatch.setattr(face_verify, "required", lambda: False)
+    monkeypatch.setattr(auto_presence, "on_location", none)
+    monkeypatch.setattr(auto_presence, "location_status", outside)
+    answers = []
+
+    async def answer(text, **kw):
+        answers.append(text)
+
+    msg = _msg(chat=SimpleNamespace(type="private"), from_user=SimpleNamespace(id=1),
+               location=_loc(live_period=None), answer=answer, date=datetime.now(timezone.utc))
+    await h.handle_location(msg, edited=False)
+    assert answers and "tashqaridasiz" in answers[0]
