@@ -3764,3 +3764,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Oʻzgargan fayllar: `src/services/core/business_reply/handler.py`, `tests/test_business_reply.py`, `.env.example`.
 - Tekshiruv: `tests/test_business_reply.py` + dispatch 62 passed; check_uzbek_text toza; bandit toza.
 - Qoldi: prod `ANTHROPIC_API_KEY` yaroqsiz (401) — egasi yangilashi kerak; Gemini kvotasi tez-tez 429. `live` ga qaytarish faqat egasi qarori bilan.
+
+## 2026-12-06 — Claude: WhatsApp koʻprigi review tuzatishlari (#1313)
+- #1311 review izohlari (15 ta) tuzatildi: webhook inline + retry status, 1 MB cheklov, per-message lock, outbound privacy, audio/uzun caption alohida xabar, phone_number_id filtri, WA-only amoJo client.
+- Fayllar: `src/services/core/crm/wa_amo_bridge/{bridge,cloud_api}.py`, `src/api/routes/{whatsapp_routes,amocrm_chats}.py`, `tests/test_wa_amo_bridge.py`.
+- Tekshiruv: pytest 87 passed (wa + tg bridge + protected routes), bandit toza, uzbek guard toza.
+- Qolgan: Meta failed-status kuzatuvi (wamid -> amo id); egasi WhatsApp raqamini Meta'da ulashi, Hetzner env, webhook obunasi.
