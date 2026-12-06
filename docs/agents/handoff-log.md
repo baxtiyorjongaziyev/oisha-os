@@ -3646,3 +3646,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Bajarilgan ish:** Instagram yoʻlidan quiet-hours olib tashlandi: webhook (ochiq javob va «BRAND» DM) hamda backfill skaneri. Boshqa schedulerlar (Telegram, CRM, ROP) 23:00–07:00 da jim qoladi.
 - **Fayllar:** `src/services/core/instagram/webhook_processor.py`, `src/schedulers/instagram_comment_backfill_scheduler.py`, testlar.
 - **Saqlangan himoya:** sezgir matn filtri, `is_safe_public_reply`, `allow_auto_reply` limiti.
+
+## 2026-12-06 / Claude
+- Business chat: boshqa botdan (amoBot) kelgan xabarga javob berilmaydi (sender_is_bot) — cheksiz aylanish tuzatildi.
+- Fayllar: src/services/api_server/userbot.py, tests/test_telegram_business_dispatch.py
+- Dalil: test_telegram_business_dispatch.py 13 passed
+- Qolgan: deploy
+

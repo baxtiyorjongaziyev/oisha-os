@@ -41,6 +41,17 @@ def test_business_loop_filter_skips_messages_sent_by_business_bot():
     assert reason == "sender_business_bot"
 
 
+def test_business_loop_filter_skips_messages_from_other_bots():
+    reason = api_server._business_message_skip_reason(
+        {
+            "business_connection_id": "biz-1",
+            "from": {"id": 555, "is_bot": True, "username": "amobot"},
+        }
+    )
+
+    assert reason == "sender_is_bot"
+
+
 def test_business_loop_filter_skips_owner_authored_messages(monkeypatch):
     monkeypatch.setitem(
         api_server.api_state.business_connections,

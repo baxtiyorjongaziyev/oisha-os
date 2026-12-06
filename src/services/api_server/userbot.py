@@ -191,6 +191,9 @@ def _business_message_skip_reason(message: Dict[str, Any]) -> str:
         return ""
     if message.get("sender_business_bot"):
         return "sender_business_bot"
+    # Boshqa bot (masalan amoBot) bilan cheksiz javob aylanishini oldini olish.
+    if (message.get("from") or {}).get("is_bot"):
+        return "sender_is_bot"
     try:
         sender_id = int((message.get("from") or {}).get("id") or 0)
     except (TypeError, ValueError):
