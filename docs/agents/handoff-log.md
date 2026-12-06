@@ -3645,3 +3645,29 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/attendance/auto_presence.py`, `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_auto.py`, `tests/test_attendance_location_guards.py`.
 - **Tekshiruv dalili:** `pytest tests/test_attendance_auto.py tests/test_attendance_location_guards.py tests/test_ready_leads.py` (38 passed), `bandit -ll` toza, `check_uzbek_text.py` yangi qatorlarda xato yoʻq.
 - **Qolgan ish/bloker:** prodda `MOIZVONKI_EMAIL`/`MOIZVONKI_API_KEY` borligi va sotuvchilar `/ulanish` qilgani tekshirilmagan (serverga kirish yoʻq). Sotuvchi yoʻriqnomasi: loyiha fayllarida `tayyor-lid/sotuvchilar-yoriqnoma.md`.
+
+## 2026-12-06 — Claude — Instagram 24/7 (`feat/ig-24-7`)
+- **Qaror (egasi, 2026-12-06):** Instagram izohlariga 24/7 javob.
+- **Bajarilgan ish:** Instagram yoʻlidan quiet-hours olib tashlandi: webhook (ochiq javob va «BRAND» DM) hamda backfill skaneri. Boshqa schedulerlar (Telegram, CRM, ROP) 23:00–07:00 da jim qoladi.
+- **Fayllar:** `src/services/core/instagram/webhook_processor.py`, `src/schedulers/instagram_comment_backfill_scheduler.py`, testlar.
+- **Saqlangan himoya:** sezgir matn filtri, `is_safe_public_reply`, `allow_auto_reply` limiti.
+
+## 2026-12-06 / Claude
+- Business chat: boshqa botdan (amoBot) kelgan xabarga javob berilmaydi (sender_is_bot) — cheksiz aylanish tuzatildi.
+- Fayllar: src/services/api_server/userbot.py, tests/test_telegram_business_dispatch.py
+- Dalil: test_telegram_business_dispatch.py 13 passed
+- Qolgan: deploy
+
+## 2026-12-06 — Claude — IG backfill bazasiz ishlardi (`fix/ig-backfill-db`)
+- **Muammo:** jonli sinovda 11 ta «Brand» izohi (bitta haqiqiy lid bilan) javobsiz qoldi. `bot_runtime` da `db` yoʻq, backfill `db=None` bilan ishlardi va `answer_comment` har izohni darhol "held" qilardi; log ham yozilmasdi.
+- **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
+- **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
+
+## 2026-12-06 — Claude — Mr.Jon Business javoblari kontekst bilan (`claude/project-thread-1t37e3`)
+- **Bajarilgan ish:** @jonairobot Business xabarlari endi `src/services/core/business_reply/` orqali: userbot (faqat owner akkaunti boʻlsa) dan chat tarixi, telefon, umumiy guruhlar va u yerdagi oxirgi gaplar; amoCRM kontakt/bitim/izohlar; `call_analyses` dan qoʻngʻiroq xulosasi va transkript. Qisqa, odamdek uslub prompti, `JIM` (javob kerak emas) va `EGAGA:` (egasi hal qilsin) belgilari.
+- **Rejim:** `MRJON_BUSINESS_MODE=draft` (standart) — qoralama egaga bot orqali boradi, mijoz xabari oʻqilgan deb belgilanmaydi. `live` da ham shikoyat soʻzi, tungi soat, `EGAGA` yoki reply ruxsati yoʻqligida qoralamaga tushadi. Egasi allaqachon javob bergan yoki mijoz yangi xabar yozgan boʻlsa — oʻtkaziladi.
+- **Model:** `MRJON_REPLY_PROVIDERS` (standart `anthropic,gemini,groq,...`). `claude_max` (obuna) ataylab chiqarib tashlangan — Anthropic qoidasi. Hammasi yiqilsa mijozga hech narsa ketmaydi, egasiga ogohlantirish.
+- **Bridge:** `telegram_business` kanalida xato matnlari ("texnik muammo", "Javob tayyorlanmadi") boʻsh qaytadi.
+- **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
+- **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
+- **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.

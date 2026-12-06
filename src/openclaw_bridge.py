@@ -43,6 +43,11 @@ _MRJON_INTENT_REMAP: Dict[str, str] = {
     "anniversary": "sales",
 }
 
+# Egasining shaxsiy akkaunti nomidan yuboriladigan kanallar
+_SILENT_CHANNELS = frozenset({"telegram_business"})
+# BaseAgent model yiqilganda qaytaradigan "javob" — mijozga yuborilmaydi
+_EMPTY_MARKERS = frozenset({"Javob boʻsh qaytdi."})
+
 _agent_manager = None
 _orchestrator = None
 _mrjon_soul_mtime: Optional[float] = None
@@ -256,6 +261,8 @@ async def handle_openclaw_message(
     if metadata is None:
         metadata = {}
     resolved_persona = "oisha" if persona == "oisha" else "mrjon"
+    # Egasi nomidan yoziladigan kanallarda xato matni mijozga ketmasin: boʻsh qaytadi.
+    silent = channel in _SILENT_CHANNELS
     user_id = _get_numeric_user_id(sender_id, channel)
     context = _build_context(channel, sender, {**metadata, "session": session}, persona=resolved_persona)
 
@@ -273,7 +280,9 @@ async def handle_openclaw_message(
         if resolved_persona == "mrjon":
             intent = _MRJON_INTENT_REMAP.get(intent, intent)
         reply = await orchestrator.get_agent_response(agent_id=intent, user_id=user_id, message=text, context=context)
-        return reply or "Javob tayyorlanmadi. Qayta urinib koʻring."
+        if reply and reply.strip().replace("\u0027", "\u02bb") not in _EMPTY_MARKERS:
+            return reply
+        return "" if silent else "Javob tayyorlanmadi. Qayta urinib koʻring."
     except Exception as exc:
         logger.exception("[OpenClawBridge] Xato: %s", exc)
-        return "Kechirasiz, hozir texnik muammo yuz berdi. Biroz kutib qayta yozing yoki Telegram orqali bogʻlaning."
+        return "" if silent else "Kechirasiz, hozir texnik muammo yuz berdi. Biroz kutib qayta yozing yoki Telegram orqali bogʻlaning."

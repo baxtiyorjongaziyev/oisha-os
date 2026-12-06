@@ -191,6 +191,14 @@ def _business_message_skip_reason(message: Dict[str, Any]) -> str:
         return ""
     if message.get("sender_business_bot"):
         return "sender_business_bot"
+    # Boshqa bot (masalan amoBot) bilan cheksiz javob aylanishini oldini olish.
+    # TELEGRAM_BOT_TO_BOT_ENABLED boʻlsa, rate limit bilan cheklangan almashuvga ruxsat.
+    sender = message.get("from") or {}
+    if sender.get("is_bot"):
+        chat_id = (message.get("chat") or {}).get("id", 0)
+        bot_reason = _bot2bot_skip_reason(sender, chat_id)
+        if bot_reason:
+            return f"sender_is_bot:{bot_reason}"
     try:
         sender_id = int((message.get("from") or {}).get("id") or 0)
     except (TypeError, ValueError):
@@ -200,10 +208,11 @@ def _business_message_skip_reason(message: Dict[str, Any]) -> str:
     owner_ids = {int(getattr(settings, "OWNER_ID", 0) or 0)}
     connection_id = str(message.get("business_connection_id") or "")
     connection = api_state.business_connections.get(connection_id) or {}
-    try:
-        owner_ids.add(int(connection.get("user_id") or 0))
-    except (TypeError, ValueError):
-        pass
+    for raw in (connection.get("user_id"), (connection.get("user") or {}).get("id"), connection.get("user_chat_id")):
+        try:
+            owner_ids.add(int(raw or 0))
+        except (TypeError, ValueError):
+            pass
     if sender_id in owner_ids:
         return "business_owner"
     message_date = message.get("date")

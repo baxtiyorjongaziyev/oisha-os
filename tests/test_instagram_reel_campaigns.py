@@ -155,18 +155,16 @@ async def test_dry_run_sends_nothing(monkeypatch, meta):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("quiet,expected", [(False, ["dm", "ack"]), (True, [])])
-async def test_webhook_shares_state_and_respects_quiet_hours(monkeypatch, meta, quiet, expected):
+async def test_webhook_answers_24_7_and_shares_state(monkeypatch, meta):
     resp = MagicMock(status_code=200)
     resp.json.return_value = {"permalink": REEL}
     monkeypatch.setattr(reel_campaigns.requests, "get", lambda *a, **k: resp)
-    monkeypatch.setattr(webhook_processor, "is_quiet_hours", lambda *_: quiet)
     monkeypatch.setattr(webhook_processor, "_get_meta_credentials", lambda: ("test-token", "own"))
     db = FakeDB()
     value = {"id": "c1", "text": "BRAND", "from": {"id": "u1", "username": "ali"}, "media": {"id": "m"}}
     payload = {"entry": [{"id": "own", "changes": [{"field": "comments", "value": value}]}]}
     await webhook_processor.process_instagram_webhook(payload, db)
-    assert meta.calls == expected
+    assert meta.calls == ["dm", "ack"]
     await scan(monkeypatch, "BRAND", db=db)
     assert meta.calls == ["dm", "ack"]
 
@@ -354,3 +352,12 @@ async def test_webhook_question_gets_facts(monkeypatch, meta):
     assert await webhook_processor._post_context("m", "test-token") == f"{SJ01.facts}\n\nMatn"
     resp.json.return_value = {"permalink": OTHER}
     assert await webhook_processor._post_context("m2", "test-token") == "Matn"
+
+
+@pytest.mark.asyncio
+async def test_backfill_without_db_uses_api_state_db(monkeypatch, meta):
+    from src.api.routes.state import api_state
+    db = FakeDB()
+    monkeypatch.setattr(api_state, "db_instance", db, raising=False)
+    await scan(monkeypatch, "BRAND", db=None)
+    assert meta.calls == ["dm", "ack"]
