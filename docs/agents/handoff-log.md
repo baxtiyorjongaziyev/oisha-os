@@ -3752,6 +3752,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: notifier/formatter/digest + bogʻliq testlar 42 passed; toʻliq suite 549 passed, 1 failed (`test_auto_merge_reconcile.py`, bu branch tegmagan); bandit rc=0; check_uzbek_text toza.
 - Qoldi: `filter[id][]` batch soʻrovi jonli amoCRMda sinalmagan (ishlamasa bitta-bitta 4 parallel soʻrovga tushadi); instant rejimdagi yoʻq `is_non_client_lead` importi (eski xato) tuzatilmadi; ikki alohida jarayon bir kunda ikki marta yuborishi mumkin (atomik emas, prodda bitta loop).
 
+## 2026-12-06 — Claude: WhatsApp Cloud API -> amoCRM koʻprigi
+- Bajarildi: Telegram koʻprigi ishlatadigan amoJo kanali orqali WhatsApp chatlari amoCRMga tushadi (`wa:<raqam>` conversation id), menejer javobi rasmiy Cloud API bilan qaytadi. Webhook: `/api/whatsapp/webhook` (verify token + X-Hub-Signature-256).
+- Oʻzgargan fayllar: `src/services/core/crm/wa_amo_bridge/{cloud_api,bridge}.py`, `src/api/routes/whatsapp_routes.py`, `src/services/core/crm/tg_amo_bridge/outbound.py`, `src/services/api_server/core.py`, `src/api/security.py`, `.env.example`, `tests/test_wa_amo_bridge.py`.
+- Tekshiruv: yangi va bogʻliq testlar 90 passed; bandit toza; check_uzbek_text toza. Toʻliq suiteda 6 ta Windows-ga xos eski xato (bu branch tegmagan).
+- Qoldi: Meta portfolioda WhatsApp akkaunti hali yoʻq. Egasi raqamni ulab, SMS kodini kiritishi kerak; keyin prod `.env` ga `WA_AMO_BRIDGE_ENABLED=1`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` (system user tokeni) qoʻyiladi, Meta appda webhook `https://oisha.jonbranding.uz/api/whatsapp/webhook` ga `messages` obunasi bilan ulanadi. Kiruvchi media hozircha matnli belgi (`[rasm]`) boʻlib tushadi.
 ## 2026-12-06 — Claude Code: Business avto-javob mijozga bemaʼni gap yozgani (Behzod, ÖZBOĞ)
 
 - Sabab: prod `.env` da `MRJON_BUSINESS_MODE=live`; Claude kaliti `401 Unauthorized`, Gemini `429`, shuning uchun zaxiradagi groq yozgan va `live` uni tekshiruvsiz yuborgan (21:03–21:10 Toshkent, chat 173013106, 7 ta xabar). Amina va Mr.Jon gateway aybsiz.
@@ -3759,6 +3764,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Oʻzgargan fayllar: `src/services/core/business_reply/handler.py`, `tests/test_business_reply.py`, `.env.example`.
 - Tekshiruv: `tests/test_business_reply.py` + dispatch 62 passed; check_uzbek_text toza; bandit toza.
 - Qoldi: prod `ANTHROPIC_API_KEY` yaroqsiz (401) — egasi yangilashi kerak; Gemini kvotasi tez-tez 429. `live` ga qaytarish faqat egasi qarori bilan.
+
+## 2026-12-06 — Claude: WhatsApp koʻprigi review tuzatishlari (#1313)
+- #1311 review izohlari (15 ta) tuzatildi: webhook inline + retry status, 1 MB cheklov, per-message lock, outbound privacy, audio/uzun caption alohida xabar, phone_number_id filtri, WA-only amoJo client.
+- Fayllar: `src/services/core/crm/wa_amo_bridge/{bridge,cloud_api}.py`, `src/api/routes/{whatsapp_routes,amocrm_chats}.py`, `tests/test_wa_amo_bridge.py`.
+- Tekshiruv: pytest 87 passed (wa + tg bridge + protected routes), bandit toza, uzbek guard toza.
+- Qolgan: Meta failed-status kuzatuvi (wamid -> amo id); egasi WhatsApp raqamini Meta'da ulashi, Hetzner env, webhook obunasi.
 
 ## 2026-12-06 — Antigravity — Claude obuna tokeni asosiy LLM + amoCRM zapis transkripsiyasi + guruh va qoralama tugmasi (`feat/client-reply-call-transcripts-claude-oauth`, PR #1295)
 - **Qaror (egasi, 2026-12-06):** mijozga javob berishda LLM sifatida birinchi oʻrinda GitHub Actions dagi `CLAUDE_CODE_OAUTH_TOKEN` (`claude_max`) ishlatilsin; javobdan oldin chat tarixi, telefon raqami, umumiy guruhlardagi oxirgi gaplar hamda amoCRM qoʻngʻiroq zapislari eshitib/transkripsiya qilib olinsin va AIga oʻxshamaydigan qisqa, farosatli insoniy uslubda yozilsin.

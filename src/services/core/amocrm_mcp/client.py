@@ -60,11 +60,15 @@ class RateLimiter:
 
     async def wait(self) -> None:
         async with self._lock:
-            now = self._clock()
-            start = max(now, self._next_at, self._cooldown_until)
-            if start > now:
+            # Re-check after each sleep: a 429 seen by another caller may have
+            # pushed the cooldown further while we were waiting.
+            while True:
+                now = self._clock()
+                start = max(now, self._next_at, self._cooldown_until)
+                if start <= now:
+                    break
                 await self._sleep(start - now)
-            self._next_at = max(start, self._clock()) + self.min_interval
+            self._next_at = self._clock() + self.min_interval
 
 
 def _retry_after(response: Any, default: float) -> float:
@@ -98,9 +102,16 @@ class ReadOnlyAmoClient:
         attempt = 0
         while True:
             await self.limiter.wait()
-            response = await self._amo._request_with_auth(
-                self._get, url, params=params, timeout=30
-            )
+            try:
+                response = await self._amo._request_with_auth(
+                    self._get, url, params=params, timeout=30
+                )
+            except requests.RequestException as exc:
+                if attempt < self._max_retries:
+                    self.limiter.cooldown(1.0 * (2 ** attempt))
+                    attempt += 1
+                    continue
+                raise AmoReadError(f"amoCRM unreachable ({type(exc).__name__})") from exc
             status = response.status_code
             if status == 200:
                 return response.json()
