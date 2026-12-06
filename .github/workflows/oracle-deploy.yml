@@ -496,7 +496,7 @@ jobs:
             sudo systemctl enable --now oisha-calls-report.timer || echo "calls report timer enable skipped"
             sudo systemctl enable --now oisha-sales-hourly.timer || echo "sales hourly timer enable skipped"
             # Read-only amoCRM MCP (Claude connector). Faqat AMOCRM_MCP_TOKEN
-            # .env da bo'lsa yoqiladi; qiymat o'qilmaydi va chiqarilmaydi.
+            # .env da boʻlsa yoqiladi; qiymat oʻqilmaydi va chiqarilmaydi.
             if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ] && grep -q '^AMOCRM_MCP_TOKEN=.\{32,\}' .env 2>/dev/null; then
               sudo install -m 0644 deploy/systemd/oisha-amocrm-mcp.service /etc/systemd/system/
               sudo systemctl daemon-reload
@@ -504,20 +504,23 @@ jobs:
               sudo systemctl restart oisha-amocrm-mcp.service || echo "amocrm mcp restart failed"
               sudo install -m 0644 deploy/nginx-amocrm-mcp.conf /etc/nginx/snippets/oisha-amocrm-mcp.conf
               NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
+              [ -f "$NGX_SITE" ] || NGX_SITE=/etc/nginx/sites-enabled/oisha
+              NGX_BAK="$(mktemp /tmp/oisha-nginx.XXXXXX)"
+              sudo cp "$NGX_SITE" "$NGX_BAK" 2>/dev/null || true
               if [ -f "$NGX_SITE" ] && ! sudo grep -q 'oisha-amocrm-mcp.conf' "$NGX_SITE"; then
-                sudo cp "$NGX_SITE" /tmp/oisha.conf.bak
                 sudo sed -i '0,/include \/etc\/nginx\/snippets\/oisha-gemini-telegram.conf;/s//&\n    include \/etc\/nginx\/snippets\/oisha-amocrm-mcp.conf;/' "$NGX_SITE"
               fi
               if sudo nginx -t; then
                 sudo systemctl reload nginx
               else
                 echo "nginx -t failed, restoring site config"
-                [ -f /tmp/oisha.conf.bak ] && sudo cp /tmp/oisha.conf.bak "$NGX_SITE"
+                [ -s "$NGX_BAK" ] && sudo cp "$NGX_BAK" "$NGX_SITE"
               fi
+              rm -f "$NGX_BAK"
               sleep 3
               curl -fsS http://127.0.0.1:8799/healthz && echo " amocrm mcp healthy" || echo "amocrm mcp healthz failed"
             else
-              echo "AMOCRM_MCP_TOKEN yo'q — amoCRM MCP o'tkazib yuborildi"
+              echo "AMOCRM_MCP_TOKEN yoʻq — amoCRM MCP oʻtkazib yuborildi"
             fi
             # Self-healing watchdog: repo'dan boshqariladi va deploy qilingan
             # kodni ishlatadi.

@@ -91,6 +91,13 @@ class AmoCRMReadService:
                                ("order[updated_at]", "desc")]
         if query.strip():
             params.append(("query", query.strip()))
+        if status_id and not pipeline_id:
+            # amoCRM status filter needs its pipeline; resolve it from the cache.
+            pipes = await self.pipelines()
+            owners = [pid for pid, p in pipes.items() if int(status_id) in p["statuses"]]
+            if not owners:
+                raise AmoReadError("unknown status_id")
+            pipeline_id = owners[0]
         if status_id and pipeline_id:
             params += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
                        ("filter[statuses][0][status_id]", int(status_id))]
@@ -115,6 +122,15 @@ class AmoCRMReadService:
         out = []
         for c in data.get("_embedded", {}).get("contacts", []):
             fields = _custom_fields(c)
+            # amoCRM query is full-text; keep only contacts whose phone really ends with the tail.
+            phone_values = []
+            for f in c.get("custom_fields_values") or []:
+                if f.get("field_code") == "PHONE":
+                    phone_values += [str(v.get("value") or "") for v in f.get("values") or []]
+            if phone_values and not any(
+                "".join(ch for ch in p if ch.isdigit()).endswith(tail) for p in phone_values
+            ):
+                continue
             out.append({
                 "id": c.get("id"),
                 "name": c.get("name"),

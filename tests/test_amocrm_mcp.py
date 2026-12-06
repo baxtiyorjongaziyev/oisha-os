@@ -194,3 +194,54 @@ def test_mcp_exposes_only_read_tools():
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert names == {"list_pipelines", "search_leads", "get_lead", "find_contact_by_phone",
                      "get_lead_notes", "get_lead_tasks"}
+
+
+def test_network_error_is_retried():
+    import requests
+
+    class Flaky(FakeAmo):
+        async def _request_with_auth(self, fn, url, **kwargs):
+            self.calls.append(url)
+            if len(self.calls) == 1:
+                raise requests.ConnectionError("boom")
+            return FakeResponse(200, {"ok": 1})
+
+    amo = Flaky([])
+    client = ReadOnlyAmoClient(amo, http_get=object(), limiter=NoWaitLimiter())
+    assert asyncio.run(client.get("/api/v4/leads")) == {"ok": 1}
+    assert len(amo.calls) == 2
+
+
+def test_status_without_pipeline_resolves_pipeline():
+    pipelines = {"_embedded": {"pipelines": [{"id": 7, "name": "Sotuv", "_embedded": {
+        "statuses": [{"id": 70, "name": "Yangi"}]}}]}}
+    client, amo, _ = _client([FakeResponse(200, pipelines), FakeResponse(200, {})])
+    asyncio.run(AmoCRMReadService(client).search_leads(status_id=70))
+    params = amo.calls[1][2]["params"]
+    assert ("filter[statuses][0][pipeline_id]", 7) in params
+    assert ("filter[statuses][0][status_id]", 70) in params
+
+
+def test_phone_lookup_drops_non_matching_contacts():
+    def contact(cid, phone):
+        return {"id": cid, "custom_fields_values": [
+            {"field_code": "PHONE", "values": [{"value": phone}]}]}
+    payload = {"_embedded": {"contacts": [contact(1, "+998901234567"), contact(2, "+998711112233")]}}
+    client, _, _ = _client([FakeResponse(200, payload)])
+    out = asyncio.run(AmoCRMReadService(client).find_contact_by_phone("901234567"))
+    assert [c["id"] for c in out] == [1]
+
+
+def test_rate_limiter_rechecks_cooldown_after_sleep():
+    clock = [0.0]
+    lim = None
+
+    async def fake_sleep(s):
+        clock[0] += s
+        if clock[0] < 1.5:
+            lim.cooldown(2.0)  # another caller hit 429 while we slept
+
+    lim = RateLimiter(0.0, clock=lambda: clock[0], sleep=fake_sleep)
+    lim.cooldown(1.0)
+    asyncio.run(lim.wait())
+    assert clock[0] >= 3.0
