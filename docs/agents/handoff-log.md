@@ -3703,3 +3703,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `.github/workflows/external-uptime.yml`, `scripts/uptime_probe.py`, `tests/test_uptime_probe.py`, `docs/agents/handoff-log.md`.
 - **Tekshiruv:** `pytest tests/test_uptime_probe.py` 7/7; `check_uzbek_text.py --staged` toza; bandit 0; ruff (CI qoidalari) toza; YAML parse OK.
 - **Qolgan ish:** merge'dan keyin Actions'da `External Uptime` ni bir marta qoʻlda ishga tushirib, SSH qadami `HETZNER_*` secretlari bilan ulanishini tasdiqlash. Agar `deploy` foydalanuvchisi `systemctl is-active` ni oʻqiy olmasa, servislar "toʻxtadi" deb chiqadi.
+
+## 2026-12-06 — Claude — Davomat yoʻriqnomasi soddalashdi (`fix/attendance-simple-keldim`)
+- **Sabab:** egasi «Siz allaqachon ulangansiz» javobida jonli lokatsiyani kun boʻyi yoqib qoʻyish talabini chalkash va noqulay deb topdi (telefon zaryadi). Lid olish uchun bir martalik `/keldim` yetarli (`ready_leads.in_office`).
+- **Bajarilgan ish:** `bot_flow.LIVE_HOWTO` matni `/keldim` + «📍 Keldim» tugmasiga oʻzgardi (ulanish tasdigʻi va «allaqachon ulangansiz» javobida ishlatiladi). Jonli lokatsiya ixtiyoriy deb qoldirildi (yoqilsa ketish avtomatik belgilanadi).
+- **Fayllar:** `src/services/core/attendance/bot_flow.py`.
+- **Tekshiruv:** `pytest -k "attendance or ulanish or link"` 207 passed; bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** botning ~1 daqiqalik javob kechikishi (13:19 soʻrov, 13:20 javob) server logida tekshirilmagan.
