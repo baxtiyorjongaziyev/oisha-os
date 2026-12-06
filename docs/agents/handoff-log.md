@@ -3711,6 +3711,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** `pytest -k "attendance or ulanish or link"` 207 passed; bandit va oʻzbekcha matn guardi toza.
 - **Qolgan ish:** botning ~1 daqiqalik javob kechikishi (13:19 soʻrov, 13:20 javob) server logida tekshirilmagan.
 
+## 2026-12-06 — Claude — Davomat lokatsiyasi: sabab har doim aytiladi (`fix/attendance-location-feedback`)
+- **Sabab:** egasining Samsung telefonida (Phone Link orqali jonli sinov, 14:14–14:16) «📍 Keldim» tugmasi lokatsiyasi rad etildi va bot faqat «/keldim yozing» deb qaytardi (aylana). Kod boʻyicha eng ehtimoliy sabab `no_accuracy` (tugma orqali yuborilgan lokatsiyada `horizontal_accuracy` yoʻq); server logi koʻrilmagan. Jonli lokatsiya (15 daqiqa) esa ofisdan tashqarida jim qoldi.
+- **Bajarilgan ish:** rad etish sababiga qarab aniq matn (`rejection_text`): `no_accuracy` uchun «Jonli lokatsiya → 15 daqiqa» yoʻli. Jonli lokatsiyaning birinchi xabari ham «tashqaridasiz / GPS aniq emas» sababini aytadi; keyingi yangilanishlar jim. Xavfsizlik tekshiruvlari oʻzgarmadi.
+- **Fayllar:** `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv:** yangi testlar eski kodda yiqiladi (3 fail), yangisida 12 passed; `-k "attendance or keldim or location"` 177 passed; bandit toza.
+- **Qolgan ish:** serverda `[AUTO-ATT] lokatsiya rad etildi:` logidan haqiqiy sababni tasdiqlash. Agar `no_accuracy` boʻlsa, tugma oqimi Android’da umuman ishlamaydi: yo aniqliksiz lokatsiyani qabul qilish (soxta joy xavfi), yo jonli lokatsiyani asosiy yoʻl qilish — egasi qarori.
+
 ## 2026-12-06 — Claude: Groq oʻchirilgan modeli almashtirildi
 - Ish: `GROQ_TEXT_MODEL` standarti `llama-3.3-70b-versatile` (Groq 2026-08-16 da oʻchirgan) → `openai/gpt-oss-120b`; gpt-oss uchun `reasoning_effort=low`.
 - Fayllar: `src/settings.py`, `.env.example`, `src/services/utils/free_ai_router.py`, `tests/test_free_ai_router_groq_model.py`.
