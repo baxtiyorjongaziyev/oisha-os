@@ -3683,7 +3683,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ## 2026-12-06 — Claude — Davomat yoʻriqnomasi soddalashdi (`fix/attendance-simple-keldim`)
 - **Sabab:** egasi «Siz allaqachon ulangansiz» javobida jonli lokatsiyani kun boʻyi yoqib qoʻyish talabini chalkash va noqulay deb topdi (telefon zaryadi). Lid olish uchun bir martalik `/keldim` yetarli (`ready_leads.in_office`).
-- **Bajarilgan ish:** `bot_flow.LIVE_HOWTO` matni `/keldim` + «📍 Keldim» tugmasiga oʻzgardi (ulanish tasdigʻi va «allaqachon ulangansiz» javobida ishlatiladi). Jonli lokatsiya funksiyasi oʻzgarmadi, faqat tavsiya qilinmaydi.
+- **Bajarilgan ish:** `bot_flow.LIVE_HOWTO` matni `/keldim` + «📍 Keldim» tugmasiga oʻzgardi (ulanish tasdigʻi va «allaqachon ulangansiz» javobida ishlatiladi). Jonli lokatsiya ixtiyoriy deb qoldirildi (yoqilsa ketish avtomatik belgilanadi).
 - **Fayllar:** `src/services/core/attendance/bot_flow.py`.
 - **Tekshiruv:** `pytest -k "attendance or ulanish or link"` 207 passed; bandit va oʻzbekcha matn guardi toza.
 - **Qolgan ish:** botning ~1 daqiqalik javob kechikishi (13:19 soʻrov, 13:20 javob) server logida tekshirilmagan.

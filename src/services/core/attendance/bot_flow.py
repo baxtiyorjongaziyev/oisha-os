@@ -18,7 +18,7 @@ CB_APPROVE, CB_REJECT = "att_link:ok:", "att_link:no:"
 
 LIVE_HOWTO = (
     "Har kuni ofisga kelganda telefoningizdan /keldim yozing va «📍 Keldim» tugmasini bosing. "
-    "Shu bilan kun boʻyi ishxonada hisoblanasiz."
+    "Ixtiyoriy: jonli lokatsiyani yoqsangiz, ofisdan ketganingiz ham oʻzi belgilanadi."
 )
 
 _ERRORS = {
