@@ -77,6 +77,8 @@ _PUBLIC_PATHS = frozenset(
         # Meta must reach this exact verification/event endpoint. The route
         # validates the verify token (GET) and x-hub-signature-256 (POST).
         "/api/instagram/webhook",
+        # WhatsApp Cloud API webhook: same Meta verify-token / signature checks in route.
+        "/api/whatsapp/webhook",
         # AmoCRM webhook endpoints
         "/api/amocrm/tasks/webhook",
         "/api/amocrm/webhook",

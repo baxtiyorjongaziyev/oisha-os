@@ -119,6 +119,13 @@ async def dispatch(
         return 200, {"status": "ok", "warning": "no_recipient"}
     if (not text and media is None) or len(text) > _MAX_TEXT:
         return 400, {"error": "invalid_text"}
+    from src.services.core.crm.wa_amo_bridge import bridge as wa_bridge, cloud_api as wa_api
+
+    wa_id = wa_api.wa_id_from_conversation(client_id)
+    if wa_id:
+        return await wa_bridge.dispatch(
+            amo_msg_id=amo_msg_id, text=text, media=media, wa_id=wa_id, amojo=amojo, store=store
+        )
     try:
         tg_user_id = int(client_id)
         if tg_user_id <= 0:
