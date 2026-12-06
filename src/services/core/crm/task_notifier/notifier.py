@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from src.settings import settings
 
+from src.services.core.crm.task_notifier import digest as _digest
 from src.services.core.crm.task_notifier.formatter import (
     format_task_notification,
     DEFAULT_SUBDOMAIN,
@@ -91,6 +92,9 @@ class AmoCrmTaskNotifier:
         """Send task alert to Sales Follow-up Topic via @jonairobot."""
         task_id = task.get("id")
         if not task_id:
+            return False
+        if not force and alert_type in ("due", "overdue") and _digest.get_task_alert_mode() == "digest":
+            logger.debug(f"[TASK_NOTIFIER] Digest mode: per-task {alert_type} alert for {task_id} suppressed.")
             return False
         if not force and await self.is_alert_sent(task_id, alert_type):
             logger.debug(f"[TASK_NOTIFIER] Task {task_id} {alert_type} alert already sent. Skipping.")
@@ -205,6 +209,9 @@ class AmoCrmTaskNotifier:
         if not self.amocrm:
             logger.debug("[TASK_NOTIFIER] AmoCRM client not available for polling.")
             return stats
+        if _digest.get_task_alert_mode() == "digest":
+            await self.send_daily_digest(stats)
+            return stats
         try:
             tasks = await self.amocrm.get_tasks(is_completed=False)
             stats["total_open"] = len(tasks)
@@ -236,6 +243,106 @@ class AmoCrmTaskNotifier:
         except Exception as e:
             logger.error(f"[TASK_NOTIFIER] Error in proactive task check: {e}", exc_info=True)
         return stats
+
+    async def _digest_already_sent(self, key: str) -> bool:
+        if key in _digest._SENT_DAYS:
+            return True
+        if self.db and hasattr(self.db, "get_state"):
+            try:
+                if await self.db.get_state(key):
+                    _digest._SENT_DAYS.add(key)
+                    return True
+            except Exception as e:
+                # Holat nomaʼlum: takror yubormaslik uchun shu tsiklni oʻtkazib yuboramiz.
+                logger.warning(f"[TASK_DIGEST] DB check failed, skipping this cycle: {e}")
+                return True
+        return False
+
+    async def _mark_digest(self, key: str, value: Dict[str, Any]) -> None:
+        if self.db and hasattr(self.db, "set_state"):
+            try:
+                await self.db.set_state(key, value)
+            except Exception as e:
+                logger.warning(f"[TASK_DIGEST] DB mark warning: {e}")
+
+    async def _unmark_digest(self, key: str) -> None:
+        if not (self.db and hasattr(self.db, "set_state")):
+            return
+        try:
+            if hasattr(self.db, "delete_state"):
+                await self.db.delete_state(key)
+            else:
+                await self.db.set_state(key, None)
+        except Exception as e:
+            logger.warning(f"[TASK_DIGEST] DB unmark warning: {e}")
+
+    async def send_daily_digest(self, stats: Optional[Dict[str, int]] = None) -> bool:
+        """Kuniga bitta vazifalar roʻyxatini yuboradi. Yuborilgan boʻlsa True."""
+        from src.time_utils import get_local_now
+
+        stats = stats if stats is not None else {}
+        stats.setdefault("digest_sent", 0)
+        now_local = get_local_now()
+        key = _digest.digest_key(now_local.strftime("%Y-%m-%d"))
+
+        if await self._digest_already_sent(key):
+            return False
+        last_empty = _digest._EMPTY_CHECKED_AT.get(key)
+        if last_empty and time.time() - last_empty < _digest.EMPTY_RECHECK_SECONDS:
+            return False
+        if not self.bot_runtime:
+            logger.warning("[TASK_DIGEST] bot_runtime not available.")
+            return False
+        group_id, topic_id = self._get_target_destination()
+        if not group_id:
+            return False
+
+        async with _digest.get_digest_lock():
+            # Lock ichida qayta tekshiruv: parallel scheduler ikkinchi marta yubormasin.
+            if await self._digest_already_sent(key):
+                return False
+            try:
+                tasks = await self.amocrm.get_tasks(is_completed=False)
+            except Exception as e:
+                logger.error(f"[TASK_DIGEST] get_tasks failed: {e}")
+                return False
+            subdomain = getattr(self.amocrm, "subdomain", None) or DEFAULT_SUBDOMAIN
+            if not isinstance(subdomain, str):
+                subdomain = DEFAULT_SUBDOMAIN
+            text, dstats = await _digest.build_digest(self.amocrm, tasks or [], now_local, subdomain)
+            stats.update(dstats)
+            if not text:
+                # Boʻsh: hech narsa yuborilmaydi va kun belgilanmaydi; keyingi tekshiruv 1 soatdan keyin.
+                _digest._EMPTY_CHECKED_AT[key] = time.time()
+                return False
+            attempts = _digest._SEND_ATTEMPTS.get(key, 0)
+            if attempts >= _digest.MAX_SEND_ATTEMPTS:
+                logger.warning(f"[TASK_DIGEST] {key}: {attempts} attempts used, not retrying today.")
+                return False
+            _digest._SEND_ATTEMPTS[key] = attempts + 1
+            # Yuborishdan OLDIN belgilaymiz: restart/bekor qilish takror xabar bermasin.
+            _digest._SENT_DAYS.add(key)
+            await self._mark_digest(key, {"status": "sending", "at": time.time()})
+            try:
+                await self.bot_runtime.send_message(
+                    chat_id=group_id,
+                    text=text,
+                    message_thread_id=topic_id,
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                )
+            except Exception as e:
+                logger.error(f"[TASK_DIGEST] Failed to send digest: {e}")
+                _digest._SENT_DAYS.discard(key)
+                await self._unmark_digest(key)
+                return False
+            await self._mark_digest(
+                key, {"status": "sent", "sent_at": time.time(), "overdue": dstats["overdue"], "today": dstats["today"]}
+            )
+            stats["digest_sent"] = 1
+            logger.info(f"[TASK_DIGEST] Sent daily digest {key}: {dstats}")
+            return True
+
 
 def parse_amocrm_task_webhook_data(data: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Parse AmoCRM form-data / JSON webhook payload to extract task objects."""
