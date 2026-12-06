@@ -1,7 +1,7 @@
-"""Read-only amoCRM MCP server (streamable HTTP, bearer-secret auth).
+"""amoCRM MCP server (streamable HTTP, bearer-secret auth).
 
-Tools only read. Writing to amoCRM stays with HunterWriter; any future write
-tool must come in a separate change with an approval step.
+Read tools plus write tools (see ``writes.py``): new leads go through
+HunterWriter for dedup, every write is audit-logged, nothing deletes.
 """
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from __future__ import annotations
 import hmac
 import time
 from typing import Any, Dict, List, Optional
+
+from mcp.server.fastmcp import Context  # module level: FastMCP evaluates tool annotations
 
 from src.services.core.amocrm_mcp.client import AmoReadError, ReadOnlyAmoClient
 from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
@@ -276,15 +278,38 @@ class AmoCRMReadService:
         ]
 
 
-def build_mcp(service: AmoCRMReadService) -> Any:
+def _actor(ctx: Any) -> Dict[str, Any]:
+    """Who made the call, for the audit log (one shared secret, so record the channel)."""
+    actor: Dict[str, Any] = {"actor": "mcp"}
+    try:
+        request = ctx.request_context.request
+        headers = request.headers
+        actor["auth"] = request.scope.get("oisha_auth")
+        actor["ip"] = (headers.get("x-forwarded-for") or "").split(",")[0].strip() or None
+        actor["user_agent"] = (headers.get("user-agent") or "")[:120] or None
+    except Exception:
+        pass
+    try:
+        info = ctx.session.client_params.clientInfo
+        actor["client"] = f"{info.name}/{info.version}"
+    except Exception:
+        pass
+    return actor
+
+
+def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
 
     mcp = FastMCP(
         "oisha-amocrm",
         instructions=(
-            "Read-only access to the Jon Branding amoCRM (jonbranding). "
-            "Tools never change CRM data. Times are Asia/Tashkent."
+            "Access to the Jon Branding amoCRM (jonbranding): read leads, contacts, "
+            "notes and tasks, and write them (create/update leads and contacts, add "
+            "notes, add/complete tasks). Write tools change real CRM data: confirm the "
+            "exact change with the user before calling one. There is no delete tool. "
+            "New leads are deduplicated by phone/Telegram username. Every write is "
+            "audit-logged. Times are Asia/Tashkent."
         ),
         stateless_http=True,
         json_response=True,
@@ -345,6 +370,77 @@ def build_mcp(service: AmoCRMReadService) -> Any:
         """Tasks on a lead; open tasks only unless include_completed is true."""
         return await _run(service.get_lead_tasks(lead_id, include_completed))
 
+    if writer is None:
+        return mcp
+
+    async def _w(coro):
+        try:
+            return await coro
+        except AmoReadError as exc:
+            return {"error": str(exc)}
+
+    @mcp.tool()
+    async def create_lead(ctx: Context, name: str, phone: Optional[str] = None,
+                          telegram_username: Optional[str] = None, note: str = "",
+                          custom_fields: Optional[Dict[str, Any]] = None) -> Any:
+        """WRITE. Create a lead in Sotuv / Yangi via HunterWriter (dedup).
+
+        Needs phone or telegram_username. If an active lead for that person exists,
+        no new lead is opened: the note is added to the existing lead (state
+        "duplicate"). custom_fields: {field_id: value}.
+        """
+        return await _w(writer.create_lead(_actor(ctx), name, phone, telegram_username,
+                                           note, custom_fields))
+
+    @mcp.tool()
+    async def update_lead(ctx: Context, lead_id: int, name: Optional[str] = None,
+                          status_id: Optional[int] = None, pipeline_id: Optional[int] = None,
+                          responsible_user_id: Optional[int] = None, price: Optional[int] = None,
+                          custom_fields: Optional[Dict[str, Any]] = None,
+                          add_tags: Optional[List[str]] = None) -> Any:
+        """WRITE. Update a lead: name, status/pipeline, responsible user, price (UZS),
+        custom fields ({field_id: value}) and tags to add. Only given fields change."""
+        return await _w(writer.update_lead(
+            _actor(ctx), lead_id, name=name, status_id=status_id, pipeline_id=pipeline_id,
+            responsible_user_id=responsible_user_id, price=price,
+            custom_fields=custom_fields, add_tags=add_tags))
+
+    @mcp.tool()
+    async def create_contact(ctx: Context, name: str, phone: Optional[str] = None,
+                             custom_fields: Optional[Dict[str, Any]] = None,
+                             responsible_user_id: Optional[int] = None) -> Any:
+        """WRITE. Create a contact. If a contact with this phone exists, returns it instead."""
+        return await _w(writer.create_contact(_actor(ctx), name, phone, custom_fields,
+                                              responsible_user_id))
+
+    @mcp.tool()
+    async def update_contact(ctx: Context, contact_id: int, name: Optional[str] = None,
+                             phone: Optional[str] = None,
+                             custom_fields: Optional[Dict[str, Any]] = None,
+                             responsible_user_id: Optional[int] = None) -> Any:
+        """WRITE. Update a contact. Note: passing phone replaces the contact's phone list."""
+        return await _w(writer.update_contact(
+            _actor(ctx), contact_id, name=name, phone=phone, custom_fields=custom_fields,
+            responsible_user_id=responsible_user_id))
+
+    @mcp.tool()
+    async def add_note(ctx: Context, entity_id: int, text: str,
+                       entity_type: str = "leads") -> Any:
+        """WRITE. Add a text note to a lead (entity_type "leads") or contact ("contacts")."""
+        return await _w(writer.add_note(_actor(ctx), entity_type, entity_id, text))
+
+    @mcp.tool()
+    async def add_task(ctx: Context, lead_id: int, text: str, complete_till: int,
+                       responsible_user_id: Optional[int] = None) -> Any:
+        """WRITE. Add a follow-up task to a lead. complete_till: unix timestamp (future)."""
+        return await _w(writer.add_task(_actor(ctx), lead_id, text, complete_till,
+                                        responsible_user_id))
+
+    @mcp.tool()
+    async def complete_task(ctx: Context, task_id: int, result_text: str = "") -> Any:
+        """WRITE. Mark a task as done, with an optional result text."""
+        return await _w(writer.complete_task(_actor(ctx), task_id, result_text))
+
     return mcp
 
 
@@ -374,12 +470,13 @@ class BearerAuth:
         if path.startswith("/k/"):
             parts = path.split("/", 3)
             if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp")
+                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
                 authorized = True
         else:
             headers = dict(scope.get("headers") or [])
             auth = headers.get(b"authorization", b"").decode("latin-1")
             if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
+                scope = dict(scope, oisha_auth="header")
                 authorized = True
         if not authorized:
             return await _plain(send, 401, b"unauthorized")
@@ -392,6 +489,12 @@ async def _plain(send: Any, status: int, body: bytes) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-def build_app(secret: str, service: Optional[AmoCRMReadService] = None) -> Any:
-    service = service or AmoCRMReadService(ReadOnlyAmoClient())
-    return BearerAuth(build_mcp(service).streamable_http_app(), secret)
+def build_app(secret: str, service: Optional[AmoCRMReadService] = None,
+              writer: Optional[Any] = None) -> Any:
+    if service is None:
+        from src.services.core.amocrm_mcp.writes import AmoCRMWriteService
+
+        client = ReadOnlyAmoClient()
+        service = AmoCRMReadService(client)
+        writer = writer or AmoCRMWriteService(client)
+    return BearerAuth(build_mcp(service, writer).streamable_http_app(), secret)

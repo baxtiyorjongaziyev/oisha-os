@@ -1,1 +1,1 @@
-"""Read-only amoCRM MCP server."""
+"""amoCRM MCP server (read + write, no delete)."""
