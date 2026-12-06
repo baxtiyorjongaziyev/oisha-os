@@ -137,10 +137,16 @@ async def handle_amocrm_chat_outbound(
 
     from src.services.core.crm.tg_amo_bridge import config as bridge_config
 
-    if bridge_config.bridge_enabled():
+    from src.services.core.crm.wa_amo_bridge import bridge as wa_bridge, cloud_api as wa_api
+
+    _msg = data.get("message") if isinstance(data.get("message"), dict) else {}
+    _conv = _msg.get("conversation") if isinstance(_msg.get("conversation"), dict) else {}
+    _is_wa = bool(wa_api.wa_id_from_conversation(str(_conv.get("client_id") or "")))
+
+    if bridge_config.bridge_enabled() or (_is_wa and wa_api.enabled()):
         from src.services.core.crm.tg_amo_bridge import outbound, runtime
 
-        amojo = runtime.get_amojo()
+        amojo = runtime.get_amojo() or await wa_bridge.get_amojo()
         if amojo is None:
             raise HTTPException(status_code=503, detail="Bridge is not configured")
         status, body = await outbound.dispatch(data, amojo, runtime.get_store())

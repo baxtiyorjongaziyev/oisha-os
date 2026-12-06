@@ -15,7 +15,8 @@ GRAPH_BASE = "https://graph.facebook.com/v21.0"
 CONVERSATION_PREFIX = "wa:"
 
 # amoJo media type -> WhatsApp message type
-_MEDIA_MAP = {"picture": "image", "video": "video", "voice": "audio", "file": "document"}
+_MEDIA_MAP = {"picture": "image", "video": "video", "voice": "audio", "audio": "audio", "file": "document"}
+CAPTION_LIMIT = 1024
 
 
 def _secret(value) -> str:
@@ -78,12 +79,19 @@ def build_payload(to: str, text: str, media: Optional[dict] = None) -> dict:
         return payload
     wa_type = _MEDIA_MAP.get(media.get("type", ""), "document")
     body: dict = {"link": media["url"]}
-    if text and wa_type != "audio":
-        body["caption"] = text[:1024]
+    if text and wa_type != "audio" and len(text) <= CAPTION_LIMIT:
+        body["caption"] = text
     if wa_type == "document" and media.get("name"):
         body["filename"] = media["name"]
     payload.update({"type": wa_type, wa_type: body})
     return payload
+
+
+def text_needs_separate_message(text: str, media: Optional[dict]) -> bool:
+    """True when the text can not ride along as the media caption."""
+    if not text or media is None:
+        return False
+    return _MEDIA_MAP.get(media.get("type", ""), "document") == "audio" or len(text) > CAPTION_LIMIT
 
 
 async def send(to: str, text: str, media: Optional[dict] = None) -> tuple[Optional[str], str]:

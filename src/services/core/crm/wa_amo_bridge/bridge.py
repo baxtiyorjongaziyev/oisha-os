@@ -6,6 +6,7 @@ route a manager reply to WhatsApp instead of a Telegram userbot.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, Dict, Optional, Tuple
 
@@ -17,6 +18,35 @@ from ..tg_amo_bridge.store import MessageStore
 logger = logging.getLogger("WaAmoBridge")
 
 ACCOUNT_KEY = "wa"
+
+_locks: Dict[str, asyncio.Lock] = {}
+_amojo: Optional[AmoJoClient] = None
+
+
+def _lock(key: str) -> asyncio.Lock:
+    """Per-message lock so concurrent retries cannot both pass the dedupe check."""
+    lock = _locks.get(key)
+    if lock is None:
+        lock = _locks[key] = asyncio.Lock()
+    return lock
+
+
+async def get_amojo() -> Optional[AmoJoClient]:
+    """amoJo client for WhatsApp, also when the Telegram bridge flag is off."""
+    global _amojo
+    from ..tg_amo_bridge import config, runtime
+
+    client = runtime.get_amojo()
+    if client is None:
+        if _amojo is None:
+            _amojo = config.build_amojo_client()
+        client = _amojo
+    if client is not None and not client.scope_id:
+        try:
+            await client.connect()
+        except Exception as exc:
+            logger.error("[WA-AMO] amoJo connect failed: %s", type(exc).__name__)
+    return client
 
 _PLACEHOLDERS = {
     "image": "[rasm]",
@@ -49,9 +79,13 @@ def iter_messages(body: dict):
     """Yield (message, contact_name) pairs from a Meta whatsapp_business_account webhook."""
     if not isinstance(body, dict) or body.get("object") != "whatsapp_business_account":
         return
+    own_pid = cloud_api.phone_number_id()
     for entry in body.get("entry") or []:
         for change in (entry or {}).get("changes") or []:
             value = (change or {}).get("value") or {}
+            pid = str((value.get("metadata") or {}).get("phone_number_id") or "")
+            if own_pid and pid != own_pid:
+                continue  # another number on the same app/WABA
             names = {
                 str(c.get("wa_id")): str((c.get("profile") or {}).get("name") or "")
                 for c in value.get("contacts") or []
@@ -62,34 +96,37 @@ def iter_messages(body: dict):
                     yield msg, names.get(str(msg["from"]), "")
 
 
-async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) -> int:
-    """Forward incoming WhatsApp messages to amoCRM. Returns how many were sent."""
-    sent = 0
+async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) -> Tuple[int, int]:
+    """Forward incoming WhatsApp messages to amoCRM. Returns (sent, failed);
+    failed > 0 means the caller should answer non-2xx so Meta retries."""
+    sent = failed = 0
     for msg, name in iter_messages(body):
         wa_id = "".join(ch for ch in str(msg["from"]) if ch.isdigit())
-        wamid = str(msg["id"])
-        rec_key = f"wa-in:{wamid}"
+        rec_key = f"wa-in:{msg['id']}"
         text = _describe(msg)
         if not wa_id or not text:
             continue
-        if await store.has_amo_msg(rec_key):
-            continue  # Meta retries webhooks
         phone = f"+{wa_id}"
         if is_private_contact(phone=phone):
             continue
-        event = amojo.build_message_event(
-            conversation_id=cloud_api.conversation_id(wa_id),
-            sender_id=cloud_api.conversation_id(wa_id),
-            sender_name=name or phone,
-            text=text,
-            phone=phone,
-        )
-        if await amojo.send_event(event) is None:
-            logger.warning("[WA-AMO] amoCRM rejected an inbound WhatsApp message")
-            continue
-        await store.record(rec_key, None, ACCOUNT_KEY, int(wa_id), "wa_in")
-        sent += 1
-    return sent
+        async with _lock(rec_key):
+            if await store.has_amo_msg(rec_key):
+                continue  # Meta retries webhooks
+            event = amojo.build_message_event(
+                conversation_id=cloud_api.conversation_id(wa_id),
+                sender_id=cloud_api.conversation_id(wa_id),
+                sender_name=name or phone,
+                text=text,
+                phone=phone,
+            )
+            if await amojo.send_event(event) is None:
+                logger.warning("[WA-AMO] amoCRM rejected an inbound WhatsApp message")
+                failed += 1
+                continue
+            await store.record(rec_key, None, ACCOUNT_KEY, int(wa_id), "wa_in")
+            sent += 1
+        _locks.pop(rec_key, None)
+    return sent, failed
 
 
 async def dispatch(
@@ -104,14 +141,23 @@ async def dispatch(
     """Send an amoCRM manager reply to WhatsApp. Returns (http_status, body)."""
     if not cloud_api.enabled():
         return 503, {"error": "whatsapp_bridge_disabled"}
-    if amo_msg_id and await store.has_amo_msg(amo_msg_id):
-        return 200, {"status": "ok", "duplicate": True}
-    wamid, error = await cloud_api.send(wa_id, text, media)
-    if not wamid:
+    if is_private_contact(phone=f"+{wa_id}"):
         if amo_msg_id:
-            await amojo.send_status(amo_msg_id, STATUS_ERROR, error)
-        return 502, {"error": "dispatch_failed"}
-    if amo_msg_id:
-        await store.record(amo_msg_id, None, ACCOUNT_KEY, int(wa_id), "wa_out")
-        await amojo.send_status(amo_msg_id, STATUS_DELIVERED)
+            await amojo.send_status(amo_msg_id, STATUS_ERROR, "private_contact")
+        return 403, {"error": "private_contact"}
+    key = amo_msg_id or f"wa-out:{wa_id}:{hash(text)}"
+    async with _lock(key):
+        if amo_msg_id and await store.has_amo_msg(amo_msg_id):
+            return 200, {"status": "ok", "duplicate": True}
+        wamid, error = await cloud_api.send(wa_id, text, media)
+        if wamid and cloud_api.text_needs_separate_message(text, media):
+            wamid, error = await cloud_api.send(wa_id, text, None)
+        if not wamid:
+            if amo_msg_id:
+                await amojo.send_status(amo_msg_id, STATUS_ERROR, error)
+            return 502, {"error": "dispatch_failed"}
+        if amo_msg_id:
+            await store.record(amo_msg_id, None, ACCOUNT_KEY, int(wa_id), "wa_out")
+            await amojo.send_status(amo_msg_id, STATUS_DELIVERED)
+    _locks.pop(key, None)
     return 200, {"status": "ok", "msg_id": amo_msg_id}
