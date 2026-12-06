@@ -40,6 +40,12 @@ logger = logging.getLogger(__name__)
 INBOUND = "inbound"
 SIGNAL = "signal"
 TELEGRAM_DM = "telegram_dm"
+INSTAGRAM = "instagram"
+# Instagram lidi faqat Sotuv voronkasidagi bitimga qoʻshiladi (loyiha bitimiga emas)
+# va avtomatik biriktirilmaydi: uni sotuvchi «Kim oladi?» tugmasi bilan oʻzi oladi.
+# Manba boʻyicha aniqlanadi, shuning uchun retry_pending ham shu qoidaga amal qiladi.
+_SALES_ONLY_SOURCES = {INSTAGRAM}
+_NO_AUTO_ASSIGN_SOURCES = {INSTAGRAM}
 DEFAULT_DAILY_LIMIT = 20
 STATUS_LOST = 143
 _CLOSED_STATUSES = {STATUS_WON, STATUS_LOST}
@@ -190,7 +196,12 @@ class HunterWriter:
             # Yopilgan bitim: yangi murojaat yangi bitim boʻladi (DMʼda uni amoCRM ochadi).
         if (known is None or is_dm) and phone and hasattr(self.amocrm, "find_active_lead_by_phone"):
             # Hunter'dan oldin ochilgan aktiv bitim (masalan Muzokarada) — "Yangi"ga qaytarilmaydi.
-            active = await asyncio.to_thread(self.amocrm.find_active_lead_by_phone, phone)
+            if candidate.source in _SALES_ONLY_SOURCES:
+                active = await asyncio.to_thread(
+                    self.amocrm.find_active_lead_by_phone, phone, SALES_PIPELINE_ID
+                )
+            else:
+                active = await asyncio.to_thread(self.amocrm.find_active_lead_by_phone, phone)
             if active and active.get("id"):
                 return await self._append(candidate, keys, int(active["id"]), log)
 
@@ -214,7 +225,8 @@ class HunterWriter:
             return WriteResult(False, PENDING, error=error)
         await self._bind(keys, lead_id)
         await log(SENT, lead_id)
-        await self._assign(lead_id, name, candidate.source)
+        if candidate.source not in _NO_AUTO_ASSIGN_SOURCES:
+            await self._assign(lead_id, name, candidate.source)
         return WriteResult(True, SENT, lead_id)
 
     async def _assign(self, lead_id: int, name: str, source: str) -> None:
@@ -309,6 +321,10 @@ class HunterWriter:
             note += f"\n{candidate.note}"
         try:
             if phone:
+                extra = (
+                    {"reuse_pipeline_id": SALES_PIPELINE_ID}
+                    if candidate.source in _SALES_ONLY_SOURCES else {}
+                )
                 lead_id = await self.amocrm.ensure_lead(
                     name=name,
                     phone=phone,
@@ -316,6 +332,7 @@ class HunterWriter:
                     pipeline_id=SALES_PIPELINE_ID,
                     status_id=SALES_NEW_STATUS_ID,
                     custom_fields=candidate.custom_fields,
+                    **extra,
                 )
                 if lead_id and not await self.amocrm.add_lead_tag(int(lead_id), tag):
                     logger.warning("[HUNTER] teg qo'yilmadi: lead=%s", lead_id)
