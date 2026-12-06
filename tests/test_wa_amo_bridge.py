@@ -212,3 +212,40 @@ async def test_concurrent_duplicate_inbound_sends_once(monkeypatch):
     await asyncio.gather(bridge.handle_webhook(_webhook(), amojo, store),
                          bridge.handle_webhook(_webhook(), amojo, store))
     assert len(amojo.events) == 1
+
+
+@pytest.mark.asyncio
+async def test_locks_released_on_all_paths(monkeypatch):
+    monkeypatch.setattr(bridge, "is_private_contact", lambda **kw: False)
+    amojo, store = FakeAmoJo(), FakeStore()
+    for i in range(5):
+        await bridge.handle_webhook(_webhook(wamid=f"w{i}"), amojo, store)
+        await bridge.handle_webhook(_webhook(wamid=f"w{i}"), amojo, store)
+    assert bridge._locks == {}
+
+
+@pytest.mark.asyncio
+async def test_split_retry_does_not_resend_media(monkeypatch):
+    monkeypatch.setenv("WA_AMO_BRIDGE_ENABLED", "1")
+    monkeypatch.setattr(bridge, "is_private_contact", lambda **kw: False)
+    amojo, store, calls = FakeAmoJo(), FakeStore(), []
+
+    async def text_fails(to, text, media=None):
+        calls.append(media)
+        return ("wamid.m", "") if media else (None, "boom")
+
+    monkeypatch.setattr(cloud_api, "send", text_fails)
+    media = {"type": "voice", "url": "u"}
+    status, _ = await bridge.dispatch(amo_msg_id="s1", text="izoh", media=media, wa_id="447911123456",
+                                      amojo=amojo, store=store)
+    assert status == 502
+
+    async def ok(to, text, media=None):
+        calls.append(media)
+        return "wamid.t", ""
+
+    monkeypatch.setattr(cloud_api, "send", ok)
+    status, _ = await bridge.dispatch(amo_msg_id="s1", text="izoh", media=media, wa_id="447911123456",
+                                      amojo=amojo, store=store)
+    assert status == 200 and calls == [media, None, None]
+    assert bridge._locks == {}

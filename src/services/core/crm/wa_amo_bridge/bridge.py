@@ -7,6 +7,7 @@ route a manager reply to WhatsApp instead of a Telegram userbot.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from typing import Any, Dict, Optional, Tuple
 
@@ -19,16 +20,23 @@ logger = logging.getLogger("WaAmoBridge")
 
 ACCOUNT_KEY = "wa"
 
-_locks: Dict[str, asyncio.Lock] = {}
+_locks: Dict[str, list] = {}  # key -> [lock, users]
 _amojo: Optional[AmoJoClient] = None
 
 
-def _lock(key: str) -> asyncio.Lock:
-    """Per-message lock so concurrent retries cannot both pass the dedupe check."""
-    lock = _locks.get(key)
-    if lock is None:
-        lock = _locks[key] = asyncio.Lock()
-    return lock
+@contextlib.asynccontextmanager
+async def _locked(key: str):
+    """Per-message lock so concurrent retries cannot both pass the dedupe check.
+    The entry is dropped once no caller holds or waits on it, on every exit path."""
+    entry = _locks.setdefault(key, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with entry[0]:
+            yield
+    finally:
+        entry[1] -= 1
+        if entry[1] == 0:
+            _locks.pop(key, None)
 
 
 async def get_amojo() -> Optional[AmoJoClient]:
@@ -109,7 +117,7 @@ async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) ->
         phone = f"+{wa_id}"
         if is_private_contact(phone=phone):
             continue
-        async with _lock(rec_key):
+        async with _locked(rec_key):
             if await store.has_amo_msg(rec_key):
                 continue  # Meta retries webhooks
             event = amojo.build_message_event(
@@ -125,7 +133,6 @@ async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) ->
                 continue
             await store.record(rec_key, None, ACCOUNT_KEY, int(wa_id), "wa_in")
             sent += 1
-        _locks.pop(rec_key, None)
     return sent, failed
 
 
@@ -146,11 +153,19 @@ async def dispatch(
             await amojo.send_status(amo_msg_id, STATUS_ERROR, "private_contact")
         return 403, {"error": "private_contact"}
     key = amo_msg_id or f"wa-out:{wa_id}:{hash(text)}"
-    async with _lock(key):
+    media_key = f"{amo_msg_id}:media" if amo_msg_id else ""
+    async with _locked(key):
         if amo_msg_id and await store.has_amo_msg(amo_msg_id):
             return 200, {"status": "ok", "duplicate": True}
-        wamid, error = await cloud_api.send(wa_id, text, media)
-        if wamid and cloud_api.text_needs_separate_message(text, media):
+        split = cloud_api.text_needs_separate_message(text, media)
+        wamid, error = "", ""
+        if media is not None and split and media_key and await store.has_amo_msg(media_key):
+            wamid = "media-already-sent"  # earlier attempt delivered the attachment
+        else:
+            wamid, error = await cloud_api.send(wa_id, text, media)
+            if wamid and split and media_key:
+                await store.record(media_key, None, ACCOUNT_KEY, int(wa_id), "wa_out_part")
+        if wamid and split:
             wamid, error = await cloud_api.send(wa_id, text, None)
         if not wamid:
             if amo_msg_id:
@@ -159,5 +174,4 @@ async def dispatch(
         if amo_msg_id:
             await store.record(amo_msg_id, None, ACCOUNT_KEY, int(wa_id), "wa_out")
             await amojo.send_status(amo_msg_id, STATUS_DELIVERED)
-    _locks.pop(key, None)
     return 200, {"status": "ok", "msg_id": amo_msg_id}
