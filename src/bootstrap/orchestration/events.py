@@ -144,6 +144,10 @@ def register_event_handlers(
         try:
             from src.services.core.hisobchi_approval import handle_callback
             data = event.data.decode("utf-8") if isinstance(event.data, bytes) else event.data
+            if data and data.startswith(("dotok:", "dotno:")):
+                from src.services.core.dot_bridge import handle_callback as dot_callback
+                await dot_callback(str(data), event)
+                raise events.StopPropagation
             if data and data.startswith(("scapprove:", "screject:")):
                 from src.services.core.telegram_salescoach_runtime import handle_salescoach_callback
                 await handle_salescoach_callback(str(data), event, app_ctx)
