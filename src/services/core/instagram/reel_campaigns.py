@@ -190,7 +190,8 @@ async def handle_reel_keyword(
     from src.services.core.instagram_agent import notify_crm, reply_to_comment, send_ig_private_reply
     sent = bool(dm_text) and await asyncio.to_thread(send_ig_private_reply, comment_id, dm_text, access_token)
     if sent:
-        outcome = dm_text
+        from src.services.core.instagram.lead_dialog import ask_phone_in_comment
+        outcome, ack = dm_text, ask_phone_in_comment(ack)
     elif dm_text:
         outcome, ack = "DM YUBORILMADI. Izohga qoʻlda javob bering.", campaign.dm_failed_ack
     else:

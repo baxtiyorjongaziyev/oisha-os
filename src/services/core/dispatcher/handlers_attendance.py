@@ -43,6 +43,12 @@ _HOWTO = (
 )
 
 
+_WHY_NOT = {
+    "not_linked": "Avval /ulanish Ism Familiya bilan davomatga ulaning.",
+    "no_office": "Ofis joylashuvi hali sozlanmagan, «keldi» qoʻyilmadi. Rahbarga xabar bering.",
+    "outside": "📍 Siz ofis hududidan tashqaridasiz, «keldi» qoʻyilmadi. Ofisga kirgach qayta yuboring.",
+    "unsure": "📍 GPS aniq emas. Deraza yoniga yoki ochiq joyga chiqib, /keldim bilan qayta yuboring.",
+}
 _KELDIM_HINT = "📍 Davomat uchun /keldim yozing va pastdagi tugmani bosing."
 _KELDIM_PROMPT = "Tugmani bosing — joriy joylashuvingiz yuboriladi."
 _KELDIM_BUTTON = "📍 Keldim"
@@ -107,7 +113,17 @@ async def handle_location(message: Any, *, edited: bool) -> None:
     elif result:
         await message.answer(_LABELS[result])
     elif not edited and not getattr(loc, "live_period", None):
-        await message.answer(_HOWTO, parse_mode="HTML")
+        try:
+            status = await auto_presence.location_status(
+                db_pool, int(message.from_user.id), float(loc.latitude), float(loc.longitude),
+                getattr(loc, "horizontal_accuracy", None))
+        except Exception as exc:
+            logger.warning("[AUTO-ATT] lokatsiya sababi aniqlanmadi: %s", type(exc).__name__)
+            status = ""
+        if status in _WHY_NOT:
+            await message.answer(_WHY_NOT[status])
+        else:
+            await message.answer(_HOWTO, parse_mode="HTML")
 
 
 def _location_keyboard() -> Any:

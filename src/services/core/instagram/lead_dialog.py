@@ -50,6 +50,23 @@ def lead_dialog_enabled() -> bool:
     return os.getenv("INSTAGRAM_LEAD_DIALOG_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
+COMMENT_PHONE_ASK = "Raqamingizni shu yerga yozsangiz, oʻzimiz qoʻngʻiroq qilamiz. Izoh darhol yashiriladi."
+COMMENT_PHONE_THANKS = "Rahmat, raqamingizni oldik. Mutaxassisimiz tez orada qoʻngʻiroq qiladi."
+
+
+def contact_phone(text: str) -> str:
+    """Matndagi raqam, agar odam «qoʻngʻiroq qilmang» demagan boʻlsa."""
+    phone = extract_phone(text)
+    return "" if phone and _NO_CONTACT.search(_to_latin(text.lower())) else phone
+
+
+def ask_phone_in_comment(ack: str) -> str:
+    """Direct javobini oʻqib boʻlmasa, raqam ochiq izohda soʻraladi (bot uni oʻqiy oladi)."""
+    if not ack or lead_dialog_enabled():
+        return ack
+    return f"{ack} {COMMENT_PHONE_ASK}"
+
+
 def extract_phone(text: str) -> str:
     match = _PHONE.search(text)
     if match:

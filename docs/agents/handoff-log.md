@@ -3640,6 +3640,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/agents/handoff-log.md`.
 - **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
 - **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.
+## 2026-12-05 — Claude — Tayyor lid ishga tushirish tekshiruvi va «ofisdan tashqaridasiz» xabari (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** tayyor lid oqimi (`ready_leads.py`, `ready_lead_claim.py`, `/ulanish`, `/keldim`, `in_office`) boshidan oxirigacha koʻrildi, kodda bloker yoʻq. Ofis geofence birinchi `/ulanish` tasdigʻida `bootstrap.run` orqali U-Enter koordinatasi bilan oʻzi yaratiladi. Lokatsiya «keldi» qoʻymasa, bot endi sababini aytadi: ulanmagan, ofis sozlanmagan, hududdan tashqarida yoki GPS aniq emas (`auto_presence.location_status`).
+- **Fayllar:** `src/services/core/attendance/auto_presence.py`, `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_auto.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv dalili:** `pytest tests/test_attendance_auto.py tests/test_attendance_location_guards.py tests/test_ready_leads.py` (38 passed), `bandit -ll` toza, `check_uzbek_text.py` yangi qatorlarda xato yoʻq.
+- **Qolgan ish/bloker:** prodda `MOIZVONKI_EMAIL`/`MOIZVONKI_API_KEY` borligi va sotuvchilar `/ulanish` qilgani tekshirilmagan (serverga kirish yoʻq). Sotuvchi yoʻriqnomasi: loyiha fayllarida `tayyor-lid/sotuvchilar-yoriqnoma.md`.
 
 ## 2026-12-06 — Claude — Instagram 24/7 (`feat/ig-24-7`)
 - **Qaror (egasi, 2026-12-06):** Instagram izohlariga 24/7 javob.
@@ -3674,6 +3679,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
 
+## 2026-12-06 — Claude — Instagram izohidan raqam olish (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** egasi tanlovi (Meta Advanced Access kutilmaydi): `INSTAGRAM_LEAD_DIALOG_ENABLED` oʻchiq boʻlsa, lidga ochiq javob «Raqamingizni shu yerga yozsangiz…» bilan tugaydi. Izohda raqam boʻlsa (va «qoʻngʻiroq qilmang» yoʻq): izoh yashiriladi (`hide_comment`), amoCRM ga yoziladi, `ready_leads` ga tushadi («Kim oladi?»), mijozga private reply bilan rahmat ketadi. Yashirilmasa yoki lid saqlanmasa, jamoaga raqam bilan xabar boradi.
+- **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Tekshiruv dalili:** `pytest -k "instagram or ready_lead or reel or comment"` 295 passed (2 ta kolleksiya xatosi muhitdagi yetishmayotgan paketlardan), `bandit -ll` toza, `check_uzbek_text.py` toza.
+- **Qolgan ish/bloker:** prodda izoh yashirish ruxsati (`instagram_manage_comments`) haqiqatan ishlashini birinchi raqamli izohda tekshirish. Meta Advanced Access kelgach `INSTAGRAM_LEAD_DIALOG_ENABLED=1` — shunda izohda raqam soʻrash oʻzi oʻchadi.
 ## 2026-12-06 — Claude — Rahbar ham tayyor lidni oladi (`claude/project-thread-dpxrlr`)
 - **Sabab:** egasi tayyor lid oqimini avval oʻzida sinamoqchi. `take()` faqat `role == "seller"` ni oʻtkazardi, rahbar (`admin`) «Lidni faqat sotuvchi olishi mumkin» javobini olardi.
 - **Bajarilgan ish:** `admin` roli ham lid oladi; Moizvonki akkaunti sharti va ishxonada boʻlish sharti oʻzgarmadi.
