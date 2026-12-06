@@ -3653,3 +3653,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Dalil: test_telegram_business_dispatch.py 13 passed
 - Qolgan: deploy
 
+## 2026-12-06 — Claude — IG backfill bazasiz ishlardi (`fix/ig-backfill-db`)
+- **Muammo:** jonli sinovda 11 ta «Brand» izohi (bitta haqiqiy lid bilan) javobsiz qoldi. `bot_runtime` da `db` yoʻq, backfill `db=None` bilan ishlardi va `answer_comment` har izohni darhol "held" qilardi; log ham yozilmasdi.
+- **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
+- **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
