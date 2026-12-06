@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
@@ -20,7 +21,10 @@ from src.services.core.business_reply import llm
 logger = logging.getLogger(__name__)
 
 VALID_MODES = ("off", "draft", "live")
+MAX_PARALLEL = 3
 _tasks: Set[asyncio.Task] = set()
+_seen: "OrderedDict[tuple, None]" = OrderedDict()
+_slots = asyncio.Semaphore(MAX_PARALLEL)
 
 
 def business_mode() -> str:
@@ -41,13 +45,29 @@ def _connection(connection_id: str) -> Dict[str, Any]:
     return api_state.business_connections.get(connection_id) or {}
 
 
-def _owner_id(connection: Dict[str, Any]) -> int:
-    from src.settings import settings
-
+def _int(value: Any) -> int:
     try:
-        return int(connection.get("user_id") or getattr(settings, "OWNER_ID", 0) or 0)
+        return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _owner_id(connection: Dict[str, Any]) -> int:
+    """Business ulanish egasi. Bot API: `user.id`; eski yozuvlar: `user_id`."""
+    from src.settings import settings
+
+    configured = _int(getattr(settings, "OWNER_ID", 0))
+    connected = _int((connection.get("user") or {}).get("id")) or _int(connection.get("user_id"))
+    return connected or configured
+
+
+def _authorized(connection: Dict[str, Any]) -> bool:
+    """Faqat OWNER_ID ulagan akkaunt CRM kontekstini oladi (begona ulanish rad etiladi)."""
+    from src.settings import settings
+
+    configured = _int(getattr(settings, "OWNER_ID", 0))
+    connected = _int((connection.get("user") or {}).get("id")) or _int(connection.get("user_id"))
+    return not configured or not connected or connected == configured
 
 
 def _can_reply(connection: Dict[str, Any]) -> bool:
@@ -63,10 +83,24 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
 
 
-def _forced_draft_reason(text: str, draft: llm.Draft, connection: Dict[str, Any]) -> str:
+async def _kill_switch_pulled() -> bool:
+    """Oishaning umumiy avto-javob kill switch (/pause_auto) Business live ni ham toʻxtatadi."""
+    from src.services.api_server.helpers import _get_db_instance, _maybe_await
+    from src.services.core.auto_reply_gate import _load_kill_switch
+
+    try:
+        db = await asyncio.wait_for(_maybe_await(_get_db_instance()), 5)
+        return not await asyncio.wait_for(_load_kill_switch(db), 5)
+    except Exception:
+        return True
+
+
+async def _forced_draft_reason(text: str, draft: llm.Draft, connection: Dict[str, Any]) -> str:
     from src.services.core.auto_reply_gate import ESCALATION_TRIGGERS
     from src.time_utils import is_quiet_hours
 
+    if await _kill_switch_pulled():
+        return "avto-javob toʻxtatilgan (/pause_auto)"
     lowered = text.lower()
     trigger = next((t for t in ESCALATION_TRIGGERS if t in lowered), "")
     if trigger:
@@ -134,6 +168,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     text = str(message.get("text") or message.get("caption") or "").strip()
     sender = message.get("from") or {}
     connection = _connection(connection_id)
+    if not _authorized(connection):
+        return {"status": "skipped", "reason": "unauthorized_connection"}
     owner_id = _owner_id(connection)
     client = client or TelegramBotAPI10Client(_bot_token())
 
@@ -154,7 +190,9 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         return {"status": "silent", "reason": "no_reply_needed", "provider": draft.provider}
 
     reason = "" if mode == "live" else "qoralama rejimi"
-    reason = reason or _forced_draft_reason(text, draft, connection)
+    reason = reason or await _forced_draft_reason(text, draft, connection)
+    if not reason and not await ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=int(message.get("message_id") or 0)):
+        return {"status": "skipped", "reason": "conversation_moved_on"}
     if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
         return {"status": "sent", "provider": draft.provider}
     note = reason or "yuborib boʻlmadi"
@@ -162,9 +200,21 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     return {"status": "draft", "reason": note, "provider": draft.provider}
 
 
+def _claim(message: Dict[str, Any]) -> bool:
+    """Telegram qayta yuborgan bir xil xabarga ikki marta ishlov bermaslik."""
+    key = ((message.get("chat") or {}).get("id"), message.get("message_id"))
+    if key[1] is None or key in _seen:
+        return key[1] is None
+    _seen[key] = None
+    while len(_seen) > 2000:
+        _seen.popitem(last=False)
+    return True
+
+
 async def _run_safely(message: Dict[str, Any]) -> None:
     try:
-        result = await process_business_message(message)
+        async with _slots:
+            result = await process_business_message(message)
         logger.info("[BIZ] chat=%s natija=%s", (message.get("chat") or {}).get("id"), result)
     except Exception:
         logger.exception("[BIZ] Business xabarini qayta ishlashda xato (mijozga hech narsa ketmadi)")
@@ -172,6 +222,8 @@ async def _run_safely(message: Dict[str, Any]) -> None:
 
 async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
     """Webhook uchun: xabarni fon vazifasiga qoʻyadi va darhol javob qaytaradi."""
+    if not _claim(message):
+        return {"handled": False, "reason": "duplicate_update"}
     record_business_message(message, owner=False)
     mode = business_mode()
     if mode == "off":
