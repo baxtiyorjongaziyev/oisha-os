@@ -7,6 +7,11 @@ Oisha-OS veb-sayt va marketing kanallaridan kelgan leadlarni qabul qilish.
 Vebsayt formalaridan, landing page lardan va marketing kampaniyalaridan
 kelgan leadlarni avtomatik AmoCRM ga yuboradi.
 
+## Autentifikatsiya
+
+Har bir soʻrovga `Authorization: Bearer ${OISHA_API_SECRET}` sarlavhasi qoʻshiladi.
+Kalit URL yoki so'rov tanasiga yozilmaydi.
+
 ## Qo'llab-quvvatlanadigan amallar
 
 ```
@@ -15,8 +20,7 @@ POST ${OISHA_API_URL}/api/leads
 {
   "name": "Mijoz ismi",
   "phone": "+998901234567",
-  "note": "Qaysi xizmat haqida",
-  "secret_key": "${OISHA_API_SECRET}"
+  "note": "Qaysi xizmat haqida"
 }
 
 # Webhook orqali call tahlili yuborish
