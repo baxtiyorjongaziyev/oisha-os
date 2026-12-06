@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
-          key: uptime-state-${{ github.run_id }}
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: uptime-state-
 
       - name: API tekshiruvi (/healthz)
@@ -97,7 +97,7 @@ jobs:
             "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${OWNER_ID}" \
             --data-urlencode "text=${MESSAGE}"
-          grep -q '"ok":true' tg.json
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open("tg.json")).get("ok") is True else 1)'
           mv uptime-state/next.json uptime-state/state.json
 
       - name: Holatni saqlash
@@ -105,4 +105,4 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
-          key: uptime-state-${{ github.run_id }}
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}

@@ -64,6 +64,7 @@ def test_state_out_keeps_old_state_until_committed(tmp_path):
     run(env)
     assert nxt.exists() and not state.exists()
     nxt.replace(state)  # xabarsiz qadam: qabul qilindi
-    assert run(env)  # 2-yiqilish: xabar
-    # Telegram yetmadi -> next.json qabul qilinmaydi, keyingi run yana xabar beradi
-    assert run(env)
+    first = run(env)  # 2-yiqilish: xabar
+    assert "Hetzner server" in first and "toʻxtadi" in first
+    # Telegram yetmadi -> next.json qabul qilinmaydi, keyingi run aynan shu xabarni beradi
+    assert run(env) == first
