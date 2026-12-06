@@ -196,7 +196,6 @@ async def handle_callback(data: str, event: Any) -> None:
     await event.answer(label)
     try:
         msg = await event.get_message()
-        await event.edit(f"{msg.text}\n\n<b>{label}</b> — {html.escape(who)}",
-                         parse_mode="html", buttons=None)
+        await event.edit(f"{msg.message}\n\n{label} — {who}", parse_mode=None, buttons=Button.clear())
     except Exception as exc:
         logger.debug("[DOT-BRIDGE] edit xatosi: %s", exc)
