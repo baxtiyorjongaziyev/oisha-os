@@ -3665,3 +3665,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: IG testlari 149 passed; toʻliq `SKIP_LIVE=1 pytest`: 5452 passed, 12 failed (aloqasiz: test_auto_merge_reconcile, test_drive_oauth_onboarding, test_gemini_telegram_mcp — lokal muhit); bandit -ll: 0 issue.
 - Blog/LinkedIn `redirect: "error"` xatosi: oisha-os da emas, `jonbranding-web` da. U yerda 8e32e1c2 (2026-12-06 12:12) bilan `redirect: "manual"` ga oʻtgan, worker 12:21 da deploy boʻlgan; 09:00/11:00 xatolari fixdan oldin. Bu yerda oʻzgarish yoʻq.
 - Qolgan: nega `scheduled_jobs` claimi prodda saqlanmayotgani (Turso commit) alohida tekshirilishi kerak.
+## 2026-12-06 — Claude — Mr.Jon Business javoblari kontekst bilan (`claude/project-thread-1t37e3`)
+- **Bajarilgan ish:** @jonairobot Business xabarlari endi `src/services/core/business_reply/` orqali: userbot (faqat owner akkaunti boʻlsa) dan chat tarixi, telefon, umumiy guruhlar va u yerdagi oxirgi gaplar; amoCRM kontakt/bitim/izohlar; `call_analyses` dan qoʻngʻiroq xulosasi va transkript. Qisqa, odamdek uslub prompti, `JIM` (javob kerak emas) va `EGAGA:` (egasi hal qilsin) belgilari.
+- **Rejim:** `MRJON_BUSINESS_MODE=draft` (standart) — qoralama egaga bot orqali boradi, mijoz xabari oʻqilgan deb belgilanmaydi. `live` da ham shikoyat soʻzi, tungi soat, `EGAGA` yoki reply ruxsati yoʻqligida qoralamaga tushadi. Egasi allaqachon javob bergan yoki mijoz yangi xabar yozgan boʻlsa — oʻtkaziladi.
+- **Model:** `MRJON_REPLY_PROVIDERS` (standart `anthropic,gemini,groq,...`). `claude_max` (obuna) ataylab chiqarib tashlangan — Anthropic qoidasi. Hammasi yiqilsa mijozga hech narsa ketmaydi, egasiga ogohlantirish.
+- **Bridge:** `telegram_business` kanalida xato matnlari ("texnik muammo", "Javob tayyorlanmadi") boʻsh qaytadi.
+- **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
+- **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
+- **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
