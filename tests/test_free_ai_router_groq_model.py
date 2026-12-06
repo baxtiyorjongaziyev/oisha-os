@@ -1,3 +1,5 @@
+import pytest
+
 from src.services.utils import groq_body
 
 
@@ -16,3 +18,28 @@ def test_groq_body_lowers_reasoning_for_gpt_oss():
 def test_retired_env_model_is_replaced():
     assert groq_body.resolve_model("llama-3.3-70b-versatile") == "openai/gpt-oss-120b"
     assert groq_body.resolve_model("openai/gpt-oss-120b") == "openai/gpt-oss-120b"
+
+
+@pytest.mark.asyncio
+async def test_router_sends_replacement_for_retired_model():
+    from types import SimpleNamespace
+
+    from src.services.utils.free_ai_router import FreeAIProviderRouter
+
+    sent = {}
+
+    class _Resp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "salom"}}]}
+
+    class _Client:
+        async def request(self, method, url, **kwargs):
+            sent.update(kwargs["json"])
+            return _Resp()
+
+    cfg = SimpleNamespace(GROQ_TEXT_MODEL="llama-3.3-70b-versatile", GROQ_API_KEY="k", FREE_AI_PROVIDER_TIMEOUT_SECONDS=5)
+    await FreeAIProviderRouter(cfg, http_client=_Client())._groq_text("hi", None, 50, 0.3)
+    assert sent["model"] == "openai/gpt-oss-120b" and sent["reasoning_effort"] == "low"

@@ -58,12 +58,14 @@ def _get_groq_key():
 
 
 def _get_groq_model():
+    from src.services.utils.groq_body import resolve_model
+
     model = os.getenv("GROQ_TEXT_MODEL")
     if model:
-        return model
+        return resolve_model(model)
     try:
         from src.settings import settings
-        return settings.GROQ_TEXT_MODEL
+        return resolve_model(settings.GROQ_TEXT_MODEL)
     except Exception:
         return "groq/compound"
 
