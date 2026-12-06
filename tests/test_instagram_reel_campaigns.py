@@ -352,3 +352,12 @@ async def test_webhook_question_gets_facts(monkeypatch, meta):
     assert await webhook_processor._post_context("m", "test-token") == f"{SJ01.facts}\n\nMatn"
     resp.json.return_value = {"permalink": OTHER}
     assert await webhook_processor._post_context("m2", "test-token") == "Matn"
+
+
+@pytest.mark.asyncio
+async def test_backfill_without_db_uses_api_state_db(monkeypatch, meta):
+    from src.api.routes.state import api_state
+    db = FakeDB()
+    monkeypatch.setattr(api_state, "db_instance", db, raising=False)
+    await scan(monkeypatch, "BRAND", db=None)
+    assert meta.calls == ["dm", "ack"]

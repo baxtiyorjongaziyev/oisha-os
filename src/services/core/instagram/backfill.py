@@ -16,6 +16,7 @@ from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
 from src.services.core.instagram.older_posts import next_older_posts, recent_comments
 from src.services.core.instagram.reel_campaigns import (
+    _resolve_db,
     REEL_CAMPAIGNS,
     campaign_for_permalink,
     handle_reel_keyword,
@@ -135,6 +136,9 @@ async def backfill_unanswered_comments(
     reply_to_comment_fn=None,
 ) -> dict:
     """Scan recent posts, find comments with no reply from us, like + reply to them."""
+    # Scheduler bot_runtime.db ni beradi, u boʻlmasa API holatidagi baza olinadi:
+    # bazasiz answer_comment hamma izohni "held" qilib, hech kimga javob yozmaydi.
+    db = _resolve_db(db)
     client = InstagramGraphClient()
     if not getattr(client, "configured", False):
         return {"ok": False, "error": "instagram_not_configured"}
