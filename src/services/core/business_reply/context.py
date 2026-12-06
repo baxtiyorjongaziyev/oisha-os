@@ -162,8 +162,8 @@ def _crm_amo() -> Optional[Any]:
 def _mentions_username(contact: Dict[str, Any], username: str) -> bool:
     """Kontaktning maydon qiymatlaridan biri aynan shu Telegram username boʻlsa (izoh/ism emas)."""
     target = username.lower().lstrip("@")
-    for field in contact.get("custom_fields_values") or []:
-        for item in field.get("values") or []:
+    for cf in contact.get("custom_fields_values") or []:
+        for item in cf.get("values") or []:
             value = str(item.get("value") or "").strip().lower()
             handle = value.rsplit("t.me/", 1)[-1].lstrip("@").strip("/")
             if handle == target:
