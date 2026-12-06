@@ -3657,3 +3657,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Muammo:** jonli sinovda 11 ta «Brand» izohi (bitta haqiqiy lid bilan) javobsiz qoldi. `bot_runtime` da `db` yoʻq, backfill `db=None` bilan ishlardi va `answer_comment` har izohni darhol "held" qilardi; log ham yozilmasdi.
 - **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
 - **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
+
+## 2026-12-06 — Claude (Opus 5.5) — IG izoh xabari takrori
+- Muammo: "INSTAGRAM IZOH: hali tayyor lid emas" xabari bitta izohga (gzyva_, "Brand") 12:22–12:24 da 9 marta ketdi. Backfill sikli har 20 s; `answer_comment` da xabar `ig_reel_campaign` claimi bilan himoyalangan edi, claim prodda saqlanmagan (har siklda True).
+- Fix: `comment_ai._alert_once` — har izoh id uchun bitta xabar: bazada `ig_comment_alert` claimi + jarayon xotirasidagi set (baza yozuvi yoʻqolsa ham takror yoʻq). Ikkala yoʻl (kalit soʻz va AI `_send`) shu orqali.
+- Fayllar: `src/services/core/instagram/comment_ai.py`, `tests/test_instagram_comment_ai.py`.
+- Tekshiruv: IG testlari 149 passed; toʻliq `SKIP_LIVE=1 pytest`: 5452 passed, 12 failed (aloqasiz: test_auto_merge_reconcile, test_drive_oauth_onboarding, test_gemini_telegram_mcp — lokal muhit); bandit -ll: 0 issue.
+- Blog/LinkedIn `redirect: "error"` xatosi: oisha-os da emas, `jonbranding-web` da. U yerda 8e32e1c2 (2026-12-06 12:12) bilan `redirect: "manual"` ga oʻtgan, worker 12:21 da deploy boʻlgan; 09:00/11:00 xatolari fixdan oldin. Bu yerda oʻzgarish yoʻq.
+- Qolgan: nega `scheduled_jobs` claimi prodda saqlanmayotgani (Turso commit) alohida tekshirilishi kerak.
