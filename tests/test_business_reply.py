@@ -347,3 +347,43 @@ async def test_busy_queue_still_records_message(wired, monkeypatch):
     result = await handler.handle_business_message(_message("bekor qiling"))
     assert result["reason"] == "busy"
     assert ctx_mod._memory_rows(77)[-1][2] == "bekor qiling"
+
+
+@pytest.mark.asyncio
+async def test_unknown_connection_is_fetched_then_authorized(monkeypatch):
+    from src.api.routes.state import api_state
+
+    monkeypatch.setattr("src.settings.settings.OWNER_ID", 42, raising=False)
+    api_state.business_connections.pop("conn-new", None)
+
+    class _Bot:
+        async def call(self, method, payload):
+            assert method == "getBusinessConnection"
+            return {"id": "conn-new", "user": {"id": 42}, "is_enabled": True}
+
+    conn = await handler._resolve_connection("conn-new", _Bot())
+    assert handler._authorized(conn)
+    assert handler._authorized({}) is False
+    api_state.business_connections.pop("conn-new", None)
+
+
+@pytest.mark.asyncio
+async def test_lagging_history_is_not_fresh(monkeypatch):
+    class _Msg:
+        id, out, message, media, date = 5, False, "eski", None, None
+
+    class _Client:
+        async def get_messages(self, chat_id, limit):
+            return [_Msg()]
+
+    async def _client(owner_id):
+        return _Client()
+
+    monkeypatch.setattr(ctx_mod, "_owner_client", _client)
+    assert await ctx_mod.still_latest(77, owner_id=42, message_id=9) is False
+    assert await ctx_mod.still_latest(77, owner_id=42, message_id=5) is True
+
+
+def test_username_match_rejects_url_suffix():
+    contact = {"custom_fields_values": [{"values": [{"value": "https://evil.example/t.me/aziz_brand"}]}]}
+    assert not ctx_mod._mentions_username(contact, "aziz_brand")

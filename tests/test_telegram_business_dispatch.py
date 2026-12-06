@@ -200,7 +200,10 @@ async def test_business_message_is_queued_to_business_reply(monkeypatch):
 async def test_owner_business_message_is_recorded_for_history(monkeypatch):
     from src.services.core.business_reply import context as ctx_mod
 
+    from src.api.routes.state import api_state
+
     monkeypatch.setattr(api_server.settings, "OWNER_ID", 42)
+    monkeypatch.setitem(api_state.business_connections, "conn-6", {"user": {"id": 42}})
     ctx_mod._MEMORY.pop(55, None)
 
     result = await process_telegram_ai_update(

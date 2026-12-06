@@ -68,8 +68,32 @@ def _authorized(connection: Dict[str, Any]) -> bool:
 
     configured = _int(getattr(settings, "OWNER_ID", 0))
     connected = _int((connection.get("user") or {}).get("id")) or _int(connection.get("user_id"))
-    # OWNER_ID shart. Ulanish keshda boʻlmasa (restart) faqat egasiga qoralama boradi: reply ruxsati yoʻq.
-    return bool(configured) and connected in (0, configured)
+    # OWNER_ID shart va ulanish egasi aniq shu boʻlishi kerak (nomaʼlum ulanish rad etiladi).
+    return bool(configured) and connected == configured
+
+
+async def _resolve_connection(connection_id: str, client: Any = None) -> Dict[str, Any]:
+    """Keshda boʻlmasa (restartdan keyin) ulanishni Bot API dan soʻrab olish."""
+    from src.api.routes.state import api_state
+
+    cached = _connection(connection_id)
+    if cached or not connection_id:
+        return cached
+    try:
+        if client is None:
+            from src.services.core.telegram.telegram_ai_features import TelegramBotAPI10Client
+
+            client = TelegramBotAPI10Client(_bot_token())
+        fetched = await asyncio.wait_for(
+            client.call("getBusinessConnection", {"business_connection_id": connection_id}), 10
+        )
+    except Exception as exc:
+        logger.warning("[BIZ] getBusinessConnection xato: %s", str(exc)[:200])
+        return {}
+    if isinstance(fetched, dict) and fetched.get("is_enabled", True):
+        api_state.business_connections[connection_id] = fetched
+        return fetched
+    return {}
 
 
 def _can_reply(connection: Dict[str, Any]) -> bool:
@@ -81,6 +105,8 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
     """Egasi yoki mijoz yozgan Business xabarini zaxira tarixga yozish."""
     chat_id = (message.get("chat") or {}).get("id")
     text = str(message.get("text") or message.get("caption") or "").strip()
+    if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
+        return  # begona ulanish xabari umumiy tarixga tushmaydi
     if chat_id and text:
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
 
@@ -201,6 +227,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     )
     if not fresh:
         return {"status": "skipped", "reason": "conversation_moved_on"}
+    if not reason and await _kill_switch_pulled():
+        reason = "avto-javob toʻxtatilgan (/pause_auto)"
     if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
         return {"status": "sent", "provider": draft.provider}
     note = reason or "yuborib boʻlmadi"
@@ -219,12 +247,18 @@ def _claim(message: Dict[str, Any]) -> bool:
     return True
 
 
+def _release(message: Dict[str, Any]) -> None:
+    key = (message.get("business_connection_id"), (message.get("chat") or {}).get("id"), message.get("message_id"))
+    _seen.pop(key, None)
+
+
 async def _run_safely(message: Dict[str, Any]) -> None:
     try:
         async with _slots:
             result = await process_business_message(message)
         logger.info("[BIZ] chat=%s natija=%s", (message.get("chat") or {}).get("id"), result)
     except Exception:
+        _release(message)  # Telegram qayta yuborsa, yana ishlov berilsin
         logger.exception("[BIZ] Business xabarini qayta ishlashda xato (mijozga hech narsa ketmadi)")
 
 
@@ -233,7 +267,7 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
     mode = business_mode()
     if mode == "off":
         return {"handled": False, "reason": "business_mode_off"}
-    if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
+    if not _authorized(await _resolve_connection(str(message.get("business_connection_id") or ""))):
         return {"handled": False, "reason": "unauthorized_connection"}
     if not _claim(message):
         return {"handled": False, "reason": "duplicate_update"}

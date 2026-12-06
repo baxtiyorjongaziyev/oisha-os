@@ -35,6 +35,7 @@ class ClientContext:
     calls: List[str] = field(default_factory=list)
     owner_replied_last: bool = False
     newer_incoming: bool = False
+    history_verified: bool = False  # tarix trigger xabarni (yoki yangisini) koʻrsatdi
     sources: List[str] = field(default_factory=list)
 
     def to_prompt(self) -> str:
@@ -103,7 +104,7 @@ async def _owner_client(owner_id: int) -> Optional[Any]:
         client = getattr(app_ctx, "client", None)
         if client is None or not owner_id:
             return None
-        me = await client.get_me()
+        me = await asyncio.wait_for(client.get_me(), 8)
         return client if int(getattr(me, "id", 0) or 0) == int(owner_id) else None
     except Exception:
         logger.debug("[BIZ-CTX] userbot topilmadi", exc_info=True)
@@ -124,7 +125,9 @@ async def _load_history(client: Any, ctx: ClientContext, message_id: int) -> Non
     latest = list(msgs or [])[:1]
     if latest and message_id > 0:
         top = latest[0]
-        newer = int(getattr(top, "id", 0) or 0) > message_id
+        top_id = int(getattr(top, "id", 0) or 0)
+        ctx.history_verified = top_id >= message_id  # orqada qolgan tarix tasdiq emas
+        newer = top_id > message_id
         ctx.owner_replied_last = newer and bool(getattr(top, "out", False))
         ctx.newer_incoming = newer and not getattr(top, "out", False)
 
@@ -161,14 +164,16 @@ def _crm_amo() -> Optional[Any]:
     return _get_amocrm_instance()
 
 
+_HANDLE_RE = re.compile(r"(?:(?:https?://)?(?:www\.)?t(?:elegram)?\.me/)?@?([A-Za-z0-9_]{5,32})/?")
+
+
 def _mentions_username(contact: Dict[str, Any], username: str) -> bool:
     """Kontaktning maydon qiymatlaridan biri aynan shu Telegram username boʻlsa (izoh/ism emas)."""
     target = username.lower().lstrip("@")
     for cf in contact.get("custom_fields_values") or []:
         for item in cf.get("values") or []:
-            value = str(item.get("value") or "").strip().lower()
-            handle = value.rsplit("t.me/", 1)[-1].lstrip("@").strip("/")
-            if handle == target:
+            match = _HANDLE_RE.fullmatch(str(item.get("value") or "").strip())
+            if match and match.group(1).lower() == target:
                 return True
     return False
 
@@ -253,7 +258,7 @@ async def still_latest(chat_id: int, *, owner_id: int, message_id: int, expected
     await _guard(_load_history(client, ctx, message_id), "qayta tekshiruv", ctx)
     if "qayta tekshiruv" not in ctx.sources:
         return False  # tekshirib boʻlmasa yubormaymiz
-    return not (ctx.owner_replied_last or ctx.newer_incoming)
+    return ctx.history_verified and not (ctx.owner_replied_last or ctx.newer_incoming)
 
 
 async def gather(chat_id: int, *, owner_id: int, name: str = "", username: str = "", message_id: int = 0) -> ClientContext:
