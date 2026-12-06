@@ -59,6 +59,14 @@ def _clean_llm_text(raw: Any) -> str:
     return text
 
 
+def _groq_body(model: str, messages: list, max_tokens: int, temperature: float) -> dict:
+    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    if "gpt-oss" in model:
+        # Reasoning modeli: fikrlash tokenlari max_tokens ni yeb qoʻymasin, javob boʻsh qolmasin.
+        body["reasoning_effort"] = "low"
+    return body
+
+
 def _text(value: Any) -> str:
     getter = getattr(value, "get_secret_value", None)
     if callable(getter):
@@ -270,7 +278,7 @@ class FreeAIProviderRouter:
             "POST",
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {_text(self.settings.GROQ_API_KEY)}"},
-            json={"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature},
+            json=_groq_body(model, messages, max_tokens, temperature),
         )
         return _parse_openai_result("groq", model, response.json())
 
