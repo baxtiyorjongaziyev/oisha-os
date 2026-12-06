@@ -3716,6 +3716,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/settings.py`, `.env.example`, `src/services/utils/free_ai_router.py`, `tests/test_free_ai_router_groq_model.py`.
 - Dalil: prod loglarida Mr.Jon Business javobida groq "model yoʻq" bilan yiqilgan; testlar yashil, bandit toza.
 - Qolgan: prod `.env` da `GROQ_TEXT_MODEL` eski qiymat bilan yozilgan boʻlsa, uni ham almashtirish kerak. Gemini kaliti va Anthropic 401 alohida.
+## 2026-12-06 — Claude: Mr.Jon skillarida maxfiy kalit URL dan olib tashlandi
+
+- Ish: `oisha-crm` va `oisha-web` OpenClaw skillari `OISHA_API_SECRET` ni `?secret_key=` URL va soʻrov tanasida yuborishni oʻrgatardi. Endi faqat `Authorization: Bearer` sarlavhasi. Server kodi oʻzgarmadi: `/api/leads` va `/api/chat/lookup` Bearer ni allaqachon qabul qiladi (lookup RBAC uchun Bearer shart, URL varianti 401 berardi).
+- Fayllar: `deploy/openclaw/workspace/skills/oisha-crm/SKILL.md`, `deploy/openclaw/workspace/skills/oisha-web/SKILL.md`.
+- Tekshiruv: `grep secret_key deploy/openclaw` faqat ogohlantirish matnini topadi.
+- Qolgan ish: prodda skillar `deploy/openclaw/setup.sh` orqali `~/.openclaw/workspace/oisha/skills/` ga nusxalanadi — merge dan keyin serverda setup.sh qayta ishlatilishi va `openclaw-gateway` restart qilinishi kerak. Kalit avval URL orqali ishlatilgan boʻlsa, nginx loglarida qolgan: `OISHA_API_SECRET` ni almashtirish tavsiya etiladi.
 ## 2026-12-04 — Claude Code: Davlatyor aka uchrashuvi (travertin)
 
 - Bajarildi: jamoa chatidagi hisobot brain Memory Intake ga yozildi; keyingi qadam rejasi chatda berildi. Kod oʻzgarmadi.
