@@ -1,76 +1,121 @@
 import asyncio
 from datetime import datetime
 
+import pytest
+
 from src.services.core import dot_bridge as db
 
 
 class FakeWS:
     def __init__(self, records):
-        self.records = records
-        self.updates = []
+        self.rows = [list(db.HEADERS)] + [[r.get(h, "") for h in db.HEADERS] for r in records]
+        self.writes = []
 
     def get_all_records(self):
-        return self.records
+        return [dict(zip(db.HEADERS, r)) for r in self.rows[1:]]
 
-    def update_cell(self, row, col, value):
-        self.updates.append((row, col, value))
+    def update(self, rng, values):
+        row = int(rng.split(":")[0][1:])
+        self.writes.append((row, values[0][0]))
+        self.rows[row - 1][7], self.rows[row - 1][8] = values[0]
 
     def col_values(self, col):
-        return ["id"] + [r["id"] for r in self.records]
+        return [r[col - 1] for r in self.rows]
+
+    def row_values(self, row):
+        return list(self.rows[row - 1])
+
+    def status(self, row):
+        return self.rows[row - 1][7]
 
 
 class FakeBot:
-    def __init__(self):
-        self.calls = []
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
 
     async def call(self, method, payload):
-        self.calls.append((method, payload))
+        if self.fail:
+            raise RuntimeError("boom")
+        self.calls.append(payload)
         return {}
 
 
-def _rec(i, menejer="Rayxona", holat="yangi"):
+def _rec(i, menejer="Rayxona", holat="yangi", text="Salom"):
     return {"id": i, "mijoz": "Ali <b>", "amocrm_lead_id": 42, "menejer": menejer,
-            "kanal": "telegram", "xabar_matni": "Salom", "holat": holat, "oisha_izoh": ""}
+            "kanal": "telegram", "xabar_matni": text, "holat": holat, "oisha_izoh": ""}
 
 
 DAY = datetime(2026, 12, 6, 12, 0)
+RAYXONA_ID = 111
 
 
-def test_dispatch_sends_only_new_rows(monkeypatch):
+@pytest.fixture(autouse=True)
+def _env(monkeypatch):
     monkeypatch.setenv("DOT_BRIDGE_ENABLED", "1")
+    monkeypatch.setenv("OWNER_ID", "999")
+    import src.services.core.crm.team_roster as tr
+
+    class S:
+        tg_user_id = RAYXONA_ID
+
+    monkeypatch.setattr(tr, "find_staff", lambda k: S() if k == "rayxona" else None)
+
+
+def run(c):
+    return asyncio.run(c)
+
+
+def test_dispatch_sends_only_new_rows():
     ws = FakeWS([_rec("a"), _rec("b", holat="tasdiqlandi"), _rec("c", menejer="Shahnoza")])
     bot = FakeBot()
-    assert asyncio.run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 2
-    topics = [p["message_thread_id"] for _, p in bot.calls]
-    assert topics == [2976, 122]
-    assert "&lt;b&gt;" in bot.calls[0][1]["text"]
-    assert (2, 8, db.STATUS_SENT) in ws.updates and (4, 8, db.STATUS_SENT) in ws.updates
+    assert run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 2
+    assert [p["message_thread_id"] for p in bot.calls] == [2976, 122]
+    assert "&lt;b&gt;" in bot.calls[0]["text"]
+    assert ws.status(2) == db.STATUS_SENT and ws.status(4) == db.STATUS_SENT
+    assert run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 0  # dublikat yoʻq
 
 
-def test_unknown_manager_not_sent(monkeypatch):
-    monkeypatch.setenv("DOT_BRIDGE_ENABLED", "1")
+def test_send_failure_reverts_to_new():
+    ws = FakeWS([_rec("a")])
+    assert run(db.poll_and_dispatch(ws=ws, bot=FakeBot(fail=True), now=DAY)) == 0
+    assert ws.status(2) == db.STATUS_NEW
+
+
+def test_unknown_manager_not_sent():
     ws = FakeWS([_rec("a", menejer="Boshqa")])
     bot = FakeBot()
-    assert asyncio.run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 0
-    assert bot.calls == [] and ws.updates[0][1] == 9
+    assert run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 0
+    assert bot.calls == [] and ws.status(2) == db.STATUS_NEW
 
 
 def test_disabled_and_quiet_hours(monkeypatch):
     ws, bot = FakeWS([_rec("a")]), FakeBot()
     monkeypatch.setenv("DOT_BRIDGE_ENABLED", "0")
-    assert asyncio.run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 0
+    assert run(db.poll_and_dispatch(ws=ws, bot=bot, now=DAY)) == 0
     monkeypatch.setenv("DOT_BRIDGE_ENABLED", "1")
-    assert asyncio.run(db.poll_and_dispatch(ws=ws, bot=bot, now=datetime(2026, 12, 6, 23, 30))) == 0
+    assert run(db.poll_and_dispatch(ws=ws, bot=bot, now=datetime(2026, 12, 6, 23, 30))) == 0
     assert bot.calls == []
 
 
-def test_apply_decision():
-    ws = FakeWS([_rec("a"), _rec("b")])
-    assert asyncio.run(db.apply_decision("b", True, "Rayxona", ws=ws))
-    assert ws.updates[0] == (3, 8, db.STATUS_APPROVED)
-    assert not asyncio.run(db.apply_decision("zzz", False, "x", ws=ws))
+def test_decision_rules():
+    ws = FakeWS([_rec("a", holat=db.STATUS_SENT), _rec("b", holat=db.STATUS_SENT)])
+    assert run(db.apply_decision("a", True, "X", 555, ws=ws)) == "forbidden"
+    assert run(db.apply_decision("a", True, "Rayxona", RAYXONA_ID, ws=ws)) == "ok"
+    assert ws.status(2) == db.STATUS_APPROVED
+    assert run(db.apply_decision("a", False, "Rayxona", RAYXONA_ID, ws=ws)) == "already"
+    assert run(db.apply_decision("b", False, "Owner", 999, ws=ws)) == "ok"
+    assert ws.status(3) == db.STATUS_REJECTED
+    assert run(db.apply_decision("zzz", False, "x", 999, ws=ws)) == "not_found"
 
 
-def test_keyboard_has_both_buttons():
+def test_card_truncated_and_keyboard():
+    card = db.build_card(_rec("a", text="x" * 5000))
+    assert len(card) < 4096
     kb = db.build_keyboard("abc")["inline_keyboard"][0]
     assert [b["callback_data"] for b in kb] == ["dotok:abc", "dotno:abc"]
+
+
+def test_header_check():
+    db.check_headers(db.HEADERS)
+    with pytest.raises(RuntimeError):
+        db.check_headers(["id", "mijoz"])
