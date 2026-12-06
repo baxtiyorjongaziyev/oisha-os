@@ -13,6 +13,17 @@ agentlarga so'rov yuboradi.
 Hech qanday tashqi binary kerak emas. Faqat `OISHA_API_URL` va
 `OISHA_API_SECRET` muhit o'zgaruvchilari sozlanishi lozim.
 
+## Autentifikatsiya
+
+Har bir so'rovga sarlavha qo'shiladi:
+
+```
+Authorization: Bearer ${OISHA_API_SECRET}
+```
+
+Kalitni hech qachon URL (`?secret_key=...`) yoki so'rov tanasiga yozma:
+URL server loglari va proksilarda saqlanib qoladi.
+
 ## Qo'llab-quvvatlanadigan amallar
 
 ### Lead boshqaruvi
@@ -20,10 +31,10 @@ Hech qanday tashqi binary kerak emas. Faqat `OISHA_API_URL` va
 ```
 # Yangi lead yaratish
 POST ${OISHA_API_URL}/api/leads
-{ "name": "...", "phone": "...", "note": "...", "secret_key": "${OISHA_API_SECRET}" }
+{ "name": "...", "phone": "...", "note": "..." }
 
 # Lead holatini tekshirish
-GET ${OISHA_API_URL}/api/chat/lookup/{phone}?secret_key=${OISHA_API_SECRET}
+GET ${OISHA_API_URL}/api/chat/lookup/{phone}
 ```
 
 ### AI agentga savol
@@ -61,6 +72,6 @@ GET ${OISHA_API_URL}/api/system/status
 
 ## Cheklovlar
 
-- Faqat `OISHA_API_SECRET` bilan himoyalangan endpointlarga kirish
+- Faqat `OISHA_API_SECRET` bilan himoyalangan endpointlarga kirish (faqat `Authorization` sarlavhasi orqali)
 - Shaxsiy mijoz ma'lumotlari tashqi sistemalarga uzatilmaydi
 - Barcha amallar audit logga yoziladi
