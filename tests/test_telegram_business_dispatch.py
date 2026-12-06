@@ -145,32 +145,17 @@ async def test_business_message_skipped_by_loop_filter_is_not_replied_to(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_business_message_replies_via_business_connection_id(monkeypatch):
+async def test_business_message_is_queued_to_business_reply(monkeypatch):
     monkeypatch.setattr(api_server.settings, "OWNER_ID", 999)
+    seen = []
 
-    sent_calls = []
+    async def _fake_handle(message):
+        seen.append(message)
+        return {"ok": True, "handled": True, "update_type": "business_message", "queued": True}
 
-    class _FakeClient:
-        def __init__(self, token):
-            self.token = token
+    import src.services.core.business_reply as business_reply
 
-        async def call(self, method, payload):
-            sent_calls.append((method, payload))
-            return {"message_id": 1}
-
-    monkeypatch.setattr(
-        "src.services.core.telegram.telegram_ai_features.TelegramBotAPI10Client",
-        _FakeClient,
-    )
-
-    async def _fake_handle_openclaw_message(**kwargs):
-        return "Salom, qanday yordam bera olaman?"
-
-    import src.openclaw_bridge as openclaw_bridge
-
-    monkeypatch.setattr(
-        openclaw_bridge, "handle_openclaw_message", _fake_handle_openclaw_message
-    )
+    monkeypatch.setattr(business_reply, "handle_business_message", _fake_handle)
 
     result = await process_telegram_ai_update(
         {
@@ -184,41 +169,28 @@ async def test_business_message_replies_via_business_connection_id(monkeypatch):
         }
     )
 
-    assert result["ok"] is True
-    assert result["update_type"] == "business_message"
-    assert sent_calls == [
-        (
-            "sendMessage",
-            {
-                "business_connection_id": "conn-4",
-                "chat_id": 77,
-                "text": "Salom, qanday yordam bera olaman?",
-            },
-        )
-    ]
+    assert result["queued"] is True
+    assert seen and seen[0]["text"] == "Narxi qancha?"
 
 
 @pytest.mark.asyncio
-async def test_business_message_without_agent_response_is_not_handled(monkeypatch):
-    monkeypatch.setattr(api_server.settings, "OWNER_ID", 999)
+async def test_owner_business_message_is_recorded_for_history(monkeypatch):
+    from src.services.core.business_reply import context as ctx_mod
 
-    async def _empty_response(**kwargs):
-        return ""
-
-    import src.openclaw_bridge as openclaw_bridge
-
-    monkeypatch.setattr(openclaw_bridge, "handle_openclaw_message", _empty_response)
+    monkeypatch.setattr(api_server.settings, "OWNER_ID", 42)
+    ctx_mod._MEMORY.pop(55, None)
 
     result = await process_telegram_ai_update(
         {
-            "update_id": 5,
+            "update_id": 6,
             "business_message": {
-                "business_connection_id": "conn-5",
-                "from": {"id": 77},
-                "chat": {"id": 77},
-                "text": "salom",
+                "business_connection_id": "conn-6",
+                "from": {"id": 42},
+                "chat": {"id": 55},
+                "text": "Ertaga soat 3 da gaplashamiz",
             },
         }
     )
 
-    assert result == {"handled": False, "reason": "empty_agent_response"}
+    assert result == {"handled": False, "reason": "business_owner"}
+    assert ctx_mod._MEMORY[55][-1][1:] == ("Men", "Ertaga soat 3 da gaplashamiz")
