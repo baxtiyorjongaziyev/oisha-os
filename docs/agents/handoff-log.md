@@ -3673,3 +3673,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
+
+## 2026-12-06 — Claude — Rahbar ham tayyor lidni oladi (`claude/project-thread-dpxrlr`)
+- **Sabab:** egasi tayyor lid oqimini avval oʻzida sinamoqchi. `take()` faqat `role == "seller"` ni oʻtkazardi, rahbar (`admin`) «Lidni faqat sotuvchi olishi mumkin» javobini olardi.
+- **Bajarilgan ish:** `admin` roli ham lid oladi; Moizvonki akkaunti sharti va ishxonada boʻlish sharti oʻzgarmadi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `tests/test_ready_leads.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi (`tests/test_ready_leads.py` 16 passed); bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** merge va deploy; egasi `/ulanish`, `/keldim` (ofisda) qilib, bitta sinov lidini oladi va Moizvonki ulangan raqamdan (`jonbranding@agency.uz`) qoʻngʻiroq qiladi.
