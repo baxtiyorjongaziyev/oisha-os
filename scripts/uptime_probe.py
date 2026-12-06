@@ -17,7 +17,10 @@ Kirish (env):
     HEALTH_CODE      — ``/healthz`` HTTP kodi ("000" = ulanmadi)
     SSH_OK           — "true" boʻlsa SSH ulandi
     SERVICES_OUTPUT  — SSH natijasi, har qatorda ``unit=holat``
-    STATE_FILE       — holat fayli yoʻli
+    STATE_FILE       — holat fayli yoʻli (oʻqiladi)
+    STATE_OUT        — yangi holat yoziladigan fayl (standart: STATE_FILE).
+                       Workflow uni Telegram xabari yetgandan keyingina
+                       STATE_FILE ustiga koʻchiradi, aks holda xabar yoʻqolmaydi.
     GITHUB_OUTPUT    — boʻlsa, ``message`` shu faylga yoziladi
 """
 from __future__ import annotations
@@ -118,8 +121,9 @@ def run(env: Optional[Dict[str, str]] = None) -> str:
         env.get("SERVICES_OUTPUT", ""),
     )
     new_state, down, recovered = step(load_state(state_file), checks)
-    state_file.parent.mkdir(parents=True, exist_ok=True)
-    state_file.write_text(json.dumps(new_state, ensure_ascii=False), encoding="utf-8")
+    out_file = Path(env.get("STATE_OUT") or state_file)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(json.dumps(new_state, ensure_ascii=False), encoding="utf-8")
     message = build_message(down, recovered)
     print(json.dumps({"checks": checks, "down": down, "recovered": recovered}))
     out = env.get("GITHUB_OUTPUT")

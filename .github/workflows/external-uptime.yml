@@ -38,7 +38,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
-          key: uptime-state-${{ github.run_id }}
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: uptime-state-
 
       - name: API tekshiruvi (/healthz)
@@ -77,22 +77,32 @@ jobs:
           SSH_OK: ${{ steps.ssh.outcome == 'success' }}
           SERVICES_OUTPUT: ${{ steps.ssh.outputs.stdout }}
           STATE_FILE: uptime-state/state.json
+          STATE_OUT: uptime-state/next.json
         run: python scripts/uptime_probe.py
+
+      # Xabar yoʻq boʻlsa yangi holat darhol qabul qilinadi.
+      - name: Holatni qabul qilish (xabarsiz)
+        if: steps.probe.outputs.message == ''
+        run: mv uptime-state/next.json uptime-state/state.json
 
       - name: Telegram xabari
         if: steps.probe.outputs.message != ''
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           MESSAGE: ${{ steps.probe.outputs.message }}
+        # Holat faqat Telegram "ok" degandan keyin qabul qilinadi. Yetmasa eski
+        # holat qoladi va keyingi tekshiruv xabarni qayta yuboradi; qadam qizil.
         run: |
-          curl -s -o /dev/null -w 'telegram: %{http_code}\n' --max-time 15 \
+          curl --fail -sS -o tg.json --max-time 15 \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${OWNER_ID}" \
             --data-urlencode "text=${MESSAGE}"
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open("tg.json")).get("ok") is True else 1)'
+          mv uptime-state/next.json uptime-state/state.json
 
       - name: Holatni saqlash
         if: always()
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
-          key: uptime-state-${{ github.run_id }}
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}

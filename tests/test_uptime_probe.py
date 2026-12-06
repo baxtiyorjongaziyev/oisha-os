@@ -55,3 +55,16 @@ def test_run_writes_state_and_output(tmp_path):
     msg = run(env)
     assert "Hetzner server" in msg and "Oisha API" in msg
     assert "message<<UPTIME_EOF" in out.read_text(encoding="utf-8")
+
+
+def test_state_out_keeps_old_state_until_committed(tmp_path):
+    state = tmp_path / "state.json"
+    nxt = tmp_path / "next.json"
+    env = {"HEALTH_CODE": "000", "SSH_OK": "false", "STATE_FILE": str(state), "STATE_OUT": str(nxt)}
+    run(env)
+    assert nxt.exists() and not state.exists()
+    nxt.replace(state)  # xabarsiz qadam: qabul qilindi
+    first = run(env)  # 2-yiqilish: xabar
+    assert "Hetzner server" in first and "toʻxtadi" in first
+    # Telegram yetmadi -> next.json qabul qilinmaydi, keyingi run aynan shu xabarni beradi
+    assert run(env) == first
