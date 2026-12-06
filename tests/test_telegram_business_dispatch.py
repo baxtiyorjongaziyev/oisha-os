@@ -41,6 +41,29 @@ def test_business_loop_filter_skips_messages_sent_by_business_bot():
     assert reason == "sender_business_bot"
 
 
+def test_business_loop_filter_skips_messages_from_other_bots(monkeypatch):
+    monkeypatch.setattr(api_server.settings, "TELEGRAM_BOT_TO_BOT_ENABLED", False, raising=False)
+    reason = api_server._business_message_skip_reason(
+        {
+            "business_connection_id": "biz-1",
+            "from": {"id": 555, "is_bot": True, "username": "amobot"},
+        }
+    )
+
+    assert reason == "sender_is_bot:disabled"
+
+
+def test_business_loop_filter_rate_limits_enabled_bot_peers(monkeypatch):
+    monkeypatch.setattr(api_server.settings, "TELEGRAM_BOT_TO_BOT_ENABLED", True, raising=False)
+    msg = {
+        "business_connection_id": "biz-2",
+        "chat": {"id": 9001},
+        "from": {"id": 556, "is_bot": True},
+    }
+    assert api_server._business_message_skip_reason(msg) == ""
+    assert api_server._business_message_skip_reason(msg) == "sender_is_bot:rate_limit"
+
+
 def test_business_loop_filter_skips_owner_authored_messages(monkeypatch):
     monkeypatch.setitem(
         api_server.api_state.business_connections,

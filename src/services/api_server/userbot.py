@@ -191,6 +191,14 @@ def _business_message_skip_reason(message: Dict[str, Any]) -> str:
         return ""
     if message.get("sender_business_bot"):
         return "sender_business_bot"
+    # Boshqa bot (masalan amoBot) bilan cheksiz javob aylanishini oldini olish.
+    # TELEGRAM_BOT_TO_BOT_ENABLED boʻlsa, rate limit bilan cheklangan almashuvga ruxsat.
+    sender = message.get("from") or {}
+    if sender.get("is_bot"):
+        chat_id = (message.get("chat") or {}).get("id", 0)
+        bot_reason = _bot2bot_skip_reason(sender, chat_id)
+        if bot_reason:
+            return f"sender_is_bot:{bot_reason}"
     try:
         sender_id = int((message.get("from") or {}).get("id") or 0)
     except (TypeError, ValueError):
