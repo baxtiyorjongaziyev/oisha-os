@@ -1,7 +1,6 @@
 """«Men olaman» tugmasi va Instagram xabariga raqam bilan javob."""
 from __future__ import annotations
 
-import asyncio
 import logging
 import re
 from typing import Any, Callable, Optional
@@ -36,7 +35,7 @@ async def submit_phone(message: Any) -> None:
     card, text = parse_source_card(message), _msg_text(message)
     phone, name = extract_phone(text), card["name"].strip()
     details = f"Izoh: {card['text'].strip()}\nJamoa: {text}"
-    amo_id = await asyncio.to_thread(sync_lead_to_amocrm, name, phone, f"Instagram: {name}", details)
+    amo_id = await sync_lead_to_amocrm(name, phone, f"Instagram: {name}", details, ig_user_id=card["id"])
     try:
         added = await ready_leads.add_ready_lead(
             db_pool, client_id=card["id"], name=name, phone=phone, details=details, amo_id=amo_id)

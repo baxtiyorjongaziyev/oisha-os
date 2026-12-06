@@ -215,7 +215,7 @@ async def _capture_phone(comment: dict, phone: str, user_id: str, name: str, tok
     if not await asyncio.to_thread(hide_comment, comment_id, token):
         notes.append("IZOH YASHIRILMADI: raqam ochiq turibdi, Instagramʼda qoʻlda yashiring.")
     details = f"Instagram izohi: {text[:300]}"
-    amo_id = await asyncio.to_thread(sync_lead_to_amocrm, name, phone, f"Instagram izoh: {name}", details)
+    amo_id = await sync_lead_to_amocrm(name, phone, f"Instagram izoh: {name}", details, ig_user_id=user_id)
     try:
         added = await add_ready_lead(db_pool, client_id=user_id, name=name, phone=phone,
                                      details=details, amo_id=amo_id)
