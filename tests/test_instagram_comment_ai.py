@@ -575,3 +575,48 @@ async def test_partly_fetched_post_is_opened_again(monkeypatch, ig):
     ig.dm.assert_not_called()
     await backfill.backfill_unanswered_comments(db)
     assert ig.dm.call_args[0][0] == "new"
+
+
+async def test_phone_in_comment_becomes_ready_lead_and_is_hidden(monkeypatch, ig):
+    hide = MagicMock(return_value=True)
+    monkeypatch.setattr(api_helpers, "hide_comment", hide)
+    db = FakeDB()
+    await scan(monkeypatch, db, "Raqamim 90 123 45 67")
+    await scan(monkeypatch, db, "Raqamim 90 123 45 67")
+    hide.assert_called_once_with("c1", "test-token")
+    ig.amo.assert_called_once()
+    assert ig.ready.await_args.kwargs["phone"] == "+998901234567"
+    ig.dm.assert_called_once_with("c1", lead_dialog.COMMENT_PHONE_THANKS, "test-token")
+    ig.crm.assert_not_called()  # tayyor lid kartasi yetarli
+    ig.ai.assert_not_awaited()
+
+
+async def test_phone_comment_not_hidden_warns_team(monkeypatch, ig):
+    monkeypatch.setattr(api_helpers, "hide_comment", MagicMock(return_value=False))
+    ig.ready.return_value = False
+    await scan(monkeypatch, FakeDB(), "+998 90 123 45 67")
+    note = ig.crm.call_args[0][4]
+    assert "+998901234567" in note and "YASHIRILMADI" in note
+
+
+async def test_phone_with_do_not_call_is_not_captured(monkeypatch, ig):
+    hide = MagicMock(return_value=True)
+    monkeypatch.setattr(api_helpers, "hide_comment", hide)
+    ig.ai.return_value = {"tur": "fikr", "public": "Tushunarli, rahmat."}
+    await scan(monkeypatch, FakeDB(), "90 123 45 67 ga qoʻngʻiroq qilmang")
+    hide.assert_not_called()
+    ig.amo.assert_not_called()
+
+
+async def test_lead_ack_asks_phone_when_dm_cannot_be_read(monkeypatch, ig):
+    monkeypatch.delenv("INSTAGRAM_LEAD_DIALOG_ENABLED")
+    ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
+    await scan(monkeypatch, FakeDB(), "Menga brend nomi kerak")
+    ack = ig.ack.call_args[0][1]
+    assert ack.startswith(comment_ai._ACK_START) and lead_dialog.COMMENT_PHONE_ASK in ack
+
+
+async def test_lead_ack_unchanged_when_dialog_reads_dm(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
+    await scan(monkeypatch, FakeDB(), "Menga brend nomi kerak")
+    assert ig.ack.call_args[0][1] == comment_ai.PUBLIC_ACK

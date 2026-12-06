@@ -14,7 +14,15 @@ from typing import Any, Optional
 import structlog
 
 from src.services.core.instagram import comment_brain as brain
-from src.services.core.instagram.lead_dialog import PHONE_HINT, has_dialog, lead_dialog_enabled, open_dialog
+from src.services.core.instagram.lead_dialog import (
+    COMMENT_PHONE_THANKS,
+    PHONE_HINT,
+    ask_phone_in_comment,
+    contact_phone,
+    has_dialog,
+    lead_dialog_enabled,
+    open_dialog,
+)
 from src.services.core.instagram.reel_campaigns import (
     _CLAIM_JOB,
     ReelCampaign,
@@ -99,6 +107,9 @@ async def answer_comment(
     except Exception as exc:  # noqa: BLE001 - holat oʻqilmasa yubormaymiz
         logger.error("[IG-AI] Izoh holati oʻqilmadi", comment_id=comment_id, error=str(exc))
         return "held"
+    phone = contact_phone(text) if user_id else ""
+    if phone:
+        return await _capture_phone(comment, phone, user_id, commenter_name, token, db)
     plan = plan_reply(campaign, text) if campaign else None
     if plan and plan[0] and len(_words(text)) == 1:  # nom yoki savol ham yozilgan boʻlsa, AI ajratadi
         block = await _dm_block(db, user_id, comment_id, media_id, comment.get("timestamp"))
@@ -147,7 +158,7 @@ async def _send(
             public = ""
         elif await asyncio.to_thread(send_ig_private_reply, comment_id, decision.dm, token):
             await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
-            result, public = "sent", PUBLIC_ACK
+            result, public = "sent", ask_phone_in_comment(PUBLIC_ACK)
             if not (lead_dialog_enabled() and user_id):  # suhbat ochiq: jamoa tayyor lidni kutadi
                 note = f"Javobini Directʼda odam kutib oladi. {PHONE_HINT}\n\n{decision.dm}"
         else:
@@ -166,3 +177,40 @@ async def _send(
         await asyncio.to_thread(notify_crm, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
     logger.info("[IG-AI] Izoh koʻrildi", comment_id=comment_id, kind=decision.kind, result=result)
     return result
+
+
+
+async def _capture_phone(comment: dict, phone: str, user_id: str, name: str, token: str, db: Any) -> str:
+    """Izohda raqam: izoh yashiriladi, lid amoCRM ga va «Kim oladi?» guruhiga tushadi."""
+    from src.database_pool import db_pool
+    from src.services.core.instagram.api_helpers import hide_comment
+    from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
+    from src.services.core.instagram_agent import notify_crm, send_ig_private_reply
+    from src.services.core.leads.ready_leads import add_ready_lead
+
+    comment_id, text = str(comment["id"]), str(comment.get("text") or "")
+    try:
+        if not await db.claim_job_run(_CLAIM_JOB, comment_id):
+            return "held"
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa keyingi aylanishda qayta uriniladi
+        logger.error("[IG-AI] Raqamli izoh holati saqlanmadi", comment_id=comment_id, error=str(exc))
+        return "held"
+    notes = []
+    if not await asyncio.to_thread(hide_comment, comment_id, token):
+        notes.append("IZOH YASHIRILMADI: raqam ochiq turibdi, Instagramʼda qoʻlda yashiring.")
+    details = f"Instagram izohi: {text[:300]}"
+    amo_id = await asyncio.to_thread(sync_lead_to_amocrm, name, phone, f"Instagram izoh: {name}", details)
+    try:
+        added = await add_ready_lead(db_pool, client_id=user_id, name=name, phone=phone,
+                                     details=details, amo_id=amo_id)
+    except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, jamoaga raqam bilan boradi
+        logger.error("[IG-AI] Tayyor lid saqlanmadi", comment_id=comment_id, error=type(exc).__name__)
+        added = False
+    if is_recent(comment.get("timestamp")):
+        await asyncio.to_thread(send_ig_private_reply, comment_id, COMMENT_PHONE_THANKS, token)
+    if not added:  # xato yoki raqam oldin qoʻshilgan
+        notes.insert(0, f"TELEFON: {phone}. " + (f"AmoCRM: {amo_id}" if amo_id else "AMOCRMʼGA TUSHMADI"))
+    if notes:
+        await asyncio.to_thread(notify_crm, "Instagram izoh", name, user_id, text, "\n".join(notes))
+    logger.info("[IG-AI] Izohdan raqam olindi", comment_id=comment_id, ready=added)
+    return "sent"

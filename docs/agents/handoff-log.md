@@ -3671,3 +3671,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
+
+## 2026-12-06 — Claude — Instagram izohidan raqam olish (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** egasi tanlovi (Meta Advanced Access kutilmaydi): `INSTAGRAM_LEAD_DIALOG_ENABLED` oʻchiq boʻlsa, lidga ochiq javob «Raqamingizni shu yerga yozsangiz…» bilan tugaydi. Izohda raqam boʻlsa (va «qoʻngʻiroq qilmang» yoʻq): izoh yashiriladi (`hide_comment`), amoCRM ga yoziladi, `ready_leads` ga tushadi («Kim oladi?»), mijozga private reply bilan rahmat ketadi. Yashirilmasa yoki lid saqlanmasa, jamoaga raqam bilan xabar boradi.
+- **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Tekshiruv dalili:** `pytest -k "instagram or ready_lead or reel or comment"` 295 passed (2 ta kolleksiya xatosi muhitdagi yetishmayotgan paketlardan), `bandit -ll` toza, `check_uzbek_text.py` toza.
+- **Qolgan ish/bloker:** prodda izoh yashirish ruxsati (`instagram_manage_comments`) haqiqatan ishlashini birinchi raqamli izohda tekshirish. Meta Advanced Access kelgach `INSTAGRAM_LEAD_DIALOG_ENABLED=1` — shunda izohda raqam soʻrash oʻzi oʻchadi.
