@@ -30,8 +30,11 @@ _WORD = re.compile(r"\w{3,}", re.UNICODE)
 _MASKS = (
     (re.compile(r"https?://\S+|t\.me/\S+"), "[havola]"),
     (re.compile(r"@\w{3,}"), "@[username]"),
-    (re.compile(r"\+?\d[\d\s.,-]{2,}\d"), "[raqam]"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "[email]"),
+    (re.compile(r"\+?\d(?:[\d\s.,-]*\d)?"), "[raqam]"),
 )
+# Sir boʻlishi mumkin boʻlgan matn umuman saqlanmaydi (token, parol, kalit).
+_SECRET = re.compile(r"(?i)(parol|password|token|api[ _-]?key|secret|\b[A-Za-z0-9_\-]{32,}\b)")
 
 Pair = Tuple[str, str]  # (mijoz matni, egasining javobi)
 _index: Optional[List[Tuple[Counter, str, str]]] = None
@@ -66,7 +69,7 @@ async def _conn() -> Any:
     await _maybe_await(conn.execute(
         "CREATE TABLE IF NOT EXISTS mrjon_style_examples ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, client_text TEXT NOT NULL, "
-        "owner_reply TEXT NOT NULL, ts REAL NOT NULL, source TEXT DEFAULT 'harvest', UNIQUE(chat_id, ts))"
+        "owner_reply TEXT NOT NULL, ts REAL NOT NULL, source TEXT DEFAULT 'harvest', UNIQUE(chat_id, ts, owner_reply))"
     ))
     return conn
 
@@ -74,7 +77,7 @@ async def _conn() -> Any:
 async def _save(rows: Iterable[Tuple[int, str, str, float, str]]) -> int:
     from src.services.api_server.helpers import _maybe_await
 
-    rows = list(rows)
+    rows = [r for r in rows if not (_SECRET.search(r[1]) or _SECRET.search(r[2]))]
     conn = await _conn()
     if conn is None or not rows:
         return 0
@@ -162,9 +165,11 @@ async def harvest(client: Any) -> int:
 
 
 async def _run_harvest(client: Any) -> None:
+    global _harvest_started
     try:
         await harvest(client)
     except Exception:
+        _harvest_started = False  # keyingi gather qayta urinadi
         logger.exception("[BIZ-STYLE] yozishmalarni oʻrganish toʻxtadi")
 
 
@@ -181,20 +186,22 @@ async def ensure_harvest(client: Any) -> None:
         spawn(_run_harvest(client))
 
 
-async def learn(chat_id: int, client_text: str, owner_reply: str) -> None:
+async def learn(chat_id: int, client_text: str, owner_reply: str, ts: Optional[float] = None) -> None:
     """Egasi Business chatda oʻzi javob yozdi: yangi namuna."""
     if not client_text or not owner_reply or filters.is_ack(owner_reply) or len(owner_reply) > 500:
         return
     try:
         await _load_index()
-        ts = datetime.now(timezone.utc).timestamp()
-        await _save([(int(chat_id), client_text[-600:], owner_reply, ts, "live")])
+        # Telegram sanasi: qayta yuborilgan update UNIQUE tufayli ikki marta saqlanmaydi.
+        stamp = float(ts or datetime.now(timezone.utc).timestamp())
+        await _save([(int(chat_id), client_text[-600:], owner_reply, stamp, "live")])
     except Exception:
         logger.debug("[BIZ-STYLE] namuna saqlanmadi", exc_info=True)
 
 
 async def examples(client_text: str, k: int = 4) -> List[str]:
-    """Yangi xabarga eng oʻxshash eski javoblar (yashirilgan raqam/havola bilan)."""
+    """Yangi xabarga eng oʻxshash eski javoblar. Faqat egasining oʻz gaplari promptga boradi:
+    mijozlarning eski matni (boshqa odam maʼlumoti, prompt-injection) modelga berilmaydi."""
     index = await _load_index()
     query = _tokens(client_text)
     if not index or not query:
@@ -207,4 +214,4 @@ async def examples(client_text: str, k: int = 4) -> List[str]:
             score = sum(math.log(1 + n / (1 + _df[w])) for w in common)
             scored.append((score, client, reply))
     scored.sort(key=lambda item: item[0], reverse=True)
-    return [f"Mijoz: {_mask(c)[:200]} -> Men: {_mask(r)[:300]}" for _, c, r in scored[:k]]
+    return [f"Men: {_mask(r)[:300]}" for _, _c, r in scored[:k]]

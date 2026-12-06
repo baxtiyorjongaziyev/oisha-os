@@ -111,11 +111,11 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
         if owner:
             peer = message.get("chat") or {}
             if not (filters.is_team(peer) or str(peer.get("username") or "").lower().endswith("bot")):
-                _learn_from_owner(int(chat_id), text)  # jamoa/bot suhbati uslub namunasiga kirmaydi
+                _learn_from_owner(int(chat_id), text, message.get("date"))  # jamoa/bot suhbati kirmaydi
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
 
 
-def _learn_from_owner(chat_id: int, reply: str) -> None:
+def _learn_from_owner(chat_id: int, reply: str, ts: Any = None) -> None:
     """Egasi oʻzi javob yozdi: oxirgi mijoz gapi bilan juftlikni uslub xotirasiga qoʻshish."""
     from src.services.core.business_reply import style_memory
 
@@ -128,7 +128,7 @@ def _learn_from_owner(chat_id: int, reply: str) -> None:
     if not client_lines:
         return
     try:
-        style_memory.spawn(style_memory.learn(chat_id, " ".join(client_lines), reply))
+        style_memory.spawn(style_memory.learn(chat_id, " ".join(client_lines), reply, ts))
     except RuntimeError:
         pass
 

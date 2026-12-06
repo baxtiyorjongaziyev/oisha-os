@@ -183,7 +183,7 @@ async def test_generate_falls_through_providers(monkeypatch):
     async def _anthropic(prompt, system):
         raise RuntimeError("401")
 
-    async def _router(provider, prompt, system):
+    async def _router(provider, prompt, system, probe=False):
         return "Salom, ertaga koʻrishamiz."
 
     monkeypatch.setattr(llm, "_anthropic", _anthropic)
@@ -198,7 +198,7 @@ async def test_generate_returns_none_when_everything_fails(monkeypatch):
     monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "gemini")
     monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
 
-    async def _router(provider, prompt, system):
+    async def _router(provider, prompt, system, probe=False):
         raise RuntimeError("429")
 
     monkeypatch.setattr(llm, "_router", _router)
@@ -418,7 +418,7 @@ async def test_generate_retries_once_after_failure(monkeypatch):
     monkeypatch.setattr(llm, "RETRY_DELAY", 0.01)
     calls = []
 
-    async def _router(provider, prompt, system):
+    async def _router(provider, prompt, system, probe=False):
         calls.append(provider)
         if len(calls) == 1:
             raise RuntimeError("429")
@@ -470,6 +470,15 @@ async def test_style_examples_rank_similar_and_mask(monkeypatch):
     style_memory._add_to_index("Qachon uchrashamiz?", "Ertaga soat 3 da")
     found = await style_memory.examples("logotip narxi")
     assert len(found) == 1 and "[raqam]" in found[0] and "@[username]" in found[0]
+    assert "Logotip" not in found[0]  # mijozning eski matni promptga bormaydi
+
+
+def test_secret_like_pairs_are_not_saved():
+    from src.services.core.business_reply import style_memory
+
+    assert style_memory._SECRET.search("parolim: qwerty")
+    assert style_memory._SECRET.search("sk_live_" + "a" * 40)
+    assert not style_memory._SECRET.search("Ertaga soat 3 da uchrashamiz")
 
 
 def test_question_marks_are_not_acks():
@@ -481,7 +490,7 @@ def test_question_marks_are_not_acks():
 
 def test_owner_reply_to_team_is_not_learned(monkeypatch):
     learned = []
-    monkeypatch.setattr(handler, "_learn_from_owner", lambda chat_id, text: learned.append(text))
+    monkeypatch.setattr(handler, "_learn_from_owner", lambda chat_id, text, ts=None: learned.append(text))
     monkeypatch.setattr(handler, "_authorized", lambda conn: True)
     msg = {"business_connection_id": "c", "chat": {"id": 8611068511, "username": "jonbranding_finansist"}, "text": "Xop, qilaman"}
     handler.record_business_message(msg, owner=True)

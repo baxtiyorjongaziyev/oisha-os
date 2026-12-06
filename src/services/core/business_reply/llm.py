@@ -94,10 +94,14 @@ async def _anthropic(prompt: str, system: str) -> Optional[str]:
     return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip() or None
 
 
-async def _router(provider: str, prompt: str, system: str) -> Optional[str]:
+async def _router(provider: str, prompt: str, system: str, probe: bool = False) -> Optional[str]:
     from src.services.utils.free_ai_router import get_free_ai_router
 
-    result = await get_free_ai_router().generate_text(
+    router = get_free_ai_router()
+    if probe:
+        # Bitta 429 routerda provayderni 15 daqiqaga bloklaydi; mijoz javobi uchun qayta urinamiz.
+        router.blocked_until.pop(provider, None)
+    result = await router.generate_text(
         prompt, system=system, max_tokens=1024, temperature=0.6, providers=(provider,)
     )
     return (result.text or "").strip() or None
@@ -114,24 +118,35 @@ def parse(raw: str, provider: str) -> Draft:
 
 
 RETRY_DELAY = 20.0
+TOTAL_DEADLINE = 150.0  # bitta xabar navbat oʻrnini cheksiz band qilmasin
 
 
 async def generate(context_block: str, client_text: str) -> Optional[Draft]:
     """Javob yozish. Hamma model yiqilsa bir marta kutib qayta urinadi, baribir boʻlmasa None."""
     system, prompt = system_prompt(), user_prompt(context_block, client_text)
-    draft = await _try_providers(prompt, system)
-    if draft is None and RETRY_DELAY > 0:
-        await asyncio.sleep(RETRY_DELAY)  # bepul Gemini daqiqalik limiti (429) odatda shu orada ochiladi
-        draft = await _try_providers(prompt, system)
+    try:
+        draft = await asyncio.wait_for(_attempts(prompt, system), TOTAL_DEADLINE)
+    except asyncio.TimeoutError:
+        draft = None
     if draft is None:
         logger.warning("[BIZ-LLM] hech bir model javob bermadi, jim turamiz")
     return draft
 
 
-async def _try_providers(prompt: str, system: str) -> Optional[Draft]:
+async def _attempts(prompt: str, system: str) -> Optional[Draft]:
+    draft = await _try_providers(prompt, system)
+    if draft is None and RETRY_DELAY > 0:
+        await asyncio.sleep(RETRY_DELAY)  # bepul Gemini daqiqalik limiti (429) odatda shu orada ochiladi
+        draft = await _try_providers(prompt, system, probe=True)
+    return draft
+
+
+async def _try_providers(prompt: str, system: str, probe: bool = False) -> Optional[Draft]:
     for provider in _providers():
         try:
-            raw = await (_anthropic(prompt, system) if provider == "anthropic" else _router(provider, prompt, system))
+            raw = await (
+                _anthropic(prompt, system) if provider == "anthropic" else _router(provider, prompt, system, probe)
+            )
         except Exception as exc:
             logger.warning("[BIZ-LLM] %s ishlamadi: %s", provider, str(exc)[:200])
             continue
