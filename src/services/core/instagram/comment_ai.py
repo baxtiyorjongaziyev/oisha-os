@@ -33,6 +33,23 @@ _PRIVATE_REPLY_WINDOW = timedelta(days=7)  # Meta qoidasi
 _FIRST_DM_JOB = "ig_lead_first_dm"  # bitta odamga bitta reel boʻyicha bitta DM
 _AI_RETRY_SEC = 600
 _ai_retry_at: dict[str, float] = {}
+_ALERT_JOB = "ig_comment_alert"  # bitta izohga jamoaga bitta xabar
+_alerted: set[str] = set()  # baza yozuvi yoʻqolsa ham bir jarayonda takror yoʻq
+
+
+async def _alert_once(db: Any, comment_id: str, source: str, name: str, user_id: str, text: str, note: str) -> None:
+    """Jamoaga izoh xabari, har izoh uchun bir marta (bazada va xotirada)."""
+    if comment_id in _alerted:
+        return
+    _alerted.add(comment_id)
+    try:
+        if not await db.claim_job_run(_ALERT_JOB, comment_id):
+            return
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa xabar yuborilmaydi
+        logger.error("[IG-AI] Xabar holati saqlanmadi", comment_id=comment_id, error=str(exc))
+        return
+    from src.services.core.instagram_agent import notify_crm
+    await asyncio.to_thread(notify_crm, source, name, user_id, text, note)
 
 
 def comment_ai_enabled() -> bool:
@@ -103,9 +120,8 @@ async def answer_comment(
     if plan and plan[0] and len(_words(text)) == 1:  # nom yoki savol ham yozilgan boʻlsa, AI ajratadi
         block = await _dm_block(db, user_id, comment_id, media_id, comment.get("timestamp"))
         if block:
-            if await db.claim_job_run(_CLAIM_JOB, comment_id):
-                from src.services.core.instagram_agent import notify_crm
-                await asyncio.to_thread(notify_crm, "Instagram izoh", commenter_name, user_id, text, block)
+            await db.claim_job_run(_CLAIM_JOB, comment_id)
+            await _alert_once(db, comment_id, "Instagram izoh", commenter_name, user_id, text, block)
             return "held"
         outcome = await handle_reel_keyword(
             campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
@@ -138,7 +154,7 @@ async def _send(
     user_id: str, name: str, token: str, db: Any,
 ) -> str:
     from src.services.core.instagram.webhook_processor import allow_auto_reply
-    from src.services.core.instagram_agent import notify_crm, reply_to_comment, send_ig_private_reply
+    from src.services.core.instagram_agent import reply_to_comment, send_ig_private_reply
     comment_id, text, public = str(comment["id"]), str(comment.get("text") or ""), decision.public
     result, note = "held", ""
     if decision.kind == brain.LEAD:
@@ -163,6 +179,6 @@ async def _send(
             result = "failed" if result == "held" else result
             note = f"{note}\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering.".strip()
     if note:
-        await asyncio.to_thread(notify_crm, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
+        await _alert_once(db, comment_id, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
     logger.info("[IG-AI] Izoh koʻrildi", comment_id=comment_id, kind=decision.kind, result=result)
     return result
