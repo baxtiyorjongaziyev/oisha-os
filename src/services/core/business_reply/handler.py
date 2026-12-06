@@ -108,7 +108,27 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
     if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
         return  # begona ulanish xabari umumiy tarixga tushmaydi
     if chat_id and text:
+        if owner:
+            _learn_from_owner(int(chat_id), text)
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
+
+
+def _learn_from_owner(chat_id: int, reply: str) -> None:
+    """Egasi oʻzi javob yozdi: oxirgi mijoz gapi bilan juftlikni uslub xotirasiga qoʻshish."""
+    from src.services.core.business_reply import style_memory
+
+    rows = ctx_mod._memory_rows(chat_id)
+    client_lines = []
+    for _, who, text in reversed(rows):
+        if who != "Mijoz":
+            break
+        client_lines.insert(0, text)
+    if not client_lines:
+        return
+    try:
+        asyncio.get_running_loop().create_task(style_memory.learn(chat_id, " ".join(client_lines), reply))
+    except RuntimeError:
+        pass
 
 
 async def _kill_switch_pulled() -> bool:
@@ -215,6 +235,7 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if ctx.newer_incoming:
         return {"status": "skipped", "reason": "newer_message_pending"}
 
+    ctx.style = await _style_examples(text)
     draft = await llm.generate(ctx.to_prompt(), text)
     if draft is None:
         await _notify_owner(client, owner_id, _draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
@@ -236,6 +257,16 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     note = reason or "yuborib boʻlmadi"
     await _notify_owner(client, owner_id, _draft_card(ctx, text, draft, note))
     return {"status": "draft", "reason": note, "provider": draft.provider}
+
+
+async def _style_examples(text: str):
+    from src.services.core.business_reply import style_memory
+
+    try:
+        return await asyncio.wait_for(style_memory.examples(text), 10)
+    except Exception:
+        logger.debug("[BIZ] uslub namunalari olinmadi", exc_info=True)
+        return []
 
 
 def _claim(message: Dict[str, Any]) -> bool:

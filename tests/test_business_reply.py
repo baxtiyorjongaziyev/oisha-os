@@ -436,3 +436,37 @@ async def test_ack_is_recorded_but_not_queued(wired):
     result = await handler.handle_business_message(_message("Rahmat katta"))
     assert result["reason"] == "short_ack"
     assert ctx_mod._memory_rows(77)[-1][2] == "Rahmat katta"
+
+
+def test_style_pairs_skip_acks_and_old_messages():
+    from datetime import datetime, timedelta, timezone
+
+    from src.services.core.business_reply import style_memory
+
+    now = datetime.now(timezone.utc)
+
+    class M:
+        def __init__(self, text, out, days_ago):
+            self.message, self.out, self.date = text, out, now - timedelta(days=days_ago)
+
+    msgs = [
+        M("eski savol", False, 2000), M("eski javob", True, 2000),
+        M("Logo narxi qancha?", False, 3), M("Paketga qarab, ertaga taqdimot tashlayman", True, 3),
+        M("Rahmat", False, 2), M("Xop", True, 2),
+    ]
+    pairs = style_memory.pair_messages(msgs, now - timedelta(days=365 * 3))
+    assert [(c, r) for c, r, _ in pairs] == [("Logo narxi qancha?", "Paketga qarab, ertaga taqdimot tashlayman")]
+
+
+@pytest.mark.asyncio
+async def test_style_examples_rank_similar_and_mask(monkeypatch):
+    from collections import Counter
+
+    from src.services.core.business_reply import style_memory
+
+    monkeypatch.setattr(style_memory, "_index", [])
+    monkeypatch.setattr(style_memory, "_df", Counter())
+    style_memory._add_to_index("Logotip narxi qancha boʻladi?", "5 000 000 dan boshlanadi, @manager yozadi")
+    style_memory._add_to_index("Qachon uchrashamiz?", "Ertaga soat 3 da")
+    found = await style_memory.examples("logotip narxi")
+    assert len(found) == 1 and "[raqam]" in found[0] and "@[username]" in found[0]

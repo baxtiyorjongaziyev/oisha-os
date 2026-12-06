@@ -40,6 +40,9 @@ def _is_staff(sender: Dict[str, Any]) -> bool:
     return False
 
 
+is_team = _is_staff
+
+
 def skip_reason(message: Dict[str, Any]) -> str:
     """Boʻsh satr: qoralama yoziladi. Aks holda oʻtkazib yuborish sababi."""
     sender = message.get("from") or {}
