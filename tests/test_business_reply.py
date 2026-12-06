@@ -85,6 +85,17 @@ async def test_live_mode_replies_through_business_connection(wired):
 
 
 @pytest.mark.asyncio
+async def test_live_mode_fallback_model_goes_to_owner(wired):
+    wired["draft"] = llm.Draft(text="Бу ном — Goziyev Baxtiyorjon.", provider="groq")
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+
+    assert result["status"] == "draft" and "groq" in result["reason"]
+    assert all("business_connection_id" not in p for _, p in bot.calls)
+
+
+@pytest.mark.asyncio
 async def test_live_mode_complaint_goes_to_owner(wired):
     wired["draft"] = llm.Draft(text="Uzr, hozir koʻraman.", provider="gemini")
     bot = _FakeBot()
