@@ -17,8 +17,8 @@ _TZ = ZoneInfo("Asia/Tashkent")
 CB_APPROVE, CB_REJECT = "att_link:ok:", "att_link:no:"
 
 LIVE_HOWTO = (
-    "📍 Endi botga <b>jonli lokatsiya</b> yuboring: 📎 → Lokatsiya → «Jonli lokatsiyani ulashish» "
-    "→ «To'xtatmaguncha». Ofisga kirsangiz «keldi», 17:00 dan keyin chiqib ketsangiz «ketdi» o'zi belgilanadi."
+    "Har kuni ofisga kelganda telefoningizdan /keldim yozing va «📍 Keldim» tugmasini bosing. "
+    "Shu bilan kun boʻyi ishxonada hisoblanasiz."
 )
 
 _ERRORS = {
