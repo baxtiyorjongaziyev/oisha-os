@@ -1,5 +1,5 @@
 [Unit]
-Description=Oisha read-only amoCRM MCP server (streamable HTTP, bearer auth)
+Description=Oisha amoCRM MCP server (streamable HTTP, bearer auth)
 After=network-online.target
 Wants=network-online.target
 
