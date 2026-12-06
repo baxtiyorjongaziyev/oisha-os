@@ -231,3 +231,9 @@ async def run_periodic_reports(now: datetime, background_monitor_task: Any) -> N
     await _check_morning_jobs(now, background_monitor_task)
     await _check_daily_reports(now, background_monitor_task)
     await _check_weekly_and_stagnation(now, background_monitor_task)
+    if now.minute % 10 == 0 and not _is_job_sent(background_monitor_task, f"dot_bridge_{now:%Y-%m-%d_%H%M}"):
+        try:
+            from src.services.core.dot_bridge import poll_and_dispatch
+            await poll_and_dispatch(now=now)
+        except Exception as exc:
+            logger.error("[SCHEDULE][DOT_BRIDGE] Error: %s", exc)
