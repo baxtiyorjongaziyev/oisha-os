@@ -29,13 +29,13 @@ jobs:
     env:
       OWNER_ID: "150074828"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: scripts/uptime_probe.py
           sparse-checkout-cone-mode: false
 
       - name: Oldingi holatni tiklash
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
           key: uptime-state-${{ github.run_id }}
@@ -56,7 +56,7 @@ jobs:
       - name: Servislar holati (SSH, faqat o'qish)
         id: ssh
         continue-on-error: true
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.HETZNER_HOST }}
           username: ${{ vars.PROD_SSH_USER || 'deploy' }}
@@ -92,7 +92,7 @@ jobs:
 
       - name: Holatni saqlash
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: uptime-state
           key: uptime-state-${{ github.run_id }}
