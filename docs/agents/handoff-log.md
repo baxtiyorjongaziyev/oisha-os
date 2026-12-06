@@ -3640,3 +3640,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/agents/handoff-log.md`.
 - **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
 - **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.
+
+## 2026-12-06 — Claude — Instagram 24/7 (`feat/ig-24-7`)
+- **Qaror (egasi, 2026-12-06):** Instagram izohlariga 24/7 javob.
+- **Bajarilgan ish:** Instagram yoʻlidan quiet-hours olib tashlandi: webhook (ochiq javob va «BRAND» DM) hamda backfill skaneri. Boshqa schedulerlar (Telegram, CRM, ROP) 23:00–07:00 da jim qoladi.
+- **Fayllar:** `src/services/core/instagram/webhook_processor.py`, `src/schedulers/instagram_comment_backfill_scheduler.py`, testlar.
+- **Saqlangan himoya:** sezgir matn filtri, `is_safe_public_reply`, `allow_auto_reply` limiti.
