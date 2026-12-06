@@ -138,6 +138,9 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MRJON_BUSINESS_MODE: ${{ vars.MRJON_BUSINESS_MODE || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CLOUDFLARE_AI_API_TOKEN: ${{ secrets.CLOUDFLARE_AI_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -303,9 +306,9 @@ jobs:
               printf '%s' "$AMOCRM_TOKEN_JSON" > data/amocrm_token.json
             fi
 
-            # Preserve existing Meta / Instagram / Moizvonki / Payme / Telephony / Google / Connect credentials from .env
+            # Preserve existing Meta / Instagram / Moizvonki / Payme / Telephony / Google / Connect / Claude credentials from .env
             if [ -f .env ]; then
-              grep -E '^(META_|INSTAGRAM_|MOIZVONKI_|PAYME_|TELEPHONY_|MISSED_CALL_|CALLBACK_|GOOGLE_|GDRIVE_|JWT_SECRET=|TG_CONNECT_SESSION_KEY=)' .env > /tmp/persisted_env_backup.env 2>/dev/null || true
+              grep -E '^(META_|INSTAGRAM_|MOIZVONKI_|PAYME_|TELEPHONY_|MISSED_CALL_|CALLBACK_|GOOGLE_|GDRIVE_|CLAUDE_MAX_|CLAUDE_CODE_OAUTH_TOKEN=|MRJON_|ANTHROPIC_|JWT_SECRET=|TG_CONNECT_SESSION_KEY=)' .env > /tmp/persisted_env_backup.env 2>/dev/null || true
             fi
 
             if [ -s .env ]; then
@@ -452,6 +455,23 @@ jobs:
             fi
             rm -f /tmp/persisted_env_backup.env
 
+            # Inject optional Claude OAuth / Anthropic / Mr.Jon overrides via systemd EnvironmentFile
+            # without mutating .env directly.
+            mkdir -p "${SECRETS_DIR}"
+            chmod 700 "${SECRETS_DIR}"
+            OAUTH_ENV_FILE="${SECRETS_DIR}/claude_oauth.env"
+            : > "$OAUTH_ENV_FILE"
+            chmod 600 "$OAUTH_ENV_FILE"
+            if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+              printf 'CLAUDE_MAX_ENABLED=True\nCLAUDE_CODE_OAUTH_TOKEN=%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" >> "$OAUTH_ENV_FILE"
+            fi
+            if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+              printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >> "$OAUTH_ENV_FILE"
+            fi
+            if [ -n "${MRJON_BUSINESS_MODE:-}" ]; then
+              printf 'MRJON_BUSINESS_MODE=%s\n' "$MRJON_BUSINESS_MODE" >> "$OAUTH_ENV_FILE"
+            fi
+
             # Sync nginx config only when an existing oisha site is enabled
             if [ -e /etc/nginx/sites-enabled/oisha ]; then
               sudo cp deploy/nginx-oisha.conf /etc/nginx/sites-available/oisha
@@ -480,7 +500,8 @@ jobs:
             # Telethon disconnect + DB flush) can exceed 35s on a loaded VM.
             TimeoutStopSec=120
             KillSignal=SIGTERM
-            Environment=PATH=${OISHA_DIR}/venv/bin:/usr/local/bin:/usr/bin:/bin
+            EnvironmentFile=-${SECRETS_DIR}/claude_oauth.env
+            Environment=PATH=${OISHA_DIR}/venv/bin:/home/deploy/.local/bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
             UNIT
             sudo sed -i 's/^            //' "/etc/systemd/system/${SERVICE_NAME}.service.d/10-resilience.conf"
             # Safe CRM Drive timers: no uploads until owner's OAuth token exists.

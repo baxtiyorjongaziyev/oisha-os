@@ -265,6 +265,8 @@ async def handle_openclaw_message(
     silent = channel in _SILENT_CHANNELS
     user_id = _get_numeric_user_id(sender_id, channel)
     context = _build_context(channel, sender, {**metadata, "session": session}, persona=resolved_persona)
+    if resolved_persona == "mrjon" and channel in ("telegram", "telegram_business") and str(sender_id).isdigit():
+        await _enrich_telegram_client_context(int(sender_id), sender, text, context)
 
     logger.info("[OpenClawBridge:%s] %s/%s (uid=%d): %s", resolved_persona, channel, sender, user_id, text[:80])
     if resolved_persona == "mrjon":
@@ -286,3 +288,23 @@ async def handle_openclaw_message(
     except Exception as exc:
         logger.exception("[OpenClawBridge] Xato: %s", exc)
         return "" if silent else "Kechirasiz, hozir texnik muammo yuz berdi. Biroz kutib qayta yozing yoki Telegram orqali bogʻlaning."
+
+
+async def _enrich_telegram_client_context(
+    tg_user_id: int, sender: str, text: str, context: Dict[str, Any]
+) -> None:
+    """Jonli servislar ulangan boʻlsa, mijozning amoCRM/zapis/guruh kontekstini boyitish."""
+    if _resolve_live_controller() is None:
+        return
+    try:
+        from src.services.core.business_reply import context as biz_ctx
+        from src.settings import settings
+
+        owner_id = int(getattr(settings, "OWNER_ID", 0) or 0)
+        gathered = await biz_ctx.gather(tg_user_id, owner_id=owner_id, name=sender, client_text=text)
+        if gathered.sources:
+            context["client_context_block"] = gathered.to_prompt()
+            if gathered.phone and not context.get("phone"):
+                context["phone"] = f"+{gathered.phone}"
+    except Exception:
+        logger.debug("[OpenClawBridge] mijoz kontekstini yigʻish oʻtkazildi", exc_info=True)

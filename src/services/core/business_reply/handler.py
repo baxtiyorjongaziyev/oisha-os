@@ -1,11 +1,10 @@
 """Telegram Business xabari: kontekst -> javob -> qoralama (egaga) yoki yuborish (mijozga).
 
 Rejim `MRJON_BUSINESS_MODE` bilan: `off` | `draft` (standart) | `live`.
-- draft: javob mijozga EMAS, egasiga bot orqali qoralama boʻlib boradi; mijoz xabari
-  oʻqilgan deb belgilanmaydi (egasi oʻqilmagan chatni koʻrib turadi).
-- live: mijozga Business ulanish orqali yuboriladi. Shikoyat soʻzlari, tungi soatlar,
-  model "EGAGA" degan holat yoki "reply" ruxsati yoʻqligida baribir qoralamaga tushadi.
-Model ishlamasa mijozga hech narsa yuborilmaydi, egasiga qisqa ogohlantirish boradi.
+- draft: javob mijozga EMAS, egasiga bot orqali "✅ Yuborish" tugmali qoralama boʻlib boradi;
+  mijoz xabari oʻqilgan deb belgilanmaydi.
+- live: mijozga Business ulanish orqali yuboriladi. Kill-switch, shikoyat soʻzlari, shaxsiy
+  papka, tungi soatlar, "EGAGA" holati, zaxira model yoki ruxsat yoʻqligida qoralamaga tushadi.
 """
 from __future__ import annotations
 
@@ -16,13 +15,14 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import filters, llm
+from src.services.core.business_reply import drafts, filters, llm
 
 logger = logging.getLogger(__name__)
 
 VALID_MODES = ("off", "draft", "live")
 MAX_PARALLEL = 3
 MAX_PENDING = 50
+_PENDING_DRAFTS = drafts._PENDING_DRAFTS
 _tasks: Set[asyncio.Task] = set()
 _seen: "OrderedDict[tuple, None]" = OrderedDict()
 _slots = asyncio.Semaphore(MAX_PARALLEL)
@@ -34,12 +34,8 @@ def business_mode() -> str:
 
 
 def _live_providers() -> Set[str]:
-    """Javobi mijozga toʻgʻridan-toʻgʻri ketishi mumkin boʻlgan modellar (`MRJON_LIVE_PROVIDERS`).
-
-    Asosiy model yiqilganda zaxiradagi kuchsiz model (masalan groq) mijozga bemaʼni gap
-    yozgan (2026-12-06); endi uning javobi faqat egasiga qoralama boʻlib boradi.
-    """
-    raw = os.getenv("MRJON_LIVE_PROVIDERS", "anthropic,gemini")
+    """Javobi mijozga toʻgʻridan-toʻgʻri ketishi mumkin boʻlgan modellar (`MRJON_LIVE_PROVIDERS`)."""
+    raw = os.getenv("MRJON_LIVE_PROVIDERS", "claude_max,anthropic,gemini")
     return {p.strip().lower() for p in raw.split(",") if p.strip()}
 
 
@@ -64,7 +60,6 @@ def _int(value: Any) -> int:
 
 
 def _owner_id(connection: Dict[str, Any]) -> int:
-    """Business ulanish egasi. Bot API: `user.id`; eski yozuvlar: `user_id`."""
     from src.settings import settings
 
     configured = _int(getattr(settings, "OWNER_ID", 0))
@@ -78,7 +73,6 @@ def _authorized(connection: Dict[str, Any]) -> bool:
 
     configured = _int(getattr(settings, "OWNER_ID", 0))
     connected = _int((connection.get("user") or {}).get("id")) or _int(connection.get("user_id"))
-    # OWNER_ID shart va ulanish egasi aniq shu boʻlishi kerak (nomaʼlum ulanish rad etiladi).
     return bool(configured) and connected == configured
 
 
@@ -116,17 +110,16 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
     chat_id = (message.get("chat") or {}).get("id")
     text = str(message.get("text") or message.get("caption") or "").strip()
     if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
-        return  # begona ulanish xabari umumiy tarixga tushmaydi
+        return
     if chat_id and text:
         if owner:
             peer = message.get("chat") or {}
             if not (filters.is_team(peer) or str(peer.get("username") or "").lower().endswith("bot")):
-                _learn_from_owner(int(chat_id), text, message.get("date"))  # jamoa/bot suhbati kirmaydi
+                _learn_from_owner(int(chat_id), text, message.get("date"))
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
 
 
 def _learn_from_owner(chat_id: int, reply: str, ts: Any = None) -> None:
-    """Egasi oʻzi javob yozdi: oxirgi mijoz gapi bilan juftlikni uslub xotirasiga qoʻshish."""
     from src.services.core.business_reply import style_memory
 
     rows = ctx_mod._memory_rows(chat_id)
@@ -155,59 +148,91 @@ async def _kill_switch_pulled() -> bool:
         stored = await asyncio.wait_for(db.get_state(FLAG_KILL_SWITCH), 5)
         return stored is not None and str(stored).lower() in ("0", "false", "off", "no")
     except Exception:
-        return True  # holatni oʻqib boʻlmasa live yuborilmaydi
+        return True
 
 
-async def _forced_draft_reason(text: str, draft: llm.Draft, connection: Dict[str, Any]) -> str:
+async def _personal_contact_reason(chat_id: int) -> str:
+    """Shaxsiy papkani tekshirish (fail-closed: tekshirib boʻlmasa ham qoralama)."""
+    try:
+        from telethon import functions
+        from src.context import app_ctx
+        from src.entrypoint.filters import (
+            _EXCLUDED_FOLDER_USER_CACHE,
+            _dialog_filter_title,
+            _excluded_folder_keywords,
+            _folder_exclusion_enabled,
+            _peer_user_id,
+        )
+
+        if not _folder_exclusion_enabled():
+            return ""
+        import time
+
+        if _EXCLUDED_FOLDER_USER_CACHE.get("expires_at", 0.0) > time.time():
+            return "shaxsiy papkadagi kontakt" if int(chat_id) in (_EXCLUDED_FOLDER_USER_CACHE.get("user_ids") or set()) else ""
+        client = getattr(app_ctx, "client", None)
+        if client is None:
+            return "shaxsiy papka tekshirilmadi"
+        raw_filters = await asyncio.wait_for(client(functions.messages.GetDialogFiltersRequest()), 6)
+        flt_list = getattr(raw_filters, "filters", raw_filters)
+        keywords = _excluded_folder_keywords()
+        for df in flt_list or []:
+            title = _dialog_filter_title(df).lower()
+            if not title or not any(kw in title for kw in keywords):
+                continue
+            for attr in ("include_peers", "pinned_peers"):
+                for peer in getattr(df, attr, []) or []:
+                    uid = _peer_user_id(peer)
+                    if uid and int(uid) == int(chat_id):
+                        return "shaxsiy papkadagi kontakt"
+        return ""
+    except Exception:
+        return "shaxsiy papka tekshirilmadi"
+
+
+async def _forced_draft_reason(chat_id: int, text: str, draft: llm.Draft, connection: Dict[str, Any]) -> str:
     from src.services.core.auto_reply_gate import ESCALATION_TRIGGERS
     from src.time_utils import is_quiet_hours
 
-    if await _kill_switch_pulled():
-        return "avto-javob toʻxtatilgan (/pause_auto)"
-    lowered = text.lower()
-    trigger = next((t for t in ESCALATION_TRIGGERS if t in lowered), "")
+    low = (text or "").lower()
+    trigger = next((t for t in ESCALATION_TRIGGERS if t in low), "")
     if trigger:
         return f"shikoyat belgisi: {trigger}"
     if draft.owner_reason:
         return draft.owner_reason
-    if draft.provider not in _live_providers():
+    if draft.provider.lower() not in _live_providers():
         return f"zaxira model ({draft.provider}) javobi tekshiruvsiz yuborilmaydi"
+    personal = await _personal_contact_reason(chat_id)
+    if personal:
+        return personal
     if not _can_reply(connection):
         return "botda javob yozish ruxsati yoʻq"
     if is_quiet_hours():
-        return "tungi soat (23:00-07:00)"
+        return "tungi soat (23:00–07:00)"
     return ""
-
-
-def _draft_card(ctx: ctx_mod.ClientContext, client_text: str, draft: Optional[llm.Draft], note: str) -> str:
-    who = ctx.name or "Mijoz"
-    if ctx.username:
-        who += f" @{ctx.username}"
-    if ctx.phone:
-        who += f" +{ctx.phone}"
-    lines = [f"✍️ Mr.Jon qoralamasi | {who}", f"Mijoz: {client_text[:700]}", ""]
-    if draft and draft.text:
-        lines += ["Taklif:", draft.text, ""]
-    if note:
-        lines.append(f"Izoh: {note}")
-    lines.append("Kontekst: " + (", ".join(ctx.sources) or "topilmadi"))
-    if draft:
-        lines.append(f"Model: {draft.provider}")
-    return "\n".join(lines)
 
 
 async def _send(client: Any, payload: Dict[str, Any]) -> bool:
     try:
-        return bool(await client.call("sendMessage", payload))
+        await asyncio.wait_for(client.call("sendMessage", payload), 15)
+        return True
     except Exception as exc:
-        logger.warning("[BIZ] sendMessage xato: %s", str(exc)[:200])
+        logger.warning("[BIZ] Telegram sendMessage xato: %s", str(exc)[:200])
         return False
 
 
-async def _notify_owner(client: Any, owner_id: int, text: str) -> bool:
+async def _notify_owner(client: Any, owner_id: int, text: str, draft_id: str = "") -> bool:
     if not owner_id:
         return False
-    return await _send(client, {"chat_id": owner_id, "text": text[:4000]})
+    payload: Dict[str, Any] = {"chat_id": owner_id, "text": text[:4000]}
+    if draft_id:
+        payload["reply_markup"] = {
+            "inline_keyboard": [[
+                {"text": "✅ Yuborish", "callback_data": f"bizdraft:send:{draft_id}"},
+                {"text": "❌ Bekor", "callback_data": f"bizdraft:drop:{draft_id}"},
+            ]]
+        }
+    return await _send(client, payload)
 
 
 async def _send_live(client: Any, message: Dict[str, Any], connection_id: str, chat_id: int, text: str) -> bool:
@@ -215,62 +240,43 @@ async def _send_live(client: Any, message: Dict[str, Any], connection_id: str, c
     msg_id = message.get("message_id")
     if sent and msg_id:
         try:
-            await client.read_business_message(connection_id, int(chat_id), int(msg_id))
+            await asyncio.wait_for(client.read_business_message(connection_id, int(chat_id), int(msg_id)), 10)
         except Exception as exc:
             logger.debug("[BIZ] read_business_message oʻtkazildi: %s", exc)
-    if sent:
-        ctx_mod.record_message(chat_id, "Men", text)
     return sent
 
 
-async def process_business_message(message: Dict[str, Any], *, client: Any = None, mode: str = "") -> Dict[str, Any]:
-    """Bitta mijoz xabarini toʻliq qayta ishlash. Natija holatini qaytaradi."""
+async def execute_draft_action(
+    action: str, draft_id: str, actor_id: int, *, client: Any = None
+) -> Dict[str, Any]:
+    """Egasi qoralama tugmasini bosganda yuborish yoki bekor qilish."""
     from src.services.core.telegram.telegram_ai_features import TelegramBotAPI10Client
 
-    mode = mode or business_mode()
-    connection_id = str(message.get("business_connection_id") or "")
-    chat_id = int((message.get("chat") or {}).get("id") or 0)
-    text = str(message.get("text") or message.get("caption") or "").strip()
-    sender = message.get("from") or {}
-    connection = _connection(connection_id)
-    if not _authorized(connection):
-        return {"status": "skipped", "reason": "unauthorized_connection"}
-    owner_id = _owner_id(connection)
-    client = client or TelegramBotAPI10Client(_bot_token())
+    entry, err = await drafts.claim_pending_draft(draft_id, actor_id)
+    if not entry:
+        return {"ok": False, "message": err}
+    if action == "drop":
+        return {"ok": True, "status": "dropped", "message": "Qoralama bekor qilindi."}
+    if action != "send":
+        await drafts.restore_pending_draft(draft_id, entry)
+        return {"ok": False, "message": "Nomaʼlum amal."}
 
-    ctx = await ctx_mod.gather(
-        chat_id, owner_id=owner_id, name=str(sender.get("first_name") or ""),
-        username=str(sender.get("username") or ""), message_id=int(message.get("message_id") or 0),
+    if await _kill_switch_pulled():
+        await drafts.restore_pending_draft(draft_id, entry)
+        return {"ok": False, "status": "blocked", "message": "Avto-javob toʻxtatilgan (/pause_auto)."}
+    if not await ctx_mod.still_latest(
+        entry["chat_id"], owner_id=entry["owner_id"], message_id=entry["message_id"], expected_text=entry["expected_text"]
+    ):
+        return {"ok": False, "status": "stale", "message": "Suhbatda yangi xabar bor — qoralama eskirgan."}
+
+    bot_client = client or TelegramBotAPI10Client(_bot_token())
+    sent = await _send_live(
+        bot_client, {"message_id": entry.get("message_id")}, entry["connection_id"], entry["chat_id"], entry["text"]
     )
-    if ctx.owner_replied_last:
-        return {"status": "skipped", "reason": "owner_already_replied"}
-    if filters.is_staff_phone(ctx.phone):
-        return {"status": "skipped", "reason": "team_member"}
-    if ctx.newer_incoming:
-        return {"status": "skipped", "reason": "newer_message_pending"}
-
-    ctx.style = await _style_examples(text)
-    draft = await llm.generate(ctx.to_prompt(), text)
-    if draft is None:
-        await _notify_owner(client, owner_id, _draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
-        return {"status": "silent", "reason": "all_models_failed"}
-    if draft.silent:
-        return {"status": "silent", "reason": "no_reply_needed", "provider": draft.provider}
-
-    reason = "" if mode == "live" else "qoralama rejimi"
-    reason = reason or await _forced_draft_reason(text, draft, connection)
-    fresh = reason or await ctx_mod.still_latest(
-        chat_id, owner_id=owner_id, message_id=int(message.get("message_id") or 0), expected_text=text[:1000]
-    )
-    if not fresh:
-        return {"status": "skipped", "reason": "conversation_moved_on"}
-    if not reason and await _kill_switch_pulled():
-        reason = "avto-javob toʻxtatilgan (/pause_auto)"
-    if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
-        return {"status": "sent", "provider": draft.provider}
-    note = reason or "yuborib boʻlmadi"
-    await _notify_owner(client, owner_id, _draft_card(ctx, text, draft, note))
-    return {"status": "draft", "reason": note, "provider": draft.provider}
+    if sent:
+        return {"ok": True, "status": "sent", "message": "Javob mijozga yuborildi ✅"}
+    await drafts.restore_pending_draft(draft_id, entry)
+    return {"ok": False, "status": "failed", "message": "Yuborishda xatolik yuz berdi."}
 
 
 async def _style_examples(text: str):
@@ -283,8 +289,61 @@ async def _style_examples(text: str):
         return []
 
 
+async def process_business_message(message: Dict[str, Any], *, client: Any = None, mode: str = "") -> Dict[str, Any]:
+    """Bitta mijoz xabarini toʻliq qayta ishlash. Natija holatini qaytaradi."""
+    from src.services.core.telegram.telegram_ai_features import TelegramBotAPI10Client
+
+    mode = mode or business_mode()
+    connection_id = str(message.get("business_connection_id") or "")
+    chat_id = _int((message.get("chat") or {}).get("id"))
+    text = str(message.get("text") or message.get("caption") or "").strip()
+    sender = message.get("from") or {}
+    msg_id, msg_date = _int(message.get("message_id")), _int(message.get("date"))
+    connection = _connection(connection_id)
+    if not _authorized(connection):
+        return {"status": "skipped", "reason": "unauthorized_connection"}
+    owner_id = _owner_id(connection)
+    client = client or TelegramBotAPI10Client(_bot_token())
+
+    ctx = await ctx_mod.gather(
+        chat_id, owner_id=owner_id, name=str(sender.get("first_name") or ""),
+        username=str(sender.get("username") or ""), message_id=msg_id,
+        message_date=msg_date, client_text=text,
+    )
+    if ctx.owner_replied_last:
+        return {"status": "skipped", "reason": "owner_already_replied"}
+    if filters.is_staff_phone(ctx.phone):
+        return {"status": "skipped", "reason": "team_member"}
+    if ctx.newer_incoming:
+        return {"status": "skipped", "reason": "newer_message_pending"}
+
+    ctx.style = await _style_examples(text)
+    draft = await llm.generate(ctx.to_prompt(), text)
+    if draft is None:
+        await _notify_owner(client, owner_id, drafts.draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
+        return {"status": "silent", "reason": "all_models_failed"}
+    if draft.silent:
+        return {"status": "silent", "reason": "no_reply_needed", "provider": draft.provider}
+
+    if not await ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=msg_id, expected_text=text[:1000]):
+        return {"status": "skipped", "reason": "conversation_moved_on"}
+    reason = "" if mode == "live" else "qoralama rejimi"
+    reason = reason or await _forced_draft_reason(chat_id, text, draft, connection)
+    if not reason and await _kill_switch_pulled():
+        reason = "avto-javob toʻxtatilgan (/pause_auto)"
+    if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
+        return {"status": "sent", "provider": draft.provider}
+    note = reason or "yuborib boʻlmadi"
+    draft_id = (
+        await drafts.store_pending_draft(connection_id, chat_id, msg_id, draft.text, owner_id, text)
+        if (draft.text and connection_id and _can_reply(connection))
+        else ""
+    )
+    await _notify_owner(client, owner_id, drafts.draft_card(ctx, text, draft, note), draft_id=draft_id)
+    return {"status": "draft", "reason": note, "provider": draft.provider, "draft_id": draft_id}
+
+
 def _claim(message: Dict[str, Any]) -> bool:
-    """Telegram qayta yuborgan bir xil xabarga ikki marta ishlov bermaslik."""
     key = (message.get("business_connection_id"), (message.get("chat") or {}).get("id"), message.get("message_id"))
     if key[2] is None or key in _seen:
         return key[2] is None
@@ -305,7 +364,7 @@ async def _run_safely(message: Dict[str, Any]) -> None:
             result = await process_business_message(message)
         logger.info("[BIZ] chat=%s natija=%s", (message.get("chat") or {}).get("id"), result)
     except Exception:
-        _release(message)  # Telegram qayta yuborsa, yana ishlov berilsin
+        _release(message)
         logger.exception("[BIZ] Business xabarini qayta ishlashda xato (mijozga hech narsa ketmadi)")
 
 
@@ -318,11 +377,10 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
         return {"handled": False, "reason": "unauthorized_connection"}
     if not _claim(message):
         return {"handled": False, "reason": "duplicate_update"}
-    # Navbat toʻla boʻlsa ham yozib qoʻyamiz: eski qoralama yangi gapni koʻrmay ketmasin.
     record_business_message(message, owner=False)
     skip = filters.skip_reason(message)
     if skip:
-        return {"handled": False, "reason": skip}  # tarixga yozildi, lekin qoralama kerak emas
+        return {"handled": False, "reason": skip}
     if len(_tasks) >= MAX_PENDING:
         logger.warning("[BIZ] navbat toʻla (%s), xabar oʻtkazildi", len(_tasks))
         return {"handled": False, "reason": "busy"}
@@ -330,3 +388,8 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
     return {"ok": True, "handled": True, "update_type": "business_message", "queued": True, "mode": mode}
+
+
+def register_business_draft_callbacks(dispatcher: Any) -> None:
+    """Aiogram dispatcher uchun `bizdraft:` inline tugma handlerini ulash."""
+    drafts.register_callbacks(dispatcher, execute_draft_action)

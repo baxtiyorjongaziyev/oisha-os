@@ -49,11 +49,20 @@ def wired(monkeypatch):
     async def _latest(chat_id, **kwargs):
         return state["latest"]
 
+    async def _not_personal(_cid):
+        return ""
+
+    async def _no_style(_text):
+        return []
+
     state["latest"] = True
+    handler._PENDING_DRAFTS.clear()
     monkeypatch.setattr(ctx_mod, "gather", _gather)
     monkeypatch.setattr(ctx_mod, "still_latest", _latest)
     monkeypatch.setattr(llm, "generate", _generate)
     monkeypatch.setattr(handler, "_kill_switch_pulled", _not_pulled)
+    monkeypatch.setattr(handler, "_personal_contact_reason", _not_personal)
+    monkeypatch.setattr(handler, "_style_examples", _no_style)
     return state
 
 
@@ -82,6 +91,18 @@ async def test_live_mode_replies_through_business_connection(wired):
     assert result == {"status": "sent", "provider": "anthropic"}
     assert bot.calls == [("sendMessage", {"business_connection_id": "conn-x", "chat_id": 77, "text": "Juma kuni koʻrsataman."})]
     assert bot.read == [("conn-x", 77, 10)]
+
+
+@pytest.mark.asyncio
+async def test_live_mode_allows_claude_max_by_default(wired, monkeypatch):
+    monkeypatch.delenv("MRJON_LIVE_PROVIDERS", raising=False)
+    wired["draft"] = llm.Draft(text="Ha, bugun yuboraman.", provider="claude_max")
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+
+    assert result == {"status": "sent", "provider": "claude_max"}
+    assert bot.calls == [("sendMessage", {"business_connection_id": "conn-x", "chat_id": 77, "text": "Ha, bugun yuboraman."})]
 
 
 @pytest.mark.asyncio
@@ -183,11 +204,54 @@ def test_parse_markers():
     owner = llm.parse("EGAGA: narx kelishuvi\nBaxtiyorjon oʻzi yozadi.", "x")
     assert owner.owner_reason == "narx kelishuvi" and owner.text == "Baxtiyorjon oʻzi yozadi."
     assert llm.parse("Ha, ertaga yuboraman.", "x").text == "Ha, ertaga yuboraman."
+    assert llm.parse("**Ertaga** soat 15:00 — koʻrishamiz.", "x").text == "Ertaga soat 15:00, koʻrishamiz."
 
 
-def test_subscription_provider_is_never_used(monkeypatch):
+def test_claude_max_is_primary_provider_by_default(monkeypatch):
+    monkeypatch.delenv("MRJON_REPLY_PROVIDERS", raising=False)
+    providers = llm._providers()
+    assert providers[0] == "claude_max"
+    assert "anthropic" in providers and "gemini" in providers
+    assert "Oʻzingni faqat" not in llm.system_prompt()
+
+
+@pytest.mark.asyncio
+async def test_generate_uses_claude_max_first_then_falls_back(monkeypatch):
+    monkeypatch.delenv("MRJON_REPLY_PROVIDERS", raising=False)
+    monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
+    monkeypatch.setattr(llm, "RETRY_DELAY", 0)
+    tried = []
+
+    async def _router(provider, prompt, system, probe=False):
+        tried.append(provider)
+        if provider == "claude_max":
+            return "Salom, guruhdagi variantni koʻrdim, juma kuni gaplashamiz."
+        return "boshqa"
+
+    monkeypatch.setattr(llm, "_router", _router)
+    draft = await llm.generate("ctx", "salom")
+    assert draft is not None
+    assert draft.provider == "claude_max"
+    assert tried == ["claude_max"]
+
+    tried_fail = []
+
+    async def _router_fallback(provider, prompt, system, probe=False):
+        tried_fail.append(provider)
+        if provider == "claude_max":
+            raise RuntimeError("cli unavailable")
+        return "Yaxshi, ertaga yozaman."
+
+    async def _anthropic_fail(prompt, system):
+        raise RuntimeError("401")
+
+    monkeypatch.setattr(llm, "_router", _router_fallback)
+    monkeypatch.setattr(llm, "_anthropic", _anthropic_fail)
     monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "claude_max,anthropic,gemini")
-    assert llm._providers() == ["anthropic", "gemini"]
+    draft2 = await llm.generate("ctx", "salom")
+    assert draft2 is not None
+    assert draft2.provider == "gemini"
+    assert tried_fail == ["claude_max", "gemini"]
 
 
 @pytest.mark.asyncio
@@ -232,6 +296,239 @@ async def test_gather_without_sources_uses_memory(monkeypatch):
 
     assert "xotira" in ctx.sources
     assert "Salom, logo kerak edi" in ctx.to_prompt()
+
+
+@pytest.mark.asyncio
+async def test_draft_approve_button_sends_and_clears(wired):
+    wired["draft"] = llm.Draft(text="Ertaga soat 11 da gaplashamiz.", provider="claude_max")
+    bot = _FakeBot()
+
+    res = await handler.process_business_message(_message(), client=bot, mode="draft")
+    draft_id = res["draft_id"]
+    assert draft_id
+    assert len(bot.calls) == 1 and bot.calls[0][1]["chat_id"] == 42
+    assert bot.read == []
+    markup = bot.calls[0][1]["reply_markup"]["inline_keyboard"][0]
+    assert markup[0]["callback_data"] == f"bizdraft:send:{draft_id}"
+
+    # Boshqa foydalanuvchi tasdiqlay olmaydi (qoralama saqlanib qoladi)
+    denied = await handler.execute_draft_action("send", draft_id, actor_id=999, client=bot)
+    assert denied["ok"] is False
+
+    # Egasi tasdiqlaganda mijozga yuboriladi va oʻqilgan deb belgilanadi
+    bot.calls.clear()
+    approved = await handler.execute_draft_action("send", draft_id, actor_id=42, client=bot)
+    assert approved["ok"] is True and approved["status"] == "sent"
+    assert bot.calls == [
+        ("sendMessage", {"business_connection_id": "conn-x", "chat_id": 77, "text": "Ertaga soat 11 da gaplashamiz."})
+    ]
+    assert bot.read == [("conn-x", 77, 10)]
+
+    # Qayta bosilganda ikkinchi marta yubormaydi (atomar claim)
+    bot.calls.clear()
+    second_click = await handler.execute_draft_action("send", draft_id, actor_id=42, client=bot)
+    assert second_click["ok"] is False and bot.calls == []
+
+
+@pytest.mark.asyncio
+async def test_personal_folder_contact_is_never_auto_sent_in_live_mode(wired, monkeypatch):
+    async def _personal(_cid):
+        return "shaxsiy papkadagi kontakt"
+
+    monkeypatch.setattr(handler, "_personal_contact_reason", _personal)
+    wired["draft"] = llm.Draft(text="Salom!", provider="claude_max")
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+    assert result["status"] == "draft"
+    assert "shaxsiy papka" in result["reason"]
+    assert all("business_connection_id" not in p for _, p in bot.calls)
+
+
+@pytest.mark.asyncio
+async def test_personal_folder_check_fails_closed_without_userbot(monkeypatch):
+    from src.context import app_ctx
+
+    monkeypatch.setattr(app_ctx, "client", None)
+    monkeypatch.setattr("src.entrypoint.filters._folder_exclusion_enabled", lambda: True)
+    reason = await handler._personal_contact_reason(77)
+    assert reason == "shaxsiy papka tekshirilmadi"
+
+
+@pytest.mark.asyncio
+async def test_amocrm_uncached_call_recording_is_transcribed_on_demand(monkeypatch):
+    from src.services.core.business_reply import calls as calls_mod
+
+    calls_mod._TRANSCRIPT_CACHE.clear()
+    fetched_urls = []
+
+    class _FakeAnalyzer:
+        max_audio_mb = 19
+        db = None
+        free_ai_router = None
+
+        def __init__(self, amocrm=None, db=None):
+            self.amocrm = amocrm
+
+        def _is_excluded_phone(self, _p):
+            return False
+
+        def _looks_like_call_note(self, note):
+            return note.get("note_type") in ("call_in", "call_out")
+
+        def _find_audio_url(self, payload):
+            if isinstance(payload, dict):
+                return payload.get("link") or (payload.get("params") or {}).get("link")
+            return None
+
+        def _extract_call_duration_seconds(self, note):
+            return int((note.get("params") or {}).get("duration") or 0)
+
+        def _extract_call_id(self, note, lead_id, url):
+            return str((note.get("params") or {}).get("uniq") or note.get("id") or url)
+
+        def _extract_phone_from_note(self, note):
+            return str((note.get("params") or {}).get("phone") or "")
+
+        async def _fetch_audio_bytes(self, url):
+            fetched_urls.append(url)
+            return b"fake-mp3-bytes", "audio/mpeg"
+
+        async def _transcribe_inline(self, audio_bytes, mime_type, caller_phone=""):
+            return "[00:04] Menejer: Juma soat 15:00 da Zoom qilamiz.\n[00:09] Mijoz: Boʻldi, kelishdik."
+
+        async def _transcribe_openai(self, *_a):
+            return None
+
+    monkeypatch.setattr("src.services.core.call_analyzer.CallAnalyzer", _FakeAnalyzer)
+    crm_notes = [
+        {
+            "id": 501,
+            "note_type": "call_out",
+            "created_at": 1_733_470_000,
+            "params": {
+                "uniq": "call-501",
+                "duration": 95,
+                "phone": "+998901234567",
+                "link": "https://jonbrandingagency.moizvonki.ru/records/501.mp3",
+            },
+        }
+    ]
+
+    rows = await calls_mod.load_call_context(
+        db=None, amo=object(), phone="998901234567", lead_ids=[1001], crm_notes=crm_notes
+    )
+    assert len(rows) == 1
+    assert "Juma soat 15:00 da Zoom qilamiz" in rows[0]
+    assert fetched_urls == ["https://jonbrandingagency.moizvonki.ru/records/501.mp3"]
+
+    # Ikkinchi chaqiruv keshdan olinadi, qayta yuklanmaydi
+    rows2 = await calls_mod.load_call_context(
+        db=None, amo=object(), phone="998901234567", lead_ids=[1001], crm_notes=crm_notes
+    )
+    assert len(rows2) == 1 and len(fetched_urls) == 1
+
+
+@pytest.mark.asyncio
+async def test_gather_resolves_phone_from_chat_and_loads_groups_and_contact_calls(monkeypatch):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from src.services.core.business_reply import calls as calls_mod
+
+    class _FakeTelethon:
+        async def get_me(self):
+            return SimpleNamespace(id=42)
+
+        async def get_entity(self, _cid):
+            return SimpleNamespace(phone=None, username="aziz_agro", first_name="Aziz", last_name="Karimov")
+
+        async def get_messages(self, target, limit=40, from_user=None):
+            if target == 77:
+                # Eski javobimiz (kechagi) yangi xabarni skip qildirib yubormasligi kerak
+                return [
+                    SimpleNamespace(
+                        id=100,
+                        out=True,
+                        message="Ertaga yozaman",
+                        media=None,
+                        reply_to=None,
+                        date=datetime.fromtimestamp(1_733_300_000, timezone.utc),
+                    ),
+                    SimpleNamespace(
+                        id=99,
+                        out=False,
+                        message="Mening raqamim +998 90 555 44 33",
+                        media=None,
+                        reply_to=None,
+                        date=datetime.fromtimestamp(1_733_299_000, timezone.utc),
+                    ),
+                ]
+            if from_user:
+                return []
+            return [
+                SimpleNamespace(
+                    id=55,
+                    out=False,
+                    sender_id=500,
+                    sender=SimpleNamespace(first_name="Hasanboy", last_name=""),
+                    message="Logotip 2-variantni tashladim",
+                    media=SimpleNamespace(),
+                    file=SimpleNamespace(name="agro_logo_v2.pdf"),
+                    date=datetime.fromtimestamp(1_733_460_000, timezone.utc),
+                )
+            ]
+
+        async def __call__(self, _req):
+            return SimpleNamespace(
+                chats=[
+                    SimpleNamespace(
+                        id=9001, title="Aziz Agro x Jon Branding", participants_count=5, megagroup=False, broadcast=False
+                    )
+                ]
+            )
+
+    class _FakeAmo:
+        async def find_contacts_by_phone_async(self, phone):
+            assert phone == "998905554433"
+            return [{"id": 301, "name": "Aziz Karimov", "_embedded": {"leads": [{"id": 701}]}}]
+
+        async def get_lead(self, lead_id):
+            return {"id": lead_id, "name": "Agro Brending", "price": 15000000, "status_id": 111}
+
+        async def get_lead_open_tasks(self, _lead_id):
+            return [{"text": "Shartnoma loyihasini yuborish"}]
+
+        async def get_lead_notes(self, _lead_id):
+            return []
+
+        async def get_notes(self, entity_type, *, entity_id=None, limit=25):
+            assert entity_type == "contacts" and entity_id == 301
+            return [{"id": 88, "note_type": "call_in", "created_at": 1_733_465_000, "params": {"duration": 60, "link": "https://rec/88.mp3"}}]
+
+    async def _fake_load_calls(**kwargs):
+        assert kwargs["phone"] == "998905554433"
+        assert len(kwargs["crm_notes"]) == 1
+        return ["[06.12 11:00] amoCRM zapis transkript: Mijoz agro_logo_v2 boʻyicha fikr bildirdi."]
+
+    from src.context import app_ctx
+
+    monkeypatch.setattr(app_ctx, "client", _FakeTelethon())
+    monkeypatch.setattr("src.services.api_server.helpers._get_amocrm_instance", lambda: _FakeAmo())
+    monkeypatch.setattr("src.services.api_server.helpers._get_db_instance", lambda: None)
+    monkeypatch.setattr(calls_mod, "load_call_context", _fake_load_calls)
+
+    ctx = await ctx_mod.gather(
+        77, owner_id=42, name="Aziz", message_id=10, message_date=1_733_470_000, client_text="Salom, nima boʻldi?"
+    )
+
+    assert ctx.owner_replied_last is False
+    assert ctx.phone == "998905554433"
+    prompt = ctx.to_prompt()
+    assert "+998905554433" in prompt
+    assert "Aziz Agro x Jon Branding" in prompt
+    assert "Hasanboy: [fayl: agro_logo_v2.pdf] Logotip 2-variantni tashladim" in prompt
+    assert "Shartnoma loyihasini yuborish" in prompt
+    assert "Mijoz agro_logo_v2 boʻyicha fikr bildirdi" in prompt
 
 
 @pytest.mark.asyncio
@@ -536,3 +833,204 @@ def test_owner_reply_to_team_is_not_learned(monkeypatch):
     assert learned == []
     handler.record_business_message({**msg, "chat": {"id": 555, "username": "client1"}}, owner=True)
     assert learned == ["Xop, qilaman"]
+
+
+class _SqliteMemDb:
+    def __init__(self):
+        import sqlite3
+
+        self.conn = sqlite3.connect(":memory:")
+        self.conn.execute(
+            "CREATE TABLE call_analyses ("
+            "call_id TEXT, lead_id INTEGER, audio_url TEXT, analyzed_at TEXT, "
+            "caller_phone TEXT, summary TEXT, outcome TEXT, next_steps TEXT, transcript TEXT)"
+        )
+
+    def get_connection(self):
+        return self.conn
+
+
+@pytest.mark.asyncio
+async def test_draft_db_persistence_guards_and_restore(wired, monkeypatch):
+    from src.services.core.business_reply import drafts
+
+    db = _SqliteMemDb()
+    monkeypatch.setattr("src.services.api_server.helpers._get_db_instance", lambda: db)
+    wired["draft"] = llm.Draft(text="Kelishdik, juma.", provider="claude_max")
+    bot = _FakeBot()
+
+    res = await handler.process_business_message(_message(), client=bot, mode="draft")
+    draft_id = res["draft_id"]
+    # Restart simulatsiyasi: xotira boʻshaldi, qoralama DB dan olinadi
+    drafts._PENDING_DRAFTS.clear()
+
+    # Kill-switch yoqilganda yuborilmaydi va qoralama qayta tiklanadi
+    async def _pulled():
+        return True
+
+    async def _not_pulled():
+        return False
+
+    monkeypatch.setattr(handler, "_kill_switch_pulled", _pulled)
+    blocked = await handler.execute_draft_action("send", draft_id, actor_id=42, client=bot)
+    assert blocked["ok"] is False and blocked["status"] == "blocked"
+    monkeypatch.setattr(handler, "_kill_switch_pulled", _not_pulled)
+
+    # Yuborishda tarmoq xatosi boʻlsa, qoralama tiklanadi va keyin bekor qilish mumkin
+    class _FailBot:
+        async def call(self, _m, _p):
+            raise RuntimeError("network")
+
+    failed = await handler.execute_draft_action("send", draft_id, actor_id=42, client=_FailBot())
+    assert failed["ok"] is False and failed["status"] == "failed"
+
+    dropped = await handler.execute_draft_action("drop", draft_id, actor_id=42, client=bot)
+    assert dropped == {"ok": True, "status": "dropped", "message": "Qoralama bekor qilindi."}
+
+    # Eskirgan suhbatda qoralama bekor qilinadi
+    res2 = await handler.process_business_message(_message(), client=bot, mode="draft")
+    wired["latest"] = False
+    stale = await handler.execute_draft_action("send", res2["draft_id"], actor_id=42, client=bot)
+    assert stale["ok"] is False and stale["status"] == "stale"
+
+
+def test_untrusted_audio_urls_rejected_by_ssrf_guard(monkeypatch):
+    from src.services.core.business_reply import calls as calls_mod
+
+    monkeypatch.setenv("MOIZVONKI_DOMAIN", "pbx.company.uz")
+    assert calls_mod.is_trusted_audio_url("https://jon.amocrm.ru/rec/1.mp3") is True
+    assert calls_mod.is_trusted_audio_url("https://sub.kommo.com/rec/2.mp3") is True
+    assert calls_mod.is_trusted_audio_url("https://pbx.company.uz/rec/3.mp3") is True
+    assert calls_mod.is_trusted_audio_url("http://jon.amocrm.ru/rec/1.mp3") is False
+    assert calls_mod.is_trusted_audio_url("https://evil.example/amocrm.ru/1.mp3") is False
+    assert calls_mod.is_trusted_audio_url("https://169.254.169.254/latest/meta-data") is False
+
+
+@pytest.mark.asyncio
+async def test_calls_gemini_quota_falls_back_to_openai_and_persists_separately(monkeypatch):
+    from src.services.core.business_reply import calls as calls_mod
+
+    calls_mod._TRANSCRIPT_CACHE.clear()
+    db = _SqliteMemDb()
+    db.conn.execute(
+        "INSERT INTO call_analyses VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ("call-old", 100, "", "2026-12-01 10:00", "998901234567", "Qisqa xulosa", "ok", "qoʻngʻiroq", ""),
+    )
+    fetched = []
+
+    class _QuotaErr(Exception):
+        pass
+
+    class _FakeAnalyzer:
+        max_audio_mb = 19
+        free_ai_router = None
+
+        def __init__(self, amocrm=None, db=None):
+            self.amocrm, self.db = amocrm, db
+
+        def _is_excluded_phone(self, _p):
+            return False
+
+        def _looks_like_call_note(self, n):
+            return n.get("note_type") in ("call_in", "call_out")
+
+        def _find_audio_url(self, p):
+            return p.get("link") if isinstance(p, dict) else None
+
+        def _extract_call_duration_seconds(self, n):
+            return int((n.get("params") or {}).get("duration") or 0)
+
+        def _extract_call_id(self, n, _lid, url):
+            return str((n.get("params") or {}).get("uniq") or n.get("id") or url)
+
+        def _extract_phone_from_note(self, n):
+            return str((n.get("params") or {}).get("phone") or "")
+
+        async def _fetch_audio_bytes(self, url):
+            fetched.append(url)
+            return b"mp3", "audio/mpeg"
+
+        async def _transcribe_inline(self, *_a, **_k):
+            raise _QuotaErr("GeminiQuotaCooldownError")
+
+        async def _transcribe_openai(self, *_a):
+            return "[00:03] Mijoz: Ertaga shartnomani imzolaymiz."
+
+    monkeypatch.setattr("src.services.core.call_analyzer.CallAnalyzer", _FakeAnalyzer)
+    notes = [
+        {
+            "id": 1,
+            "note_type": "call_in",
+            "created_at": 1_733_470_000,
+            "_source_lead_id": 100,
+            "params": {"uniq": "call-old", "duration": 45, "phone": "+998901234567", "link": "https://jon.amocrm.ru/ok.mp3"},
+        },
+        {
+            "id": 2,
+            "note_type": "call_in",
+            "created_at": 1_733_470_100,
+            "params": {"uniq": "call-evil", "duration": 45, "link": "https://evil.example/steal.mp3"},
+        },
+    ]
+
+    rows = await calls_mod.load_call_context(db=db, amo=object(), phone="998901234567", lead_ids=[0, 100], crm_notes=notes)
+    assert fetched == ["https://jon.amocrm.ru/ok.mp3"]
+    assert any("Ertaga shartnomani imzolaymiz." in r for r in rows)
+    assert any("Qisqa xulosa" in r for r in rows)
+
+    # Kesh tozalangandan keyin ham mrjon_call_transcripts dan oʻqiydi va qayta yuklamaydi
+    calls_mod._TRANSCRIPT_CACHE.clear()
+    rows2 = await calls_mod.load_call_context(db=db, amo=object(), phone="998901234567", lead_ids=[100], crm_notes=notes)
+    assert len(fetched) == 1
+    assert any("Ertaga shartnomani imzolaymiz." in r for r in rows2)
+
+
+def test_crm_lead_ordering_and_history_phone_guards():
+    from src.services.core.business_reply import crm_context
+
+    contacts = [{"id": 1, "_embedded": {"leads": [{"id": 10}, {"id": 30}, {"id": 50}, {"id": 20}]}}]
+    assert crm_context._ordered_lead_ids(contacts, linked_lid=20) == [20, 50, 30]
+
+    ctx = ctx_mod.ClientContext(chat_id=1, name="Aziz Karimov", username="aziz_uz")
+    assert crm_context._allow_history_phone_contact(
+        {"name": "Aziz Karimov", "custom_fields_values": [{"values": [{"value": "@other"}]}]}, ctx, True
+    ) is False
+    assert crm_context._allow_history_phone_contact(
+        {"name": "Dilshod Tursunov", "custom_fields_values": []}, ctx, True
+    ) is False
+    assert crm_context._allow_history_phone_contact(
+        {"name": "Aziz Karimov", "custom_fields_values": [{"values": [{"value": "@aziz_uz"}]}]}, ctx, False
+    ) is True
+
+
+def test_groups_excludes_internal_with_or_without_minus100_prefix(monkeypatch):
+    from types import SimpleNamespace
+    from src.services.core.business_reply import groups
+
+    monkeypatch.setattr("src.settings.settings.TEAM_GROUP_ID", -1001234567890, raising=False)
+    monkeypatch.setattr("src.settings.settings.CRM_GROUP_ID", 0, raising=False)
+    monkeypatch.setattr("src.settings.settings.HISOBCHI_FINANCE_GROUP_ID", 0, raising=False)
+    monkeypatch.setattr("src.settings.settings.TASKS_GROUP_ID", 0, raising=False)
+    internal = groups._internal_group_ids()
+    assert groups.is_internal_group(SimpleNamespace(id=1234567890), internal) is True
+    assert groups.is_internal_group(SimpleNamespace(id=-1001234567890), internal) is True
+    assert groups.rank_group(SimpleNamespace(id=1234567890, title="Team"), "Aziz", internal) == (3, 999999)
+
+
+def test_subsecond_followup_detected_via_message_id():
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    same_dt = datetime.fromtimestamp(1_733_500_000, timezone.utc)
+    ctx = ctx_mod.ClientContext(chat_id=77)
+    top = SimpleNamespace(id=201, date=same_dt, out=False, message="ikkinchi xabar")
+    ctx_mod._compute_freshness(ctx, top, message_id=200, message_date=1_733_500_000, client_text="birinchi xabar")
+    assert ctx.history_verified is True
+    assert ctx.newer_incoming is True
+    assert ctx.owner_replied_last is False
+
+
+def test_register_business_draft_callbacks_ignores_plain_namespace():
+    from types import SimpleNamespace
+
+    handler.register_business_draft_callbacks(SimpleNamespace(name="dispatcher"))

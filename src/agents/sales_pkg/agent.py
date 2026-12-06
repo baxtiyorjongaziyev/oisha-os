@@ -46,12 +46,17 @@ class SalesAgent(BaseAgent, SalesActionsMixin):
         return "autonomous"
 
     async def call_ai_with_fallback(self, prompt: str, **kwargs) -> str:
-        from src.services.utils.gemini_fallback import generate_content_with_fallback
-        return await generate_content_with_fallback(
+        from src.services.utils.free_ai_router import get_free_ai_router
+
+        router = get_free_ai_router()
+        result = await router.generate_text(
             prompt=prompt,
-            model="gemini-3.8-flash",
-            temperature=0.7,
+            system=self.system_prompt or None,
+            max_tokens=500,
+            temperature=0.5,
+            timeout_seconds=60.0,
         )
+        return (result.text or "").strip()
 
     async def load_session_history(self, user_id: int):
         pass
@@ -139,10 +144,11 @@ class SalesAgent(BaseAgent, SalesActionsMixin):
         persona = PersonaRouter.select_persona(assessment)
         prompt = PersonaRouter.build_system_prompt(persona, assessment)
         system_prefix = f"{self.system_prompt}\n\n" if self.system_prompt else ""
+        ctx_block = f"\n\n{ctx['client_context_block']}\n" if ctx.get("client_context_block") else ""
 
         try:
             ai_reply = await self.call_ai_with_fallback(
-                prompt=f"{system_prefix}{prompt}\n\nMijoz: {task_description}",
+                prompt=f"{system_prefix}{prompt}{ctx_block}\n\nMijoz: {task_description}",
             )
         except Exception as e:
             logger.error(f"[SALES_AGENT] AI reply generation failed: {e}")
