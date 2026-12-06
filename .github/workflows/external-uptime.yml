@@ -77,18 +77,28 @@ jobs:
           SSH_OK: ${{ steps.ssh.outcome == 'success' }}
           SERVICES_OUTPUT: ${{ steps.ssh.outputs.stdout }}
           STATE_FILE: uptime-state/state.json
+          STATE_OUT: uptime-state/next.json
         run: python scripts/uptime_probe.py
+
+      # Xabar yoʻq boʻlsa yangi holat darhol qabul qilinadi.
+      - name: Holatni qabul qilish (xabarsiz)
+        if: steps.probe.outputs.message == ''
+        run: mv uptime-state/next.json uptime-state/state.json
 
       - name: Telegram xabari
         if: steps.probe.outputs.message != ''
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           MESSAGE: ${{ steps.probe.outputs.message }}
+        # Holat faqat Telegram "ok" degandan keyin qabul qilinadi. Yetmasa eski
+        # holat qoladi va keyingi tekshiruv xabarni qayta yuboradi; qadam qizil.
         run: |
-          curl -s -o /dev/null -w 'telegram: %{http_code}\n' --max-time 15 \
+          curl --fail -sS -o tg.json --max-time 15 \
             "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${OWNER_ID}" \
             --data-urlencode "text=${MESSAGE}"
+          grep -q '"ok":true' tg.json
+          mv uptime-state/next.json uptime-state/state.json
 
       - name: Holatni saqlash
         if: always()
