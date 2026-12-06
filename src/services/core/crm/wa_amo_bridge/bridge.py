@@ -88,11 +88,14 @@ def iter_messages(body: dict):
     if not isinstance(body, dict) or body.get("object") != "whatsapp_business_account":
         return
     own_pid = cloud_api.phone_number_id()
+    if not own_pid:
+        logger.warning("[WA-AMO] WHATSAPP_PHONE_NUMBER_ID unset; ignoring webhook")
+        return
     for entry in body.get("entry") or []:
         for change in (entry or {}).get("changes") or []:
             value = (change or {}).get("value") or {}
             pid = str((value.get("metadata") or {}).get("phone_number_id") or "")
-            if own_pid and pid != own_pid:
+            if pid != own_pid:
                 continue  # another number on the same app/WABA
             names = {
                 str(c.get("wa_id")): str((c.get("profile") or {}).get("name") or "")
@@ -109,6 +112,8 @@ async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) ->
     failed > 0 means the caller should answer non-2xx so Meta retries."""
     sent = failed = 0
     for msg, name in iter_messages(body):
+        if failed:
+            break  # later messages wait for Meta's retry, so order is kept
         wa_id = "".join(ch for ch in str(msg["from"]) if ch.isdigit())
         rec_key = f"wa-in:{msg['id']}"
         text = _describe(msg)
@@ -117,7 +122,7 @@ async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) ->
         phone = f"+{wa_id}"
         if is_private_contact(phone=phone):
             continue
-        async with _locked(rec_key):
+        async with _locked(f"wa-sender:{wa_id}"):  # keeps per-sender order
             if await store.has_amo_msg(rec_key):
                 continue  # Meta retries webhooks
             event = amojo.build_message_event(
@@ -130,7 +135,7 @@ async def handle_webhook(body: dict, amojo: AmoJoClient, store: MessageStore) ->
             if await amojo.send_event(event) is None:
                 logger.warning("[WA-AMO] amoCRM rejected an inbound WhatsApp message")
                 failed += 1
-                continue
+                break
             await store.record(rec_key, None, ACCOUNT_KEY, int(wa_id), "wa_in")
             sent += 1
     return sent, failed
@@ -152,7 +157,9 @@ async def dispatch(
         if amo_msg_id:
             await amojo.send_status(amo_msg_id, STATUS_ERROR, "private_contact")
         return 403, {"error": "private_contact"}
-    key = amo_msg_id or f"wa-out:{wa_id}:{hash(text)}"
+    if not amo_msg_id:
+        return 400, {"error": "missing_msg_id"}  # no stable idempotency key
+    key = amo_msg_id
     media_key = f"{amo_msg_id}:media" if amo_msg_id else ""
     async with _locked(key):
         if amo_msg_id and await store.has_amo_msg(amo_msg_id):

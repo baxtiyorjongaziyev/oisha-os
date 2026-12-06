@@ -35,10 +35,16 @@ class FakeAmoJo:
         return True
 
 
+@pytest.fixture(autouse=True)
+def _phone_id(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "111")
+
+
 def _webhook(text="salom", wamid="wamid.1", wa_from="447911123456"):
     return {
         "object": "whatsapp_business_account",
         "entry": [{"changes": [{"value": {
+            "metadata": {"phone_number_id": "111"},
             "contacts": [{"wa_id": wa_from, "profile": {"name": "John"}}],
             "messages": [{"from": wa_from, "id": wamid, "type": "text", "text": {"body": text}}],
         }}]}],
@@ -182,8 +188,10 @@ async def test_dispatch_private_contact_and_split(monkeypatch):
 
     async def ok(to, text, media=None):
         calls.append(media)
+        texts.append(text)
         return "wamid.x", ""
 
+    texts = []
     monkeypatch.setattr(cloud_api, "send", ok)
     monkeypatch.setattr(bridge, "is_private_contact", lambda **kw: True)
     status, _ = await bridge.dispatch(amo_msg_id="p1", text="hi", media=None, wa_id="447911123456",
@@ -194,6 +202,7 @@ async def test_dispatch_private_contact_and_split(monkeypatch):
     status, _ = await bridge.dispatch(amo_msg_id="v1", text="izoh", media={"type": "voice", "url": "u"},
                                       wa_id="447911123456", amojo=amojo, store=store)
     assert status == 200 and calls == [{"type": "voice", "url": "u"}, None]
+    assert texts[-1] == "izoh"
 
 
 @pytest.mark.asyncio
@@ -249,3 +258,22 @@ async def test_split_retry_does_not_resend_media(monkeypatch):
                                       amojo=amojo, store=store)
     assert status == 200 and calls == [media, None, None]
     assert bridge._locks == {}
+
+
+@pytest.mark.asyncio
+async def test_requires_phone_number_id_and_msg_id(monkeypatch):
+    monkeypatch.setattr(bridge, "is_private_contact", lambda **kw: False)
+    monkeypatch.setenv("WHATSAPP_PHONE_NUMBER_ID", "")
+    amojo = FakeAmoJo()
+    assert await bridge.handle_webhook(_webhook(), amojo, FakeStore()) == (0, 0)
+    monkeypatch.setenv("WA_AMO_BRIDGE_ENABLED", "1")
+    status, _ = await bridge.dispatch(amo_msg_id="", text="hi", media=None, wa_id="447911123456",
+                                      amojo=amojo, store=FakeStore())
+    assert status == 400
+
+
+def test_whatsapp_payload_detects_receiver_fallback():
+    from src.api.routes import amocrm_chats
+
+    assert amocrm_chats._is_whatsapp_payload({"message": {"receiver": {"id": "wa:447911123456"}}})
+    assert not amocrm_chats._is_whatsapp_payload({"message": {"receiver": {"id": "12345"}}})

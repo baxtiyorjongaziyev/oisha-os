@@ -37,11 +37,12 @@ async def whatsapp_webhook(request: Request):
         declared = 0
     if declared > _MAX_BODY_BYTES:
         return PlainTextResponse(status_code=413, content="Payload too large")
-    raw = b""
+    buf = bytearray()
     async for chunk in request.stream():
-        raw += chunk
-        if len(raw) > _MAX_BODY_BYTES:
+        buf.extend(chunk)
+        if len(buf) > _MAX_BODY_BYTES:
             return PlainTextResponse(status_code=413, content="Payload too large")
+    raw = bytes(buf)
     if not cloud_api.verify_signature(raw, request.headers.get("X-Hub-Signature-256", "")):
         return PlainTextResponse(status_code=403, content="Invalid signature")
     if not cloud_api.enabled():

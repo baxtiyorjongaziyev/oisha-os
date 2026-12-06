@@ -135,22 +135,9 @@ async def handle_amocrm_chat_outbound(
     if not isinstance(data, dict):
         return JSONResponse(status_code=400, content={"error": "invalid_payload"})
 
-    from src.services.core.crm.tg_amo_bridge import config as bridge_config
-
-    from src.services.core.crm.wa_amo_bridge import bridge as wa_bridge, cloud_api as wa_api
-
-    _msg = data.get("message") if isinstance(data.get("message"), dict) else {}
-    _conv = _msg.get("conversation") if isinstance(_msg.get("conversation"), dict) else {}
-    _is_wa = bool(wa_api.wa_id_from_conversation(str(_conv.get("client_id") or "")))
-
-    if bridge_config.bridge_enabled() or (_is_wa and wa_api.enabled()):
-        from src.services.core.crm.tg_amo_bridge import outbound, runtime
-
-        amojo = runtime.get_amojo() or await wa_bridge.get_amojo()
-        if amojo is None:
-            raise HTTPException(status_code=503, detail="Bridge is not configured")
-        status, body = await outbound.dispatch(data, amojo, runtime.get_store())
-        return JSONResponse(status_code=status, content=body)
+    bridged = await _dispatch_via_bridge(data)
+    if bridged is not None:
+        return bridged
 
     message = data.get("message", {})
     text = message.get("text", "")
@@ -192,3 +179,29 @@ async def handle_amocrm_chat_outbound(
             raise HTTPException(status_code=502, detail="Message dispatch failed") from None
 
     raise HTTPException(status_code=500, detail="Unexpected chat dispatch state")
+
+
+def _is_whatsapp_payload(data: dict) -> bool:
+    from src.services.core.crm.wa_amo_bridge import cloud_api as wa_api
+
+    msg = data.get("message") if isinstance(data.get("message"), dict) else {}
+    conv = msg.get("conversation") if isinstance(msg.get("conversation"), dict) else {}
+    rcv = msg.get("receiver") if isinstance(msg.get("receiver"), dict) else {}
+    client_id = str(conv.get("client_id") or rcv.get("id") or "")
+    return bool(wa_api.wa_id_from_conversation(client_id))
+
+
+async def _dispatch_via_bridge(data: dict):
+    """Telegram/WhatsApp amoJo bridge route; None means use the legacy path."""
+    from src.services.core.crm.tg_amo_bridge import config as bridge_config
+    from src.services.core.crm.wa_amo_bridge import bridge as wa_bridge, cloud_api as wa_api
+
+    if not (bridge_config.bridge_enabled() or (wa_api.enabled() and _is_whatsapp_payload(data))):
+        return None
+    from src.services.core.crm.tg_amo_bridge import outbound, runtime
+
+    amojo = runtime.get_amojo() or await wa_bridge.get_amojo()
+    if amojo is None:
+        raise HTTPException(status_code=503, detail="Bridge is not configured")
+    status, body = await outbound.dispatch(data, amojo, runtime.get_store())
+    return JSONResponse(status_code=status, content=body)
