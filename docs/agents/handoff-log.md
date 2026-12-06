@@ -3640,6 +3640,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/agents/handoff-log.md`.
 - **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
 - **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.
+## 2026-12-05 — Claude — Tayyor lid ishga tushirish tekshiruvi va «ofisdan tashqaridasiz» xabari (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** tayyor lid oqimi (`ready_leads.py`, `ready_lead_claim.py`, `/ulanish`, `/keldim`, `in_office`) boshidan oxirigacha koʻrildi, kodda bloker yoʻq. Ofis geofence birinchi `/ulanish` tasdigʻida `bootstrap.run` orqali U-Enter koordinatasi bilan oʻzi yaratiladi. Lokatsiya «keldi» qoʻymasa, bot endi sababini aytadi: ulanmagan, ofis sozlanmagan, hududdan tashqarida yoki GPS aniq emas (`auto_presence.location_status`).
+- **Fayllar:** `src/services/core/attendance/auto_presence.py`, `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_auto.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv dalili:** `pytest tests/test_attendance_auto.py tests/test_attendance_location_guards.py tests/test_ready_leads.py` (38 passed), `bandit -ll` toza, `check_uzbek_text.py` yangi qatorlarda xato yoʻq.
+- **Qolgan ish/bloker:** prodda `MOIZVONKI_EMAIL`/`MOIZVONKI_API_KEY` borligi va sotuvchilar `/ulanish` qilgani tekshirilmagan (serverga kirish yoʻq). Sotuvchi yoʻriqnomasi: loyiha fayllarida `tayyor-lid/sotuvchilar-yoriqnoma.md`.
 
 ## 2026-12-06 — Claude — Instagram 24/7 (`feat/ig-24-7`)
 - **Qaror (egasi, 2026-12-06):** Instagram izohlariga 24/7 javob.
@@ -3658,6 +3663,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
 - **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
 
+## 2026-12-06 — Claude (Opus 5.5) — IG izoh xabari takrori
+- Muammo: "INSTAGRAM IZOH: hali tayyor lid emas" xabari bitta izohga (gzyva_, "Brand") 12:22–12:24 da 9 marta ketdi. Backfill sikli har 20 s; `answer_comment` da xabar `ig_reel_campaign` claimi bilan himoyalangan edi, claim prodda saqlanmagan (har siklda True).
+- Fix: `comment_ai._alert_once` — har izoh id uchun bitta xabar: bazada `ig_comment_alert` claimi + jarayon xotirasidagi set (baza yozuvi yoʻqolsa ham takror yoʻq). Ikkala yoʻl (kalit soʻz va AI `_send`) shu orqali.
+- Fayllar: `src/services/core/instagram/comment_ai.py`, `tests/test_instagram_comment_ai.py`.
+- Tekshiruv: IG testlari 149 passed; toʻliq `SKIP_LIVE=1 pytest`: 5452 passed, 12 failed (aloqasiz: test_auto_merge_reconcile, test_drive_oauth_onboarding, test_gemini_telegram_mcp — lokal muhit); bandit -ll: 0 issue.
+- Blog/LinkedIn `redirect: "error"` xatosi: oisha-os da emas, `jonbranding-web` da. U yerda 8e32e1c2 (2026-12-06 12:12) bilan `redirect: "manual"` ga oʻtgan, worker 12:21 da deploy boʻlgan; 09:00/11:00 xatolari fixdan oldin. Bu yerda oʻzgarish yoʻq.
+- Qolgan: nega `scheduled_jobs` claimi prodda saqlanmayotgani (Turso commit) alohida tekshirilishi kerak.
 ## 2026-12-06 — Claude — Mr.Jon Business javoblari kontekst bilan (`claude/project-thread-1t37e3`)
 - **Bajarilgan ish:** @jonairobot Business xabarlari endi `src/services/core/business_reply/` orqali: userbot (faqat owner akkaunti boʻlsa) dan chat tarixi, telefon, umumiy guruhlar va u yerdagi oxirgi gaplar; amoCRM kontakt/bitim/izohlar; `call_analyses` dan qoʻngʻiroq xulosasi va transkript. Qisqa, odamdek uslub prompti, `JIM` (javob kerak emas) va `EGAGA:` (egasi hal qilsin) belgilari.
 - **Rejim:** `MRJON_BUSINESS_MODE=draft` (standart) — qoralama egaga bot orqali boradi, mijoz xabari oʻqilgan deb belgilanmaydi. `live` da ham shikoyat soʻzi, tungi soat, `EGAGA` yoki reply ruxsati yoʻqligida qoralamaga tushadi. Egasi allaqachon javob bergan yoki mijoz yangi xabar yozgan boʻlsa — oʻtkaziladi.
@@ -3667,13 +3679,94 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
 
-## 2026-12-06 — Antigravity — Claude obuna tokeni asosiy LLM + amoCRM zapis transkripsiyasi + guruh va qoralama tugmasi (`feat/client-reply-call-transcripts-claude-oauth`)
+## 2026-12-06 — Claude (Mr.Jon Business qoralama filtrlari)
+- Bajarildi: Business xabarlarida jamoa aʼzolari (team_roster: ID, username, telefon), botlar va qisqa tasdiqlar ("rahmat", "xop", emoji) uchun qoralama yozilmaydi, lekin tarixga yoziladi. Model yiqilsa 20 s kutib bir marta qayta urinadi; router `max_tokens` 1024. Promptga: mijoz salom bermasa yoki suhbat davom etayotgan boʻlsa qayta salomlashmaslik.
+- Fayllar: `src/services/core/business_reply/{filters.py,handler.py,llm.py}`, `src/services/core/crm/team_roster.py` (Rayxona shaxsiy akkaunti alias), `tests/test_business_reply.py`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch testlari 55 passed; bandit toza; uzbek guard toza.
+- Qolgan: egasi live rejim + 3 yillik yozishmadan oʻrganishni soʻradi (alohida ish). Prodda `MRJON_BUSINESS_MODE=live` va Telegram Business "reply" ruxsati egasi tasdigʻi bilan.
+- Qoʻshimcha (shu PR): `business_reply/style_memory.py` — egasining 3 yillik shaxsiy yozishmasidan (userbot, 400 chat × 400 xabar, jamoa/bot/qisqa javoblar tashlanadi) "mijoz -> javob" juftliklari `mrjon_style_examples` jadvaliga yigʻiladi (birinchi `gather` da, xotira <50 boʻlsa, bir marta fonda). Egasi Business chatda oʻzi yozsa yangi juftlik qoʻshiladi. Har javobda soʻz oʻxshashligi boʻyicha 4 ta namuna promptga qoʻshiladi (raqam, havola, @username yashirilgan). Testlar 57 passed.
+
+## 2026-12-06 — Claude — Instagram izohidan raqam olish (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** egasi tanlovi (Meta Advanced Access kutilmaydi): `INSTAGRAM_LEAD_DIALOG_ENABLED` oʻchiq boʻlsa, lidga ochiq javob «Raqamingizni shu yerga yozsangiz…» bilan tugaydi. Izohda raqam boʻlsa (va «qoʻngʻiroq qilmang» yoʻq): izoh yashiriladi (`hide_comment`), amoCRM ga yoziladi, `ready_leads` ga tushadi («Kim oladi?»), mijozga private reply bilan rahmat ketadi. Yashirilmasa yoki lid saqlanmasa, jamoaga raqam bilan xabar boradi.
+- **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Tekshiruv dalili:** `pytest -k "instagram or ready_lead or reel or comment"` 295 passed (2 ta kolleksiya xatosi muhitdagi yetishmayotgan paketlardan), `bandit -ll` toza, `check_uzbek_text.py` toza.
+- **Qolgan ish/bloker:** prodda izoh yashirish ruxsati (`instagram_manage_comments`) haqiqatan ishlashini birinchi raqamli izohda tekshirish. Meta Advanced Access kelgach `INSTAGRAM_LEAD_DIALOG_ENABLED=1` — shunda izohda raqam soʻrash oʻzi oʻchadi.
+## 2026-12-06 — Claude — Rahbar ham tayyor lidni oladi (`claude/project-thread-dpxrlr`)
+- **Sabab:** egasi tayyor lid oqimini avval oʻzida sinamoqchi. `take()` faqat `role == "seller"` ni oʻtkazardi, rahbar (`admin`) «Lidni faqat sotuvchi olishi mumkin» javobini olardi.
+- **Bajarilgan ish:** `admin` roli ham lid oladi; Moizvonki akkaunti sharti va ishxonada boʻlish sharti oʻzgarmadi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `tests/test_ready_leads.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi (`tests/test_ready_leads.py` 16 passed); bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** merge va deploy; egasi `/ulanish`, `/keldim` (ofisda) qilib, bitta sinov lidini oladi va Moizvonki ulangan raqamdan (`jonbranding@agency.uz`) qoʻngʻiroq qiladi.
+## 2026-12-06 — Claude: tashqi kuzatuv (External Uptime)
+- **Sabab:** Owner arxitektura sharhidan keyin soʻradi. Ichki `oisha-watchdog` servislarni tiklaydi, lekin server butunlay oʻchsa yoki watchdog oʻlsa, hech kim xabar bermaydi.
+- **Bajarilgan ish:** `.github/workflows/external-uptime.yml` (har 10 daqiqa, GitHub-hosted runner): `https://oisha.jonbranding.uz/healthz` + SSH orqali `oisha`, `openclaw-gateway`, `hermes-gateway` holati (faqat oʻqish). `scripts/uptime_probe.py` holatni `actions/cache` da saqlaydi; 2 marta ketma-ket yiqilsa "toʻxtadi", qaytsa "tiklandi" xabarini `BOT_TOKEN` orqali Ownerga (150074828) yuboradi.
+- **Oʻzgargan fayllar:** `.github/workflows/external-uptime.yml`, `scripts/uptime_probe.py`, `tests/test_uptime_probe.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `pytest tests/test_uptime_probe.py` 7/7; `check_uzbek_text.py --staged` toza; bandit 0; ruff (CI qoidalari) toza; YAML parse OK.
+- **Qolgan ish:** merge'dan keyin Actions'da `External Uptime` ni bir marta qoʻlda ishga tushirib, SSH qadami `HETZNER_*` secretlari bilan ulanishini tasdiqlash. Agar `deploy` foydalanuvchisi `systemctl is-active` ni oʻqiy olmasa, servislar "toʻxtadi" deb chiqadi.
+
+## 2026-12-06 — Claude — Davomat yoʻriqnomasi soddalashdi (`fix/attendance-simple-keldim`)
+- **Sabab:** egasi «Siz allaqachon ulangansiz» javobida jonli lokatsiyani kun boʻyi yoqib qoʻyish talabini chalkash va noqulay deb topdi (telefon zaryadi). Lid olish uchun bir martalik `/keldim` yetarli (`ready_leads.in_office`).
+- **Bajarilgan ish:** `bot_flow.LIVE_HOWTO` matni `/keldim` + «📍 Keldim» tugmasiga oʻzgardi (ulanish tasdigʻi va «allaqachon ulangansiz» javobida ishlatiladi). Jonli lokatsiya ixtiyoriy deb qoldirildi (yoqilsa ketish avtomatik belgilanadi).
+- **Fayllar:** `src/services/core/attendance/bot_flow.py`.
+- **Tekshiruv:** `pytest -k "attendance or ulanish or link"` 207 passed; bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** botning ~1 daqiqalik javob kechikishi (13:19 soʻrov, 13:20 javob) server logida tekshirilmagan.
+
+## 2026-12-06 — Claude — Davomat lokatsiyasi: sabab har doim aytiladi (`fix/attendance-location-feedback`)
+- **Sabab:** egasining Samsung telefonida (Phone Link orqali jonli sinov, 14:14–14:16) «📍 Keldim» tugmasi lokatsiyasi rad etildi va bot faqat «/keldim yozing» deb qaytardi (aylana). Kod boʻyicha eng ehtimoliy sabab `no_accuracy` (tugma orqali yuborilgan lokatsiyada `horizontal_accuracy` yoʻq); server logi koʻrilmagan. Jonli lokatsiya (15 daqiqa) esa ofisdan tashqarida jim qoldi.
+- **Bajarilgan ish:** rad etish sababiga qarab aniq matn (`rejection_text`): `no_accuracy` uchun «Jonli lokatsiya → 15 daqiqa» yoʻli. Jonli lokatsiyaning birinchi xabari ham «tashqaridasiz / GPS aniq emas» sababini aytadi; keyingi yangilanishlar jim. Xavfsizlik tekshiruvlari oʻzgarmadi.
+- **Fayllar:** `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv:** yangi testlar eski kodda yiqiladi (3 fail), yangisida 12 passed; `-k "attendance or keldim or location"` 177 passed; bandit toza.
+- **Qolgan ish:** serverda `[AUTO-ATT] lokatsiya rad etildi:` logidan haqiqiy sababni tasdiqlash. Agar `no_accuracy` boʻlsa, tugma oqimi Android’da umuman ishlamaydi: yo aniqliksiz lokatsiyani qabul qilish (soxta joy xavfi), yo jonli lokatsiyani asosiy yoʻl qilish — egasi qarori.
+
+## 2026-12-06 — Claude: Groq oʻchirilgan modeli almashtirildi
+- Ish: `GROQ_TEXT_MODEL` standarti `llama-3.3-70b-versatile` (Groq 2026-08-16 da oʻchirgan) → `openai/gpt-oss-120b`; gpt-oss uchun `reasoning_effort=low`.
+- Fayllar: `src/settings.py`, `.env.example`, `src/services/utils/free_ai_router.py`, `tests/test_free_ai_router_groq_model.py`.
+- Dalil: prod loglarida Mr.Jon Business javobida groq "model yoʻq" bilan yiqilgan; testlar yashil, bandit toza.
+- Qolgan: prod `.env` da `GROQ_TEXT_MODEL` eski qiymat bilan yozilgan boʻlsa, uni ham almashtirish kerak. Gemini kaliti va Anthropic 401 alohida.
+## 2026-12-06 — Claude: Mr.Jon skillarida maxfiy kalit URL dan olib tashlandi
+
+- Ish: `oisha-crm` va `oisha-web` OpenClaw skillari `OISHA_API_SECRET` ni `?secret_key=` URL va soʻrov tanasida yuborishni oʻrgatardi. Endi faqat `Authorization: Bearer` sarlavhasi. Server kodi oʻzgarmadi: `/api/leads` va `/api/chat/lookup` Bearer ni allaqachon qabul qiladi (lookup RBAC uchun Bearer shart, URL varianti 401 berardi).
+- Fayllar: `deploy/openclaw/workspace/skills/oisha-crm/SKILL.md`, `deploy/openclaw/workspace/skills/oisha-web/SKILL.md`.
+- Tekshiruv: `grep secret_key deploy/openclaw` faqat ogohlantirish matnini topadi.
+- Qolgan ish: prodda skillar `deploy/openclaw/setup.sh` orqali `~/.openclaw/workspace/oisha/skills/` ga nusxalanadi — merge dan keyin serverda setup.sh qayta ishlatilishi va `openclaw-gateway` restart qilinishi kerak. Kalit avval URL orqali ishlatilgan boʻlsa, nginx loglarida qolgan: `OISHA_API_SECRET` ni almashtirish tavsiya etiladi.
+## 2026-12-04 — Claude Code: Davlatyor aka uchrashuvi (travertin)
+
+- Bajarildi: jamoa chatidagi hisobot brain Memory Intake ga yozildi; keyingi qadam rejasi chatda berildi. Kod oʻzgarmadi.
+- Oʻzgargan fayl: shu log.
+- Tekshiruv: brain_search "Davlatyor"/"Travertin" boʻsh edi; brain_capture muvaffaqiyatli.
+- Qoldi: mahsulotlar roʻyxati, patent obyektlari, budjet va muddat aniqlanmagan; commit qilinmadi; mijozga xabar yuborilmadi.
+
+## 2026-12-04 — Claude Code: sotuv guruhida bot shovqini oʻlchovi
+
+- Bajarildi: sotuv guruhi (-1003854308552) tarixidan 150 xabar (02.12 01:00 – 03.12 05:01 UTC, ~28 soat) tahlil qilindi. Kod oʻzgarmadi.
+- Natija: 134/150 xabar Oisha AI dan. 69 tasi AmoCRM vazifa eslatmasi (topic 443; 51 tasi Oisha oʻzi yaratgan "Oisha-OS Keyingi Qadam" vazifasi, hammasida masʼul "Sotuv boʻlimi", 5 tasi yopilgan bitimda), 38 tasi topic 1020 (19 "masʼul belgilanmagan" + 19 qoʻngʻiroq tahlili/ogohlantirish), 9 tasi "Sotuv nazorati" (topic 115).
+- Oʻzgargan fayl: shu log.
+- Tekshiruv: Telegram MCP list_messages, lokal Python hisob. Namuna 150 ta bilan cheklangan, 03–04.12 kirmagan.
+- Qoldi: shovqinni kamaytirish oʻzgarishlari (task_notifier, audit_actions) egasi tasdigʻini kutmoqda.
+
+## 2026-12-06 — Claude Code: AmoCRM vazifa eslatmalari kunlik roʻyxatga yigʻildi
+
+- Bajarildi: `AMOCRM_TASK_ALERT_MODE` (default `digest`, `instant` = eski holat). Kuniga bitta xabar (dush–shan 10:00–18:00, topic 443): "Muddati oʻtgan" + "Bugun", yopilgan (142/143) va mijoz-emas bitimlar tashlanadi. Alohida due/overdue xabarlar (polling va webhook) digest rejimida oʻchiq. Ruscha sarlavhalar oʻzbekchaga oʻtdi.
+- Review tuzatishlari: kun yuborishdan OLDIN belgilanadi (restart/cancel takror bermaydi), kuniga max 2 urinish, DB oʻqish xatosida tsikl oʻtkaziladi, mijoz-emas tekshiruvi izohlar soʻrovisiz (amoCRM yuklamasi), kompaniya havolasi, string id.
+- Oʻzgargan fayllar: `src/services/core/crm/task_notifier/{digest.py,notifier.py,formatter.py}`, `tests/test_amocrm_task_digest.py`, `tests/test_amocrm_task_notifier.py`, `tests/fixtures/snapshots/task_notifications.json`.
+- Tekshiruv: notifier/formatter/digest + bogʻliq testlar 42 passed; toʻliq suite 549 passed, 1 failed (`test_auto_merge_reconcile.py`, bu branch tegmagan); bandit rc=0; check_uzbek_text toza.
+- Qoldi: `filter[id][]` batch soʻrovi jonli amoCRMda sinalmagan (ishlamasa bitta-bitta 4 parallel soʻrovga tushadi); instant rejimdagi yoʻq `is_non_client_lead` importi (eski xato) tuzatilmadi; ikki alohida jarayon bir kunda ikki marta yuborishi mumkin (atomik emas, prodda bitta loop).
+
+## 2026-12-06 — Claude Code: Business avto-javob mijozga bemaʼni gap yozgani (Behzod, ÖZBOĞ)
+
+- Sabab: prod `.env` da `MRJON_BUSINESS_MODE=live`; Claude kaliti `401 Unauthorized`, Gemini `429`, shuning uchun zaxiradagi groq yozgan va `live` uni tekshiruvsiz yuborgan (21:03–21:10 Toshkent, chat 173013106, 7 ta xabar). Amina va Mr.Jon gateway aybsiz.
+- Bajarildi: prodda `MRJON_BUSINESS_MODE=draft` (zaxira nusxa `.env.bak-bizmode-20261206`), `oisha` qayta ishga tushdi, `/readyz` 200. Kodda `MRJON_LIVE_PROVIDERS` (standart `anthropic,gemini`): boshqa model javobi `live` da ham faqat egaga qoralama boʻlib boradi.
+- Oʻzgargan fayllar: `src/services/core/business_reply/handler.py`, `tests/test_business_reply.py`, `.env.example`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch 62 passed; check_uzbek_text toza; bandit toza.
+- Qoldi: prod `ANTHROPIC_API_KEY` yaroqsiz (401) — egasi yangilashi kerak; Gemini kvotasi tez-tez 429. `live` ga qaytarish faqat egasi qarori bilan.
+
+## 2026-12-06 — Antigravity — Claude obuna tokeni asosiy LLM + amoCRM zapis transkripsiyasi + guruh va qoralama tugmasi (`feat/client-reply-call-transcripts-claude-oauth`, PR #1295)
 - **Qaror (egasi, 2026-12-06):** mijozga javob berishda LLM sifatida birinchi oʻrinda GitHub Actions dagi `CLAUDE_CODE_OAUTH_TOKEN` (`claude_max`) ishlatilsin; javobdan oldin chat tarixi, telefon raqami, umumiy guruhlardagi oxirgi gaplar hamda amoCRM qoʻngʻiroq zapislari eshitib/transkripsiya qilib olinsin va AIga oʻxshamaydigan qisqa, farosatli insoniy uslubda yozilsin.
-- **Bajarilgan ish:**
-  1. `claude_max.py`, `free_ai_router.py`, `settings.py`, `business_reply/llm.py`, `SalesAgent`, `BaseAgent`: `claude_max` (`CLAUDE_CODE_OAUTH_TOKEN`) `DEFAULT_PROVIDERS` va `DEFAULT_TEXT_PROVIDERS` zanjirining birinchi pogʻonasiga qoʻyildi (`CLAUDE_MAX_DAILY_LIMIT=500`, `claude` binar qidiruvi kengaytirildi, `SalesAgent.call_ai_with_fallback` dagi `TypeError` xatosi tuzatildi).
-  2. `business_reply/calls.py`, `crm_context.py`, `context.py`: amoCRM bitim va kontakt izohlaridagi transkriptsiz `call_in`/`call_out` audio zapislari joyida yuklab olinib (`CallAnalyzer`), matnga oʻgiriladi va keshlanadi; 5 bosqichli telefon aniqlash (profil, `tg_amo_chat_links`, DB, chat tarixidagi mijoz xabari, amoCRM kontakt), umumiy guruhlarni muhimlilik boʻyicha saralash + kim nima degani/qaysi fayl tashlaganini koʻrsatish hamda eski javob yangi xabarni oʻtkazib yubormasligi (`message_date` tekshiruvi) qoʻshildi.
-  3. `business_reply/llm.py`, `handler.py`, `bot_head.py`, `webhooks.py`, `openclaw_bridge.py`: markdown va sunʼiy AI iboralarini tozalovchi `_humanize_text`, `SOUL.md` dagi ziddiyatli oʻzini tanishtirish koʻrsatmalaridan tozalangan farosat prompti, shaxsiy papka himoyasi (`_is_personal_contact`) va egasiga boradigan qoralamalarda bir bosishda `✅ Yuborish` / `❌ Bekor` inline tugmalari (`bizdraft:`) ulandi.
-  4. `.github/workflows/oracle-deploy.yml`: `secrets.CLAUDE_CODE_OAUTH_TOKEN` deploy jarayonida Hetzner `.env` fayliga xavfsiz yoziladi va `/home/deploy/.local/bin` `oisha.service` `PATH` ga qoʻshildi.
-- **Fayllar:** `src/services/core/business_reply/{__init__,calls,context,crm_context,handler,llm}.py`, `src/services/utils/{claude_max,free_ai_router}.py`, `src/agents/{core,specialist_base}.py`, `src/agents/sales_pkg/agent.py`, `src/openclaw_bridge.py`, `src/bootstrap/orchestration/bot_head.py`, `src/services/api_server/webhooks.py`, `src/settings.py`, `.env.example`, `.github/workflows/oracle-deploy.yml`, `tests/{test_business_reply,test_claude_max}.py`, `docs/agents/handoff-log.md`.
-- **Tekshiruv dalili:** 10 ta tegishli test toʻplamida `95 passed, 1 skipped`; `verify_standards.py` (`<=400` qator): oʻtdi; `ruff` va `bandit -r src/ -ll`: `0 issues`; `check_uzbek_text.py` (`--base origin/main` va `--all --baseline`): toza.
-- **Qolgan ish:** PR merge va Hetzner deploy (`oracle-deploy.yml` `/readyz` tekshiruvi); jonli rejim kerak boʻlsa server `.env` yoki GitHub repo variable da `MRJON_BUSINESS_MODE=live` qoʻyish (standart holatda xavfsiz `draft` + `✅ Yuborish` tugmasi).
+- **Bajarilgan ish (`origin/main` bilan birlashtirildi + PR #1295 review/CI/Codacy/SonarCloud tuzatishlari):**
+  1. `claude_max.py`, `free_ai_router.py`, `settings.py`, `business_reply/llm.py`, `SalesAgent`, `BaseAgent`: `claude_max` (`CLAUDE_CODE_OAUTH_TOKEN`) `DEFAULT_PROVIDERS` va `DEFAULT_TEXT_PROVIDERS` zanjirining birinchi pogʻonasiga qoʻyildi (`CLAUDE_MAX_DAILY_LIMIT=500`); `MRJON_LIVE_PROVIDERS` standartida `claude_max,anthropic,gemini` qoʻllab-quvvatlanadi. `claude_max._token` va `is_available` test izolyatsiyasi bilan mustahkamlandi.
+  2. `business_reply/calls.py`, `crm_context.py`, `groups.py`, `context.py`: amoCRM bitim va kontakt izohlaridagi transkriptsiz `call_in`/`call_out` audio zapislari HTTPS ishonchli domen tekshiruvi (`is_trusted_audio_url`), `asyncio.Lock` deduplikatsiyasi va `GeminiQuotaCooldownError` fallback bilan matnga oʻgiriladi va alohida `mrjon_call_transcripts` jadvalida saqlanadi; `groups.py` ichki guruhlarni (`-100...` normallashgan holda) ajratib, umumiy guruhlarni tartiblaydi; `_compute_freshness` `message_id` boʻyicha sub-sekund xabarlarni ham aniqlaydi.
+  3. `business_reply/drafts.py`, `handler.py`, `llm.py`, `bot_head.py`, `webhooks.py`, `openclaw_bridge.py`: atomik qoralama daʼvosi (`claim_pending_draft` / `restore_pending_draft`), `mrjon_pending_drafts` DB saqlashi, `still_latest` + kill-switch qayta tekshiruvi, fail-closed `_personal_contact_reason`, `#1298` filtrlari (`filters.py`, `style_memory.py`, 20s retry) bilan uygʻunlashtirildi va backtrackingsiz `_humanize_text` tuzatildi; `register_callbacks` `dispatcher.callback_query` yoʻq boʻlsa xavfsiz qaytadi.
+  4. `.github/workflows/oracle-deploy.yml`: `CLAUDE_CODE_OAUTH_TOKEN` `.env` ga emas, balki `chmod 600` bilan alohida `${SECRETS_DIR}/claude_oauth.env` (`EnvironmentFile=-...`) ga yoziladi va `/home/deploy/.local/bin:/home/ubuntu/.local/bin` `PATH` ga qoʻshildi.
+- **Fayllar:** `src/services/core/business_reply/{__init__,calls,context,crm_context,drafts,groups,handler,llm}.py`, `src/services/utils/{claude_max,free_ai_router}.py`, `src/agents/{core,specialist_base}.py`, `src/agents/sales_pkg/agent.py`, `src/openclaw_bridge.py`, `src/bootstrap/orchestration/bot_head.py`, `src/services/api_server/webhooks.py`, `src/settings.py`, `.env.example`, `CLAUDE.md`, `.github/workflows/oracle-deploy.yml`, `tests/{test_business_reply,test_claude_max}.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalili:** 11 ta tegishli test toʻplamida `148 passed` (`pytest tests/test_business_reply.py tests/test_claude_max.py tests/test_bootstrap_aiogram_bot_head.py tests/test_free_ai_router.py tests/test_free_ai_router_groq_model.py tests/test_telegram_business_dispatch.py tests/test_openclaw_gateway_bridge.py tests/test_sales_agent_unit.py tests/test_brand_studio_agents.py tests/test_gemini_fallback.py tests/test_ai_routing_policy.py`); toʻliq suite `5587 passed, 19 skipped` (11 ta Windows/lokal-venv muhit xatosi: `test_auto_merge_reconcile.py` 8 ta `jq` yoʻqligi, `test_drive_oauth_onboarding.py` POSIX chmod, `test_gemini_telegram_mcp.py` 2 ta eski `mcp` paketi); `verify_standards.py` (`<=400` qator va `<=60` qator funksiya): `11/11` oʻtdi; `ruff` (`F821,F822,ASYNC210,ASYNC221`) va `bandit -r src/ -ll` (`166,260` qator): `0` xato; `check_uzbek_text.py --base origin/main` va `sync_agent_skills.py --check`: toza.
+- **Qolgan ish:** PR merge va Hetzner deploy (`oracle-deploy.yml` `/readyz` tekshiruvi); jonli rejim (`MRJON_BUSINESS_MODE=live`) va Telegram Business ruxsati faqat egasi qarori bilan.

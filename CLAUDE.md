@@ -20,10 +20,7 @@ mix of **Uzbek and English** — this is expected, not noise.
 - **Runtime:** Python 3.11 (Docker image is `python:3.11-slim-bookworm`), asyncio
 - **Telegram:** Telethon (userbot) + aiogram / python-telegram-bot (admin & guest bots) + a
   Telegram-MCP approval gateway (`mcp` package)
-- **AI:** Google Gemini via `google-genai`, plus a **multi-provider free-AI router**
-  (`src/services/utils/free_ai_router.py`) fronting Groq, Cloudflare Workers AI, Ollama,
-  Cerebras, SambaNova, Together AI, OpenRouter, NVIDIA NIM, Mistral, HuggingFace, with
-  OpenAI / Anthropic / DeepSeek as paid fallback (`ENABLE_PAID_AI_FALLBACK`)
+- **AI:** Claude subscription (`claude_max` via `CLAUDE_CODE_OAUTH_TOKEN`) as owner-approved primary text LLM (`free_ai_router.py` & `business_reply/llm.py`), backed by Google Gemini (`google-genai`) for vision/audio/calls and a multi-provider free-AI router fronting Groq, Cloudflare Workers AI, Ollama, Cerebras, SambaNova, Together AI, OpenRouter, NVIDIA NIM, Mistral, HuggingFace, with OpenAI / Anthropic / DeepSeek as paid fallback (`ENABLE_PAID_AI_FALLBACK`)
 - **Database:** Turso (libsql, remote) + SQLite (local fallback via `aiosqlite`)
 - **CRM:** AmoCRM v4 REST API (+ Moizvonki call integration)
 - **Sync / Integrations:** Airtable, Google Sheets/Drive/Calendar/Contacts, Instagram/Meta
@@ -319,7 +316,8 @@ Standalone Meta-OAuth app (independent of the pnpm workspaces): FastAPI `backend
 
 | Provider | Use | Config |
 |----------|-----|--------|
-| Google Gemini (`gemini-3.8-flash`; 2.5-flash yopilgan) | Primary reasoning, vision, calls | `GEMINI_API_KEY`, `GEMINI_*_MODEL` |
+| Claude CLI (`claude_max`) | Primary text/reply LLM (owner subscription) | `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_MAX_ENABLED`, `CLAUDE_MAX_DAILY_LIMIT` |
+| Google Gemini (`gemini-3.8-flash`; 2.5-flash yopilgan) | Vision, audio/calls, failover | `GEMINI_API_KEY`, `GEMINI_*_MODEL` |
 | Groq / Cloudflare / Ollama / Cerebras / SambaNova / Together / OpenRouter / NVIDIA / Mistral / HuggingFace | Free-tier router failover | provider `*_API_KEY` |
 | OpenAI / Anthropic / DeepSeek | Paid fallback | `*_API_KEY`, `ENABLE_PAID_AI_FALLBACK` |
 | AWS Bedrock (Claude) | Fallback | AWS credentials |

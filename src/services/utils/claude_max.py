@@ -25,6 +25,8 @@ _lock = asyncio.Lock()
 
 
 def _token(settings_obj: Any) -> str:
+    if not hasattr(settings_obj, "CLAUDE_CODE_OAUTH_TOKEN"):
+        return ""
     value = getattr(settings_obj, "CLAUDE_CODE_OAUTH_TOKEN", None)
     if value is None:
         return os.getenv("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
@@ -82,7 +84,7 @@ def _limit_reached(settings_obj: Any, day: str) -> bool:
 
 def is_available(settings_obj: Any) -> bool:
     return bool(
-        getattr(settings_obj, "CLAUDE_MAX_ENABLED", True) is not False
+        getattr(settings_obj, "CLAUDE_MAX_ENABLED", False) is True
         and _token(settings_obj)
         and _find_claude_bin()
         and not _limit_reached(settings_obj, _today())

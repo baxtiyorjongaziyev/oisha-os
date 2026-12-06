@@ -15,7 +15,7 @@ StateDirectory=oisha-watchdog
 WorkingDirectory=/var/lib/oisha-watchdog
 # Hetzner'da asosiy servis nomi `oisha` (oisha-os emas).
 Environment=OISHA_SYSTEMD_SERVICE=oisha
-Environment=OISHA_WATCHED_SERVICES=openclaw-gateway,hermes-gateway
+Environment=OISHA_WATCHED_SERVICES=openclaw-gateway,hermes-gateway,oisha-amocrm-mcp
 # BOT_TOKEN / OWNER_ID — Telegram ogohlantirish uchun (bo'lmasa xabar yuborilmaydi).
 EnvironmentFile=-/home/deploy/oisha-os/.env
 Environment=PYTHONUNBUFFERED=1

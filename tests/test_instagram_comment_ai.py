@@ -43,7 +43,7 @@ class FakeDB:
 def ig(monkeypatch):
     out = SimpleNamespace(
         dm=MagicMock(return_value=True), ack=MagicMock(return_value=True), crm=MagicMock(),
-        chat=MagicMock(return_value=True), amo=MagicMock(return_value=77),
+        chat=MagicMock(return_value=True), amo=AsyncMock(return_value=77),
         ready=AsyncMock(return_value=True), ai=AsyncMock(), stt=AsyncMock(return_value=""), legacy=AsyncMock(return_value="eski AI"),
     )
     monkeypatch.setenv("INSTAGRAM_COMMENT_AI_ENABLED", "1")
@@ -62,6 +62,7 @@ def ig(monkeypatch):
                          (lead_dialog, "_next_poll"), (older_posts, "_settled"), (reel_transcripts, "_retry_at")):
         monkeypatch.setattr(module, name, {})
     monkeypatch.setattr(older_posts, "_cursor", "")
+    monkeypatch.setattr(comment_ai, "_alerted", set())
     webhook_processor._auto_reply_log.clear()
     return out
 
@@ -575,3 +576,79 @@ async def test_partly_fetched_post_is_opened_again(monkeypatch, ig):
     ig.dm.assert_not_called()
     await backfill.backfill_unanswered_comments(db)
     assert ig.dm.call_args[0][0] == "new"
+
+
+async def test_phone_in_comment_becomes_ready_lead_and_is_hidden(monkeypatch, ig):
+    hide = MagicMock(return_value=True)
+    monkeypatch.setattr(api_helpers, "hide_comment", hide)
+    db = FakeDB()
+    await scan(monkeypatch, db, "Raqamim 90 123 45 67")
+    await scan(monkeypatch, db, "Raqamim 90 123 45 67")
+    hide.assert_called_once_with("c1", "test-token")
+    ig.amo.assert_called_once()
+    assert ig.ready.await_args.kwargs["phone"] == "+998901234567"
+    ig.dm.assert_called_once_with("c1", lead_dialog.COMMENT_PHONE_THANKS, "test-token")
+    ig.crm.assert_not_called()  # tayyor lid kartasi yetarli
+    ig.ai.assert_not_awaited()
+
+
+async def test_phone_comment_not_hidden_warns_team(monkeypatch, ig):
+    monkeypatch.setattr(api_helpers, "hide_comment", MagicMock(return_value=False))
+    ig.ready.return_value = False
+    await scan(monkeypatch, FakeDB(), "+998 90 123 45 67")
+    note = ig.crm.call_args[0][4]
+    assert "+998901234567" in note and "YASHIRILMADI" in note
+
+
+async def test_phone_with_do_not_call_is_not_captured(monkeypatch, ig):
+    hide = MagicMock(return_value=True)
+    monkeypatch.setattr(api_helpers, "hide_comment", hide)
+    ig.ai.return_value = {"tur": "fikr", "public": "Tushunarli, rahmat."}
+    await scan(monkeypatch, FakeDB(), "90 123 45 67 ga qoʻngʻiroq qilmang")
+    hide.assert_not_called()
+    ig.amo.assert_not_called()
+
+
+async def test_lead_ack_asks_phone_when_dm_cannot_be_read(monkeypatch, ig):
+    monkeypatch.delenv("INSTAGRAM_LEAD_DIALOG_ENABLED")
+    ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
+    await scan(monkeypatch, FakeDB(), "Menga brend nomi kerak")
+    ack = ig.ack.call_args[0][1]
+    assert ack.startswith(comment_ai._ACK_START) and lead_dialog.COMMENT_PHONE_ASK in ack
+
+
+async def test_lead_ack_unchanged_when_dialog_reads_dm(monkeypatch, ig):
+    ig.ai.return_value = {"tur": "lead", "dm": "Nom bormi?"}
+    await scan(monkeypatch, FakeDB(), "Menga brend nomi kerak")
+    assert ig.ack.call_args[0][1] == comment_ai.PUBLIC_ACK
+class LossyDB(FakeDB):
+    """Prod holati: claim yozuvi saqlanmaydi, har siklda yana "yangi" deydi."""
+
+    async def is_job_run(self, job, key):
+        return False
+
+    async def claim_job_run(self, job, key):
+        return True
+
+
+async def test_blocked_dm_alert_sent_once_per_comment(ig, monkeypatch):
+    """2026-12-06: gzyva_ "Brand" izohi uchun 9 ta bir xil xabar ketgan."""
+    db = LossyDB()
+    monkeypatch.setattr(comment_ai, "has_dialog", AsyncMock(return_value=True))
+    campaign = SimpleNamespace(code="SJ-01")
+    monkeypatch.setattr(comment_ai, "plan_reply", lambda c, t: ("DM matni",))
+    comment = {"id": "c9", "text": "Brand", "from": {"id": "846259631289071"},
+               "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")}
+    for _ in range(9):
+        await comment_ai.answer_comment(
+            media_id="m1", caption="", campaign=campaign, comment=comment,
+            commenter_name="gzyva_", token="t", db=db,
+        )
+    assert ig.crm.call_count == 1
+
+
+async def test_alert_skipped_when_db_already_has_claim(ig):
+    db = FakeDB()
+    db.claims.add((comment_ai._ALERT_JOB, "c7"))
+    await comment_ai._alert_once(db, "c7", "Instagram izoh", "ali", "u1", "Brand", "note")
+    ig.crm.assert_not_called()

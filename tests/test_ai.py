@@ -58,12 +58,14 @@ def _get_groq_key():
 
 
 def _get_groq_model():
+    from src.services.utils.groq_body import resolve_model
+
     model = os.getenv("GROQ_TEXT_MODEL")
     if model:
-        return model
+        return resolve_model(model)
     try:
         from src.settings import settings
-        return settings.GROQ_TEXT_MODEL
+        return resolve_model(settings.GROQ_TEXT_MODEL)
     except Exception:
         return "groq/compound"
 
@@ -80,6 +82,7 @@ def test_groq_live():
         model=_get_groq_model(),
         messages=[{"role": "user", "content": "Say hello in 3 words."}],
         max_tokens=50,
+        **({"reasoning_effort": "low"} if "gpt-oss" in _get_groq_model() else {}),
     )
     text = response.choices[0].message.content
     assert text

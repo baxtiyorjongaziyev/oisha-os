@@ -1,0 +1,196 @@
+import asyncio
+
+import pytest
+
+from src.services.core.amocrm_mcp.client import (
+    AmoReadError,
+    RateLimiter,
+    ReadOnlyAmoClient,
+    path_allowed,
+)
+from src.services.core.amocrm_mcp.server import AmoCRMReadService, BearerAuth
+
+SECRET = "s" * 40
+
+
+class FakeResponse:
+    def __init__(self, status, payload=None, headers=None):
+        self.status_code = status
+        self._payload = payload or {}
+        self.headers = headers or {}
+
+    def json(self):
+        return self._payload
+
+
+class FakeAmo:
+    base_url = "https://jonbranding.amocrm.ru"
+
+    def __init__(self, responses, refresh_ok=True):
+        self.responses = list(responses)
+        self.calls = []
+        self.refresh_ok = refresh_ok
+        self.refreshed = 0
+
+    def is_auth_blocked(self):
+        return False
+
+    def refresh_token(self):
+        self.refreshed += 1
+        return self.refresh_ok
+
+    async def _request_with_auth(self, fn, url, **kwargs):
+        self.calls.append((fn, url, kwargs))
+        return self.responses.pop(0)
+
+
+class NoWaitLimiter(RateLimiter):
+    def __init__(self):
+        super().__init__(0.0)
+        self.cooldowns = []
+
+    def cooldown(self, seconds):
+        self.cooldowns.append(seconds)
+
+    async def wait(self):
+        return None
+
+
+def _client(responses, **kw):
+    amo = FakeAmo(responses, **kw)
+    limiter = NoWaitLimiter()
+    return ReadOnlyAmoClient(amo, http_get=object(), limiter=limiter), amo, limiter
+
+
+def test_allowlist_is_read_paths_only():
+    assert path_allowed("/api/v4/leads")
+    assert path_allowed("/api/v4/leads/12/notes")
+    assert not path_allowed("/api/v4/leads/12/link")
+    assert not path_allowed("/oauth2/access_token")
+    assert not path_allowed("/api/v4/leads/../account")
+
+
+def test_disallowed_path_never_hits_network():
+    client, amo, _ = _client([])
+    with pytest.raises(AmoReadError):
+        asyncio.run(client.get("/api/v4/account"))
+    assert amo.calls == []
+
+
+def test_429_honours_retry_after_then_succeeds():
+    client, amo, limiter = _client([
+        FakeResponse(429, headers={"Retry-After": "5"}),
+        FakeResponse(200, {"ok": 1}),
+    ])
+    assert asyncio.run(client.get("/api/v4/leads")) == {"ok": 1}
+    assert limiter.cooldowns == [5.0]
+    assert len(amo.calls) == 2
+
+
+def test_429_gives_up_after_retries():
+    client, amo, limiter = _client([FakeResponse(429)] * 4)
+    with pytest.raises(AmoReadError, match="429"):
+        asyncio.run(client.get("/api/v4/leads"))
+    assert len(amo.calls) == 4
+    assert limiter.cooldowns == [2.0, 4.0, 8.0]
+
+
+def test_401_refreshes_once():
+    client, amo, _ = _client([FakeResponse(401), FakeResponse(200, {"a": 1})])
+    assert asyncio.run(client.get("/api/v4/tasks")) == {"a": 1}
+    assert amo.refreshed == 1
+
+
+def test_rate_limiter_spaces_calls():
+    clock = [0.0]
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+        clock[0] += s
+
+    lim = RateLimiter(0.5, clock=lambda: clock[0], sleep=fake_sleep)
+
+    async def run():
+        for _ in range(3):
+            await lim.wait()
+
+    asyncio.run(run())
+    assert slept == [0.5, 0.5]
+
+
+def test_search_leads_maps_pipeline_and_status_names():
+    pipelines = {"_embedded": {"pipelines": [{"id": 7, "name": "Sotuv", "_embedded": {
+        "statuses": [{"id": 70, "name": "Yangi"}]}}]}}
+    leads = {"_embedded": {"leads": [{"id": 1, "name": "LUNA", "pipeline_id": 7, "status_id": 70,
+                                      "_embedded": {"contacts": [{"id": 9}]}}]}}
+    client, amo, _ = _client([FakeResponse(200, leads), FakeResponse(200, pipelines)])
+    svc = AmoCRMReadService(client)
+    out = asyncio.run(svc.search_leads("LUNA"))
+    assert out[0]["pipeline"] == "Sotuv" and out[0]["status"] == "Yangi"
+    assert out[0]["contact_ids"] == [9]
+    assert ("query", "LUNA") in amo.calls[0][2]["params"]
+
+
+def test_phone_lookup_uses_last_nine_digits():
+    client, amo, _ = _client([FakeResponse(200, {"_embedded": {"contacts": []}})])
+    asyncio.run(AmoCRMReadService(client).find_contact_by_phone("+998 90 123-45-67"))
+    assert amo.calls[0][2]["params"]["query"] == "901234567"
+
+
+async def _call(app, path, headers=()):
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(msg):
+        sent.append(msg)
+
+    await app({"type": "http", "path": path, "headers": list(headers)}, receive, send)
+    return sent
+
+
+def _inner():
+    seen = []
+
+    async def app(scope, receive, send):
+        seen.append(scope["path"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    return app, seen
+
+
+def test_bearer_auth_rejects_missing_and_wrong_secret():
+    inner, seen = _inner()
+    guard = BearerAuth(inner, SECRET)
+    assert asyncio.run(_call(guard, "/mcp"))[0]["status"] == 401
+    bad = [(b"authorization", b"Bearer " + b"x" * 40)]
+    assert asyncio.run(_call(guard, "/mcp", bad))[0]["status"] == 401
+    assert asyncio.run(_call(guard, "/k/" + "x" * 40 + "/mcp"))[0]["status"] == 401
+    assert seen == []
+
+
+def test_bearer_auth_accepts_header_and_path_secret():
+    inner, seen = _inner()
+    guard = BearerAuth(inner, SECRET)
+    ok = [(b"authorization", ("Bearer " + SECRET).encode())]
+    assert asyncio.run(_call(guard, "/mcp", ok))[0]["status"] == 200
+    assert asyncio.run(_call(guard, f"/k/{SECRET}/mcp"))[0]["status"] == 200
+    assert seen == ["/mcp", "/mcp"]
+
+
+def test_short_secret_refused():
+    with pytest.raises(RuntimeError):
+        BearerAuth(lambda *a: None, "short")
+
+
+def test_mcp_exposes_only_read_tools():
+    from src.services.core.amocrm_mcp.server import build_mcp
+
+    client, _, _ = _client([])
+    mcp = build_mcp(AmoCRMReadService(client))
+    names = {t.name for t in asyncio.run(mcp.list_tools())}
+    assert names == {"list_pipelines", "search_leads", "get_lead", "find_contact_by_phone",
+                     "get_lead_notes", "get_lead_tasks"}

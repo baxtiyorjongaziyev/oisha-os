@@ -226,12 +226,21 @@ class AmoCRMLeadsCreateMixin:
         pipeline_id: Optional[int] = None,
         status_id: Optional[int] = None,
         custom_fields: Optional[List[Dict[str, Any]]] = None,
+        reuse_pipeline_id: Optional[int] = None,
     ) -> Optional[int]:
-        """Mavjud aktiv bitimni qidiradi, boʻlmasa yangisini ochadi."""
+        """Mavjud aktiv bitimni qidiradi, boʻlmasa yangisini ochadi.
+
+        `reuse_pipeline_id` berilsa, faqat shu voronkadagi aktiv bitim qayta ishlatiladi.
+        """
         formatted_phone = normalize_amocrm_phone(phone)
-        existing_lead = await asyncio.to_thread(
-            self.find_active_lead_by_phone, formatted_phone
-        )
+        if reuse_pipeline_id is None:
+            existing_lead = await asyncio.to_thread(
+                self.find_active_lead_by_phone, formatted_phone
+            )
+        else:
+            existing_lead = await asyncio.to_thread(
+                self.find_active_lead_by_phone, formatted_phone, reuse_pipeline_id
+            )
         if existing_lead:
             lead_id = existing_lead.get("id")
             logger.info(

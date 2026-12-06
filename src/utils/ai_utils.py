@@ -58,6 +58,10 @@ async def _try_all_providers(prompt, system_instruction=None):
 
         api_key = _get_secret(key_attr)
         model = _get_setting(model_attr, "")
+        if provider_name == "groq":
+            from src.services.utils.groq_body import resolve_model
+
+            model = resolve_model(model)
         if not api_key or not model:
             continue
 

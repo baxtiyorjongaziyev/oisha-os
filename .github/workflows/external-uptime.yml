@@ -1,0 +1,108 @@
+# Tashqi kuzatuv — server va uchala bot (Oisha, Mr.Jon, Amina) to'xtasa
+# Owner'ga Telegram xabari.
+#
+# Nega kerak: server ichidagi oisha-watchdog servislarni qayta ishga tushiradi,
+# lekin server butunlay o'chsa yoki watchdog o'zi o'lsa, hech kim xabar
+# bermaydi. Bu workflow GitHub-hosted runner'da (serverdan tashqarida) ishlaydi.
+#
+# Faqat O'QISH: hech narsa qayta ishga tushirilmaydi, hech narsa yozilmaydi.
+# Xabar faqat holat o'zgarganda keladi (2 marta ketma-ket yiqilsa va tiklanganda).
+# Repo public — logga faqat servis holati chiqadi, IP va kalitlar chiqmaydi.
+name: External Uptime
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: external-uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OWNER_ID: "150074828"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/uptime_probe.py
+          sparse-checkout-cone-mode: false
+
+      - name: Oldingi holatni tiklash
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: uptime-state
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: uptime-state-
+
+      - name: API tekshiruvi (/healthz)
+        id: http
+        run: |
+          code=000
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null --max-time 15 -w '%{http_code}' https://oisha.jonbranding.uz/healthz || true)
+            [ "$code" = "200" ] && break
+            sleep 10
+          done
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "healthz: $code"
+
+      - name: Servislar holati (SSH, faqat o'qish)
+        id: ssh
+        continue-on-error: true
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.HETZNER_HOST }}
+          username: ${{ vars.PROD_SSH_USER || 'deploy' }}
+          key: ${{ secrets.HETZNER_SSH_KEY }}
+          fingerprint: ${{ secrets.HETZNER_SSH_FINGERPRINT }}
+          timeout: 30s
+          command_timeout: 1m
+          capture_stdout: true
+          script: |
+            for unit in oisha openclaw-gateway hermes-gateway; do
+              echo "$unit=$(systemctl is-active "$unit" 2>/dev/null || true)"
+            done
+
+      - name: Holatni baholash
+        id: probe
+        env:
+          HEALTH_CODE: ${{ steps.http.outputs.code }}
+          SSH_OK: ${{ steps.ssh.outcome == 'success' }}
+          SERVICES_OUTPUT: ${{ steps.ssh.outputs.stdout }}
+          STATE_FILE: uptime-state/state.json
+          STATE_OUT: uptime-state/next.json
+        run: python scripts/uptime_probe.py
+
+      # Xabar yoʻq boʻlsa yangi holat darhol qabul qilinadi.
+      - name: Holatni qabul qilish (xabarsiz)
+        if: steps.probe.outputs.message == ''
+        run: mv uptime-state/next.json uptime-state/state.json
+
+      - name: Telegram xabari
+        if: steps.probe.outputs.message != ''
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          MESSAGE: ${{ steps.probe.outputs.message }}
+        # Holat faqat Telegram "ok" degandan keyin qabul qilinadi. Yetmasa eski
+        # holat qoladi va keyingi tekshiruv xabarni qayta yuboradi; qadam qizil.
+        run: |
+          curl --fail -sS -o tg.json --max-time 15 \
+            "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${OWNER_ID}" \
+            --data-urlencode "text=${MESSAGE}"
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open("tg.json")).get("ok") is True else 1)'
+          mv uptime-state/next.json uptime-state/state.json
+
+      - name: Holatni saqlash
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: uptime-state
+          key: uptime-state-${{ github.run_id }}-${{ github.run_attempt }}

@@ -14,6 +14,7 @@ import httpx
 
 from src.services.utils import claude_max
 from src.settings import settings
+from src.services.utils.groq_body import groq_body, resolve_model
 
 logger = logging.getLogger(__name__)
 
@@ -228,14 +229,14 @@ class FreeAIProviderRouter:
     async def _groq_text(
         self, prompt: str, system: Optional[str], max_tokens: int, temperature: float
     ) -> ProviderResult:
-        model = self.settings.GROQ_TEXT_MODEL
+        model = resolve_model(self.settings.GROQ_TEXT_MODEL)
         messages = ([{"role": "system", "content": system}] if system else [])
         messages.append({"role": "user", "content": prompt})
         response = await self._request(
             "POST",
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {_text(self.settings.GROQ_API_KEY)}"},
-            json={"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature},
+            json=groq_body(model, messages, max_tokens, temperature),
         )
         return _parse_openai_result("groq", model, response.json())
 

@@ -66,33 +66,30 @@ async def test_mention_event_is_processed(mock_notify, mock_reply, _mock_like, _
     assert mock_notify.call_args.args[0] == "Instagram Mention"
 
 
-@patch("src.services.core.crm.amocrm.sync.AmoCRMSync")
-def test_crm_sync_uses_supported_amocrm_contract(mock_cls):
-    instance = MagicMock()
-    instance.get_contact_by_phone.return_value = None
-    instance.create_contact.return_value = 11
-    instance.create_lead_for_contact.return_value = 22
-    mock_cls.return_value = instance
+@pytest.mark.asyncio
+async def test_crm_sync_goes_through_hunter(monkeypatch):
+    """IG lid faqat Hunter orqali yoziladi: telefon + ig:<id> kaliti, Sotuv voronkasi."""
+    from src.services.core.instagram import leadgen_router
+    from src.services.core.leads import hunter
 
-    result = sync_lead_to_amocrm("Ali", "+998901234567", details="Branding")
+    submit = AsyncMock(return_value=hunter.WriteResult(True, hunter.SENT, 22))
+    monkeypatch.setattr(hunter.HunterWriter, "submit", submit)
+    monkeypatch.setattr(leadgen_router, "_amocrm_instance", MagicMock)
 
-    assert result == 22
-    assert "redirect_url" in mock_cls.call_args.kwargs
-    assert "redirect_uri" not in mock_cls.call_args.kwargs
-    instance.create_contact.assert_called_once_with(name="Ali", phone="+998901234567")
-    instance.add_lead_note.assert_called_once()
+    assert await sync_lead_to_amocrm("Ali", "+998901234567", details="Branding", ig_user_id="1789") == 22
+    cand = submit.await_args.args[0]
+    assert (cand.source, cand.kind, cand.phone, cand.external_id) == (
+        "instagram", hunter.INBOUND, "+998901234567", "ig:1789")
+    assert "Branding" in cand.note
 
 
-@patch("src.services.core.crm.amocrm.sync.AmoCRMSync")
-def test_crm_sync_reuses_only_sales_deal(mock_cls):
-    from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
+@pytest.mark.asyncio
+async def test_crm_sync_returns_none_when_hunter_defers(monkeypatch):
+    from src.services.core.instagram import leadgen_router
+    from src.services.core.leads import hunter
 
-    amo = mock_cls.return_value
-    amo.get_contact_by_phone.return_value = {"id": 11}
-    amo.create_lead_for_contact.return_value = 22
-    amo.get_active_leads_for_contact.return_value = [{"id": 5, "pipeline_id": 1}]
-    assert sync_lead_to_amocrm("Ali", "+998901234567") == 22
-    amo.get_active_leads_for_contact.return_value.append({"id": 6, "pipeline_id": SALES_PIPELINE_ID})
-    assert sync_lead_to_amocrm("Ali", "+998901234567") == 6
-    amo.create_contact.assert_not_called()
-    amo.create_lead_for_contact.assert_called_once()
+    monkeypatch.setattr(hunter.HunterWriter, "submit",
+                        AsyncMock(return_value=hunter.WriteResult(False, hunter.PENDING, error="x")))
+    monkeypatch.setattr(leadgen_router, "_amocrm_instance", MagicMock)
+    assert await sync_lead_to_amocrm("Ali", "+998901234567") is None
+    assert await sync_lead_to_amocrm("Ali", "") is None

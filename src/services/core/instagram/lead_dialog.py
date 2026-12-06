@@ -34,10 +34,10 @@ _MAX_TURNS = 5
 _MAX_POLLS = 10
 _next_poll: dict[str, float] = {}
 
-THANKS = "Rahmat, raqamingizni oldim. Jamoamiz siz bilan bogʻlanadi."
+THANKS = "Rahmat! Tez orada qoʻngʻiroq qilamiz."
 PHONE_HINT = "Mijoz raqam bersa, uni shu xabarga javob qilib yozing."
-TO_TEAM = "Savolingizni jamoaga yetkazdim. Shu yerda javob berishadi."
-NO_PRESSURE = "Mayli, tushunarli. Savol boʻlsa, shu yerga yozavering."
+TO_TEAM = "Bunga hamkasbim shu yerda javob beradi."
+NO_PRESSURE = "Mayli. Savol boʻlsa, yozavering."
 
 _OPERATOR = re.compile(r"\b(?:operator|menejer|menedjer|manager|odam bilan|jonli odam|mutaxassis bilan)", re.IGNORECASE)
 _REFUSAL = re.compile(r"\b(?:kerak emas|kerakmas|yozmang|bezovta qilmang|qiziqmayman|ne nado|otstan)", re.IGNORECASE)
@@ -48,6 +48,23 @@ _FOREIGN_PHONE = re.compile(r"\+(?!998)[\d\s\-()]{9,18}")
 
 def lead_dialog_enabled() -> bool:
     return os.getenv("INSTAGRAM_LEAD_DIALOG_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+COMMENT_PHONE_ASK = "Raqamingizni shu yerga yozsangiz, oʻzimiz qoʻngʻiroq qilamiz. Izoh darhol yashiriladi."
+COMMENT_PHONE_THANKS = "Rahmat, raqamingizni oldik. Mutaxassisimiz tez orada qoʻngʻiroq qiladi."
+
+
+def contact_phone(text: str) -> str:
+    """Matndagi raqam, agar odam «qoʻngʻiroq qilmang» demagan boʻlsa."""
+    phone = extract_phone(text)
+    return "" if phone and _NO_CONTACT.search(_to_latin(text.lower())) else phone
+
+
+def ask_phone_in_comment(ack: str) -> str:
+    """Direct javobini oʻqib boʻlmasa, raqam ochiq izohda soʻraladi (bot uni oʻqiy oladi)."""
+    if not ack or lead_dialog_enabled():
+        return ack
+    return f"{ack} {COMMENT_PHONE_ASK}"
 
 
 def extract_phone(text: str) -> str:
@@ -147,8 +164,8 @@ async def _save_lead(user_id: str, dialog: dict, thread: list[dict], text: str, 
     from src.services.core.leads.ready_leads import add_ready_lead
     said = "\n".join(m["text"] for m in thread if m["client"] and m["text"] and m["ts"] >= dialog["opened"])
     details = f"Izoh: {dialog['comment']}\nDM: {(said or text)[-500:]}\nInstagram: {dialog['name']}"
-    lead_id = await asyncio.to_thread(
-        sync_lead_to_amocrm, dialog["name"], phone, f"Instagram izoh: {dialog['name']}", details,
+    lead_id = await sync_lead_to_amocrm(
+        dialog["name"], phone, f"Instagram izoh: {dialog['name']}", details, ig_user_id=user_id,
     )
     crm = f"AmoCRM lead: {lead_id}" if lead_id else "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"
     try:

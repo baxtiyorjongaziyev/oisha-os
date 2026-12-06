@@ -455,30 +455,22 @@ jobs:
             fi
             rm -f /tmp/persisted_env_backup.env
 
-            # Sync GitHub Actions CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY / MRJON_BUSINESS_MODE safely into .env
-            ./venv/bin/python - <<'PYENV'
-            import os, pathlib
-            env_path = pathlib.Path(".env")
-            lines = env_path.read_text(encoding="utf-8").splitlines() if env_path.exists() else []
-            def upsert(items, key, val):
-                prefix = f"{key}="
-                kept = [ln for ln in items if not ln.startswith(prefix)]
-                kept.append(f"{key}={val}")
-                return kept
-            oauth = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
-            if oauth:
-                lines = upsert(lines, "CLAUDE_CODE_OAUTH_TOKEN", oauth)
-                if not any(ln.startswith("CLAUDE_MAX_ENABLED=") for ln in lines):
-                    lines.append("CLAUDE_MAX_ENABLED=True")
-            anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-            if anthropic_key:
-                lines = upsert(lines, "ANTHROPIC_API_KEY", anthropic_key)
-            mrjon_mode = os.environ.get("MRJON_BUSINESS_MODE", "").strip()
-            if mrjon_mode:
-                lines = upsert(lines, "MRJON_BUSINESS_MODE", mrjon_mode)
-            env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            os.chmod(env_path, 0o600)
-            PYENV
+            # Inject optional Claude OAuth / Anthropic / Mr.Jon overrides via systemd EnvironmentFile
+            # without mutating .env directly.
+            mkdir -p "${SECRETS_DIR}"
+            chmod 700 "${SECRETS_DIR}"
+            OAUTH_ENV_FILE="${SECRETS_DIR}/claude_oauth.env"
+            : > "$OAUTH_ENV_FILE"
+            chmod 600 "$OAUTH_ENV_FILE"
+            if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+              printf 'CLAUDE_MAX_ENABLED=True\nCLAUDE_CODE_OAUTH_TOKEN=%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" >> "$OAUTH_ENV_FILE"
+            fi
+            if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+              printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_API_KEY" >> "$OAUTH_ENV_FILE"
+            fi
+            if [ -n "${MRJON_BUSINESS_MODE:-}" ]; then
+              printf 'MRJON_BUSINESS_MODE=%s\n' "$MRJON_BUSINESS_MODE" >> "$OAUTH_ENV_FILE"
+            fi
 
             # Sync nginx config only when an existing oisha site is enabled
             if [ -e /etc/nginx/sites-enabled/oisha ]; then
@@ -508,6 +500,7 @@ jobs:
             # Telethon disconnect + DB flush) can exceed 35s on a loaded VM.
             TimeoutStopSec=120
             KillSignal=SIGTERM
+            EnvironmentFile=-${SECRETS_DIR}/claude_oauth.env
             Environment=PATH=${OISHA_DIR}/venv/bin:/home/deploy/.local/bin:/home/ubuntu/.local/bin:/usr/local/bin:/usr/bin:/bin
             UNIT
             sudo sed -i 's/^            //' "/etc/systemd/system/${SERVICE_NAME}.service.d/10-resilience.conf"
@@ -523,6 +516,30 @@ jobs:
             sudo systemctl daemon-reload
             sudo systemctl enable --now oisha-calls-report.timer || echo "calls report timer enable skipped"
             sudo systemctl enable --now oisha-sales-hourly.timer || echo "sales hourly timer enable skipped"
+            # Read-only amoCRM MCP (Claude connector). Faqat AMOCRM_MCP_TOKEN
+            # .env da bo'lsa yoqiladi; qiymat o'qilmaydi va chiqarilmaydi.
+            if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ] && grep -q '^AMOCRM_MCP_TOKEN=.\{32,\}' .env 2>/dev/null; then
+              sudo install -m 0644 deploy/systemd/oisha-amocrm-mcp.service /etc/systemd/system/
+              sudo systemctl daemon-reload
+              sudo systemctl enable oisha-amocrm-mcp.service
+              sudo systemctl restart oisha-amocrm-mcp.service || echo "amocrm mcp restart failed"
+              sudo install -m 0644 deploy/nginx-amocrm-mcp.conf /etc/nginx/snippets/oisha-amocrm-mcp.conf
+              NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
+              if [ -f "$NGX_SITE" ] && ! sudo grep -q 'oisha-amocrm-mcp.conf' "$NGX_SITE"; then
+                sudo cp "$NGX_SITE" /tmp/oisha.conf.bak
+                sudo sed -i '0,/include \/etc\/nginx\/snippets\/oisha-gemini-telegram.conf;/s//&\n    include \/etc\/nginx\/snippets\/oisha-amocrm-mcp.conf;/' "$NGX_SITE"
+              fi
+              if sudo nginx -t; then
+                sudo systemctl reload nginx
+              else
+                echo "nginx -t failed, restoring site config"
+                [ -f /tmp/oisha.conf.bak ] && sudo cp /tmp/oisha.conf.bak "$NGX_SITE"
+              fi
+              sleep 3
+              curl -fsS http://127.0.0.1:8799/healthz && echo " amocrm mcp healthy" || echo "amocrm mcp healthz failed"
+            else
+              echo "AMOCRM_MCP_TOKEN yo'q — amoCRM MCP o'tkazib yuborildi"
+            fi
             # Self-healing watchdog: repo'dan boshqariladi va deploy qilingan
             # kodni ishlatadi.
             sudo install -m 0644 deploy/systemd/oisha-watchdog.service /etc/systemd/system/

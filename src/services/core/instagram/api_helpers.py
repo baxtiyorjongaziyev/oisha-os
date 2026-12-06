@@ -75,6 +75,21 @@ def reply_to_comment(comment_id: str, text: str, access_token: str) -> bool:
         return False
 
 
+def hide_comment(comment_id: str, access_token: str) -> bool:
+    """Izohni yashiradi: muallif oʻzi koʻradi, boshqalar koʻrmaydi (raqam ochiq qolmasin)."""
+    if not access_token:
+        return False
+    try:
+        resp = requests.post(f"{graph_base()}/{comment_id}",
+                             params={"hide": "true", "access_token": access_token}, timeout=10)
+        if resp.status_code == 200:
+            return True
+        logger.error("[META] Izoh yashirilmadi", comment_id=comment_id, status_code=resp.status_code)
+    except requests.RequestException as exc:
+        logger.error("[META] Izoh yashirishda xato", error=type(exc).__name__)
+    return False
+
+
 def fetch_media_caption(media_id: str, access_token: str) -> str:
     """Fetches the caption of the post a comment belongs to (for reply context)."""
     if not media_id or not access_token:

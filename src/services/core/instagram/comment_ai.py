@@ -14,7 +14,15 @@ from typing import Any, Optional
 import structlog
 
 from src.services.core.instagram import comment_brain as brain
-from src.services.core.instagram.lead_dialog import PHONE_HINT, has_dialog, lead_dialog_enabled, open_dialog
+from src.services.core.instagram.lead_dialog import (
+    COMMENT_PHONE_THANKS,
+    PHONE_HINT,
+    ask_phone_in_comment,
+    contact_phone,
+    has_dialog,
+    lead_dialog_enabled,
+    open_dialog,
+)
 from src.services.core.instagram.reel_campaigns import (
     _CLAIM_JOB,
     ReelCampaign,
@@ -33,6 +41,23 @@ _PRIVATE_REPLY_WINDOW = timedelta(days=7)  # Meta qoidasi
 _FIRST_DM_JOB = "ig_lead_first_dm"  # bitta odamga bitta reel boʻyicha bitta DM
 _AI_RETRY_SEC = 600
 _ai_retry_at: dict[str, float] = {}
+_ALERT_JOB = "ig_comment_alert"  # bitta izohga jamoaga bitta xabar
+_alerted: set[str] = set()  # baza yozuvi yoʻqolsa ham bir jarayonda takror yoʻq
+
+
+async def _alert_once(db: Any, comment_id: str, source: str, name: str, user_id: str, text: str, note: str) -> None:
+    """Jamoaga izoh xabari, har izoh uchun bir marta (bazada va xotirada)."""
+    if comment_id in _alerted:
+        return
+    _alerted.add(comment_id)
+    try:
+        if not await db.claim_job_run(_ALERT_JOB, comment_id):
+            return
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa xabar yuborilmaydi
+        logger.error("[IG-AI] Xabar holati saqlanmadi", comment_id=comment_id, error=str(exc))
+        return
+    from src.services.core.instagram_agent import notify_crm
+    await asyncio.to_thread(notify_crm, source, name, user_id, text, note)
 
 
 def comment_ai_enabled() -> bool:
@@ -99,13 +124,15 @@ async def answer_comment(
     except Exception as exc:  # noqa: BLE001 - holat oʻqilmasa yubormaymiz
         logger.error("[IG-AI] Izoh holati oʻqilmadi", comment_id=comment_id, error=str(exc))
         return "held"
+    phone = contact_phone(text) if user_id else ""
+    if phone:
+        return await _capture_phone(comment, phone, user_id, commenter_name, token, db)
     plan = plan_reply(campaign, text) if campaign else None
     if plan and plan[0] and len(_words(text)) == 1:  # nom yoki savol ham yozilgan boʻlsa, AI ajratadi
         block = await _dm_block(db, user_id, comment_id, media_id, comment.get("timestamp"))
         if block:
-            if await db.claim_job_run(_CLAIM_JOB, comment_id):
-                from src.services.core.instagram_agent import notify_crm
-                await asyncio.to_thread(notify_crm, "Instagram izoh", commenter_name, user_id, text, block)
+            await db.claim_job_run(_CLAIM_JOB, comment_id)
+            await _alert_once(db, comment_id, "Instagram izoh", commenter_name, user_id, text, block)
             return "held"
         outcome = await handle_reel_keyword(
             campaign, comment_id=comment_id, comment_text=text, commenter_id=user_id,
@@ -138,7 +165,7 @@ async def _send(
     user_id: str, name: str, token: str, db: Any,
 ) -> str:
     from src.services.core.instagram.webhook_processor import allow_auto_reply
-    from src.services.core.instagram_agent import notify_crm, reply_to_comment, send_ig_private_reply
+    from src.services.core.instagram_agent import reply_to_comment, send_ig_private_reply
     comment_id, text, public = str(comment["id"]), str(comment.get("text") or ""), decision.public
     result, note = "held", ""
     if decision.kind == brain.LEAD:
@@ -147,7 +174,7 @@ async def _send(
             public = ""
         elif await asyncio.to_thread(send_ig_private_reply, comment_id, decision.dm, token):
             await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
-            result, public = "sent", PUBLIC_ACK
+            result, public = "sent", ask_phone_in_comment(PUBLIC_ACK)
             if not (lead_dialog_enabled() and user_id):  # suhbat ochiq: jamoa tayyor lidni kutadi
                 note = f"Javobini Directʼda odam kutib oladi. {PHONE_HINT}\n\n{decision.dm}"
         else:
@@ -163,6 +190,43 @@ async def _send(
             result = "failed" if result == "held" else result
             note = f"{note}\n\nOCHIQ JAVOB CHIQMADI. Izohga qoʻlda javob bering.".strip()
     if note:
-        await asyncio.to_thread(notify_crm, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
+        await _alert_once(db, comment_id, f"Instagram izoh: {decision.kind}", name, user_id, text, note)
     logger.info("[IG-AI] Izoh koʻrildi", comment_id=comment_id, kind=decision.kind, result=result)
     return result
+
+
+
+async def _capture_phone(comment: dict, phone: str, user_id: str, name: str, token: str, db: Any) -> str:
+    """Izohda raqam: izoh yashiriladi, lid amoCRM ga va «Kim oladi?» guruhiga tushadi."""
+    from src.database_pool import db_pool
+    from src.services.core.instagram.api_helpers import hide_comment
+    from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
+    from src.services.core.instagram_agent import notify_crm, send_ig_private_reply
+    from src.services.core.leads.ready_leads import add_ready_lead
+
+    comment_id, text = str(comment["id"]), str(comment.get("text") or "")
+    try:
+        if not await db.claim_job_run(_CLAIM_JOB, comment_id):
+            return "held"
+    except Exception as exc:  # noqa: BLE001 - holat saqlanmasa keyingi aylanishda qayta uriniladi
+        logger.error("[IG-AI] Raqamli izoh holati saqlanmadi", comment_id=comment_id, error=str(exc))
+        return "held"
+    notes = []
+    if not await asyncio.to_thread(hide_comment, comment_id, token):
+        notes.append("IZOH YASHIRILMADI: raqam ochiq turibdi, Instagramʼda qoʻlda yashiring.")
+    details = f"Instagram izohi: {text[:300]}"
+    amo_id = await sync_lead_to_amocrm(name, phone, f"Instagram izoh: {name}", details, ig_user_id=user_id)
+    try:
+        added = await add_ready_lead(db_pool, client_id=user_id, name=name, phone=phone,
+                                     details=details, amo_id=amo_id)
+    except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, jamoaga raqam bilan boradi
+        logger.error("[IG-AI] Tayyor lid saqlanmadi", comment_id=comment_id, error=type(exc).__name__)
+        added = False
+    if is_recent(comment.get("timestamp")):
+        await asyncio.to_thread(send_ig_private_reply, comment_id, COMMENT_PHONE_THANKS, token)
+    if not added:  # xato yoki raqam oldin qoʻshilgan
+        notes.insert(0, f"TELEFON: {phone}. " + (f"AmoCRM: {amo_id}" if amo_id else "AMOCRMʼGA TUSHMADI"))
+    if notes:
+        await asyncio.to_thread(notify_crm, "Instagram izoh", name, user_id, text, "\n".join(notes))
+    logger.info("[IG-AI] Izohdan raqam olindi", comment_id=comment_id, ready=added)
+    return "sent"

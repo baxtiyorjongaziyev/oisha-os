@@ -15,7 +15,8 @@ PHONE = "+998901234567"
 SELLERS = {
     key: SimpleNamespace(slug=slug, name=name, role=role, moizvonki_emails=(f"{slug}@x.uz",))
     for slug, name, role, tg in (
-        ("rayxona", "Rayxona A", "seller", 1), ("shahnoza", "Shahnoza B", "seller", 2), ("pm", "Pm", "pm", 3))
+        ("rayxona", "Rayxona A", "seller", 1), ("shahnoza", "Shahnoza B", "seller", 2), ("pm", "Pm", "pm", 3),
+        ("boss", "Boss C", "admin", 4))
     for key in (slug, tg)
 }
 
@@ -169,7 +170,7 @@ async def test_staff_reply_with_phone_creates_ready_lead(monkeypatch):
             "💬 Xabar: Brand\n\n🤖 Oisha Javobi:\nSalom")
     add = AsyncMock(return_value=True)
     monkeypatch.setattr(ready_leads, "add_ready_lead", add)
-    monkeypatch.setattr(lead_qualifier, "sync_lead_to_amocrm", MagicMock(return_value=77))
+    monkeypatch.setattr(lead_qualifier, "sync_lead_to_amocrm", AsyncMock(return_value=77))
     message = SimpleNamespace(
         text="90 123 45 67 qahvaxona", caption=None, reply=AsyncMock(),
         reply_to_message=SimpleNamespace(text=card, caption=None, from_user=SimpleNamespace(is_bot=True)))
@@ -196,3 +197,8 @@ def test_source_card_matches_real_notify_text(monkeypatch):
     plain = html.unescape(re.sub(r"<[^>]+>", "", sent["text"]))
     found = ready_lead_claim._SOURCE_CARD.search(plain)
     assert found and (found["name"], found["id"], found["text"]) == ("ali", "1789", "Brand")
+
+
+async def test_owner_can_take_to_test_the_flow(env):
+    assert PHONE in await ready_leads.take(env.pool, 1, 4)
+    assert row(env)["staff_slug"] == "boss"

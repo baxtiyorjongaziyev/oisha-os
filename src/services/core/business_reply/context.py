@@ -16,11 +16,11 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from src.services.core.business_reply import calls as calls_mod
 from src.services.core.business_reply import crm_context as crm_mod
+from src.services.core.business_reply import groups as groups_mod
 
 logger = logging.getLogger(__name__)
 
 HISTORY_LIMIT = 40
-GROUP_LIMIT = 5
 SOURCE_TIMEOUT = 12.0
 CALLS_TIMEOUT = 45.0
 MAX_CHATS = 500
@@ -39,6 +39,7 @@ class ClientContext:
     groups: List[str] = field(default_factory=list)
     crm: List[str] = field(default_factory=list)
     calls: List[str] = field(default_factory=list)
+    style: List[str] = field(default_factory=list)
     owner_replied_last: bool = False
     newer_incoming: bool = False
     history_verified: bool = False
@@ -54,6 +55,7 @@ class ClientContext:
             ("amoCRM qoʻngʻiroq zapislari va transkripsiyalari", self.calls),
             ("Umumiy Telegram guruhlar va u yerda oxirgi deyilgan gaplar", self.groups),
             ("Shu chatdagi yozishmalar tarixi (eskidan yangiga; Men = Baxtiyorjon)", self.history),
+            ("Baxtiyorjonning oʻxshash holatlardagi haqiqiy javoblari (faqat uslub, mazmunini koʻchirma)", self.style),
         ):
             parts.append(f"\n## {title}\n" + ("\n".join(rows) if rows else "maʼlumot yoʻq"))
         return "\n".join(parts)
@@ -89,20 +91,6 @@ def _digits(phone: str) -> str:
     return re.sub(r"\D+", "", str(phone or ""))
 
 
-def _media_tag(msg: Any) -> str:
-    if getattr(msg, "voice", None) or getattr(msg, "audio", None):
-        return "[ovozli xabar]"
-    if getattr(msg, "video_note", None) or getattr(msg, "video", None):
-        return "[video]"
-    if getattr(msg, "photo", None):
-        return "[rasm]"
-    doc = getattr(msg, "document", None) or getattr(msg, "media", None)
-    fname = getattr(getattr(msg, "file", None), "name", None)
-    if fname:
-        return f"[fayl: {fname[:60]}]"
-    return "[media]" if doc else ""
-
-
 async def _guard(coro: Any, label: str, ctx: ClientContext, timeout: float = SOURCE_TIMEOUT) -> Any:
     try:
         result = await asyncio.wait_for(coro, timeout)
@@ -129,6 +117,32 @@ async def _owner_client(owner_id: int) -> Optional[Any]:
         return None
 
 
+def _compute_freshness(
+    ctx: ClientContext, top: Any, message_id: int, message_date: int, client_text: str
+) -> None:
+    top_id = int(getattr(top, "id", 0) or 0)
+    top_dt = getattr(top, "date", None)
+    top_ts = top_dt.timestamp() if isinstance(top_dt, datetime) else 0.0
+    top_out = bool(getattr(top, "out", False))
+    top_text = (getattr(top, "message", "") or "").strip()
+
+    if message_date > 0 and top_ts > 0 and top_ts < float(message_date) - 5.0:
+        ctx.history_verified = False
+        ctx.owner_replied_last = False
+        ctx.newer_incoming = False
+        return
+    if message_id > 0 and top_id > 0:
+        ctx.history_verified = top_id >= message_id
+        newer = top_id > message_id
+        ctx.owner_replied_last = newer and top_out
+        ctx.newer_incoming = newer and not top_out
+        return
+    if message_date > 0:
+        ctx.history_verified = top_ts >= float(message_date) - 2.0
+        ctx.owner_replied_last = top_out and top_ts >= float(message_date)
+        ctx.newer_incoming = (not top_out) and top_ts > float(message_date) and top_text != client_text.strip()
+
+
 async def _load_history(
     client: Any, ctx: ClientContext, message_id: int, message_date: int = 0, client_text: str = ""
 ) -> bool:
@@ -137,7 +151,7 @@ async def _load_history(
     rows: List[str] = []
     for msg in reversed(msgs):
         body = (getattr(msg, "message", "") or "").strip()
-        tag = _media_tag(msg)
+        tag = groups_mod.media_tag(msg)
         text = f"{tag} {body}".strip() if (tag and body) else (body or tag)
         if not text:
             continue
@@ -150,21 +164,7 @@ async def _load_history(
         rows.append(f"[{_fmt_time(getattr(msg, 'date', None))}] {who}: {text[:600]}")
 
     if msgs:
-        top = msgs[0]
-        top_id = int(getattr(top, "id", 0) or 0)
-        top_dt = getattr(top, "date", None)
-        top_ts = top_dt.timestamp() if isinstance(top_dt, datetime) else 0.0
-        top_out = bool(getattr(top, "out", False))
-        top_text = (getattr(top, "message", "") or "").strip()
-        if message_date > 0:
-            ctx.history_verified = top_ts >= float(message_date) - 2.0 or (message_id > 0 and top_id >= message_id)
-            ctx.owner_replied_last = top_out and top_ts >= float(message_date)
-            ctx.newer_incoming = (not top_out) and top_ts > float(message_date) + 1.5 and top_text != client_text.strip()
-        elif message_id > 0:
-            ctx.history_verified = top_id >= message_id
-            newer = top_id > message_id
-            ctx.owner_replied_last = newer and top_out
-            ctx.newer_incoming = newer and not top_out
+        _compute_freshness(ctx, msgs[0], message_id, message_date, client_text)
     if client_text and (not rows or client_text[:80] not in rows[-1]):
         rows.append(f"[{_fmt_time(message_date or datetime.now(timezone.utc))}] Mijoz: {client_text[:600]}")
     ctx.history = rows
@@ -180,88 +180,28 @@ async def _load_profile(client: Any, ctx: ClientContext) -> bool:
     return True
 
 
-def _rank_group(chat: Any, client_name: str, internal_ids: set[int]) -> Tuple[int, int]:
-    cid = int(getattr(chat, "id", 0) or 0)
-    if cid in internal_ids or (-1000000000000 - cid) in internal_ids:
-        return (3, 999999)
-    title = str(getattr(chat, "title", "") or "").lower()
-    first = client_name.split()[0].lower() if client_name.strip() else ""
-    name_hit = bool(first and len(first) >= 3 and first in title)
-    members = int(getattr(chat, "participants_count", 0) or 0)
-    is_mega = bool(getattr(chat, "megagroup", False) or getattr(chat, "broadcast", False))
-    if name_hit:
-        return (0, members)
-    if not is_mega or (0 < members <= 40):
-        return (1, members)
-    return (2, members or 5000)
+_SELF_PHONE_MARKERS = ("mening raqam", "raqamim", "nomerim", "telefonim", "мой номер", "tel:", "тел:")
 
 
-def _group_speaker(msg: Any, client_id: int) -> str:
-    if getattr(msg, "out", False):
-        return "Men"
-    sid = getattr(msg, "sender_id", None)
-    if sid is not None and int(sid) == int(client_id):
-        return "Mijoz"
-    sender = getattr(msg, "sender", None)
-    name = " ".join(x for x in (getattr(sender, "first_name", ""), getattr(sender, "last_name", "")) if x)
-    return name or getattr(sender, "title", "") or "Aʼzo"
-
-
-async def _load_groups(client: Any, ctx: ClientContext) -> bool:
-    from telethon.tl.functions.messages import GetCommonChatsRequest
-    from src.settings import settings
-
-    common = await client(GetCommonChatsRequest(user_id=ctx.chat_id, max_id=0, limit=30))
-    raw_chats = [c for c in (getattr(common, "chats", None) or []) if not getattr(c, "broadcast", False)]
-    if not raw_chats:
-        return False
-    internal_ids = {
-        abs(int(x))
-        for x in (
-            getattr(settings, "TEAM_GROUP_ID", 0),
-            getattr(settings, "CRM_GROUP_ID", 0),
-            getattr(settings, "HISOBCHI_FINANCE_GROUP_ID", 0),
-            getattr(settings, "TASKS_GROUP_ID", 0),
-        )
-        if x
-    }
-    chats = sorted(raw_chats, key=lambda c: _rank_group(c, ctx.name, internal_ids))
-    rows = [f"Umumiy guruhlar ({len(chats)} ta): " + ", ".join(getattr(c, "title", "?") for c in chats[:12])]
-    for chat in chats[:GROUP_LIMIT]:
-        title = getattr(chat, "title", "?")
-        last = list(await client.get_messages(chat, limit=5) or [])
-        own = list(await client.get_messages(chat, limit=3, from_user=ctx.chat_id) or [])
-        merged = {int(getattr(m, "id", i)): m for i, m in enumerate(last + own)}
-        ordered = sorted(
-            merged.values(),
-            key=lambda m: (
-                getattr(m, "date", None).timestamp() if isinstance(getattr(m, "date", None), datetime) else 0.0,
-                int(getattr(m, "id", 0) or 0),
-            ),
-        )[-7:]
-        for msg in ordered:
-            body = (getattr(msg, "message", "") or "").strip()
-            tag = _media_tag(msg)
-            text = f"{tag} {body}".strip() if (tag and body) else (body or tag)
-            if text:
-                rows.append(
-                    f"[{title} | {_fmt_time(getattr(msg, 'date', None))}] {_group_speaker(msg, ctx.chat_id)}: {text[:320]}"
-                )
-    ctx.groups = rows
-    return True
-
-
-def _extract_history_phone(history: List[str]) -> str:
+def _extract_history_phone_info(history: List[str]) -> Tuple[str, bool]:
     from src.services.core.crm.tg_amo_bridge.analyzer import is_internal_team_phone, normalize_uz_phone
 
     for row in reversed(history):
-        if "] Mijoz:" not in row:
+        if "] Mijoz:" not in row and not row.lstrip().startswith("Mijoz:"):
             continue
-        for match in _PHONE_CANDIDATE_RE.findall(row):
+        body = row.split("Mijoz:", 1)[-1].strip()
+        low = body.lower().replace("\u0027", "\u02bb")
+        for match in _PHONE_CANDIDATE_RE.findall(body):
             norm = normalize_uz_phone(match)
             if norm and not is_internal_team_phone(norm):
-                return norm
-    return ""
+                stripped = _PHONE_CANDIDATE_RE.sub("", body).strip(" .,:;!?-")
+                self_claimed = (not stripped) or any(m in low for m in _SELF_PHONE_MARKERS)
+                return norm, self_claimed
+    return "", False
+
+
+def _extract_history_phone(history: List[str]) -> str:
+    return _extract_history_phone_info(history)[0]
 
 
 async def _load_db_links_and_history(db: Any, ctx: ClientContext) -> Tuple[Optional[int], Optional[int]]:
@@ -314,11 +254,22 @@ async def _load_db_links_and_history(db: Any, ctx: ClientContext) -> Tuple[Optio
 
 
 async def _load_crm(
-    ctx: ClientContext, linked_cid: Optional[int] = None, linked_lid: Optional[int] = None
+    ctx: ClientContext,
+    linked_cid: Optional[int] = None,
+    linked_lid: Optional[int] = None,
+    history_phone: str = "",
+    history_phone_self_claimed: bool = False,
 ) -> Tuple[List[int], List[Dict[str, Any]]]:
     from src.services.api_server.helpers import _get_amocrm_instance
 
-    return await crm_mod.load_crm_for_context(_get_amocrm_instance(), ctx, linked_cid, linked_lid)
+    return await crm_mod.load_crm_for_context(
+        _get_amocrm_instance(),
+        ctx,
+        linked_cid,
+        linked_lid,
+        history_phone=history_phone,
+        history_phone_self_claimed=history_phone_self_claimed,
+    )
 
 
 async def _load_calls(
@@ -332,6 +283,12 @@ async def _load_calls(
         db=db, amo=amo, phone=ctx.phone, lead_ids=lead_ids, crm_notes=crm_notes or []
     )
     return bool(ctx.calls)
+
+
+async def _start_style_harvest(client: Any) -> None:
+    from src.services.core.business_reply import style_memory
+
+    await style_memory.ensure_harvest(client)
 
 
 async def still_latest(chat_id: int, *, owner_id: int, message_id: int, expected_text: str = "") -> bool:
@@ -363,10 +320,11 @@ async def gather(
     ctx = ClientContext(chat_id=int(chat_id), name=name, username=username.lstrip("@"))
     client = await _owner_client(owner_id)
     if client is not None:
+        await _guard(_start_style_harvest(client), "uslub", ctx)
         await _guard(_load_profile(client, ctx), "profil", ctx)
         await asyncio.gather(
             _guard(_load_history(client, ctx, message_id, message_date, client_text), "tarix", ctx),
-            _guard(_load_groups(client, ctx), "guruhlar", ctx),
+            _guard(groups_mod.load_groups(client, ctx), "guruhlar", ctx),
         )
     if not ctx.history and _MEMORY.get(ctx.chat_id):
         rows = _memory_rows(ctx.chat_id)
@@ -376,10 +334,11 @@ async def gather(
 
     db = await _maybe_await(_get_db_instance())
     linked_cid, linked_lid = await _guard(_load_db_links_and_history(db, ctx), "db_aloqa", ctx) or (None, None)
-    if not ctx.phone and ctx.history:
-        ctx.phone = _extract_history_phone(ctx.history)
+    history_phone, self_claimed = ("", False) if ctx.phone else _extract_history_phone_info(ctx.history)
 
-    crm_res = await _guard(_load_crm(ctx, linked_cid, linked_lid), "amocrm", ctx)
+    crm_res = await _guard(
+        _load_crm(ctx, linked_cid, linked_lid, history_phone, self_claimed), "amocrm", ctx
+    )
     lead_ids, crm_notes = crm_res if crm_res else ([], [])
     await _guard(_load_calls(ctx, lead_ids, crm_notes), "qoʻngʻiroqlar", ctx, timeout=CALLS_TIMEOUT)
     return ctx
