@@ -3787,3 +3787,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/services/core/dot_bridge.py`, `src/schedulers/main_loop/periodic_reports.py` (10 daq. hook), `src/bootstrap/orchestration/events.py` (`dotok:`/`dotno:` callback), `.env.example`, `tests/test_dot_bridge.py`.
 - Tekshiruv: `tests/test_dot_bridge.py` 5 passed; bandit -ll toza; uzbek-text guard toza.
 - Qolgan ish: prodda `DOT_BRIDGE_ENABLED=1`, `DOT_BRIDGE_SHEET_ID` qoʻyish, jadvalni service-account emailiga ulashish. 3-qism ("Oisha kontekst" sovigan lidlar) qilinmadi — alohida PR.
+
+## 2026-12-06 — Claude (amocrm-mcp count_leads)
+- Ish: read-only amoCRM MCP ga `count_leads` tool qoʻshildi (pipeline/status/query filtri, `group_by` status|seller; sahifalab 250 tadan, `with=tags`, 5 daqiqa kesh, 40 sahifa chegarasi).
+- Fayllar: `src/services/core/amocrm_mcp/server.py`, `tests/test_amocrm_mcp.py`.
+- Tekshiruv: `pytest tests/test_amocrm_mcp.py` 19 passed; bandit toza.
+- Qolgan: egasi tasdiqlasa merge + Hetzner deploy; deploydan keyin `count_leads(pipeline_id=11162698, group_by="seller")` jonli tekshiruvi.
