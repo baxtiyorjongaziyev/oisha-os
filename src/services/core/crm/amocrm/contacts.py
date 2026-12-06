@@ -114,7 +114,9 @@ class AmoCRMContactsMixin:
             logger.error(f"[AMOCRM ACTIVE LEADS ERROR] {e}")
             return []
 
-    def find_active_lead_by_phone(self, phone: str) -> Optional[Dict[str, Any]]:
+    def find_active_lead_by_phone(
+        self, phone: str, pipeline_id: Optional[int] = None
+    ) -> Optional[Dict[str, Any]]:
         """Telefon orqali mavjud ochiq sdelkani topish.
 
         Uchrashuv kabi aniq actionlar yangi lead yaratmasligi kerak: avval
@@ -127,6 +129,10 @@ class AmoCRMContactsMixin:
             return None
 
         active_leads = self.get_active_leads_for_contact(int(contact_id))
+        if pipeline_id is not None:  # faqat shu voronkadagi bitim qayta ishlatiladi
+            active_leads = [
+                lead for lead in active_leads or [] if lead.get("pipeline_id") == pipeline_id
+            ]
         if not active_leads:
             return None
 
