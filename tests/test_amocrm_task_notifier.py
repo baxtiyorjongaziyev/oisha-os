@@ -40,7 +40,7 @@ def test_format_task_notification_due():
         alert_type="due",
         subdomain="jonbranding",
     )
-    assert "Пора выполнить задачу" in msg
+    assert "Vazifa vaqti keldi" in msg
     assert "Azamat Aka Admiral" in msg
     assert "+998901234567" in msg
     assert "Baxtiyorjon Gaziyev" in msg
@@ -70,7 +70,7 @@ def test_format_task_notification_overdue():
         responsible_name="Oydin",
         alert_type="overdue",
     )
-    assert "Просроченная задача" in msg
+    assert "Muddati oʻtgan vazifa" in msg
     assert "Nilufar opa" in msg
     assert "Oydin" in msg
     assert "+998775073030" in msg
@@ -106,7 +106,8 @@ def test_parse_amocrm_task_webhook_data():
 
 
 @pytest.mark.asyncio
-async def test_send_task_alert_and_deduplication():
+async def test_send_task_alert_and_deduplication(monkeypatch):
+    monkeypatch.setenv("AMOCRM_TASK_ALERT_MODE", "instant")
     mock_bot = AsyncMock()
     mock_amocrm = MagicMock()
     mock_amocrm.get_user_name.return_value = "Baxtiyorjon Gaziyev"
@@ -141,6 +142,7 @@ async def test_check_and_notify_due_tasks(monkeypatch):
     import time
     now = time.time()
     monkeypatch.setattr("src.services.core.crm.task_notifier.notifier._is_working_hours", lambda: True)
+    monkeypatch.setenv("AMOCRM_TASK_ALERT_MODE", "instant")
 
     mock_bot = AsyncMock()
     mock_amocrm = MagicMock()

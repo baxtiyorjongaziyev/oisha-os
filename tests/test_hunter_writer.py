@@ -48,7 +48,7 @@ class FakeAmo:
         self.notes.append((lead_id, text))
         return {"ok": True} if self.note_ok else False
 
-    def find_active_lead_by_phone(self, phone):
+    def find_active_lead_by_phone(self, phone, pipeline_id=None):
         return self.active_by_phone.get(phone)
 
     async def add_lead_tag(self, lead_id, tag):
@@ -405,3 +405,54 @@ async def test_telegram_dm_deleted_or_closed_lead_moves_to_active_one(setup, old
     assert (r.state, r.lead_id) == ("duplicate", 200)
     assert (await w.submit(_dm())).lead_id == 200  # kalit yangi bitimga o'tdi
     assert amo.ensured == [] and amo.standalone == []
+
+
+async def test_instagram_reuses_only_sales_pipeline_lead(setup):
+    """IG lidi loyiha bitimiga emas, faqat Sotuvdagi aktiv bitimga qoʻshiladi."""
+    amo, pool, writer = setup
+    seen = []
+
+    def find(phone, pipeline_id=None):
+        seen.append(pipeline_id)
+        return None  # Sotuvda aktiv bitim yoʻq (loyiha bitimi filtrlanadi)
+
+    amo.find_active_lead_by_phone = find
+    result = await writer.submit(Candidate(
+        source=hunter.INSTAGRAM, name="Ali", phone="+998901234567", external_id="ig:1"))
+    assert result.state == hunter.SENT
+    assert seen == [SALES_PIPELINE_ID]
+    assert amo.ensured[0]["reuse_pipeline_id"] == SALES_PIPELINE_ID
+    assert amo.ensured[0]["name"] == "Ali"
+
+
+async def test_instagram_lead_is_not_auto_assigned(setup, monkeypatch):
+    amo, pool, writer = setup
+    called = []
+
+    async def fake_assign(*a):
+        called.append(a)
+
+    monkeypatch.setattr(writer, "_assign", fake_assign)
+    await writer.submit(Candidate(source=hunter.INSTAGRAM, name="Ali", phone="+998901234568"))
+    await writer.submit(Candidate(source="meta_lead_ads", name="Vali", phone="+998901234569"))
+    assert [a[2] for a in called] == ["meta_lead_ads"]
+
+
+async def test_other_sources_keep_unfiltered_reuse(setup):
+    amo, pool, writer = setup
+    await writer.submit(Candidate(source="meta_lead_ads", name="Vali", phone="+998901234570"))
+    assert "reuse_pipeline_id" not in amo.ensured[0]
+
+
+def test_find_active_lead_by_phone_filters_pipeline():
+    from src.services.core.crm.amocrm.contacts import AmoCRMContactsMixin
+
+    obj = AmoCRMContactsMixin.__new__(AmoCRMContactsMixin)
+    obj.get_contact_by_phone = lambda phone: {"id": 7}
+    obj.get_active_leads_for_contact = lambda cid: [
+        {"id": 1, "pipeline_id": 999, "updated_at": 20},
+        {"id": 2, "pipeline_id": SALES_PIPELINE_ID, "updated_at": 10},
+    ]
+    assert obj.find_active_lead_by_phone("+998901234567")["id"] == 1
+    assert obj.find_active_lead_by_phone("+998901234567", SALES_PIPELINE_ID)["id"] == 2
+    assert obj.find_active_lead_by_phone("+998901234567", 12345) is None

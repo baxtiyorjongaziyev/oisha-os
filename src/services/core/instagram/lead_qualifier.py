@@ -255,13 +255,14 @@ async def sync_lead_to_amocrm(
     try:
         from src.database_pool import db_pool
         from src.services.core.instagram.leadgen_router import _amocrm_instance
-        from src.services.core.leads.hunter import INBOUND, Candidate, HunterWriter
+        from src.services.core.leads.hunter import INBOUND, INSTAGRAM, Candidate, HunterWriter
 
         result = await HunterWriter(_amocrm_instance(), db_pool).submit(
             Candidate(
-                source="instagram",
+                source=INSTAGRAM,
                 kind=INBOUND,
-                name=lead_name or f"Instagram: {name or 'Mijoz'}",
+                # Kontakt nomi sof ism boʻlsin; manba "hunter:instagram" tegida koʻrinadi.
+                name=name or lead_name or "Instagram mijoz",
                 phone=phone,
                 external_id=f"ig:{ig_user_id}" if ig_user_id else None,
                 note=f"📥 {source} lid tafsilotlari:\n{details}" if details else "",
