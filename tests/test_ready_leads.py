@@ -170,7 +170,7 @@ async def test_staff_reply_with_phone_creates_ready_lead(monkeypatch):
             "💬 Xabar: Brand\n\n🤖 Oisha Javobi:\nSalom")
     add = AsyncMock(return_value=True)
     monkeypatch.setattr(ready_leads, "add_ready_lead", add)
-    monkeypatch.setattr(lead_qualifier, "sync_lead_to_amocrm", MagicMock(return_value=77))
+    monkeypatch.setattr(lead_qualifier, "sync_lead_to_amocrm", AsyncMock(return_value=77))
     message = SimpleNamespace(
         text="90 123 45 67 qahvaxona", caption=None, reply=AsyncMock(),
         reply_to_message=SimpleNamespace(text=card, caption=None, from_user=SimpleNamespace(is_bot=True)))

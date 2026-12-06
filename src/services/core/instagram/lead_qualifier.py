@@ -9,15 +9,10 @@ import re
 from typing import Dict, List, Optional, Tuple
 import structlog
 
-from src.settings import settings
 
 logger = structlog.get_logger("InstagramLeadQualifier")
 
 
-def _secret_text(value) -> str:
-    """Return a Pydantic secret or plain setting without leaking it."""
-    getter = getattr(value, "get_secret_value", None)
-    return str(getter() if callable(getter) else value or "")
 
 DEFAULT_TRIGGER_KEYWORDS = (
     "nom", "ном", "brand", "brend", "бренд", "logo", "лого",
@@ -240,50 +235,40 @@ async def generate_qualifying_dm_response(
     )
 
 
-def sync_lead_to_amocrm(
+async def sync_lead_to_amocrm(
     name: str,
     phone: str = "",
     lead_name: str = "",
     details: str = "",
     source: str = "Instagram",
+    ig_user_id: str = "",
 ) -> Optional[int]:
-    """Creates or updates a contact and deal in AmoCRM for qualified Instagram leads."""
+    """Telefon bergan Instagram lidini Hunter orqali amoCRM "Sotuv → Yangi" ga yozadi.
+
+    Hunter yagona yozuvchi: telefon va `ig:<id>` kaliti bilan dedup qiladi, bir vaqtda
+    kelgan ikki xabardan faqat bittasi bitim ochadi, aktiv bitim boʻlsa izoh qoʻshadi,
+    amoCRM vaqtincha rad etsa `pending` qoldirib keyin qayta yuboradi.
+    """
     if not phone.strip():
         logger.info("[AMOCRM] Qualified Instagram lead has no phone yet; sync deferred")
         return None
     try:
-        from src.services.core.crm.amocrm.sync import AmoCRMSync
+        from src.database_pool import db_pool
+        from src.services.core.instagram.leadgen_router import _amocrm_instance
+        from src.services.core.leads.hunter import INBOUND, Candidate, HunterWriter
 
-        amocrm = AmoCRMSync(
-            subdomain=settings.AMOCRM_SUBDOMAIN,
-            client_id=_secret_text(settings.AMOCRM_CLIENT_ID),
-            client_secret=_secret_text(settings.AMOCRM_CLIENT_SECRET),
-            redirect_url=settings.AMOCRM_REDIRECT_URL,
+        result = await HunterWriter(_amocrm_instance(), db_pool).submit(
+            Candidate(
+                source="instagram",
+                kind=INBOUND,
+                name=lead_name or f"Instagram: {name or 'Mijoz'}",
+                phone=phone,
+                external_id=f"ig:{ig_user_id}" if ig_user_id else None,
+                note=f"📥 {source} lid tafsilotlari:\n{details}" if details else "",
+            )
         )
-        contact_name = name or "Instagram Mijoz"
-        from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
-
-        existing = amocrm.get_contact_by_phone(phone)
-        contact_id = existing["id"] if existing else amocrm.create_contact(name=contact_name, phone=phone)
-        if contact_id:
-            deal_title = lead_name or f"Instagram: {contact_name}"
-            # Faqat sotuv voronkasi: loyiha (Farmer) bitimiga lid yozilmaydi
-            active = [
-                lead for lead in (amocrm.get_active_leads_for_contact(contact_id) if existing else [])
-                if lead.get("pipeline_id") == SALES_PIPELINE_ID
-            ]
-            lead_id = active[0]["id"] if active else amocrm.create_lead_for_contact(
-                contact_id=contact_id,
-                lead_name=deal_title,
-            )
-            if lead_id and details:
-                amocrm.add_lead_note(lead_id, f"📥 Instagram Lead Tafsilotlari:\n{details}")
-            logger.info(
-                "[AMOCRM] Lead synced successfully from Instagram",
-                lead_id=lead_id,
-                contact_id=contact_id,
-            )
-            return lead_id
+        logger.info("[AMOCRM] Instagram lead via Hunter", state=result.state, lead_id=result.lead_id)
+        return result.lead_id if result.ok else None
     except Exception as exc:
-        logger.warning("[AMOCRM] sync_lead_to_amocrm error: %s", exc)
+        logger.warning("[AMOCRM] sync_lead_to_amocrm error: %s", type(exc).__name__)
     return None

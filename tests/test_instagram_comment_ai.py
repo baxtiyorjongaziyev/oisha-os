@@ -43,7 +43,7 @@ class FakeDB:
 def ig(monkeypatch):
     out = SimpleNamespace(
         dm=MagicMock(return_value=True), ack=MagicMock(return_value=True), crm=MagicMock(),
-        chat=MagicMock(return_value=True), amo=MagicMock(return_value=77),
+        chat=MagicMock(return_value=True), amo=AsyncMock(return_value=77),
         ready=AsyncMock(return_value=True), ai=AsyncMock(), stt=AsyncMock(return_value=""), legacy=AsyncMock(return_value="eski AI"),
     )
     monkeypatch.setenv("INSTAGRAM_COMMENT_AI_ENABLED", "1")
