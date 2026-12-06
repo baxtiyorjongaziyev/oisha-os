@@ -42,8 +42,17 @@ def wired(monkeypatch):
     async def _generate(block, text):
         return state["draft"]
 
+    async def _not_pulled():
+        return False
+
+    async def _latest(chat_id, **kwargs):
+        return state["latest"]
+
+    state["latest"] = True
     monkeypatch.setattr(ctx_mod, "gather", _gather)
+    monkeypatch.setattr(ctx_mod, "still_latest", _latest)
     monkeypatch.setattr(llm, "generate", _generate)
+    monkeypatch.setattr(handler, "_kill_switch_pulled", _not_pulled)
     return state
 
 
@@ -211,3 +220,88 @@ async def test_bridge_is_silent_on_business_channel_failure(monkeypatch):
     monkeypatch.setattr("src.services.core.systematizer.observations.record_observation", lambda *a, **k: None)
     reply = await bridge.handle_openclaw_message(text="salom", channel="telegram_business", persona="mrjon")
     assert reply == ""
+
+
+@pytest.mark.asyncio
+async def test_live_send_skipped_when_conversation_moved_on(wired):
+    wired["draft"] = llm.Draft(text="Ha.", provider="gemini")
+    wired["latest"] = False
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+
+    assert result["reason"] == "conversation_moved_on" and bot.calls == []
+
+
+@pytest.mark.asyncio
+async def test_kill_switch_forces_draft(wired, monkeypatch):
+    async def _pulled():
+        return True
+
+    monkeypatch.setattr(handler, "_kill_switch_pulled", _pulled)
+    wired["draft"] = llm.Draft(text="Ha.", provider="gemini")
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+
+    assert result["status"] == "draft" and bot.calls[0][1]["chat_id"] == 42
+
+
+def test_owner_id_reads_bot_api_user_object(monkeypatch):
+    monkeypatch.setattr("src.settings.settings.OWNER_ID", 0, raising=False)
+    assert handler._owner_id({"user": {"id": 555}, "user_chat_id": 555}) == 555
+    assert handler._owner_id({"user_id": 42}) == 42
+
+
+@pytest.mark.asyncio
+async def test_foreign_business_connection_is_rejected(wired, monkeypatch):
+    from src.api.routes.state import api_state
+
+    monkeypatch.setattr("src.settings.settings.OWNER_ID", 42, raising=False)
+    monkeypatch.setitem(api_state.business_connections, "conn-x", {"user": {"id": 999}, "rights": {"can_reply": True}})
+    wired["draft"] = llm.Draft(text="Ha.", provider="gemini")
+    bot = _FakeBot()
+
+    result = await handler.process_business_message(_message(), client=bot, mode="live")
+
+    assert result["reason"] == "unauthorized_connection" and bot.calls == []
+
+
+def test_duplicate_update_is_claimed_once():
+    handler._seen.clear()
+    msg = _message()
+    assert handler._claim(msg) is True
+    assert handler._claim(msg) is False
+
+
+def test_username_search_requires_exact_match():
+    assert ctx_mod._mentions_username({"name": "Aziz", "custom": "@aziz_brand"}, "aziz_brand")
+    assert not ctx_mod._mentions_username({"name": "aziz_brand2"}, "aziz_brand")
+
+
+def test_memory_cache_is_bounded(monkeypatch):
+    monkeypatch.setattr(ctx_mod, "MAX_CHATS", 3)
+    ctx_mod._MEMORY.clear()
+    for chat in range(5):
+        ctx_mod.record_message(chat, "Mijoz", "salom", 1.0)
+    assert list(ctx_mod._MEMORY) == [2, 3, 4]
+
+
+@pytest.mark.asyncio
+async def test_call_rows_as_dicts_are_read_by_column(monkeypatch):
+    class _Cursor:
+        async def fetchall(self):
+            return [{"analyzed_at": "2026-12-01T10:00", "summary": "logo kelishildi", "outcome": "ok", "next_steps": "eskiz", "transcript": ""}]
+
+    class _Conn:
+        def execute(self, *a):
+            return _Cursor()
+
+    class _Db:
+        def get_connection(self):
+            return _Conn()
+
+    monkeypatch.setattr("src.services.api_server.helpers._get_db_instance", lambda: _Db())
+    ctx = ctx_mod.ClientContext(chat_id=1, phone="998901234567")
+    await ctx_mod._load_calls(ctx, [5])
+    assert "logo kelishildi" in ctx.calls[0]
