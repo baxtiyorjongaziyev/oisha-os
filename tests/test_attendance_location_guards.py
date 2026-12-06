@@ -123,7 +123,8 @@ async def test_outside_office_gets_clear_reason(monkeypatch):
 
 def test_rejection_text_gives_reason_and_next_step():
     assert "Jonli lokatsiya" in h.rejection_text("no_accuracy")
-    assert "15 daqiqa" in h.rejection_text("no_accuracy")
+    assert h.rejection_text("no_accuracy") == h._LIVE_FALLBACK
+    assert "📎 → Lokatsiya → «Jonli lokatsiyani ulashish» → «15 daqiqa»" in h._LIVE_FALLBACK
     assert "Forward" in h.rejection_text("forwarded")
     assert "eskirgan" in h.rejection_text("stale")
     assert h.rejection_text("no_timestamp") == h._KELDIM_HINT
@@ -133,7 +134,21 @@ def test_rejection_text_gives_reason_and_next_step():
 async def test_first_live_location_outside_office_is_not_silent(monkeypatch):
     msg, answers = _outside_office(monkeypatch, live_period=900)
     await h.handle_location(msg, edited=False)
-    assert answers and "tashqaridasiz" in answers[0]
+    assert answers == [h._LIVE_OUTSIDE]
     answers.clear()
     await h.handle_location(msg, edited=True)
     assert answers == []
+
+
+@pytest.mark.asyncio
+async def test_status_lookup_failure_still_answers(monkeypatch):
+    from src.services.core.attendance import auto_presence
+
+    msg, answers = _outside_office(monkeypatch, live_period=900)
+
+    async def boom(*a, **k):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(auto_presence, "location_status", boom)
+    await h.handle_location(msg, edited=False)
+    assert answers == [h._STATUS_FAILED]

@@ -50,6 +50,10 @@ _WHY_NOT = {
     "unsure": "📍 GPS aniq emas. Deraza yoniga yoki ochiq joyga chiqib, /keldim bilan qayta yuboring.",
 }
 _KELDIM_HINT = "📍 Davomat uchun /keldim yozing va pastdagi tugmani bosing."
+# Jonli lokatsiya davom etadi: «keldi qoʻyilmadi» demaymiz (xodim allaqachon kelgan boʻlishi mumkin).
+_LIVE_OUTSIDE = ("📍 Hozir ofis hududidan tashqaridasiz. Jonli lokatsiya yoniq paytda ofisga kirsangiz, "
+                 "«keldi» oʻzi qoʻyiladi.")
+_STATUS_FAILED = "📍 Joylashuvni hozir tekshirib boʻlmadi. Bir daqiqadan keyin /keldim bilan qayta urinib koʻring."
 _LIVE_FALLBACK = ("📍 Telefoningiz joylashuv aniqligini yubormadi, shuning uchun «keldi» qoʻyilmadi. "
                   "Oʻrniga: 📎 → Lokatsiya → «Jonli lokatsiyani ulashish» → «15 daqiqa». "
                   "15 daqiqadan keyin oʻzi oʻchadi.")
@@ -134,8 +138,12 @@ async def handle_location(message: Any, *, edited: bool) -> None:
                 getattr(loc, "horizontal_accuracy", None))
         except Exception as exc:
             logger.warning("[AUTO-ATT] lokatsiya sababi aniqlanmadi: %s", type(exc).__name__)
-            status = ""
-        if status in _WHY_NOT:
+            status = "failed"
+        if status == "failed":
+            await message.answer(_STATUS_FAILED)
+        elif live and status == "outside":
+            await message.answer(_LIVE_OUTSIDE)
+        elif status in _WHY_NOT:
             await message.answer(_WHY_NOT[status])
         elif not live:
             await message.answer(_HOWTO, parse_mode="HTML")
