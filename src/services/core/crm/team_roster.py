@@ -99,7 +99,7 @@ CANONICAL_STAFF: Tuple[StaffMember, ...] = (
         amocrm_user_id=9000001,
         moizvonki_emails=("rayxona@jonbranding.uz",),
         airtable_record_id="recDbMupPcviBctAd",
-        aliases=("rayxona", "rayxon", "rayhona", "rayxonjonbranding", "rayxonmenejer"),
+        aliases=("rayxona", "rayxon", "rayhona", "rayxonjonbranding", "rayxonmenejer", "ray_me28", "998935658055"),
     ),
     StaffMember(
         slug="mumtozmaxal",

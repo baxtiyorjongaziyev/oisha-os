@@ -3679,6 +3679,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
 - **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
 
+## 2026-12-06 — Claude (Mr.Jon Business qoralama filtrlari)
+- Bajarildi: Business xabarlarida jamoa aʼzolari (team_roster: ID, username, telefon), botlar va qisqa tasdiqlar ("rahmat", "xop", emoji) uchun qoralama yozilmaydi, lekin tarixga yoziladi. Model yiqilsa 20 s kutib bir marta qayta urinadi; router `max_tokens` 1024. Promptga: mijoz salom bermasa yoki suhbat davom etayotgan boʻlsa qayta salomlashmaslik.
+- Fayllar: `src/services/core/business_reply/{filters.py,handler.py,llm.py}`, `src/services/core/crm/team_roster.py` (Rayxona shaxsiy akkaunti alias), `tests/test_business_reply.py`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch testlari 55 passed; bandit toza; uzbek guard toza.
+- Qolgan: egasi live rejim + 3 yillik yozishmadan oʻrganishni soʻradi (alohida ish). Prodda `MRJON_BUSINESS_MODE=live` va Telegram Business "reply" ruxsati egasi tasdigʻi bilan.
+- Qoʻshimcha (shu PR): `business_reply/style_memory.py` — egasining 3 yillik shaxsiy yozishmasidan (userbot, 400 chat × 400 xabar, jamoa/bot/qisqa javoblar tashlanadi) "mijoz -> javob" juftliklari `mrjon_style_examples` jadvaliga yigʻiladi (birinchi `gather` da, xotira <50 boʻlsa, bir marta fonda). Egasi Business chatda oʻzi yozsa yangi juftlik qoʻshiladi. Har javobda soʻz oʻxshashligi boʻyicha 4 ta namuna promptga qoʻshiladi (raqam, havola, @username yashirilgan). Testlar 57 passed.
+
 ## 2026-12-06 — Claude — Instagram izohidan raqam olish (`claude/project-thread-akgqj9`)
 - **Bajarilgan ish:** egasi tanlovi (Meta Advanced Access kutilmaydi): `INSTAGRAM_LEAD_DIALOG_ENABLED` oʻchiq boʻlsa, lidga ochiq javob «Raqamingizni shu yerga yozsangiz…» bilan tugaydi. Izohda raqam boʻlsa (va «qoʻngʻiroq qilmang» yoʻq): izoh yashiriladi (`hide_comment`), amoCRM ga yoziladi, `ready_leads` ga tushadi («Kim oladi?»), mijozga private reply bilan rahmat ketadi. Yashirilmasa yoki lid saqlanmasa, jamoaga raqam bilan xabar boradi.
 - **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.

@@ -16,7 +16,7 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import llm
+from src.services.core.business_reply import filters, llm
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,29 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
     if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
         return  # begona ulanish xabari umumiy tarixga tushmaydi
     if chat_id and text:
+        if owner:
+            peer = message.get("chat") or {}
+            if not (filters.is_team(peer) or str(peer.get("username") or "").lower().endswith("bot")):
+                _learn_from_owner(int(chat_id), text, message.get("date"))  # jamoa/bot suhbati kirmaydi
         ctx_mod.record_message(int(chat_id), "Men" if owner else "Mijoz", text, message.get("date"))
+
+
+def _learn_from_owner(chat_id: int, reply: str, ts: Any = None) -> None:
+    """Egasi oʻzi javob yozdi: oxirgi mijoz gapi bilan juftlikni uslub xotirasiga qoʻshish."""
+    from src.services.core.business_reply import style_memory
+
+    rows = ctx_mod._memory_rows(chat_id)
+    client_lines = []
+    for _, who, text in reversed(rows):
+        if who != "Mijoz":
+            break
+        client_lines.insert(0, text)
+    if not client_lines:
+        return
+    try:
+        style_memory.spawn(style_memory.learn(chat_id, " ".join(client_lines), reply, ts))
+    except RuntimeError:
+        pass
 
 
 async def _kill_switch_pulled() -> bool:
@@ -210,9 +232,12 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     )
     if ctx.owner_replied_last:
         return {"status": "skipped", "reason": "owner_already_replied"}
+    if filters.is_staff_phone(ctx.phone):
+        return {"status": "skipped", "reason": "team_member"}
     if ctx.newer_incoming:
         return {"status": "skipped", "reason": "newer_message_pending"}
 
+    ctx.style = await _style_examples(text)
     draft = await llm.generate(ctx.to_prompt(), text)
     if draft is None:
         await _notify_owner(client, owner_id, _draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
@@ -234,6 +259,16 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     note = reason or "yuborib boʻlmadi"
     await _notify_owner(client, owner_id, _draft_card(ctx, text, draft, note))
     return {"status": "draft", "reason": note, "provider": draft.provider}
+
+
+async def _style_examples(text: str):
+    from src.services.core.business_reply import style_memory
+
+    try:
+        return await asyncio.wait_for(style_memory.examples(text), 10)
+    except Exception:
+        logger.debug("[BIZ] uslub namunalari olinmadi", exc_info=True)
+        return []
 
 
 def _claim(message: Dict[str, Any]) -> bool:
@@ -273,6 +308,9 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
         return {"handled": False, "reason": "duplicate_update"}
     # Navbat toʻla boʻlsa ham yozib qoʻyamiz: eski qoralama yangi gapni koʻrmay ketmasin.
     record_business_message(message, owner=False)
+    skip = filters.skip_reason(message)
+    if skip:
+        return {"handled": False, "reason": skip}  # tarixga yozildi, lekin qoralama kerak emas
     if len(_tasks) >= MAX_PENDING:
         logger.warning("[BIZ] navbat toʻla (%s), xabar oʻtkazildi", len(_tasks))
         return {"handled": False, "reason": "busy"}

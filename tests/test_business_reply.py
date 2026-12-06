@@ -183,7 +183,7 @@ async def test_generate_falls_through_providers(monkeypatch):
     async def _anthropic(prompt, system):
         raise RuntimeError("401")
 
-    async def _router(provider, prompt, system):
+    async def _router(provider, prompt, system, probe=False):
         return "Salom, ertaga koʻrishamiz."
 
     monkeypatch.setattr(llm, "_anthropic", _anthropic)
@@ -198,10 +198,11 @@ async def test_generate_returns_none_when_everything_fails(monkeypatch):
     monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "gemini")
     monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
 
-    async def _router(provider, prompt, system):
+    async def _router(provider, prompt, system, probe=False):
         raise RuntimeError("429")
 
     monkeypatch.setattr(llm, "_router", _router)
+    monkeypatch.setattr(llm, "RETRY_DELAY", 0)
     assert await llm.generate("ctx", "salom") is None
 
 
@@ -387,3 +388,136 @@ async def test_lagging_history_is_not_fresh(monkeypatch):
 def test_username_match_rejects_url_suffix():
     contact = {"custom_fields_values": [{"values": [{"value": "https://evil.example/t.me/aziz_brand"}]}]}
     assert not ctx_mod._mentions_username(contact, "aziz_brand")
+
+
+@pytest.mark.parametrize("text", ["Rahmat katta", "Хоп", "ok!", "👍", "Рахмат ака", ""])
+def test_short_acks_are_skipped(text):
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 77}, "text": text}) == "short_ack"
+
+
+def test_real_question_is_not_skipped():
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 77}, "text": "Logo qachon tayyor?"}) == ""
+
+
+def test_bots_and_team_are_skipped():
+    from src.services.core.business_reply import filters
+
+    assert filters.skip_reason({"from": {"id": 5, "username": "AvtotestPulBot"}, "text": "Obuna boʻling"}) == "bot"
+    assert filters.skip_reason({"from": {"id": 9, "username": "jonbranding_finansist"}, "text": "Kanalga qoʻshing"}) == "team_member"
+    assert filters.is_staff_phone("998935658055")
+
+
+@pytest.mark.asyncio
+async def test_generate_retries_once_after_failure(monkeypatch):
+    monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "gemini")
+    monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
+    calls, sleeps, probes = [], [], []
+
+    async def _sleep(delay):
+        sleeps.append(delay)
+
+    async def _router(provider, prompt, system, probe=False):
+        calls.append(provider)
+        probes.append(probe)
+        if len(calls) == 1:
+            raise RuntimeError("429")
+        return "Ertaga yozaman."
+
+    monkeypatch.setattr(llm.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(llm, "_router", _router)
+    draft = await llm.generate("ctx", "salom")
+    assert draft.text == "Ertaga yozaman." and len(calls) == 2
+    assert sleeps == [llm.RETRY_DELAY] and probes == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_ack_is_recorded_but_not_queued(wired):
+    handler._seen.clear()
+    ctx_mod._MEMORY.pop(77, None)
+    result = await handler.handle_business_message(_message("Rahmat katta"))
+    assert result["reason"] == "short_ack"
+    assert ctx_mod._memory_rows(77)[-1][2] == "Rahmat katta"
+
+
+def test_style_pairs_skip_acks_and_old_messages():
+    from datetime import datetime, timedelta, timezone
+
+    from src.services.core.business_reply import style_memory
+
+    now = datetime.now(timezone.utc)
+
+    class M:
+        def __init__(self, text, out, days_ago):
+            self.message, self.out, self.date = text, out, now - timedelta(days=days_ago)
+
+    msgs = [
+        M("eski savol", False, 2000), M("eski javob", True, 2000),
+        M("Logo narxi qancha?", False, 3), M("Paketga qarab, ertaga taqdimot tashlayman", True, 3),
+        M("Rahmat", False, 2), M("Xop", True, 2),
+    ]
+    pairs = style_memory.pair_messages(msgs, now - timedelta(days=365 * 3))
+    assert [(c, r) for c, r, _ in pairs] == [("Logo narxi qancha?", "Paketga qarab, ertaga taqdimot tashlayman")]
+
+
+def test_style_pairs_reset_after_long_gap_and_drop_acks():
+    from datetime import datetime, timedelta, timezone
+
+    from src.services.core.business_reply import style_memory
+
+    now = datetime.now(timezone.utc)
+
+    class M:
+        def __init__(self, text, out, hours_ago):
+            self.message, self.out, self.date = text, out, now - timedelta(hours=hours_ago)
+
+    msgs = [
+        M("Logo qancha turadi?", False, 100), M("Yaxshi kun koʻrishga", True, 50),
+        M("Rahmat", False, 5), M("Banner kerak edi", False, 4), M("Ertaga maket tashlayman", True, 3),
+    ]
+    pairs = style_memory.pair_messages(msgs, now - timedelta(days=30))
+    assert [(c, r) for c, r, _ in pairs] == [("Banner kerak edi", "Ertaga maket tashlayman")]
+
+
+@pytest.mark.asyncio
+async def test_style_examples_rank_similar_and_mask(monkeypatch):
+    from collections import Counter
+
+    from src.services.core.business_reply import style_memory
+
+    monkeypatch.setattr(style_memory, "_index", [])
+    monkeypatch.setattr(style_memory, "_df", Counter())
+    style_memory._add_to_index("Logotip narxi qancha boʻladi?", "5 000 000 dan boshlanadi, @manager yozadi")
+    style_memory._add_to_index("Qachon uchrashamiz?", "Ertaga soat 3 da")
+    found = await style_memory.examples("logotip narxi")
+    assert len(found) == 1 and "[raqam]" in found[0] and "@[username]" in found[0]
+    assert "Logotip" not in found[0]  # mijozning eski matni promptga bormaydi
+
+
+def test_secret_like_pairs_are_not_saved():
+    from src.services.core.business_reply import style_memory
+
+    assert style_memory._SECRET.search("parolim: qwerty")
+    assert style_memory._SECRET.search("sk_live_" + "a" * 40)
+    assert not style_memory._SECRET.search("Ertaga soat 3 da uchrashamiz")
+
+
+def test_question_marks_are_not_acks():
+    from src.services.core.business_reply import filters
+
+    assert not filters.is_ack("???")
+    assert filters.skip_reason({"from": {"id": 77}, "text": "?"}) == ""
+
+
+def test_owner_reply_to_team_is_not_learned(monkeypatch):
+    learned = []
+    monkeypatch.setattr(handler, "_learn_from_owner", lambda chat_id, text, ts=None: learned.append(text))
+    monkeypatch.setattr(handler, "_authorized", lambda conn: True)
+    msg = {"business_connection_id": "c", "chat": {"id": 8611068511, "username": "jonbranding_finansist"}, "text": "Xop, qilaman"}
+    handler.record_business_message(msg, owner=True)
+    assert learned == []
+    handler.record_business_message({**msg, "chat": {"id": 555, "username": "client1"}}, owner=True)
+    assert learned == ["Xop, qilaman"]

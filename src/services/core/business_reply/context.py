@@ -33,6 +33,7 @@ class ClientContext:
     groups: List[str] = field(default_factory=list)
     crm: List[str] = field(default_factory=list)
     calls: List[str] = field(default_factory=list)
+    style: List[str] = field(default_factory=list)  # egasining oʻxshash eski javoblari
     owner_replied_last: bool = False
     newer_incoming: bool = False
     history_verified: bool = False  # tarix trigger xabarni (yoki yangisini) koʻrsatdi
@@ -48,6 +49,7 @@ class ClientContext:
             ("Qoʻngʻiroqlar (zapis tahlili / transkript)", self.calls),
             ("Umumiy Telegram guruhlar va u yerda oxirgi gaplar", self.groups),
             ("Shu chatdagi yozishma (eskidan yangiga; Men = Baxtiyorjon)", self.history),
+            ("Baxtiyorjonning oʻxshash holatlardagi haqiqiy javoblari (faqat uslub, mazmunini koʻchirma)", self.style),
         ):
             parts.append(f"\n## {title}\n" + ("\n".join(rows) if rows else "maʼlumot yoʻq"))
         return "\n".join(parts)
@@ -261,11 +263,18 @@ async def still_latest(chat_id: int, *, owner_id: int, message_id: int, expected
     return ctx.history_verified and not (ctx.owner_replied_last or ctx.newer_incoming)
 
 
+async def _start_style_harvest(client: Any) -> None:
+    from src.services.core.business_reply import style_memory
+
+    await style_memory.ensure_harvest(client)
+
+
 async def gather(chat_id: int, *, owner_id: int, name: str = "", username: str = "", message_id: int = 0) -> ClientContext:
     """Barcha manbalardan mijoz kontekstini yigʻish. Hech qachon istisno chiqarmaydi."""
     ctx = ClientContext(chat_id=int(chat_id), name=name, username=username)
     client = await _owner_client(owner_id)
     if client is not None:
+        await _guard(_start_style_harvest(client), "uslub", ctx)
         await _guard(_load_profile(client, ctx), "profil", ctx)
         await asyncio.gather(
             _guard(_load_history(client, ctx, message_id), "tarix", ctx),
