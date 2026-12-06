@@ -37,6 +37,13 @@ Pair = Tuple[str, str]  # (mijoz matni, egasining javobi)
 _index: Optional[List[Tuple[Counter, str, str]]] = None
 _df: Counter = Counter()
 _harvest_started = False
+_background: set = set()  # fon vazifalariga havola (GC ularni toʻxtatib qoʻymasin)
+
+
+def spawn(coro: Any) -> None:
+    task = asyncio.get_running_loop().create_task(coro)
+    _background.add(task)
+    task.add_done_callback(_background.discard)
 
 
 def _mask(text: str) -> str:
@@ -165,7 +172,7 @@ async def ensure_harvest(client: Any) -> None:
         return
     _harvest_started = True
     if len(await _load_index()) < MIN_EXAMPLES:
-        asyncio.create_task(_run_harvest(client))
+        spawn(_run_harvest(client))
 
 
 async def learn(chat_id: int, client_text: str, owner_reply: str) -> None:

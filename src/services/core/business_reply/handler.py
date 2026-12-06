@@ -126,7 +126,7 @@ def _learn_from_owner(chat_id: int, reply: str) -> None:
     if not client_lines:
         return
     try:
-        asyncio.get_running_loop().create_task(style_memory.learn(chat_id, " ".join(client_lines), reply))
+        style_memory.spawn(style_memory.learn(chat_id, " ".join(client_lines), reply))
     except RuntimeError:
         pass
 
