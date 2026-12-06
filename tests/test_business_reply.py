@@ -415,18 +415,23 @@ def test_bots_and_team_are_skipped():
 async def test_generate_retries_once_after_failure(monkeypatch):
     monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "gemini")
     monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
-    monkeypatch.setattr(llm, "RETRY_DELAY", 0.01)
-    calls = []
+    calls, sleeps, probes = [], [], []
+
+    async def _sleep(delay):
+        sleeps.append(delay)
 
     async def _router(provider, prompt, system, probe=False):
         calls.append(provider)
+        probes.append(probe)
         if len(calls) == 1:
             raise RuntimeError("429")
         return "Ertaga yozaman."
 
+    monkeypatch.setattr(llm.asyncio, "sleep", _sleep)
     monkeypatch.setattr(llm, "_router", _router)
     draft = await llm.generate("ctx", "salom")
     assert draft.text == "Ertaga yozaman." and len(calls) == 2
+    assert sleeps == [llm.RETRY_DELAY] and probes == [False, True]
 
 
 @pytest.mark.asyncio
@@ -456,6 +461,25 @@ def test_style_pairs_skip_acks_and_old_messages():
     ]
     pairs = style_memory.pair_messages(msgs, now - timedelta(days=365 * 3))
     assert [(c, r) for c, r, _ in pairs] == [("Logo narxi qancha?", "Paketga qarab, ertaga taqdimot tashlayman")]
+
+
+def test_style_pairs_reset_after_long_gap_and_drop_acks():
+    from datetime import datetime, timedelta, timezone
+
+    from src.services.core.business_reply import style_memory
+
+    now = datetime.now(timezone.utc)
+
+    class M:
+        def __init__(self, text, out, hours_ago):
+            self.message, self.out, self.date = text, out, now - timedelta(hours=hours_ago)
+
+    msgs = [
+        M("Logo qancha turadi?", False, 100), M("Yaxshi kun koʻrishga", True, 50),
+        M("Rahmat", False, 5), M("Banner kerak edi", False, 4), M("Ertaga maket tashlayman", True, 3),
+    ]
+    pairs = style_memory.pair_messages(msgs, now - timedelta(days=30))
+    assert [(c, r) for c, r, _ in pairs] == [("Banner kerak edi", "Ertaga maket tashlayman")]
 
 
 @pytest.mark.asyncio

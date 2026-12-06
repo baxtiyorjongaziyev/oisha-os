@@ -26,6 +26,7 @@ MAX_DIALOGS = 400
 PER_CHAT = 400
 MIN_EXAMPLES = 50
 MAX_INDEX = 20000
+PAIR_GAP = timedelta(hours=12)
 _WORD = re.compile(r"\w{3,}", re.UNICODE)
 _MASKS = (
     (re.compile(r"https?://\S+|t\.me/\S+"), "[havola]"),
@@ -98,6 +99,8 @@ def _add_to_index(client_text: str, reply: str) -> None:
     tokens = _tokens(client_text)
     _index.append((tokens, client_text, reply))
     _df.update(set(tokens))
+    for old, _, _ in _index[:-MAX_INDEX]:
+        _df.subtract(set(old))
     del _index[:-MAX_INDEX]
 
 
@@ -127,13 +130,18 @@ def pair_messages(messages: Iterable[Any], since: datetime) -> List[Tuple[str, s
     """Eskidan yangiga tartiblangan Telethon xabarlaridan (mijoz, javob, vaqt) juftliklari."""
     pairs: List[Tuple[str, str, float]] = []
     pending: List[str] = []
+    last = None
     for msg in messages:
         date = getattr(msg, "date", None)
         text = (getattr(msg, "message", "") or "").strip()
         if not text or (date is not None and date < since):
             continue
+        if date is not None and last is not None and date - last > PAIR_GAP:
+            pending = []  # uzoq tanaffusdan keyingi javob eski savolga tegishli emas
+        last = date or last
         if not getattr(msg, "out", False):
-            pending.append(text)
+            if not filters.is_ack(text):
+                pending.append(text)
             continue
         if pending and 2 <= len(text) <= 500 and not filters.is_ack(text):
             ts = date.timestamp() if date is not None else 0.0
