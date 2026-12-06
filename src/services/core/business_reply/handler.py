@@ -151,10 +151,15 @@ async def _kill_switch_pulled() -> bool:
         return True
 
 
+async def _fetch_dialog_filters(client: Any) -> Any:
+    from telethon import functions
+
+    return await asyncio.wait_for(client(functions.messages.GetDialogFiltersRequest()), 6)
+
+
 async def _personal_contact_reason(chat_id: int) -> str:
     """Shaxsiy papkani tekshirish (fail-closed: tekshirib boʻlmasa ham qoralama)."""
     try:
-        from telethon import functions
         from src.context import app_ctx
         from src.entrypoint.filters import (
             _EXCLUDED_FOLDER_USER_CACHE,
@@ -171,9 +176,9 @@ async def _personal_contact_reason(chat_id: int) -> str:
         if _EXCLUDED_FOLDER_USER_CACHE.get("expires_at", 0.0) > time.time():
             return "shaxsiy papkadagi kontakt" if int(chat_id) in (_EXCLUDED_FOLDER_USER_CACHE.get("user_ids") or set()) else ""
         client = getattr(app_ctx, "client", None)
-        if client is None:
+        if not callable(client):
             return "shaxsiy papka tekshirilmadi"
-        raw_filters = await asyncio.wait_for(client(functions.messages.GetDialogFiltersRequest()), 6)
+        raw_filters = await _fetch_dialog_filters(client)
         flt_list = getattr(raw_filters, "filters", raw_filters)
         keywords = _excluded_folder_keywords()
         for df in flt_list or []:
