@@ -92,8 +92,7 @@ async def test_keldim_sends_request_location_button():
     assert button.request_location is True
 
 
-@pytest.mark.asyncio
-async def test_outside_office_gets_clear_reason(monkeypatch):
+def _outside_office(monkeypatch, live_period):
     from src.services.core.attendance import auto_presence, face_verify
 
     async def none(*a, **k):
@@ -111,7 +110,13 @@ async def test_outside_office_gets_clear_reason(monkeypatch):
         answers.append(text)
 
     msg = _msg(chat=SimpleNamespace(type="private"), from_user=SimpleNamespace(id=1),
-               location=_loc(live_period=None), answer=answer, date=datetime.now(timezone.utc))
+               location=_loc(live_period=live_period), answer=answer, date=datetime.now(timezone.utc))
+    return msg, answers
+
+
+@pytest.mark.asyncio
+async def test_outside_office_gets_clear_reason(monkeypatch):
+    msg, answers = _outside_office(monkeypatch, live_period=None)
     await h.handle_location(msg, edited=False)
     assert answers and "tashqaridasiz" in answers[0]
 
@@ -126,24 +131,7 @@ def test_rejection_text_gives_reason_and_next_step():
 
 @pytest.mark.asyncio
 async def test_first_live_location_outside_office_is_not_silent(monkeypatch):
-    from src.services.core.attendance import auto_presence, face_verify
-
-    async def none(*a, **k):
-        return None
-
-    async def outside(*a, **k):
-        return "outside"
-
-    monkeypatch.setattr(face_verify, "required", lambda: False)
-    monkeypatch.setattr(auto_presence, "on_location", none)
-    monkeypatch.setattr(auto_presence, "location_status", outside)
-    answers = []
-
-    async def answer(text, **kw):
-        answers.append(text)
-
-    msg = _msg(chat=SimpleNamespace(type="private"), from_user=SimpleNamespace(id=1),
-               location=_loc(live_period=900), answer=answer, date=datetime.now(timezone.utc))
+    msg, answers = _outside_office(monkeypatch, live_period=900)
     await h.handle_location(msg, edited=False)
     assert answers and "tashqaridasiz" in answers[0]
     answers.clear()
