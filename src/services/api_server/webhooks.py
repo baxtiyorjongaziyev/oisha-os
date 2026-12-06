@@ -97,8 +97,12 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
         return {"ok": True, "handled": True, "update_type": "business_connection"}
 
     if update_type == "business_message":
+        from src.services.core.business_reply import handle_business_message, record_business_message
+
         message = update.get("business_message") or {}
         skip_reason = _business_message_skip_reason(message)
+        if skip_reason == "business_owner":
+            record_business_message(message, owner=True)
         if skip_reason:
             return {"handled": False, "reason": skip_reason}
 
@@ -107,45 +111,7 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
         text_content = str(message.get("text") or message.get("caption") or "").strip()
         if not (connection_id and chat_id and text_content):
             return {"handled": False, "reason": "incomplete_business_message"}
-
-        sender = message.get("from") or {}
-        sender_display_name = str(
-            sender.get("first_name") or sender.get("username") or sender.get("id") or "Mijoz"
-        )
-        token = os.environ.get("BOT_TOKEN") or (settings.BOT_TOKEN.get_secret_value() if settings.BOT_TOKEN else "")
-        response_text = ""
-        try:
-            from src.openclaw_bridge import handle_openclaw_message
-            response_text = await handle_openclaw_message(
-                text=text_content,
-                sender=sender_display_name,
-                sender_id=str(sender.get("id") or ""),
-                channel="telegram_business",
-                session=connection_id,
-                persona="mrjon",
-            )
-        except Exception as exc:
-            logger.error("[TG-AI] Business agent error: %s", exc)
-
-        if not response_text:
-            return {"handled": False, "reason": "empty_agent_response"}
-
-        client = TelegramBotAPI10Client(token)
-        msg_id = message.get("message_id")
-        if msg_id:
-            try:
-                await client.read_business_message(connection_id, int(chat_id), int(msg_id))
-            except Exception as exc:
-                logger.debug("[TG-AI] read_business_message skipped: %s", exc)
-        sent = await client.call(
-            "sendMessage",
-            {
-                "business_connection_id": connection_id,
-                "chat_id": chat_id,
-                "text": response_text,
-            },
-        )
-        return {"ok": True, "handled": True, "update_type": "business_message", "sent": bool(sent)}
+        return await handle_business_message(message)
 
     if update_type in ("widget_query", "shared_widget_query"):
         from src.services.core.telegram.widgets.runtime import get_widget_router

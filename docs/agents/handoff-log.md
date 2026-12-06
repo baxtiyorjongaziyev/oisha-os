@@ -3657,3 +3657,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Muammo:** jonli sinovda 11 ta «Brand» izohi (bitta haqiqiy lid bilan) javobsiz qoldi. `bot_runtime` da `db` yoʻq, backfill `db=None` bilan ishlardi va `answer_comment` har izohni darhol "held" qilardi; log ham yozilmasdi.
 - **Tuzatish:** `backfill_unanswered_comments` boshida `_resolve_db(db)` — `api_state.db_instance` olinadi.
 - **Fayllar:** `src/services/core/instagram/backfill.py`, `tests/test_instagram_reel_campaigns.py`.
+
+## 2026-12-06 — Claude — Mr.Jon Business javoblari kontekst bilan (`claude/project-thread-1t37e3`)
+- **Bajarilgan ish:** @jonairobot Business xabarlari endi `src/services/core/business_reply/` orqali: userbot (faqat owner akkaunti boʻlsa) dan chat tarixi, telefon, umumiy guruhlar va u yerdagi oxirgi gaplar; amoCRM kontakt/bitim/izohlar; `call_analyses` dan qoʻngʻiroq xulosasi va transkript. Qisqa, odamdek uslub prompti, `JIM` (javob kerak emas) va `EGAGA:` (egasi hal qilsin) belgilari.
+- **Rejim:** `MRJON_BUSINESS_MODE=draft` (standart) — qoralama egaga bot orqali boradi, mijoz xabari oʻqilgan deb belgilanmaydi. `live` da ham shikoyat soʻzi, tungi soat, `EGAGA` yoki reply ruxsati yoʻqligida qoralamaga tushadi. Egasi allaqachon javob bergan yoki mijoz yangi xabar yozgan boʻlsa — oʻtkaziladi.
+- **Model:** `MRJON_REPLY_PROVIDERS` (standart `anthropic,gemini,groq,...`). `claude_max` (obuna) ataylab chiqarib tashlangan — Anthropic qoidasi. Hammasi yiqilsa mijozga hech narsa ketmaydi, egasiga ogohlantirish.
+- **Bridge:** `telegram_business` kanalida xato matnlari ("texnik muammo", "Javob tayyorlanmadi") boʻsh qaytadi.
+- **Fayllar:** `src/services/core/business_reply/*`, `src/services/api_server/webhooks.py`, `src/openclaw_bridge.py`, `.env.example`, `tests/test_business_reply.py`, `tests/test_telegram_business_dispatch.py`.
+- **Tekshiruv dalili:** tegishli testlar 1839 + yangi 27 oʻtdi; toʻliq suite da faqat `test_card_watch` (lokal `qrcode` yoʻq, main da ham shunday); `bandit -ll` 0; `check_uzbek_text` toza.
+- **Qolgan ish:** prodda `ANTHROPIC_API_KEY` (egasi tanlovi), merge va Hetzner deploy egasi ruxsati bilan; qoralamaga "Yuborish" tugmasi keyingi qadam.
