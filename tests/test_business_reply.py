@@ -34,6 +34,7 @@ def wired(monkeypatch):
 
     monkeypatch.setitem(api_state.business_connections, "conn-x", {"user_id": 42, "rights": {"can_reply": True}})
     monkeypatch.setattr("src.time_utils.is_quiet_hours", lambda *a, **k: False)
+    monkeypatch.setattr("src.settings.settings.OWNER_ID", 42, raising=False)
     state = {"ctx": ctx_mod.ClientContext(chat_id=77, name="Aziz", sources=["tarix", "amocrm"]), "draft": None}
 
     async def _gather(chat_id, **kwargs):
@@ -138,6 +139,14 @@ async def test_owner_already_answered_is_skipped(wired):
     result = await handler.process_business_message(_message(), client=bot, mode="live")
 
     assert result["reason"] == "owner_already_replied" and bot.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handle_business_message_rejects_without_owner_id(monkeypatch):
+    monkeypatch.setenv("MRJON_BUSINESS_MODE", "draft")
+    monkeypatch.setattr("src.settings.settings.OWNER_ID", 0, raising=False)
+    result = await handler.handle_business_message(_message())
+    assert result == {"handled": False, "reason": "unauthorized_connection"}
 
 
 @pytest.mark.asyncio
@@ -267,6 +276,21 @@ async def test_foreign_business_connection_is_rejected(wired, monkeypatch):
     assert result["reason"] == "unauthorized_connection" and bot.calls == []
 
 
+@pytest.mark.asyncio
+async def test_kill_switch_fails_closed_without_db(monkeypatch):
+    monkeypatch.setattr("src.services.api_server.helpers._get_db_instance", lambda: None)
+    assert await handler._kill_switch_pulled() is True
+
+
+@pytest.mark.asyncio
+async def test_memory_freshness_rejects_newer_client_message():
+    ctx_mod._MEMORY.pop(321, None)
+    ctx_mod.record_message(321, "Mijoz", "birinchi", 1.0)
+    ctx_mod.record_message(321, "Mijoz", "ikkinchi", 2.0)
+    assert await ctx_mod.still_latest(321, owner_id=0, message_id=1, expected_text="birinchi") is False
+    assert await ctx_mod.still_latest(321, owner_id=0, message_id=2, expected_text="ikkinchi") is True
+
+
 def test_duplicate_update_is_claimed_once():
     handler._seen.clear()
     msg = _message()
@@ -275,8 +299,9 @@ def test_duplicate_update_is_claimed_once():
 
 
 def test_username_search_requires_exact_match():
-    assert ctx_mod._mentions_username({"name": "Aziz", "custom": "@aziz_brand"}, "aziz_brand")
-    assert not ctx_mod._mentions_username({"name": "aziz_brand2"}, "aziz_brand")
+    contact = {"name": "Aziz", "custom_fields_values": [{"values": [{"value": "https://t.me/Aziz_Brand"}]}]}
+    assert ctx_mod._mentions_username(contact, "aziz_brand")
+    assert not ctx_mod._mentions_username({"name": "aziz_brand", "custom_fields_values": []}, "aziz_brand")
 
 
 def test_memory_cache_is_bounded(monkeypatch):

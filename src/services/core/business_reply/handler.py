@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 VALID_MODES = ("off", "draft", "live")
 MAX_PARALLEL = 3
+MAX_PENDING = 50
 _tasks: Set[asyncio.Task] = set()
 _seen: "OrderedDict[tuple, None]" = OrderedDict()
 _slots = asyncio.Semaphore(MAX_PARALLEL)
@@ -67,7 +68,8 @@ def _authorized(connection: Dict[str, Any]) -> bool:
 
     configured = _int(getattr(settings, "OWNER_ID", 0))
     connected = _int((connection.get("user") or {}).get("id")) or _int(connection.get("user_id"))
-    return not configured or not connected or connected == configured
+    # OWNER_ID shart. Ulanish keshda boʻlmasa (restart) faqat egasiga qoralama boradi: reply ruxsati yoʻq.
+    return bool(configured) and connected in (0, configured)
 
 
 def _can_reply(connection: Dict[str, Any]) -> bool:
@@ -86,13 +88,16 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
 async def _kill_switch_pulled() -> bool:
     """Oishaning umumiy avto-javob kill switch (/pause_auto) Business live ni ham toʻxtatadi."""
     from src.services.api_server.helpers import _get_db_instance, _maybe_await
-    from src.services.core.auto_reply_gate import _load_kill_switch
+    from src.services.core.auto_reply_gate import FLAG_KILL_SWITCH
 
     try:
         db = await asyncio.wait_for(_maybe_await(_get_db_instance()), 5)
-        return not await asyncio.wait_for(_load_kill_switch(db), 5)
+        if db is None:
+            return True
+        stored = await asyncio.wait_for(db.get_state(FLAG_KILL_SWITCH), 5)
+        return stored is not None and str(stored).lower() in ("0", "false", "off", "no")
     except Exception:
-        return True
+        return True  # holatni oʻqib boʻlmasa live yuborilmaydi
 
 
 async def _forced_draft_reason(text: str, draft: llm.Draft, connection: Dict[str, Any]) -> str:
@@ -191,7 +196,10 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
 
     reason = "" if mode == "live" else "qoralama rejimi"
     reason = reason or await _forced_draft_reason(text, draft, connection)
-    if not reason and not await ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=int(message.get("message_id") or 0)):
+    fresh = reason or await ctx_mod.still_latest(
+        chat_id, owner_id=owner_id, message_id=int(message.get("message_id") or 0), expected_text=text[:1000]
+    )
+    if not fresh:
         return {"status": "skipped", "reason": "conversation_moved_on"}
     if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
         return {"status": "sent", "provider": draft.provider}
@@ -202,9 +210,9 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
 
 def _claim(message: Dict[str, Any]) -> bool:
     """Telegram qayta yuborgan bir xil xabarga ikki marta ishlov bermaslik."""
-    key = ((message.get("chat") or {}).get("id"), message.get("message_id"))
-    if key[1] is None or key in _seen:
-        return key[1] is None
+    key = (message.get("business_connection_id"), (message.get("chat") or {}).get("id"), message.get("message_id"))
+    if key[2] is None or key in _seen:
+        return key[2] is None
     _seen[key] = None
     while len(_seen) > 2000:
         _seen.popitem(last=False)
@@ -222,12 +230,17 @@ async def _run_safely(message: Dict[str, Any]) -> None:
 
 async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
     """Webhook uchun: xabarni fon vazifasiga qoʻyadi va darhol javob qaytaradi."""
-    if not _claim(message):
-        return {"handled": False, "reason": "duplicate_update"}
-    record_business_message(message, owner=False)
     mode = business_mode()
     if mode == "off":
         return {"handled": False, "reason": "business_mode_off"}
+    if not _authorized(_connection(str(message.get("business_connection_id") or ""))):
+        return {"handled": False, "reason": "unauthorized_connection"}
+    if len(_tasks) >= MAX_PENDING:
+        logger.warning("[BIZ] navbat toʻla (%s), xabar oʻtkazildi", len(_tasks))
+        return {"handled": False, "reason": "busy"}
+    if not _claim(message):
+        return {"handled": False, "reason": "duplicate_update"}
+    record_business_message(message, owner=False)
     task = asyncio.create_task(_run_safely(message))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)

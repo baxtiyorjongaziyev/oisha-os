@@ -160,9 +160,15 @@ def _crm_amo() -> Optional[Any]:
 
 
 def _mentions_username(contact: Dict[str, Any], username: str) -> bool:
-    """Erkin matnli qidiruv natijasi shu mijozniki ekanini tekshirish (aniq username)."""
-    pattern = re.compile(rf"(?<![\w@])@?{re.escape(username.lower())}(?!\w)")
-    return bool(pattern.search(str(contact).lower()))
+    """Kontaktning maydon qiymatlaridan biri aynan shu Telegram username boʻlsa (izoh/ism emas)."""
+    target = username.lower().lstrip("@")
+    for field in contact.get("custom_fields_values") or []:
+        for item in field.get("values") or []:
+            value = str(item.get("value") or "").strip().lower()
+            handle = value.rsplit("t.me/", 1)[-1].lstrip("@").strip("/")
+            if handle == target:
+                return True
+    return False
 
 
 async def _find_contacts(amo: Any, ctx: ClientContext) -> List[Dict[str, Any]]:
@@ -235,14 +241,16 @@ async def _load_calls(ctx: ClientContext, lead_ids: List[int]) -> None:
     ctx.calls = rows
 
 
-async def still_latest(chat_id: int, *, owner_id: int, message_id: int) -> bool:
+async def still_latest(chat_id: int, *, owner_id: int, message_id: int, expected_text: str = "") -> bool:
     """Yuborishdan oldin: egasi javob bermagan va mijoz yangi xabar yozmaganmi."""
     client = await _owner_client(owner_id)
     if client is None:
         rows = _memory_rows(chat_id)
-        return not rows or rows[-1][1] != "Men"
+        return bool(rows) and rows[-1][1] == "Mijoz" and rows[-1][2] == (expected_text or rows[-1][2])
     ctx = ClientContext(chat_id=int(chat_id))
     await _guard(_load_history(client, ctx, message_id), "qayta tekshiruv", ctx)
+    if "qayta tekshiruv" not in ctx.sources:
+        return False  # tekshirib boʻlmasa yubormaymiz
     return not (ctx.owner_replied_last or ctx.newer_incoming)
 
 
