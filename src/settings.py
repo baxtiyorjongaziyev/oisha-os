@@ -91,10 +91,10 @@ class AppSettings(BaseSettings):
     ENABLE_VOICE_AGENT: bool = False
     AMOCRM_WEBHOOK_SECRET: Optional[SecretStr] = None
     FREE_AI_PROVIDER_TIMEOUT_SECONDS: int = 45
-    CLAUDE_MAX_ENABLED: bool = False
+    CLAUDE_MAX_ENABLED: bool = True
     CLAUDE_CODE_OAUTH_TOKEN: Optional[SecretStr] = None
     CLAUDE_MAX_MODEL: str = "sonnet"
-    CLAUDE_MAX_DAILY_LIMIT: int = 60
+    CLAUDE_MAX_DAILY_LIMIT: int = 500
     CLAUDE_MAX_TIMEOUT_SECONDS: int = 180
     ENABLE_PAID_AI_FALLBACK: bool = False
     OPENAI_API_KEY: Optional[SecretStr] = None
@@ -328,31 +328,14 @@ class AppSettings(BaseSettings):
         "Zuhraxon Hamroliyeva",
     ]
     EXCLUDED_PHONES: list[str] = [
-        "+998701641197",
-        "+998977373717",
-        "+998905632360",
-        "+998977781004",
-        "+998502007276",
-        "+998905372258",
+        "+998701641197", "+998977373717", "+998905632360",
+        "+998977781004", "+998502007276", "+998905372258",
     ]
     EXCLUDED_ROLES: list[str] = [
-        "Designer",
-        "Dizayner",
-        "Team Member",
-        "Freelancer",
-        "Talaba",
-        "Student",
-        "Work from home",
-        "Masofaviy",
-        "Xodim",
-        "Employee",
-        "SMM Manager",
-        "Targetolog",
-        "Copywriter",
-        "Junior",
+        "Designer", "Dizayner", "Team Member", "Freelancer", "Talaba", "Student", "Work from home",
+        "Masofaviy", "Xodim", "Employee", "SMM Manager", "Targetolog", "Copywriter", "Junior",
     ]
-    WORKFLOW_INTERVAL: int = 600  # 10 minutes interval for monitoring loop
-
+    WORKFLOW_INTERVAL: int = 600
     SYSTEM_INSTRUCTION: str = (
         "Siz Oisha — Jon.Branding agentligining 'Surgical COO' operatsion tizimisiz (Internal OS). "
         "\n\n🎯 MISSIYA: Agentlikda 100% tizim intizomi, ma'lumotlar tozaligi va har bir soniyani ROI-ga aylantirish. "

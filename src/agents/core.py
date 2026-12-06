@@ -79,8 +79,13 @@ class BaseAgent(ABC):
     async def call_ai_with_fallback(
         self, contents: Any, current_user_id: int, enable_tools: bool = True
     ) -> str:
-        """Gemini tool-calling loop bilan. 429 xatosi bo'lsa retry qiladi."""
+        """Claude obuna (toolsiz rejimda) -> Gemini tool-calling -> fallback."""
         from src.agents.tools import TOOL_DECLARATIONS
+
+        if not enable_tools:
+            claude_reply = await self._try_claude_max(contents)
+            if claude_reply:
+                return claude_reply
 
         # 1. Gemini (Primary) with Tool Calling
         if self.model_configs["gemini"]["client"]:
@@ -157,40 +162,55 @@ class BaseAgent(ABC):
         logger.warning(f"[{self.agent_id}] All AI backends unavailable; suppressing reply.")
         return ""
 
+    async def _try_claude_max(self, contents: Any) -> Optional[str]:
+        """Toolsiz soʻrovlarda birinchi navbatda Claude obuna tokenini ishlatish."""
+        try:
+            from src.services.utils.free_ai_router import get_free_ai_router
+
+            router = get_free_ai_router()
+            if not router.available("claude_max"):
+                return None
+            turns: List[str] = []
+            for item in contents if isinstance(contents, list) else []:
+                role = "Mijoz" if isinstance(item, dict) and item.get("role") == "user" else "Javob"
+                parts = item.get("parts", []) if isinstance(item, dict) else []
+                txt = " ".join(
+                    (p.get("text", "") if isinstance(p, dict) else getattr(p, "text", ""))
+                    for p in parts
+                ).strip()
+                if txt:
+                    turns.append(f"{role}: {txt}")
+            prompt = "\n".join(turns) if turns else str(contents or "").strip()
+            if not prompt:
+                return None
+            res = await router.generate_text(
+                prompt, system=self.system_prompt, max_tokens=600,
+                providers=("claude_max",), timeout_seconds=60.0,
+            )
+            return (res.text or "").strip() or None
+        except Exception as exc:
+            logger.warning("[%s] Claude Max fallback to Gemini: %s", self.agent_id, exc)
+            return None
+
     async def call_bedrock(self, contents: List[Dict[str, Any]]) -> Optional[str]:
         """AWS Bedrock (Claude) orqali AI chaqiruvi."""
         client = self.model_configs["bedrock"]["client"]
         model_id = self.model_configs["bedrock"]["model"]
-        
-        # Convert Gemini contents to Bedrock messages
         messages = []
         for item in contents:
             role = "user" if item["role"] == "user" else "assistant"
-            # Extract text from parts
-            text_parts = []
-            for part in item.get("parts", []):
-                if hasattr(part, 'text'):
-                    text_parts.append(part.text)
-                elif isinstance(part, dict) and "text" in part:
-                    text_parts.append(part["text"])
-            
+            text_parts = [
+                part.text if hasattr(part, "text") else part["text"]
+                for part in item.get("parts", [])
+                if hasattr(part, "text") or (isinstance(part, dict) and "text" in part)
+            ]
             if text_parts:
-                messages.append({
-                    "role": role,
-                    "content": [{"text": " ".join(text_parts)}]
-                })
-
+                messages.append({"role": role, "content": [{"text": " ".join(text_parts)}]})
         try:
-            # Modern Converse API
             response = await asyncio.to_thread(
-                client.converse,
-                modelId=model_id,
-                messages=messages,
-                system=[{"text": self.system_prompt}]
+                client.converse, modelId=model_id, messages=messages, system=[{"text": self.system_prompt}]
             )
-            
-            output_text = response['output']['message']['content'][0]['text']
-            return output_text
+            return response["output"]["message"]["content"][0]["text"]
         except Exception as e:
             logger.error(f"[{self.agent_id}] Bedrock API Error: {e}")
             return None

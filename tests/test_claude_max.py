@@ -37,9 +37,16 @@ def _fake_cli(monkeypatch, payload):
     return run
 
 
-def test_customer_default_chain_never_uses_subscription():
-    assert "claude_max" not in DEFAULT_TEXT_PROVIDERS
+def test_claude_subscription_is_primary_default_provider():
+    assert DEFAULT_TEXT_PROVIDERS[0] == "claude_max"
     assert INTERNAL_TEXT_PROVIDERS[0] == "claude_max"
+
+
+def test_env_token_used_when_settings_token_is_none(monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "env-oauth-token")
+    ns = SimpleNamespace(CLAUDE_MAX_ENABLED=True, CLAUDE_CODE_OAUTH_TOKEN=None, CLAUDE_MAX_DAILY_LIMIT=5)
+    assert claude_max.is_available(ns) is True
+    assert claude_max._token(ns) == "env-oauth-token"
 
 
 @pytest.mark.parametrize(
