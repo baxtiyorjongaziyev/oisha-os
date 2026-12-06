@@ -112,6 +112,15 @@ def register_salescoach_aiogram_callbacks(dispatcher: Any, *, context: Any) -> N
         handle_salescoach_callback,
     )
 
+    @dispatcher.callback_query(F.data.startswith(("dotok:", "dotno:")))
+    async def _dot_bridge_callback(callback: Any) -> None:
+        from src.services.core.dot_bridge import handle_aiogram_callback
+
+        try:
+            await handle_aiogram_callback(callback)
+        except Exception:
+            logger.error("Dot bridge callback failed", exc_info=True)
+
     @dispatcher.callback_query(F.data.startswith(("scapprove:", "screject:")))
     async def _salescoach_callback(callback: Any) -> None:
         try:
