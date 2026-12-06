@@ -3751,3 +3751,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Oʻzgargan fayllar: `src/services/core/crm/task_notifier/{digest.py,notifier.py,formatter.py}`, `tests/test_amocrm_task_digest.py`, `tests/test_amocrm_task_notifier.py`, `tests/fixtures/snapshots/task_notifications.json`.
 - Tekshiruv: notifier/formatter/digest + bogʻliq testlar 42 passed; toʻliq suite 549 passed, 1 failed (`test_auto_merge_reconcile.py`, bu branch tegmagan); bandit rc=0; check_uzbek_text toza.
 - Qoldi: `filter[id][]` batch soʻrovi jonli amoCRMda sinalmagan (ishlamasa bitta-bitta 4 parallel soʻrovga tushadi); instant rejimdagi yoʻq `is_non_client_lead` importi (eski xato) tuzatilmadi; ikki alohida jarayon bir kunda ikki marta yuborishi mumkin (atomik emas, prodda bitta loop).
+
+## 2026-12-06 — Claude Code: Business avto-javob mijozga bemaʼni gap yozgani (Behzod, ÖZBOĞ)
+
+- Sabab: prod `.env` da `MRJON_BUSINESS_MODE=live`; Claude kaliti `401 Unauthorized`, Gemini `429`, shuning uchun zaxiradagi groq yozgan va `live` uni tekshiruvsiz yuborgan (21:03–21:10 Toshkent, chat 173013106, 7 ta xabar). Amina va Mr.Jon gateway aybsiz.
+- Bajarildi: prodda `MRJON_BUSINESS_MODE=draft` (zaxira nusxa `.env.bak-bizmode-20261206`), `oisha` qayta ishga tushdi, `/readyz` 200. Kodda `MRJON_LIVE_PROVIDERS` (standart `anthropic,gemini`): boshqa model javobi `live` da ham faqat egaga qoralama boʻlib boradi.
+- Oʻzgargan fayllar: `src/services/core/business_reply/handler.py`, `tests/test_business_reply.py`, `.env.example`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch 62 passed; check_uzbek_text toza; bandit toza.
+- Qoldi: prod `ANTHROPIC_API_KEY` yaroqsiz (401) — egasi yangilashi kerak; Gemini kvotasi tez-tez 429. `live` ga qaytarish faqat egasi qarori bilan.

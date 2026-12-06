@@ -33,6 +33,16 @@ def business_mode() -> str:
     return mode if mode in VALID_MODES else "draft"
 
 
+def _live_providers() -> Set[str]:
+    """Javobi mijozga toʻgʻridan-toʻgʻri ketishi mumkin boʻlgan modellar (`MRJON_LIVE_PROVIDERS`).
+
+    Asosiy model yiqilganda zaxiradagi kuchsiz model (masalan groq) mijozga bemaʼni gap
+    yozgan (2026-12-06); endi uning javobi faqat egasiga qoralama boʻlib boradi.
+    """
+    raw = os.getenv("MRJON_LIVE_PROVIDERS", "anthropic,gemini")
+    return {p.strip().lower() for p in raw.split(",") if p.strip()}
+
+
 def _bot_token() -> str:
     from src.settings import settings
 
@@ -160,6 +170,8 @@ async def _forced_draft_reason(text: str, draft: llm.Draft, connection: Dict[str
         return f"shikoyat belgisi: {trigger}"
     if draft.owner_reason:
         return draft.owner_reason
+    if draft.provider not in _live_providers():
+        return f"zaxira model ({draft.provider}) javobi tekshiruvsiz yuborilmaydi"
     if not _can_reply(connection):
         return "botda javob yozish ruxsati yoʻq"
     if is_quiet_hours():
