@@ -143,7 +143,8 @@ async def take(pool: Any, lead_id: int, telegram_id: int) -> str:
     from src.services.core.crm.team_roster import find_staff
 
     staff = find_staff(telegram_id)
-    if staff is None or staff.role != "seller" or not staff.moizvonki_emails:
+    # Rahbar (admin) ham oladi: oqimni oʻzi sinab koʻrishi uchun. Moizvonki akkaunti shart.
+    if staff is None or staff.role not in ("seller", "admin") or not staff.moizvonki_emails:
         return "Lidni faqat sotuvchi olishi mumkin."
     if not await in_office(pool, telegram_id):
         return "Ishxonada emassiz, lidni ololmaysiz. Avval botda «Keldim» belgisini qoʻying (/keldim)."

@@ -3640,6 +3640,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/agents/handoff-log.md`.
 - **Tekshiruv dalili:** Instagram va phone hunter testlari 251 ta oʻtdi; PR `mergeable: true`.
 - **Qolgan ish:** #1268 merge (prod deploy) egasi tasdigʻini kutadi.
+## 2026-12-05 — Claude — Tayyor lid ishga tushirish tekshiruvi va «ofisdan tashqaridasiz» xabari (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** tayyor lid oqimi (`ready_leads.py`, `ready_lead_claim.py`, `/ulanish`, `/keldim`, `in_office`) boshidan oxirigacha koʻrildi, kodda bloker yoʻq. Ofis geofence birinchi `/ulanish` tasdigʻida `bootstrap.run` orqali U-Enter koordinatasi bilan oʻzi yaratiladi. Lokatsiya «keldi» qoʻymasa, bot endi sababini aytadi: ulanmagan, ofis sozlanmagan, hududdan tashqarida yoki GPS aniq emas (`auto_presence.location_status`).
+- **Fayllar:** `src/services/core/attendance/auto_presence.py`, `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_auto.py`, `tests/test_attendance_location_guards.py`.
+- **Tekshiruv dalili:** `pytest tests/test_attendance_auto.py tests/test_attendance_location_guards.py tests/test_ready_leads.py` (38 passed), `bandit -ll` toza, `check_uzbek_text.py` yangi qatorlarda xato yoʻq.
+- **Qolgan ish/bloker:** prodda `MOIZVONKI_EMAIL`/`MOIZVONKI_API_KEY` borligi va sotuvchilar `/ulanish` qilgani tekshirilmagan (serverga kirish yoʻq). Sotuvchi yoʻriqnomasi: loyiha fayllarida `tayyor-lid/sotuvchilar-yoriqnoma.md`.
 
 ## 2026-12-06 — Claude — Instagram 24/7 (`feat/ig-24-7`)
 - **Qaror (egasi, 2026-12-06):** Instagram izohlariga 24/7 javob.
@@ -3680,3 +3685,21 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: `tests/test_business_reply.py` + dispatch testlari 55 passed; bandit toza; uzbek guard toza.
 - Qolgan: egasi live rejim + 3 yillik yozishmadan oʻrganishni soʻradi (alohida ish). Prodda `MRJON_BUSINESS_MODE=live` va Telegram Business "reply" ruxsati egasi tasdigʻi bilan.
 - Qoʻshimcha (shu PR): `business_reply/style_memory.py` — egasining 3 yillik shaxsiy yozishmasidan (userbot, 400 chat × 400 xabar, jamoa/bot/qisqa javoblar tashlanadi) "mijoz -> javob" juftliklari `mrjon_style_examples` jadvaliga yigʻiladi (birinchi `gather` da, xotira <50 boʻlsa, bir marta fonda). Egasi Business chatda oʻzi yozsa yangi juftlik qoʻshiladi. Har javobda soʻz oʻxshashligi boʻyicha 4 ta namuna promptga qoʻshiladi (raqam, havola, @username yashirilgan). Testlar 57 passed.
+
+## 2026-12-06 — Claude — Instagram izohidan raqam olish (`claude/project-thread-akgqj9`)
+- **Bajarilgan ish:** egasi tanlovi (Meta Advanced Access kutilmaydi): `INSTAGRAM_LEAD_DIALOG_ENABLED` oʻchiq boʻlsa, lidga ochiq javob «Raqamingizni shu yerga yozsangiz…» bilan tugaydi. Izohda raqam boʻlsa (va «qoʻngʻiroq qilmang» yoʻq): izoh yashiriladi (`hide_comment`), amoCRM ga yoziladi, `ready_leads` ga tushadi («Kim oladi?»), mijozga private reply bilan rahmat ketadi. Yashirilmasa yoki lid saqlanmasa, jamoaga raqam bilan xabar boradi.
+- **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.
+- **Tekshiruv dalili:** `pytest -k "instagram or ready_lead or reel or comment"` 295 passed (2 ta kolleksiya xatosi muhitdagi yetishmayotgan paketlardan), `bandit -ll` toza, `check_uzbek_text.py` toza.
+- **Qolgan ish/bloker:** prodda izoh yashirish ruxsati (`instagram_manage_comments`) haqiqatan ishlashini birinchi raqamli izohda tekshirish. Meta Advanced Access kelgach `INSTAGRAM_LEAD_DIALOG_ENABLED=1` — shunda izohda raqam soʻrash oʻzi oʻchadi.
+## 2026-12-06 — Claude — Rahbar ham tayyor lidni oladi (`claude/project-thread-dpxrlr`)
+- **Sabab:** egasi tayyor lid oqimini avval oʻzida sinamoqchi. `take()` faqat `role == "seller"` ni oʻtkazardi, rahbar (`admin`) «Lidni faqat sotuvchi olishi mumkin» javobini olardi.
+- **Bajarilgan ish:** `admin` roli ham lid oladi; Moizvonki akkaunti sharti va ishxonada boʻlish sharti oʻzgarmadi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `tests/test_ready_leads.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi (`tests/test_ready_leads.py` 16 passed); bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** merge va deploy; egasi `/ulanish`, `/keldim` (ofisda) qilib, bitta sinov lidini oladi va Moizvonki ulangan raqamdan (`jonbranding@agency.uz`) qoʻngʻiroq qiladi.
+## 2026-12-06 — Claude: tashqi kuzatuv (External Uptime)
+- **Sabab:** Owner arxitektura sharhidan keyin soʻradi. Ichki `oisha-watchdog` servislarni tiklaydi, lekin server butunlay oʻchsa yoki watchdog oʻlsa, hech kim xabar bermaydi.
+- **Bajarilgan ish:** `.github/workflows/external-uptime.yml` (har 10 daqiqa, GitHub-hosted runner): `https://oisha.jonbranding.uz/healthz` + SSH orqali `oisha`, `openclaw-gateway`, `hermes-gateway` holati (faqat oʻqish). `scripts/uptime_probe.py` holatni `actions/cache` da saqlaydi; 2 marta ketma-ket yiqilsa "toʻxtadi", qaytsa "tiklandi" xabarini `BOT_TOKEN` orqali Ownerga (150074828) yuboradi.
+- **Oʻzgargan fayllar:** `.github/workflows/external-uptime.yml`, `scripts/uptime_probe.py`, `tests/test_uptime_probe.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `pytest tests/test_uptime_probe.py` 7/7; `check_uzbek_text.py --staged` toza; bandit 0; ruff (CI qoidalari) toza; YAML parse OK.
+- **Qolgan ish:** merge'dan keyin Actions'da `External Uptime` ni bir marta qoʻlda ishga tushirib, SSH qadami `HETZNER_*` secretlari bilan ulanishini tasdiqlash. Agar `deploy` foydalanuvchisi `systemctl is-active` ni oʻqiy olmasa, servislar "toʻxtadi" deb chiqadi.
