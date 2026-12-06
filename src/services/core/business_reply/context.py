@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Deque, Dict, List, Optional, Tuple
@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 HISTORY_LIMIT = 40
 GROUP_LIMIT = 3
 SOURCE_TIMEOUT = 12.0
-_MEMORY: Dict[int, Deque[Tuple[float, str, str]]] = {}
+MAX_CHATS = 500
+_MEMORY: "OrderedDict[int, Deque[Tuple[float, str, str]]]" = OrderedDict()
 
 
 @dataclass
@@ -34,6 +35,7 @@ class ClientContext:
     calls: List[str] = field(default_factory=list)
     owner_replied_last: bool = False
     newer_incoming: bool = False
+    history_verified: bool = False  # tarix trigger xabarni (yoki yangisini) koʻrsatdi
     sources: List[str] = field(default_factory=list)
 
     def to_prompt(self) -> str:
@@ -55,8 +57,18 @@ def record_message(chat_id: int, who: str, text: str, ts: Optional[float] = None
     """Business oqimidagi xabarni xotiraga yozish (userbot tarixini oʻqiy olmasa zaxira)."""
     if not text:
         return
-    buf = _MEMORY.setdefault(int(chat_id), deque(maxlen=HISTORY_LIMIT))
-    buf.append((ts or datetime.now(timezone.utc).timestamp(), who, text[:1000]))
+    key = int(chat_id)
+    buf = _MEMORY.pop(key, None) or deque(maxlen=HISTORY_LIMIT)
+    buf.append((float(ts or datetime.now(timezone.utc).timestamp()), who, text[:1000]))
+    _MEMORY[key] = buf
+    while len(_MEMORY) > MAX_CHATS:
+        _MEMORY.popitem(last=False)
+
+
+def _memory_rows(chat_id: int) -> List[Tuple[float, str, str]]:
+    # Telegram sanasi butun soniya, oʻzimiz yozgani kasr: bir soniya ichida kelgan
+    # xabarlar kelish tartibida qolsin (barqaror saralash, butun soniya boʻyicha).
+    return sorted(_MEMORY.get(int(chat_id)) or [], key=lambda row: int(row[0]))
 
 
 def _fmt_time(value: Any) -> str:
@@ -92,7 +104,7 @@ async def _owner_client(owner_id: int) -> Optional[Any]:
         client = getattr(app_ctx, "client", None)
         if client is None or not owner_id:
             return None
-        me = await client.get_me()
+        me = await asyncio.wait_for(client.get_me(), 8)
         return client if int(getattr(me, "id", 0) or 0) == int(owner_id) else None
     except Exception:
         logger.debug("[BIZ-CTX] userbot topilmadi", exc_info=True)
@@ -111,10 +123,13 @@ async def _load_history(client: Any, ctx: ClientContext, message_id: int) -> Non
             rows.append(f"[{_fmt_time(getattr(msg, 'date', None))}] {who}: {text[:600]}")
     ctx.history = rows
     latest = list(msgs or [])[:1]
-    if latest:
+    if latest and message_id > 0:
         top = latest[0]
-        ctx.owner_replied_last = bool(getattr(top, "out", False))
-        ctx.newer_incoming = (not getattr(top, "out", False)) and int(getattr(top, "id", 0)) > message_id > 0
+        top_id = int(getattr(top, "id", 0) or 0)
+        ctx.history_verified = top_id >= message_id  # orqada qolgan tarix tasdiq emas
+        newer = top_id > message_id
+        ctx.owner_replied_last = newer and bool(getattr(top, "out", False))
+        ctx.newer_incoming = newer and not getattr(top, "out", False)
 
 
 async def _load_profile(client: Any, ctx: ClientContext) -> None:
@@ -149,13 +164,28 @@ def _crm_amo() -> Optional[Any]:
     return _get_amocrm_instance()
 
 
+_HANDLE_RE = re.compile(r"(?:(?:https?://)?(?:www\.)?t(?:elegram)?\.me/)?@?([A-Za-z0-9_]{5,32})/?")
+
+
+def _mentions_username(contact: Dict[str, Any], username: str) -> bool:
+    """Kontaktning maydon qiymatlaridan biri aynan shu Telegram username boʻlsa (izoh/ism emas)."""
+    target = username.lower().lstrip("@")
+    for cf in contact.get("custom_fields_values") or []:
+        for item in cf.get("values") or []:
+            match = _HANDLE_RE.fullmatch(str(item.get("value") or "").strip())
+            if match and match.group(1).lower() == target:
+                return True
+    return False
+
+
 async def _find_contacts(amo: Any, ctx: ClientContext) -> List[Dict[str, Any]]:
     if ctx.phone:
-        found = await amo.find_contacts_by_phone_async(ctx.phone)
+        found = await amo.find_contacts_by_phone_async(ctx.phone)  # oxirgi 9 raqam bilan tekshiradi
         if found:
             return found
-    if ctx.username:
-        return await amo.find_contacts_by_query_async(ctx.username)
+    if len(ctx.username) >= 5:
+        found = await amo.find_contacts_by_query_async(ctx.username)
+        return [c for c in found or [] if _mentions_username(c, ctx.username)]
     return []
 
 
@@ -208,11 +238,27 @@ async def _load_calls(ctx: ClientContext, lead_ids: List[int]) -> None:
         (int(first), int(second), tail, f"%{tail}"),
     ))
     rows = []
-    for when, summary, outcome, next_steps, transcript in await _maybe_await(cursor.fetchall()) or []:
+    fields = ("analyzed_at", "summary", "outcome", "next_steps", "transcript")
+    for row in await _maybe_await(cursor.fetchall()) or []:
+        values = [row[f] for f in fields] if isinstance(row, dict) else list(row)
+        when, summary, outcome, next_steps, transcript = values
         rows.append(f"[{str(when or '')[:16]}] xulosa: {str(summary or '')[:500]}; natija: {outcome or '-'}; keyingi qadam: {next_steps or '-'}")
         if transcript:
             rows.append(f"transkript parchasi: {str(transcript)[:1200]}")
     ctx.calls = rows
+
+
+async def still_latest(chat_id: int, *, owner_id: int, message_id: int, expected_text: str = "") -> bool:
+    """Yuborishdan oldin: egasi javob bermagan va mijoz yangi xabar yozmaganmi."""
+    client = await _owner_client(owner_id)
+    if client is None:
+        rows = _memory_rows(chat_id)
+        return bool(rows) and rows[-1][1] == "Mijoz" and rows[-1][2] == (expected_text or rows[-1][2])
+    ctx = ClientContext(chat_id=int(chat_id))
+    await _guard(_load_history(client, ctx, message_id), "qayta tekshiruv", ctx)
+    if "qayta tekshiruv" not in ctx.sources:
+        return False  # tekshirib boʻlmasa yubormaymiz
+    return ctx.history_verified and not (ctx.owner_replied_last or ctx.newer_incoming)
 
 
 async def gather(chat_id: int, *, owner_id: int, name: str = "", username: str = "", message_id: int = 0) -> ClientContext:
@@ -226,7 +272,9 @@ async def gather(chat_id: int, *, owner_id: int, name: str = "", username: str =
             _guard(_load_groups(client, ctx), "guruhlar", ctx),
         )
     if not ctx.history and _MEMORY.get(ctx.chat_id):
-        ctx.history = [f"[{_fmt_time(ts)}] {who}: {text}" for ts, who, text in _MEMORY[ctx.chat_id]]
+        rows = _memory_rows(ctx.chat_id)
+        ctx.history = [f"[{_fmt_time(ts)}] {who}: {text}" for ts, who, text in rows]
+        ctx.owner_replied_last = rows[-1][1] == "Men"
         ctx.sources.append("xotira")
     lead_ids = await _guard(_load_crm(ctx), "amocrm", ctx) or []
     await _guard(_load_calls(ctx, lead_ids), "qoʻngʻiroqlar", ctx)
