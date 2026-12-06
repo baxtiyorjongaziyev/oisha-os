@@ -34,10 +34,10 @@ _MAX_TURNS = 5
 _MAX_POLLS = 10
 _next_poll: dict[str, float] = {}
 
-THANKS = "Rahmat, raqamingizni oldim. Jamoamiz siz bilan bogʻlanadi."
+THANKS = "Rahmat! Tez orada qoʻngʻiroq qilamiz."
 PHONE_HINT = "Mijoz raqam bersa, uni shu xabarga javob qilib yozing."
-TO_TEAM = "Savolingizni jamoaga yetkazdim. Shu yerda javob berishadi."
-NO_PRESSURE = "Mayli, tushunarli. Savol boʻlsa, shu yerga yozavering."
+TO_TEAM = "Bunga hamkasbim shu yerda javob beradi."
+NO_PRESSURE = "Mayli. Savol boʻlsa, yozavering."
 
 _OPERATOR = re.compile(r"\b(?:operator|menejer|menedjer|manager|odam bilan|jonli odam|mutaxassis bilan)", re.IGNORECASE)
 _REFUSAL = re.compile(r"\b(?:kerak emas|kerakmas|yozmang|bezovta qilmang|qiziqmayman|ne nado|otstan)", re.IGNORECASE)
