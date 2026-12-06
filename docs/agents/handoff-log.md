@@ -3684,3 +3684,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/{comment_ai,lead_dialog,reel_campaigns,api_helpers}.py`, `tests/test_instagram_comment_ai.py`, `tests/test_instagram_reel_campaigns.py`.
 - **Tekshiruv dalili:** `pytest -k "instagram or ready_lead or reel or comment"` 295 passed (2 ta kolleksiya xatosi muhitdagi yetishmayotgan paketlardan), `bandit -ll` toza, `check_uzbek_text.py` toza.
 - **Qolgan ish/bloker:** prodda izoh yashirish ruxsati (`instagram_manage_comments`) haqiqatan ishlashini birinchi raqamli izohda tekshirish. Meta Advanced Access kelgach `INSTAGRAM_LEAD_DIALOG_ENABLED=1` — shunda izohda raqam soʻrash oʻzi oʻchadi.
+## 2026-12-06 — Claude — Rahbar ham tayyor lidni oladi (`claude/project-thread-dpxrlr`)
+- **Sabab:** egasi tayyor lid oqimini avval oʻzida sinamoqchi. `take()` faqat `role == "seller"` ni oʻtkazardi, rahbar (`admin`) «Lidni faqat sotuvchi olishi mumkin» javobini olardi.
+- **Bajarilgan ish:** `admin` roli ham lid oladi; Moizvonki akkaunti sharti va ishxonada boʻlish sharti oʻzgarmadi.
+- **Fayllar:** `src/services/core/leads/ready_leads.py`, `tests/test_ready_leads.py`.
+- **Tekshiruv:** yangi test eski kodda yiqiladi, yangisida oʻtadi (`tests/test_ready_leads.py` 16 passed); bandit va oʻzbekcha matn guardi toza.
+- **Qolgan ish:** merge va deploy; egasi `/ulanish`, `/keldim` (ofisda) qilib, bitta sinov lidini oladi va Moizvonki ulangan raqamdan (`jonbranding@agency.uz`) qoʻngʻiroq qiladi.
