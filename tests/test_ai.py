@@ -80,6 +80,7 @@ def test_groq_live():
         model=_get_groq_model(),
         messages=[{"role": "user", "content": "Say hello in 3 words."}],
         max_tokens=50,
+        **({"reasoning_effort": "low"} if "gpt-oss" in _get_groq_model() else {}),
     )
     text = response.choices[0].message.content
     assert text

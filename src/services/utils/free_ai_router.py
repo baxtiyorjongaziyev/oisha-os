@@ -14,6 +14,7 @@ import httpx
 
 from src.services.utils import claude_max
 from src.settings import settings
+from src.services.utils.groq_body import groq_body, resolve_model
 
 logger = logging.getLogger(__name__)
 
@@ -57,14 +58,6 @@ def _clean_llm_text(raw: Any) -> str:
         text = text[:cut_pos].strip()
 
     return text
-
-
-def _groq_body(model: str, messages: list, max_tokens: int, temperature: float) -> dict:
-    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
-    if "gpt-oss" in model:
-        # Reasoning modeli: fikrlash tokenlari max_tokens ni yeb qoʻymasin, javob boʻsh qolmasin.
-        body["reasoning_effort"] = "low"
-    return body
 
 
 def _text(value: Any) -> str:
@@ -271,14 +264,14 @@ class FreeAIProviderRouter:
     async def _groq_text(
         self, prompt: str, system: Optional[str], max_tokens: int, temperature: float
     ) -> ProviderResult:
-        model = self.settings.GROQ_TEXT_MODEL
+        model = resolve_model(self.settings.GROQ_TEXT_MODEL)
         messages = ([{"role": "system", "content": system}] if system else [])
         messages.append({"role": "user", "content": prompt})
         response = await self._request(
             "POST",
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {_text(self.settings.GROQ_API_KEY)}"},
-            json=_groq_body(model, messages, max_tokens, temperature),
+            json=groq_body(model, messages, max_tokens, temperature),
         )
         return _parse_openai_result("groq", model, response.json())
 
