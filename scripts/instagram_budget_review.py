@@ -196,8 +196,9 @@ def send_quarterly_report(
 ) -> bool:
     """Telegram va Discord orqali choraklik hisobot kartochkasini yuboradi."""
     token = os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
-    chat_id = os.getenv("TARGET_LEADS_GROUP_ID") or "-1003854308552"
-    topic_id = os.getenv("TARGET_LEADS_TOPIC_ID") or "1020"
+    # Marketing byudjeti sotuvga oid emas: sotuv guruhiga emas, "Biznes asisstant" guruhiga boradi.
+    chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID") or os.getenv("BUSINESS_ASSISTANT_GROUP_ID") or "-1003792973489"
+    topic_id = os.getenv("TELEGRAM_ALERT_TOPIC_ID") or ""
 
     lines = [
         f"📊 <b>[OISHA: INSTAGRAM LEADGEN CHORAKLIK TAHLIL (Q{quarter} {year})]</b>",
