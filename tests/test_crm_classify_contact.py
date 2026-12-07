@@ -64,7 +64,7 @@ async def test_rules_fallback_on_error(monkeypatch, history, category, task):
     assert result == (
         category,
         "Xatolik tufayli qoida bo'yicha saralandi (Fallback): boom",
-        f"Mijoz va uning yozishmalari tahlili xatolik tufayli yakunlanmadi. Aloqa toifasi: {category}.",
+        "",  # xatolik izohi CRM ga yozilmaydi
         task,
         "",
     )
