@@ -56,6 +56,10 @@ TARGET_STATUS_ID = SALES_QUALIFICATION_STATUS_ID  # «Mazmunli suhbat»
 START_TS = 1796583600  # 2026-12-07 00:00 Asia/Tashkent
 LOOKBACK_SECONDS = 3 * 86400
 TASK_DUE_SECONDS = 86400
+PAGE_SIZE = 250
+MAX_PAGES = 20
+# Tugallanmagan band qilish shu vaqtdan keyin qayta olinadi.
+RESERVATION_TTL_SECONDS = 600
 # Eski bitimdan koʻchiriladigan maydonlar (nomi boʻyicha, kichik harfda qidiriladi).
 COPY_FIELD_HINTS = ("faoliyat", "manba", "sotuvchi", "telegram", "brend")
 BRAND_FIELD_HINT = "brend"
@@ -143,15 +147,32 @@ class UpsellService:
 
     async def won_leads(self) -> List[Dict[str, Any]]:
         since = max(START_TS, int(self.clock()) - LOOKBACK_SECONDS)
-        return await self.amocrm.get_leads(
-            status_id=STATUS_WON,
-            limit=250,
-            with_contacts=True,
-            **{
-                "filter[statuses][0][pipeline_id]": SALES_PIPELINE_ID,
-                "filter[closed_at][from]": since,
-            },
+        out: List[Dict[str, Any]] = []
+        for page in range(1, MAX_PAGES + 1):
+            batch = await self.amocrm.get_leads(
+                status_id=STATUS_WON,
+                limit=PAGE_SIZE,
+                page=page,
+                with_contacts=True,
+                **{
+                    "filter[statuses][0][pipeline_id]": SALES_PIPELINE_ID,
+                    "filter[closed_at][from]": since,
+                },
+            )
+            out.extend(batch or [])
+            if len(batch or []) < PAGE_SIZE:
+                break
+        return out
+
+    async def find_existing(self, name: str) -> Optional[int]:
+        """Oldingi urinishda ochilgan, lekin javobi yoʻqolgan bitimni topadi."""
+        rows = await self.amocrm.get_leads(
+            limit=50, query=name, **{"filter[pipeline_id]": SALES_PIPELINE_ID}
         )
+        for row in rows or []:
+            if str(row.get("name") or "").strip() == name and row.get("id"):
+                return int(row["id"])
+        return None
 
     async def run_once(self) -> Dict[str, int]:
         await self.init()
@@ -175,6 +196,17 @@ class UpsellService:
         if not await self._reserve(source_id, service):
             return "skipped"
         name = f"{brand_name(lead)} — {SERVICE_NAMES[service]} (davomi)"
+        if await self._attempted(source_id):
+            # Oldingi urinish natijasi nomaʼlum: avval amoCRMʼdan qidiramiz.
+            existing = await self.find_existing(name)
+            if existing:
+                await self._done(source_id, existing)
+                logger.info("[UPSELL] %s -> %s (mavjud bitim topildi)", source_id, existing)
+                return "skipped"
+        await self._sql(
+            "UPDATE upsell_links SET state='attempted', changed_at=? WHERE source_lead_id=?",
+            [int(self.clock()), source_id],
+        )
         new_id = await asyncio.to_thread(
             self.amocrm.create_lead_for_contact,
             contact_id=contact_id,
@@ -184,15 +216,12 @@ class UpsellService:
             custom_fields=copied_fields(lead, service),
         )
         if not new_id:
-            # Band qilish bekor: keyingi aylanishda qayta urinadi.
-            await self._sql("DELETE FROM upsell_links WHERE source_lead_id=?", [source_id])
+            # Natija nomaʼlum boʻlishi mumkin: band qilish qoladi, keyingi
+            # aylanishda avval mavjud bitim qidiriladi, keyin qayta urinadi.
             logger.warning("[UPSELL] bitim ochilmadi: source=%s", source_id)
             return "failed"
         new_id = int(new_id)
-        await self._sql(
-            "UPDATE upsell_links SET new_lead_id=?, state='done', changed_at=? WHERE source_lead_id=?",
-            [new_id, int(self.clock()), source_id],
-        )
+        await self._done(source_id, new_id)
         await self._finish(lead, source_id, new_id, service)
         logger.info("[UPSELL] %s -> %s (%s)", source_id, new_id, SERVICE_NAMES[service])
         return "created"
@@ -224,13 +253,25 @@ class UpsellService:
         except Exception as exc:
             logger.warning("[UPSELL] yakuniy qadam xatosi lead=%s: %s", new_id, type(exc).__name__)
 
+    async def _done(self, source_id: int, new_id: int) -> None:
+        await self._sql(
+            "UPDATE upsell_links SET new_lead_id=?, state='done', changed_at=? WHERE source_lead_id=?",
+            [new_id, int(self.clock()), source_id],
+        )
+
+    async def _attempted(self, source_id: int) -> bool:
+        rows = await self._sql("SELECT state FROM upsell_links WHERE source_lead_id=?", [source_id])
+        return bool(rows) and rows[0]["state"] == "attempted"
+
     async def _reserve(self, source_id: int, service: int) -> bool:
+        """Yangi yoki tugallanmagan (TTL oʻtgan) yozuvni atomik egallaydi."""
         now = int(self.clock())
         rows = await self._sql(
             """INSERT INTO upsell_links(source_lead_id, new_lead_id, service, state, created_at, changed_at)
             VALUES (?, NULL, ?, 'reserved', ?, ?)
-            ON CONFLICT(source_lead_id) DO NOTHING
+            ON CONFLICT(source_lead_id) DO UPDATE SET changed_at=excluded.changed_at
+            WHERE upsell_links.state<>'done' AND upsell_links.changed_at<?
             RETURNING source_lead_id""",
-            [source_id, SERVICE_NAMES[service], now, now],
+            [source_id, SERVICE_NAMES[service], now, now, now - RESERVATION_TTL_SECONDS],
         )
         return bool(rows)
