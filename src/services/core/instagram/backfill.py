@@ -162,6 +162,12 @@ async def backfill_unanswered_comments(
         "dry_run": dry_run,
     }
 
+    if not dry_run:
+        try:
+            await follow_gate.retry_pending_leads()
+        except Exception as exc:  # noqa: BLE001 - izohlar skani toʻxtamasin
+            logger.error("[META] follow-gate lead retry failed", error=type(exc).__name__)
+
     media_res = await asyncio.to_thread(client.list_media, limit=media_limit)
     if not media_res.get("ok"):
         return {"ok": False, "error": media_res.get("error", "media_fetch_failed")}
@@ -236,6 +242,7 @@ async def backfill_unanswered_comments(
             outcome = await follow_gate.try_comment(
                 media.get("permalink"), comment_id=comment_id, comment_text=text,
                 commenter_id=commenter_id, commenter_name=commenter_name, access_token=token,
+                timestamp=comment.get("timestamp"),
             )
             if outcome is None and comment_ai_enabled():
                 outcome = await answer_comment(
