@@ -146,10 +146,20 @@ async def _handle_admin_menu_callbacks(self, event: Any, data: str) -> None:
         await self._show_settings_menu(event, edit=True)
 
 
+# Bu prefikslarning oʻz handlerlari bor (bootstrap/orchestration/events.py);
+# admin tekshiruvi ularga aralashsa, menejer "Kirish rad etildi" koʻradi.
+DEDICATED_CALLBACK_PREFIXES = (
+    "dotok:", "dotno:", "scapprove:", "screject:",
+    "happrove:", "hedit:", "hskip:", "hcat:", "howner:", "hback:",
+)
+
+
 def register_callback_handlers(self):
     @self.bot_client.on(events.CallbackQuery())
     async def callback_handler(event):
         data = event.data.decode("utf-8")
+        if data.startswith(DEDICATED_CALLBACK_PREFIXES):
+            return
         try:
             if data.startswith("improve:"):
                 await _handle_improvement_callback(self, event, data)
