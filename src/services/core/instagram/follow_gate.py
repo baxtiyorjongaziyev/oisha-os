@@ -6,6 +6,7 @@ Meta qoidalari (developers.facebook.com, 2026-12-07 tekshirildi):
 - Keyingi xabarlar foydalanuvchi yozgandan keyin 24 soat ichida; tugma = generic template.
 Shu sababli: birinchi DM "obuna boʻling va «tayyor» deb yozing" deydi, javobdan keyin
 tekshiramiz, obuna boʻlmasa [Obuna boʻldim] postback tugmasi yuboriladi.
+Holat faqat xabar haqiqatan ketgandan keyin oldinga siljiydi: xato boʻlsa mijoz qayta yozadi.
 """
 from __future__ import annotations
 
@@ -23,8 +24,10 @@ logger = structlog.get_logger("InstagramFollowGate")
 
 PREFIX = "FG1"
 CHECK_FAILED = "Hozir tekshira olmadim. Birozdan keyin tugmani qayta bosing."
-_SHORTCODE = re.compile(r"instagram\.com/(?:[\w.]+/)?(?:reel|reels|p)/([\w-]+)")
-_PHONE = re.compile(r"\+?\d[\d\s()-]{7,}\d")
+NO_CONTACT_REPLY = "Mayli, tushunarli. Savol boʻlsa, shu yerga yozavering."
+_LINK = re.compile(r"instagram\.com/(?:[\w.]+/)?(reel|reels|p)/([\w-]+)")
+_LEAD_STATES = ("lead_name", "lead_niche", "lead_phone")
+_OPEN_STATES = ("await_reply", "await_follow")
 
 
 def _norm(text: str) -> str:
@@ -33,8 +36,13 @@ def _norm(text: str) -> str:
 
 
 def shortcode_of(permalink: Optional[str]) -> str:
-    match = _SHORTCODE.search(permalink or "")
-    return match.group(1) if match else ""
+    match = _LINK.search(permalink or "")
+    return match.group(2) if match else ""
+
+
+def _is_reel(permalink: Optional[str]) -> bool:
+    match = _LINK.search(permalink or "")
+    return bool(match) and match.group(1) in {"reel", "reels"}
 
 
 def keyword_matches(flow: Dict[str, Any], comment_text: str) -> bool:
@@ -44,11 +52,11 @@ def keyword_matches(flow: Dict[str, Any], comment_text: str) -> bool:
 
 
 def match_flow(permalink: Optional[str], comment_text: str) -> Optional[Dict[str, Any]]:
-    """Aniq reelga bogʻlangan oqim umumiy oqimdan ustun."""
+    """Aniq reelga bogʻlangan oqim umumiy oqimdan ustun; umumiy oqim faqat reellarda."""
     code = shortcode_of(permalink)
     flows = [f for f in store.list_flows(active_only=True) if keyword_matches(f, comment_text)]
     exact = [f for f in flows if f.get("reel_shortcode") and f["reel_shortcode"] == code]
-    general = [f for f in flows if not f.get("reel_shortcode")]
+    general = [f for f in flows if not f.get("reel_shortcode")] if _is_reel(permalink) else []
     return (exact or general or [None])[0]
 
 
@@ -85,6 +93,13 @@ def _button_card(title: str, button: str, payload: str) -> Dict[str, Any]:
     }}}
 
 
+def _as_text(message: Dict[str, Any]) -> str:
+    if "text" in message:
+        return message["text"]
+    element = message["attachment"]["payload"]["elements"][0]
+    return f"{element['title']} [{element['buttons'][0]['title']}]"
+
+
 def is_following(user_id: str, token: str) -> Optional[bool]:
     """None: Meta javob bermadi yoki rozilik yoʻq."""
     try:
@@ -102,7 +117,15 @@ def is_following(user_id: str, token: str) -> Optional[bool]:
 
 
 async def _send(user_id: str, message: Dict[str, Any], token: str, tag: str) -> bool:
-    return await asyncio.to_thread(_post, {"id": user_id}, message, token, tag)
+    sent = await asyncio.to_thread(_post, {"id": user_id}, message, token, tag)
+    if sent:  # Chat Manager suhbat tarixida oqim javoblari ham koʻrinsin
+        try:
+            from src.services.core.chat_manager import store as chat_store
+            await asyncio.to_thread(chat_store.record_message, "instagram", user_id, _as_text(message),
+                                    direction="out", author="ai")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[IG-FG] chat-manager record failed", error=type(exc).__name__)
+    return sent
 
 
 async def _notify(title: str, session: Dict[str, Any], text: str, outcome: str) -> None:
@@ -112,49 +135,65 @@ async def _notify(title: str, session: Dict[str, Any], text: str, outcome: str) 
         notify_crm, title, data.get("name") or "Foydalanuvchi", session["user_id"], text, outcome)
 
 
+async def _set(session: Dict[str, Any], flow: Dict[str, Any], state: str, data: Dict[str, Any]) -> None:
+    await asyncio.to_thread(store.set_session, session["user_id"], flow["id"], state, data)
+
+
 async def try_comment(
     permalink: Optional[str], *, comment_id: str, comment_text: str, commenter_id: str,
-    commenter_name: str, access_token: str,
+    commenter_name: str, access_token: str, timestamp: Any = None,
 ) -> Optional[str]:
-    """None: hech qaysi oqimga tegishli emas. "sent" / "failed" / "held" (oldin ishlangan)."""
+    """None: hech qaysi oqimga tegishli emas. "sent" / "failed" / "held" (ishlangan yoki eskirgan)."""
+    if not commenter_id:
+        return None
     flow = await asyncio.to_thread(match_flow, permalink, comment_text)
     if flow is None:
         return None
-    if not await asyncio.to_thread(store.claim_comment, comment_id, flow["id"]):
+    if timestamp is not None:
+        from src.services.core.instagram.comment_ai import is_recent
+        if not is_recent(timestamp):  # Meta 7 kundan eski izohga DM bermaydi
+            return "held"
+    attempt = await asyncio.to_thread(store.claim_comment, comment_id, flow["id"])
+    if not attempt:
         return "held"
-    from src.services.core.instagram_agent import reply_to_comment
     sent = await asyncio.to_thread(_post, {"comment_id": comment_id}, {"text": flow["dm_text"]},
                                    access_token, "private reply")
+    await asyncio.to_thread(store.finish_comment, comment_id, sent)
     data = {"name": commenter_name, "video": flow.get("video_code") or shortcode_of(permalink),
             "comment": comment_text[:300]}
     session = {"user_id": commenter_id, "data": data}
     if sent:
         await asyncio.to_thread(store.set_session, commenter_id, flow["id"], "await_reply", data, restart=True)
         if flow.get("public_ack"):
+            from src.services.core.instagram_agent import reply_to_comment
             await asyncio.to_thread(reply_to_comment, comment_id, flow["public_ack"], access_token)
-    outcome = flow["dm_text"] if sent else "DM YUBORILMADI. Izohga qoʻlda javob bering."
-    await _notify(f"Instagram oqim {flow['name']}", session, comment_text, outcome)
+        await _notify(f"Instagram oqim {flow['name']}", session, comment_text, flow["dm_text"])
+    elif attempt >= store.MAX_ATTEMPTS:
+        await _notify(f"Instagram oqim {flow['name']}", session, comment_text,
+                      "DM YUBORILMADI. Izohga qoʻlda javob bering.")
     return "sent" if sent else "failed"
 
 
 async def _check_and_deliver(session: Dict[str, Any], flow: Dict[str, Any], token: str) -> None:
-    user_id = session["user_id"]
+    user_id, data = session["user_id"], session["data"]
     follows = await asyncio.to_thread(is_following, user_id, token)
     if follows is None:
         await _send(user_id, _button_card(CHECK_FAILED, "Obuna boʻldim", _payload("CHECK", flow["id"])),
                     token, "check failed")
         return
     if not follows:
-        await asyncio.to_thread(store.set_session, user_id, flow["id"], "await_follow", session["data"])
-        await _send(user_id, _button_card(flow["not_following_text"], "Obuna boʻldim",
-                                          _payload("CHECK", flow["id"])), token, "not following")
+        if await _send(user_id, _button_card(flow["not_following_text"], "Obuna boʻldim",
+                                             _payload("CHECK", flow["id"])), token, "not following"):
+            await _set(session, flow, "await_follow", data)
         return
-    await asyncio.to_thread(store.set_session, user_id, flow["id"], "done", session["data"])
     text = f"{flow['material_text']}\n{flow['material_url']}".strip()
-    if await _send(user_id, {"text": text}, token, "material") and flow.get("lead_enabled"):
+    if not await _send(user_id, {"text": text}, token, "material"):
+        return  # holat oʻzgarmaydi: keyingi xabar yoki tugma qayta uradi
+    await _set(session, flow, "done", data)
+    await _notify(f"Instagram oqim {flow['name']}", session, "Obuna tasdiqlandi", "Havola yuborildi")
+    if flow.get("lead_enabled"):
         await _send(user_id, _button_card(flow["lead_offer_text"], "Ha, tekshiraylik",
                                           _payload("LEAD", flow["id"])), token, "lead offer")
-    await _notify(f"Instagram oqim {flow['name']}", session, "Obuna tasdiqlandi", "Havola yuborildi")
 
 
 def _niches(flow: Dict[str, Any]) -> list[str]:
@@ -165,26 +204,35 @@ async def _lead_step(session: Dict[str, Any], flow: Dict[str, Any], text: str, t
     user_id, data, state = session["user_id"], dict(session["data"]), session["state"]
     if state == "lead_name":
         data["brand"] = text.strip()[:80]
-        niches = _niches(flow)
         message: Dict[str, Any] = {"text": flow["lead_niche_ask"]}
-        if niches:
+        if _niches(flow):
             message["quick_replies"] = [{"content_type": "text", "title": n,
-                                         "payload": _payload("NICHE", flow["id"])} for n in niches]
-        await asyncio.to_thread(store.set_session, user_id, flow["id"], "lead_niche", data)
-        await _send(user_id, message, token, "niche ask")
+                                         "payload": _payload("NICHE", flow["id"])} for n in _niches(flow)]
+        if await _send(user_id, message, token, "niche ask"):
+            await _set(session, flow, "lead_niche", data)
     elif state == "lead_niche":
         data["niche"] = text.strip()[:80]
-        await asyncio.to_thread(store.set_session, user_id, flow["id"], "lead_phone", data)
-        await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask")
+        if await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask"):
+            await _set(session, flow, "lead_phone", data)
     elif state == "lead_phone":
-        match = _PHONE.search(text)
-        if not match:
-            await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask again")
-            return
-        data["phone"] = re.sub(r"[^\d+]", "", match.group(0))
-        await asyncio.to_thread(store.set_session, user_id, flow["id"], "lead_done", data)
-        await _save_lead({**session, "data": data}, flow)
-        await _send(user_id, {"text": flow["lead_thanks"]}, token, "lead thanks")
+        await _phone_step(session, flow, data, text, token)
+
+
+async def _phone_step(session: Dict[str, Any], flow: Dict[str, Any], data: Dict[str, Any],
+                      text: str, token: str) -> None:
+    from src.services.core.instagram.lead_dialog import contact_phone, extract_phone
+    user_id, phone = session["user_id"], contact_phone(text)
+    if not phone and extract_phone(text):  # raqam bor, lekin «qoʻngʻiroq qilmang» degan
+        if await _send(user_id, {"text": NO_CONTACT_REPLY}, token, "no contact"):
+            await _set(session, flow, "lead_refused", data)
+        return
+    if not phone:
+        await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask again")
+        return
+    data["phone"] = phone
+    await _set(session, flow, "lead_sync", data)  # jarayon toʻxtasa, retry_pending_leads yuboradi
+    await _save_lead({**session, "data": data}, flow)
+    await _send(user_id, {"text": flow["lead_thanks"]}, token, "lead thanks")
 
 
 async def _save_lead(session: Dict[str, Any], flow: Dict[str, Any]) -> None:
@@ -199,19 +247,30 @@ async def _save_lead(session: Dict[str, Any], flow: Dict[str, Any]) -> None:
             details, source=f"Instagram {video}", ig_user_id=session["user_id"])
     except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, jamoa qoʻlda kiritadi
         logger.error("[IG-FG] amoCRM sync failed", error=type(exc).__name__)
+    await asyncio.to_thread(store.set_session, session["user_id"], flow["id"], "lead_done", data)
     crm = f"AmoCRM lead: {lead_id}" if lead_id else "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"
     await _notify(f"Instagram lid {video}", session, details, f"TELEFON: {data['phone']}. {crm}")
+
+
+async def retry_pending_leads() -> int:
+    """Telefon olingan, lekin jarayon CRMʼga yetmasdan toʻxtagan lidlar (backfill har aylanishda)."""
+    pending = await asyncio.to_thread(store.sessions_in_state, "lead_sync")
+    for session in pending:
+        flow = await asyncio.to_thread(store.get_flow, session["flow_id"])
+        if flow:
+            await _save_lead(session, flow)
+    return len(pending)
 
 
 async def handle_message(user_id: str, text: str, token: str) -> bool:
     """True: xabar oqimga tegishli, oddiy AI javobi yozilmaydi."""
     session = await asyncio.to_thread(store.get_session, user_id)
-    if not session or session["state"] in {"done", "lead_done"}:
+    if not session or session["state"] not in (*_OPEN_STATES, *_LEAD_STATES):
         return False
     flow = await asyncio.to_thread(store.get_flow, session["flow_id"])
     if not flow:
         return False
-    if session["state"] in {"await_reply", "await_follow"}:
+    if session["state"] in _OPEN_STATES:
         await _check_and_deliver(session, flow, token)
     else:
         await _lead_step(session, flow, text, token)
@@ -219,18 +278,17 @@ async def handle_message(user_id: str, text: str, token: str) -> bool:
 
 
 async def handle_postback(user_id: str, payload: str, token: str) -> bool:
-    """[Obuna boʻldim] va [Ha, tekshiraylik] tugmalari. True: bizning tugma."""
+    """[Obuna boʻldim] va [Ha, tekshiraylik]. True: bizning tugma (eskisi ham jim yutiladi)."""
     parts = (payload or "").split(":")
     if len(parts) != 3 or parts[0] != PREFIX or not parts[2].isdigit():
         return False
     flow = await asyncio.to_thread(store.get_flow, int(parts[2]))
-    if not flow:
-        return True
-    session = await asyncio.to_thread(store.get_session, user_id) or {
-        "user_id": user_id, "flow_id": flow["id"], "state": "await_follow", "data": {}}
-    if parts[1] == "CHECK":
+    session = await asyncio.to_thread(store.get_session, user_id)
+    if not flow or not session or session["flow_id"] != flow["id"]:
+        return True  # eski oqim tugmasi joriy suhbatni buzmasin
+    if parts[1] == "CHECK" and session["state"] in _OPEN_STATES:
         await _check_and_deliver(session, flow, token)
     elif parts[1] == "LEAD" and flow.get("lead_enabled") and session["state"] == "done":
-        await asyncio.to_thread(store.set_session, user_id, flow["id"], "lead_name", session["data"])
-        await _send(user_id, {"text": flow["lead_name_ask"]}, token, "name ask")
+        if await _send(user_id, {"text": flow["lead_name_ask"]}, token, "name ask"):
+            await _set(session, flow, "lead_name", session["data"])
     return True

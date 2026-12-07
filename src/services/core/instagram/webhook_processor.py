@@ -478,10 +478,14 @@ async def process_instagram_webhook(payload: dict, db: Optional[Any] = None) -> 
 
     for entry in payload.get("entry", []):
         entry_id = str(entry.get("id") or "")
-        for sender_id, text, mid, ad_id in _iter_dm_events(entry):
+        # Tugma va undan keyingi xabar bitta paketda kelsa, asl tartibda ishlanadi.
+        for event in entry.get("messaging", []) or []:
+            for sender_id, postback in _iter_postbacks({"messaging": [event]}):
+                await _handle_postback(sender_id, postback, access_token)
+            for sender_id, text, mid, ad_id in _iter_dm_events({"messaging": [event]}):
+                await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
+        for sender_id, text, mid, ad_id in _iter_dm_events({"changes": entry.get("changes") or []}):
             await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
-        for sender_id, postback in _iter_postbacks(entry):
-            await _handle_postback(sender_id, postback, access_token)
 
         for change in entry.get("changes", []):
             await _handle_comment_event(change, entry_id, my_ig_id, access_token, db)
