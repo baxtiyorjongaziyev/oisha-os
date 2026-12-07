@@ -11,11 +11,13 @@ def test_send_lead_sos_alert():
         mock_resp.status_code = 200
         mock_post.return_value = mock_resp
 
-        with patch.dict("os.environ", {"BOT_TOKEN": "mock_token", "TARGET_LEADS_GROUP_ID": "-100123", "TARGET_LEADS_TOPIC_ID": "1020"}):
+        with patch.dict("os.environ", {"BOT_TOKEN": "mock_token", "TARGET_LEADS_GROUP_ID": "-100123", "TARGET_LEADS_TOPIC_ID": "1020", "TELEGRAM_ALERT_CHAT_ID": "-100999"}):
             # First send: should succeed
             res1 = send_lead_sos_alert("12345", 999, "sheets", "Quota exceeded")
             assert res1 is True
             assert mock_post.call_count == 1
+            # Xato sotuv guruhiga emas, texnik ("Biznes asisstant") chatga boradi
+            assert mock_post.call_args.kwargs["json"]["chat_id"] == "-100999"
 
             # Second send with same key: should be deduplicated
             res2 = send_lead_sos_alert("12345", 999, "sheets", "Quota exceeded")

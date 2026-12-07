@@ -28,7 +28,10 @@ _SKIPPED_DEST_WARNED: set[str] = set()
 
 
 def send_lead_sos_alert(leadgen_id: str, lead_id: Optional[int], channel: str, error: str) -> bool:
-    """Send emergency SOS alert to sales/admin topic when a delivery channel repeatedly fails."""
+    """Send emergency SOS alert when a delivery channel repeatedly fails.
+
+    Xatolar sotuv guruhiga emas, "Biznes asisstant" guruhiga boradi (egasining qarori, 2026-12-07).
+    """
     sos_key = f"{leadgen_id}_{channel}"
     if sos_key in _DISPATCHED_SOS:
         return False
@@ -43,7 +46,7 @@ def send_lead_sos_alert(leadgen_id: str, lead_id: Optional[int], channel: str, e
         "━━━━━━━━━━━━━━━━━━━━\n"
         "🔄 <i>Watchdog qayta urinmoqda. Zudlik bilan tekshiring!</i>"
     )
-    if send_admin_alert(sos_text):
+    if send_admin_alert(sos_text, technical=True):
         _DISPATCHED_SOS.add(sos_key)
         logger.warning("[WATCHDOG SOS] Dispatched SOS alert for %s channel=%s", leadgen_id, channel)
         return True
