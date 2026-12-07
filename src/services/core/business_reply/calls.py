@@ -295,6 +295,11 @@ async def _run_stt(analyzer: Any, audio_bytes: bytes, mime_type: str, phone: str
     if not transcript and getattr(analyzer, "free_ai_router", None) is not None:
         stt_res = await analyzer.free_ai_router.transcribe_audio(audio_bytes, mime_type)
         transcript = (stt_res.text if stt_res else "") or None
+        if transcript:
+            from src.services.call_analytics.helpers import _looks_like_stt_hallucination
+
+            if _looks_like_stt_hallucination(transcript):
+                transcript = None
     return transcript.strip() if transcript and transcript.strip() else None
 
 

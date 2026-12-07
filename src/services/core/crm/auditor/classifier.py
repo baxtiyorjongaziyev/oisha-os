@@ -59,7 +59,8 @@ def _rules_fallback(lowered_history: str, error: Exception) -> Tuple[str, str, s
         next_step_task = "Mijoz bilan bog'lanib, keyingi kelishuvlarni aniqlashtiring."
 
     explanation = f"Xatolik tufayli qoida bo'yicha saralandi (Fallback): {str(error)}"
-    detailed_summary = f"Mijoz va uning yozishmalari tahlili xatolik tufayli yakunlanmadi. Aloqa toifasi: {category}."
+    # Tahlil chiqmadi: CRM ga "xatolik" izohi yozilmaydi.
+    detailed_summary = ""
 
     return category, explanation, detailed_summary, next_step_task, ""
 

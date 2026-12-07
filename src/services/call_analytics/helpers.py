@@ -2,6 +2,12 @@ import inspect
 import json
 import structlog
 import re
+
+from src.services.call_analytics.text_quality import (  # noqa: F401
+    has_foreign_script,
+    is_unusable_analysis,
+    looks_like_ai_refusal,
+)
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
@@ -148,6 +154,8 @@ def _looks_like_stt_hallucination(text: str) -> bool:
     if len(words) >= 4 and len(set(words)) == 1:
         return True
     if _has_phrase_loop(normalised):
+        return True
+    if looks_like_ai_refusal(normalised) or has_foreign_script(text):
         return True
     return False
 
