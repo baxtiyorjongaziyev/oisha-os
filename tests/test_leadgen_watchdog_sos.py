@@ -28,3 +28,14 @@ def test_send_lead_sos_alert():
             res3 = send_lead_sos_alert("12345", 999, "telegram", "Chat not found")
             assert res3 is True
             assert mock_post.call_count == 2
+
+
+def test_sos_falls_back_to_business_assistant_group(monkeypatch):
+    _DISPATCHED_SOS.clear()
+    monkeypatch.delenv("TELEGRAM_ALERT_CHAT_ID", raising=False)
+    monkeypatch.setenv("BOT_TOKEN", "mock_token")
+    monkeypatch.setenv("BUSINESS_ASSISTANT_GROUP_ID", "-100777")
+    with patch("requests.post") as mock_post:
+        mock_post.return_value = MagicMock(status_code=200)
+        assert send_lead_sos_alert("777", 1, "sheets", "boom") is True
+        assert mock_post.call_args.kwargs["json"]["chat_id"] == "-100777"

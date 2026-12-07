@@ -65,7 +65,7 @@ def send_admin_alert(text: str, technical: bool = False) -> bool:
         bot_token = getter() or bot_token
 
     if technical:
-        chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID") or "-1003792973489"
+        chat_id = os.getenv("TELEGRAM_ALERT_CHAT_ID") or os.getenv("BUSINESS_ASSISTANT_GROUP_ID") or "-1003792973489"
         topic_id = os.getenv("TELEGRAM_ALERT_TOPIC_ID") or ""
     else:
         chat_id = getattr(settings, "TARGET_LEADS_GROUP_ID", None) or os.getenv("TARGET_LEADS_GROUP_ID", "-1003854308552")
