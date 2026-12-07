@@ -33,10 +33,13 @@ class FakeAmo:
         self.created, self.notes, self.tasks, self.responsible = [], [], [], []
         self.fail = False
         self.queries = []
+        self.existing = []
 
     async def get_leads(self, **kw):
         self.queries.append(kw)
-        return self.leads
+        if "query" in kw:
+            return [{"id": i, "name": n} for i, n in self.existing]
+        return self.leads if kw.get("page", 1) == 1 else []
 
     def create_lead_for_contact(self, **kw):
         self.created.append(kw)
@@ -123,14 +126,47 @@ def test_old_or_foreign_leads_skipped():
     assert run(UpsellService(amo, MemPool(), clock=lambda: NOW))["created"] == 0
 
 
-def test_failed_create_retries_next_cycle():
+LATER = NOW + upsell.RESERVATION_TTL_SECONDS + 1
+
+
+def test_failed_create_retries_after_ttl():
     amo = FakeAmo([lead([upsell.NAMING])])
     pool = MemPool()
     amo.fail = True
     assert run(UpsellService(amo, pool, clock=lambda: NOW))["failed"] == 1
     amo.fail = False
-    assert run(UpsellService(amo, pool, clock=lambda: NOW))["created"] == 1
+    assert run(UpsellService(amo, pool, clock=lambda: NOW))["created"] == 0  # TTL kutiladi
+    assert run(UpsellService(amo, pool, clock=lambda: LATER))["created"] == 1
     assert amo.created[-1]["lead_name"] == "Aziya Les — Logo (davomi)"
+
+
+def test_uncertain_create_reconciled_not_duplicated():
+    amo = FakeAmo([lead([upsell.NAMING])])
+    pool = MemPool()
+    amo.fail = True  # amoCRM bitimni ochdi, lekin javob yoʻqoldi
+    run(UpsellService(amo, pool, clock=lambda: NOW))
+    amo.fail = False
+    amo.existing = [(555, "Aziya Les — Logo (davomi)")]
+    run(UpsellService(amo, pool, clock=lambda: LATER))
+    assert len(amo.created) == 1  # qayta ochilmadi
+    run(UpsellService(amo, pool, clock=lambda: LATER + 10_000))
+    assert len(amo.created) == 1
+
+
+def test_interrupted_reservation_recovered():
+    amo = FakeAmo([lead([upsell.LOGO])])
+    pool = MemPool()
+    svc = UpsellService(amo, pool, clock=lambda: NOW)
+    asyncio.run(svc.init())
+    asyncio.run(svc._reserve(1, upsell.BRANDBOOK))  # jarayon shu yerda toʻxtadi
+    assert run(UpsellService(amo, pool, clock=lambda: LATER))["created"] == 1
+
+
+def test_paginates():
+    amo = FakeAmo([lead([upsell.LOGO], i) for i in range(1, upsell.PAGE_SIZE + 1)])
+    stats = run(UpsellService(amo, MemPool(), clock=lambda: NOW))
+    assert stats["created"] == upsell.PAGE_SIZE
+    assert [q.get("page") for q in amo.queries if "query" not in q] == [1, 2]
 
 
 def test_query_window_not_before_start():
