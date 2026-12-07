@@ -50,6 +50,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
         await self._job_check_stagnation_and_deadlines()
         await self._job_check_amocrm_due_tasks()
         await self._job_lead_os_cycle(now)
+        await self._job_dot_bridge(now)
 
         if now.hour == 17 and now.minute == 0:
             await self._job_overdue_nudges(now)
@@ -82,6 +83,15 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
 
         if now.hour == 18 and now.minute == 0:
             await self._job_daily_report(now)
+
+    async def _job_dot_bridge(self, now: datetime) -> None:
+        """Dot jadvalidagi yangi qatorlarni menejer topiclariga yuborish (har aylanishda)."""
+        try:
+            from src.services.core.dot_bridge import poll_and_dispatch
+
+            await poll_and_dispatch(now=now)
+        except Exception as exc:
+            logger.error("[MONITOR][DOT_BRIDGE] Error: %s", exc)
 
     async def run(self) -> None:
         """Barcha monitoring vazifalarini 5 daqiqalik interval bilan ishga tushirish."""
