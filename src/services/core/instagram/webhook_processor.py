@@ -25,6 +25,7 @@ from src.services.core.instagram.reel_campaigns import (
     campaign_for_media,
     campaign_of_media,
     handle_reel_keyword,
+    permalink_of_media,
     with_facts,
 )
 
@@ -195,6 +196,10 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
 
     _record_chat_manager(sender_id, text, "in", "client")
 
+    from src.services.core.instagram import follow_gate
+    if await follow_gate.handle_message(sender_id, text, _get_meta_credentials()[0]):
+        return
+
     history: list[dict] = []
     if db:
         try:
@@ -298,6 +303,25 @@ async def _handle_reel_campaign(
     ))
 
 
+async def _handle_follow_gate(
+    media_id: str, comment_id: str, comment_text: str, commenter_id: str, commenter_name: str,
+    access_token: str,
+) -> bool:
+    """True: izoh admin sahifasidagi obuna-darvoza oqimiga tegishli."""
+    from src.services.core.instagram import follow_gate
+    if not media_id or not await asyncio.to_thread(follow_gate.any_keyword, comment_text):
+        return False
+    try:
+        permalink = await permalink_of_media(media_id, access_token)
+    except LookupError as exc:
+        logger.warning("[META] Permalink fetch failed, left for backfill", comment_id=comment_id, error=str(exc))
+        return True
+    return bool(await follow_gate.try_comment(
+        permalink, comment_id=comment_id, comment_text=comment_text, commenter_id=commenter_id,
+        commenter_name=commenter_name, access_token=access_token,
+    ))
+
+
 async def _post_context(media_id: str, access_token: str) -> str:
     """AI uchun post mazmuni, kampaniya reelida tasdiqlangan faktlar bilan."""
     if not media_id:
@@ -346,6 +370,8 @@ async def _handle_comment_event(
         await db.log_message(user_id_str, f"COMMENT: {comment_text}", is_ai=False)
 
     media_id = str((value.get("media") or {}).get("id") or "")
+    if await _handle_follow_gate(media_id, comment_id, comment_text, commenter_id, commenter_name, access_token):
+        return
     if await _handle_reel_campaign(media_id, comment_id, comment_text, commenter_id, commenter_name, access_token, db):
         return
     keyword_template = _match_comment_keyword_automation(comment_text)
@@ -413,6 +439,24 @@ def _iter_dm_events(entry: dict) -> list[tuple[str, str, str, str]]:
     return dm_events
 
 
+def _iter_postbacks(entry: dict) -> list[tuple[str, str]]:
+    """(sender_id, payload): DMʼdagi tugma bosilishi (messaging_postbacks)."""
+    out: list[tuple[str, str]] = []
+    for event in entry.get("messaging", []) or []:
+        payload = (event.get("postback") or {}).get("payload")
+        sender = str((event.get("sender") or {}).get("id") or "")
+        if sender and payload:
+            out.append((sender, str(payload)))
+    return out
+
+
+async def _handle_postback(sender_id: str, payload: str, access_token: str) -> None:
+    from src.services.core.instagram import follow_gate
+    async with _sender_locks.setdefault(sender_id, asyncio.Lock()):
+        if not await follow_gate.handle_postback(sender_id, payload, access_token):
+            logger.info("[META] Unknown postback ignored", sender_id=sender_id)
+
+
 def _extract_dm_events(entry: dict) -> list[tuple[str, str]]:
     """Extracts direct messaging event tuples from a webhook entry."""
     return [(s, t) for s, t, _mid, _ad in _iter_dm_events(entry)]
@@ -436,6 +480,8 @@ async def process_instagram_webhook(payload: dict, db: Optional[Any] = None) -> 
         entry_id = str(entry.get("id") or "")
         for sender_id, text, mid, ad_id in _iter_dm_events(entry):
             await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
+        for sender_id, postback in _iter_postbacks(entry):
+            await _handle_postback(sender_id, postback, access_token)
 
         for change in entry.get("changes", []):
             await _handle_comment_event(change, entry_id, my_ig_id, access_token, db)

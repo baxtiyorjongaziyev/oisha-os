@@ -30,6 +30,7 @@ EXEMPT = {
     "/api/chat/analitika",
     "/api/chat/zayavkalar",
     "/api/chat/sozlamalar",
+    "/api/chat/instagram-oqimlar",  # HTML qobiq; maʼlumot API ruxsat bilan
     # Handler ichida oʻz kaliti/imzosi tekshiriladi
     "/api/leads",
     "/api/twenty/calls",
