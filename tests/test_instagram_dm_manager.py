@@ -181,6 +181,21 @@ async def test_lead_opens_on_name_and_phone_then_details_append():
     assert post.call_count == 2  # yangi lid + toʻliq boʻlganda
     assert "yangi lid" in post.call_args_list[0].args[0]
     assert "tayyor lid" in post.call_args_list[1].args[0]
+    details = [c.kwargs["details"] for c in sync.await_args_list]
+    assert "Faoliyat: -" in details[0] and "Faoliyat: kafe" in details[1] and "Budjet: 1000$" in details[2]
+    sources = [c.kwargs["source"] for c in sync.await_args_list]
+    assert "maʼlumot yigʻilmoqda" in sources[0] and "tayyor" in sources[2]
+
+
+@pytest.mark.asyncio
+async def test_sales_notified_when_open_lead_turns_not_serious():
+    first = _reply("Qaysi sohada?", name="Ali", phone="+998901234567")
+    second = _reply("Xoʻp", name="Ali", phone="+998901234567", serious=False)
+    with patch.object(dm, "generate_reply", AsyncMock(side_effect=[first, second])),          patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock(return_value=3)),          patch("src.services.core.instagram_agent.post_crm_message") as post:
+        await dm.handle_dm("11", "Ali 901234567", [])
+        await dm.handle_dm("11", "hazillashdim", [])
+    assert post.call_count == 2
+    assert "jiddiy boʻlmagan" in post.call_args_list[1].args[0]
 
 
 @pytest.mark.asyncio
