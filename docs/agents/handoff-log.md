@@ -3793,3 +3793,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/services/core/amocrm_mcp/server.py`, `tests/test_amocrm_mcp.py`.
 - Tekshiruv: `pytest tests/test_amocrm_mcp.py` 19 passed; bandit toza.
 - Qolgan: egasi tasdiqlasa merge + Hetzner deploy; deploydan keyin `count_leads(pipeline_id=11162698, group_by="seller")` jonli tekshiruvi.
+
+## 2026-12-07 — Claude — Dot tugmasi "Kirish rad etildi" tuzatildi
+- **Ish:** Menejer (admin emas) Dot taklifi kartasidagi "Tasdiqlash"/"Rad etish" ni bosganda admin bot `callback_handler` uni ham ushlab "⚠️ Kirish rad etildi." chiqarardi. Endi oʻz handleri bor prefikslar (`dotok:`, `dotno:`, `scapprove:`, `screject:`, `h*:`) admin handlerda oʻtkazib yuboriladi.
+- **Fayllar:** `src/services/core/admin_bot/handlers_callbacks.py`, `tests/test_dot_bridge.py`
+- **Dalil:** `pytest tests/test_dot_bridge.py tests/test_telegram_callback_auth.py tests/test_hisobchi_card_flow.py` — 37 passed; tuzatishsiz yangi test yiqiladi.
+- **Qolgan:** Dot tugmalarida alohida ruxsat tekshiruvi yoʻq — sotuv guruhidagi istalgan aʼzo bosa oladi (guruh yopiq). Deploydan keyin Rayxona bilan jonli tekshirish.
