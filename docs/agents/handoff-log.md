@@ -3843,3 +3843,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** sintaksis tekshirildi, bandit toza; bu skript uchun test yoʻq.
 - **Sotuvga oid deb qoldirilgan:** yangi/tayyor lid kartochkalari, amoCRM vazifa eslatmalari, qoʻngʻiroq va Fireflies tahlili, CRM davriy hisobotlari, amobot kunlik hisoboti, ROP kunlik xulosa, sotuvchi check-in, DOT kartochkalari, karta toʻlovi eslatmasi, MetaSell sotuvchi kartochkalari, kirim egasini aniqlash (`income_supervisor`).
 - **Qolgan / bloker:** Amina (Hermes) `TELEGRAM_HOME_CHANNEL` = sotuv guruhi (thread 1): ertalabki/kechki salom cronlari shu yerga boradi; Hermes tizim/xato xabarlari ham home channel'ga tushishi mumkin (tasdiqlanmagan). Oʻzgartirish prod `.env` + cron `deliver` tahririni talab qiladi — egasi qarori kutilmoqda. Mr.Jon (OpenClaw) konfigida guruh ID yoʻq: xatosi chaqirilgan chatning oʻzida chiqadi, konfig bilan burib boʻlmadi.
+
+## 2026-12-07 — Claude — WhatsApp → amoCRM: egaga qoʻllanma
+- **Ish:** Vazifa "bepul WhatsApp integratsiyasini yarat" edi; kod allaqachon bor (PR #1311, #1313: webhook + imzo, amoJo chat koʻprigi, menejer javobi Cloud API orqali). Yangi kod yozilmadi, faqat egaga qadamma-qadam qoʻllanma qoʻshildi (WABA, `+998336450097`, system user token, webhook, env, narx: 24 soat ichida bepul, shablon pullik).
+- **Fayllar:** `docs/guides/whatsapp-amocrm-ulash.md`.
+- **Dalil:** `scripts/check_uzbek_text.py` toza.
+- **Qolgan / bloker:** Egasi: WABA yaratish, raqam + SMS kod, token, webhook obunasi; keyin Hetzner env va `oisha.jonbranding.uz` DNS. Oisha avtomatik WhatsApp javobi yoʻq (faqat menejer yuboradi) — kerak boʻlsa alohida vazifa.
