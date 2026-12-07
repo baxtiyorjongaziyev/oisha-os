@@ -3830,3 +3830,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Qolgan / bloker:** `_synced` xotirada — restartdan keyin bir marta takror izoh yozilishi mumkin (yangi lid ochilmaydi). Jonli DM sinovi qilinmagan.
 - **Qoʻshimcha (review tuzatishlari):** avto-DM endi faqat reklamadan kelgan suhbatlarga (`referral` source=ADS / ad_id; `ig_dm_ad_senders` jadvalida saqlanadi). Hamma DMʼga yoqish: `INSTAGRAM_DM_AUTOREPLY_SCOPE=all`. Qayta yetkazilgan xabar (bir xil `mid`) va echo oʻtkazib yuboriladi, bitta mijoz xabarlari navbat bilan ishlanadi, Meta yuborish `asyncio.to_thread` da, DB log xatosi javobni toʻxtatmaydi. Tekshirilmagan: Meta haqiqatan `referral` yuboradimi — birinchi reklama DMʼida logdan qarash kerak ("not an ad conversation" chiqsa, scope=all).
 
+
+## 2026-12-07 — Claude — Xatolar sotuv guruhiga emas, "Biznes asisstant"ga
+- **Ish:** Egasi talabi: botlar xatolarni sotuv boʻlimiga yubormasin. Meta lid yetkazish SOS xabari (`send_lead_sos_alert`) endi `technical=True` bilan `TELEGRAM_ALERT_CHAT_ID` ga (standart `-1003792973489`, "Biznes asisstant") boradi; avval `TARGET_LEADS_GROUP_ID` (sotuv guruhi, topic 1020) ga tushardi. Egasi koʻrsatgan "LinkedIn avtomati xatosi" bu repoda emas — `jonbranding-web` (`/api/linkedin-agent`), u yerda alohida PR.
+- **Fayllar:** `src/services/core/instagram/leadgen_watchdog.py`, `tests/test_leadgen_watchdog_sos.py`.
+- **Dalil:** `tests/test_leadgen_watchdog_sos.py` + `tests/test_leadgen_reconciliation.py` 4 passed; bandit toza.
+- **Qolgan / bloker:** Toʻliq audit qilinmadi: faqat regex qidiruv bilan sotuv guruhiga ketadigan xato yoʻllari tekshirildi, boshqasi topilmadi. `call_notifier.py:215` oxirgi zaxira yoʻl sifatida qoʻngʻiroq tahlilini (xato emas) sotuv guruhiga yuboradi — oʻzgartirilmadi. Amina va Mr.Jon (Hetzner'dagi alohida xizmatlar) kodi bu repoda emas, tekshirilmadi.
