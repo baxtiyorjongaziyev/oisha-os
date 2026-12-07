@@ -36,6 +36,20 @@ _UNSAFE_PUBLIC_REPLY = re.compile(
 MAX_PUBLIC_REPLY_CHARS = 400
 AUTO_REPLY_LIMIT_PER_HOUR = 3
 _auto_reply_log: dict[str, deque] = defaultdict(deque)
+DM_REPLY_LIMIT_PER_HOUR = 20
+_dm_reply_log: dict[str, deque] = defaultdict(deque)
+
+
+def allow_dm_reply(sender_id: str, now: Optional[float] = None) -> bool:
+    """Bitta mijozga soatiga koʻpi bilan DM_REPLY_LIMIT_PER_HOUR ta avto-DM (sikl himoyasi)."""
+    now = time.time() if now is None else now
+    log = _dm_reply_log[sender_id]
+    while log and now - log[0] > 3600:
+        log.popleft()
+    if len(log) >= DM_REPLY_LIMIT_PER_HOUR:
+        return False
+    log.append(now)
+    return True
 
 
 def is_safe_public_reply(text: str) -> bool:
@@ -124,7 +138,7 @@ async def _handle_dm_event(sender_id: str, text: str, my_ig_id: str, db: Optiona
     if dm_manager.autoreply_enabled():
         from src.services.core.instagram_agent import send_ig_reply
         access_token, _ = _get_meta_credentials()
-        sent = bool(access_token) and send_ig_reply(sender_id, clean_reply, access_token)
+        sent = bool(access_token) and allow_dm_reply(sender_id) and send_ig_reply(sender_id, clean_reply, access_token)
         _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
     else:
         _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
