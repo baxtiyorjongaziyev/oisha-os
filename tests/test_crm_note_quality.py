@@ -57,10 +57,12 @@ class _DB:
 async def test_stagnation_signal_once_per_week_and_no_note():
     tool, db = _Tool(), _DB()
     now = datetime.datetime(2026, 12, 7, 12, 0)
-    leads = [{"id": 5, "updated_at": 0, "price": 0}]
-    for _ in range(3):
-        await _process_stagnated_leads(tool, leads, now, db)
-    assert tool.tasks == 1
+    leads = [{"id": 5, "updated_at": 0, "price": 0}, {"id": 6, "updated_at": 0, "price": 0}]
+    for day in (7, 9, 13):  # bitta ISO hafta, turli kunlar
+        await _process_stagnated_leads(tool, leads, now.replace(day=day), db)
+    assert tool.tasks == 2
+    await _process_stagnated_leads(tool, leads, now.replace(day=14), db)  # keyingi hafta
+    assert tool.tasks == 4
     assert tool.notes == 0
 
 

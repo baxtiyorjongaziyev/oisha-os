@@ -9,7 +9,7 @@ async def _add_audit_note(self, lead_id, detailed_summary):
     from src.services.call_analytics.helpers import is_unusable_analysis
 
     if detailed_summary and is_unusable_analysis(detailed_summary):
-        logger.warning("[AUDITOR] Unusable analysis skipped for lead %s: %r", lead_id, detailed_summary[:80])
+        logger.warning("[AUDITOR] Unusable analysis skipped for lead %s", lead_id)
         return
     # Add note to AmoCRM lead
     if detailed_summary:
