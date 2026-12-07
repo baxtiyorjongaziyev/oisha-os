@@ -38,6 +38,8 @@ def start_background_schedulers(bot_runtime: Any) -> None:
     asyncio.create_task(channel_scout_loop(), name="channel_scout_loop")
     from src.schedulers.hunter_retry_scheduler import hunter_retry_loop
     asyncio.create_task(hunter_retry_loop(), name="hunter_retry_loop")
+    from src.schedulers.upsell_scheduler import upsell_loop
+    asyncio.create_task(upsell_loop(), name="upsell_loop")
     from src.schedulers.lead_follow_up_scheduler import lead_follow_up_loop
     asyncio.create_task(lead_follow_up_loop(), name="lead_follow_up_loop")
     from src.services.core.leads.ready_leads import ready_leads_loop
