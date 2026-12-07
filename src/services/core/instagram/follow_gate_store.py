@@ -73,7 +73,17 @@ def _conn() -> sqlite3.Connection:
         );
         """
     )
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Birinchi versiyada (#1333) yaratilgan jadvalga yangi ustunlar qoʻshiladi."""
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(ig_flow_comments)")}
+    if "status" not in have:  # eski yozuvlar DM ketgan deb hisoblanadi
+        conn.execute("ALTER TABLE ig_flow_comments ADD COLUMN status TEXT NOT NULL DEFAULT 'sent'")
+    if "attempts" not in have:
+        conn.execute("ALTER TABLE ig_flow_comments ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1")
 
 
 def _keywords(value: Any) -> List[str]:
