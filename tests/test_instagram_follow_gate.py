@@ -216,3 +216,15 @@ def test_postback_then_text_in_order(env, monkeypatch):
         {"sender": {"id": "u1"}, "message": {"text": "LUNA", "mid": "m1"}}]}]}
     run(webhook_processor.process_instagram_webhook(payload, db=object()))
     assert calls == ["postback", "dm"]
+
+
+def test_old_comments_table_migrated(tmp_path, monkeypatch):
+    import sqlite3
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE ig_flow_comments (comment_id TEXT PRIMARY KEY, flow_id INTEGER NOT NULL, "
+                     "created_at REAL NOT NULL)")
+        conn.execute("INSERT INTO ig_flow_comments VALUES ('c0', 1, 0)")
+    monkeypatch.setenv("OISHA_IG_FLOW_DB_PATH", str(path))
+    assert store.flow_stats() == {1: {"comments": 1}}
+    assert store.claim_comment("c0", 1) == 0
