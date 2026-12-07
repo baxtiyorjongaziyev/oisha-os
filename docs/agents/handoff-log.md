@@ -3836,3 +3836,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/leadgen_watchdog.py`, `tests/test_leadgen_watchdog_sos.py`.
 - **Dalil:** `tests/test_leadgen_watchdog_sos.py` + `tests/test_leadgen_reconciliation.py` 4 passed; bandit toza.
 - **Qolgan / bloker:** Toʻliq audit qilinmadi: faqat regex qidiruv bilan sotuv guruhiga ketadigan xato yoʻllari tekshirildi, boshqasi topilmadi. `call_notifier.py:215` oxirgi zaxira yoʻl sifatida qoʻngʻiroq tahlilini (xato emas) sotuv guruhiga yuboradi — oʻzgartirilmadi. Amina va Mr.Jon (Hetzner'dagi alohida xizmatlar) kodi bu repoda emas, tekshirilmadi.
+
+## 2026-12-07 — Claude — Sotuv guruhi auditi: sotuvga oid boʻlmagan xabarlar
+- **Ish:** Egasi talabi: sotuv boʻlimida faqat sotuvga oid xabarlar boʻlsin; Oisha, Amina, Mr.Jon muammolarini faqat "Biznes asisstant" guruhida aytsin. Sotuv guruhiga (`-1003854308552`) yozadigan barcha yoʻllar koʻrib chiqildi. Sotuvga oid emas deb topilgani: `scripts/instagram_budget_review.py` (Instagram byudjeti / CPL choraklik hisoboti) — endi `TELEGRAM_ALERT_CHAT_ID` → `BUSINESS_ASSISTANT_GROUP_ID` → `-1003792973489` ga boradi. Lid SOS xatosi PR #1328 da burilgan.
+- **Fayllar:** `scripts/instagram_budget_review.py`.
+- **Dalil:** sintaksis tekshirildi, bandit toza; bu skript uchun test yoʻq.
+- **Sotuvga oid deb qoldirilgan:** yangi/tayyor lid kartochkalari, amoCRM vazifa eslatmalari, qoʻngʻiroq va Fireflies tahlili, CRM davriy hisobotlari, amobot kunlik hisoboti, ROP kunlik xulosa, sotuvchi check-in, DOT kartochkalari, karta toʻlovi eslatmasi, MetaSell sotuvchi kartochkalari, kirim egasini aniqlash (`income_supervisor`).
+- **Qolgan / bloker:** Amina (Hermes) `TELEGRAM_HOME_CHANNEL` = sotuv guruhi (thread 1): ertalabki/kechki salom cronlari shu yerga boradi; Hermes tizim/xato xabarlari ham home channel'ga tushishi mumkin (tasdiqlanmagan). Oʻzgartirish prod `.env` + cron `deliver` tahririni talab qiladi — egasi qarori kutilmoqda. Mr.Jon (OpenClaw) konfigida guruh ID yoʻq: xatosi chaqirilgan chatning oʻzida chiqadi, konfig bilan burib boʻlmadi.
