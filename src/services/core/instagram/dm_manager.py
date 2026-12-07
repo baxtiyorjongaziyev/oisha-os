@@ -3,16 +3,17 @@ Instagram Direct avto-menejer (Oisha).
 
 Reklamadan Directʼga yozgan mijozdan qisqa savollar bilan ism, telefon, faoliyat
 turi, ehtiyoj va taxminiy budjetni aniqlaydi, faoliyatga mos Jon Branding
-xizmatini taklif qiladi. Maʼlumot toʻliq boʻlgach amoCRMʼda lid ochadi (Hunter
-dedup: telefon va ig:<id>), lidga suhbat xulosasini yozadi va CRM guruhiga
-"tayyor lid" xabarini yuboradi. Toʻlov qobiliyati past yoki jiddiy boʻlmagan
-suhbatlar alohida belgilanadi.
+xizmatini taklif qiladi. Ism va telefon maʼlum boʻlishi bilan amoCRMʼda lid ochadi
+(Hunter dedup: telefon va ig:<id>) va CRM guruhiga xabar yuboradi; keyingi maʼlumot
+shu lidga izoh boʻlib qoʻshiladi, toʻliq boʻlganda "tayyor lid" xabari ketadi.
+Toʻlov qobiliyati past yoki jiddiy boʻlmagan suhbatlar alohida belgilanadi.
 
 Mijozga javob yuborish INSTAGRAM_DM_AUTOREPLY=1 boʻlmaguncha OʻCHIQ (egasi
 tasdiqlashi kerak): oʻchiq holatda javob faqat draft boʻlib qoladi.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -84,7 +85,10 @@ class DMLead:
         return not self.missing()
 
 
-# Bitta jarayon ichida: lid ochilgan yoki "jiddiy emas" deb belgilangan suhbatlar.
+# amoCRMʼga oxirgi yozilgan maʼlumot nusxasi (sender -> maydonlar). Yangi maydon chiqsa,
+# Hunter shu lidga izoh qoʻshadi (telefon + ig:<id> dedup), yangi lid ochilmaydi.
+_synced: Dict[str, tuple] = {}
+# "Jiddiy emas" xabari bir marta yuborilgan suhbatlar.
 _finalized: Dict[str, str] = {}
 # Yigʻilgan maʼlumot (DB tarixida teglar saqlanmaydi; restartdan keyin LLM tarixdan qayta oladi).
 _state: Dict[str, DMLead] = {}
@@ -160,6 +164,14 @@ def quality_of(lead: DMLead) -> str:
     return "tayyor"
 
 
+def status_of(lead: DMLead) -> str:
+    """amoCRM manbasi va xabar uchun holat: sifat + toʻliqlik."""
+    quality = quality_of(lead)
+    if quality == "tayyor" and not lead.complete:
+        return "maʼlumot yigʻilmoqda"
+    return quality
+
+
 def suggest_service(activity: str) -> str:
     a = (activity or "").lower()
     for key, service in SERVICE_MAP.items():
@@ -177,7 +189,7 @@ def summary(lead: DMLead, history: List[Dict[str, str]], last_text: str) -> str:
         f"Ehtiyoj: {d.get('need', '-')}",
         f"Budjet: {d.get('budget', '-')}",
         f"Tavsiya xizmat: {suggest_service(d.get('activity', ''))}",
-        f"Sifat: {quality_of(lead)}",
+        f"Sifat: {status_of(lead)}",
         "",
         "Suhbat (oxirgi xabarlar):",
     ]
@@ -236,41 +248,47 @@ async def handle_dm(
     """Bitta DMʼni qayta ishlaydi.
 
     Qaytaradi: (Oisha javobi teglar bilan, lid holati, natija):
-    natija = "created" | "not_serious" | None (hali suhbat davom etmoqda / allaqachon yakunlangan).
+    natija = "created" (ism+telefon bilan lid ochildi) | "updated" (shu lidga izoh qoʻshildi)
+    | "not_serious" | None (oʻzgarish yoʻq).
     """
     lead = _state.get(sender_id) or rebuild_lead(history)
     _state[sender_id] = lead
     reply = await generate_reply(text, history, lead)
     merge(lead, parse_lead_data(reply), text)
 
-    if sender_id in _finalized:
+    has_contact = bool(lead.data.get("name") and lead.data.get("phone"))
+    if not has_contact:
+        if not lead.serious and sender_id not in _finalized:
+            _finalized[sender_id] = "not_serious"
+            await asyncio.to_thread(notify_lead, sender_id, lead, history, text, None)
+            return reply, lead, "not_serious"
         return reply, lead, None
 
-    if not lead.serious:
-        _finalized[sender_id] = "not_serious"
-        notify_lead(sender_id, lead, history, text, lead_id=None)
-        return reply, lead, "not_serious"
-
-    if not lead.complete:
+    # Ism + telefon bor: lid darhol ochiladi; qolgan maydonlar keyin shu lidga izoh boʻladi.
+    snapshot = tuple(lead.data.get(f, "") for f in FIELDS) + (lead.serious,)
+    previous = _synced.get(sender_id)
+    if previous == snapshot:
         return reply, lead, None
 
     from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
 
-    quality = quality_of(lead)
     lead_id = await sync_lead_to_amocrm(
         name=lead.data["name"],
         phone=lead.data["phone"],
         details=summary(lead, history, text),
-        source=f"Instagram Direct ({quality})",
+        source=f"Instagram Direct ({status_of(lead)})",
         ig_user_id=sender_id,
     )
     if lead_id is None:
         # Hunter pending qoldirgan boʻlishi mumkin — keyingi xabarda qayta urinadi.
-        logger.warning("[DM-MANAGER] amoCRM lead not created yet", sender_id=sender_id)
+        logger.warning("[DM-MANAGER] amoCRM lead not synced yet", sender_id=sender_id)
         return reply, lead, None
-    _finalized[sender_id] = "created"
-    notify_lead(sender_id, lead, history, text, lead_id=lead_id)
-    return reply, lead, "created"
+    _synced[sender_id] = snapshot
+    became_complete = lead.complete and previous is not None and "" in previous[: len(FIELDS)]
+    became_not_serious = not lead.serious and previous is not None and previous[-1] is True
+    if previous is None or became_complete or became_not_serious:
+        await asyncio.to_thread(notify_lead, sender_id, lead, history, text, lead_id)
+    return reply, lead, "created" if previous is None else "updated"
 
 
 def notify_lead(
@@ -280,18 +298,21 @@ def notify_lead(
     last_text: str,
     lead_id: Optional[int],
 ) -> None:
-    """CRM guruhiga tayyor / past sifatli lid xabari."""
+    """CRM guruhiga yangi / tayyor / past sifatli lid xabari."""
     import html
 
     from src.services.core.instagram_agent import post_crm_message
 
     esc = html.escape
     quality = quality_of(lead)
-    title = {
-        "tayyor": "✅ INSTAGRAM DIRECT: tayyor lid",
-        "past budjet": "⚠️ INSTAGRAM DIRECT: lid (toʻlov qobiliyati past)",
-        "jiddiy emas": "🚫 INSTAGRAM DIRECT: jiddiy boʻlmagan suhbat",
-    }[quality]
+    if quality == "jiddiy emas":
+        title = "🚫 INSTAGRAM DIRECT: jiddiy boʻlmagan suhbat"
+    elif lead.complete:
+        title = "✅ INSTAGRAM DIRECT: tayyor lid"
+    else:
+        title = "🆕 INSTAGRAM DIRECT: yangi lid (maʼlumot yigʻilmoqda)"
+    if quality == "past budjet":
+        title += " ⚠️ toʻlov qobiliyati past"
     d = lead.data
     body = (
         f"<b>{title}</b>\n"

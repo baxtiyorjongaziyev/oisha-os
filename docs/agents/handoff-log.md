@@ -3817,3 +3817,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** prod `c12cebd4`, `oisha.service` active, `/readyz` 200, `dm_manager.py` joyida; `tests/test_instagram_dm_manager.py` + `test_instagram_integration.py` 33 passed. Logdagi `airtable_stagnation.py` traceback deploydan oldin ham bor edi.
 - **Qolgan / bloker:** `INSTAGRAM_DM_AUTOREPLY` prod `.env` da YOʻQ — avto-DM oʻchiq. Yoqish egasining shu sessiyadagi bevosita tasdigʻini kutmoqda. Meta reklamasi draft. Tungi soat cheklovi DM yoʻlida yoʻq.
 
+## 2026-12-07 — Claude — Instagram DM: lid ism + telefon bilan ochiladi
+- **Ish:** Egasi talabi: lid 5 maydon toʻlishini kutmaydi — ism va telefon yozilishi bilan `sync_lead_to_amocrm` orqali ochiladi, CRM guruhiga "yangi lid (maʼlumot yigʻilmoqda)" boradi. Faoliyat/ehtiyoj/budjet keyin chiqsa, Hunter dedup (telefon + `ig:<id>`) shu lidga izoh qoʻshadi; toʻliq boʻlganda "tayyor lid" xabari. "Jiddiy emas" belgisi telefon bergan mijozni amoCRMʼdan toʻsmaydi (manbada belgilanadi).
+- **Fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
+- **Dalil:** PR tavsifida.
+- **Qolgan / bloker:** `_synced` xotirada — restartdan keyin bir marta takror izoh yozilishi mumkin (yangi lid ochilmaydi). Jonli DM sinovi qilinmagan.
+- **Qoʻshimcha (review tuzatishlari):** avto-DM endi faqat reklamadan kelgan suhbatlarga (`referral` source=ADS / ad_id; `ig_dm_ad_senders` jadvalida saqlanadi). Hamma DMʼga yoqish: `INSTAGRAM_DM_AUTOREPLY_SCOPE=all`. Qayta yetkazilgan xabar (bir xil `mid`) va echo oʻtkazib yuboriladi, bitta mijoz xabarlari navbat bilan ishlanadi, Meta yuborish `asyncio.to_thread` da, DB log xatosi javobni toʻxtatmaydi. Tekshirilmagan: Meta haqiqatan `referral` yuboradimi — birinchi reklama DMʼida logdan qarash kerak ("not an ad conversation" chiqsa, scope=all).
+
