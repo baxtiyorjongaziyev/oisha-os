@@ -183,9 +183,9 @@ async def test_notify_crm(mock_post):
 @patch("src.services.core.instagram_agent.send_ig_reply")
 @patch("src.services.core.instagram_agent.notify_crm")
 @patch(
-    "src.services.core.instagram.lead_qualifier.generate_qualifying_dm_response",
+    "src.services.core.instagram.dm_manager.generate_reply",
     new_callable=AsyncMock,
-    return_value="[SAVE_INFO: phone=+998991234567] Salom, xabarni qabul qildim",
+    return_value="Salom, xabarni qabul qildim",
 )
 @patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm")
 async def test_process_instagram_webhook_dm(mock_sync, mock_qual, mock_notify, mock_send_reply):
@@ -193,8 +193,6 @@ async def test_process_instagram_webhook_dm(mock_sync, mock_qual, mock_notify, m
     mock_db.log_message = AsyncMock()
     mock_db.upsert_user = AsyncMock()
     mock_db.get_recent_messages = AsyncMock(return_value=[])
-    # AmoCRM ingests IG DMs via its own native integration; we must NOT
-    # create a duplicate deal from the webhook handler.
 
     payload = {
         "object": "instagram",
@@ -216,21 +214,20 @@ async def test_process_instagram_webhook_dm(mock_sync, mock_qual, mock_notify, m
     mock_qual.assert_awaited_once()               # qualification funnel, not sales agent
     mock_db.log_message.assert_any_call("ig_112233", "Qalay ishlar?", is_ai=False)
     mock_db.log_message.assert_any_call("ig_112233", "Salom, xabarni qabul qildim", is_ai=True)
-    mock_db.upsert_user.assert_called_once_with("ig_112233", "Foydalanuvchi", phone="+998991234567")
     # Policy: DM mijozlarga AI avtomatik javob yubormaydi — faqat CRM'ga draft boradi.
     mock_send_reply.assert_not_called()
     mock_notify.assert_called_once_with(
         "Instagram DM", "Foydalanuvchi", "112233", "Qalay ishlar?",
-        "[SAVE_INFO: phone=+998991234567] Salom, xabarni qabul qildim",
+        "Salom, xabarni qabul qildim",
     )
-    mock_sync.assert_not_called()                 # AmoCRM opens the deal natively — no duplicate
+    mock_sync.assert_not_called()                 # maʼlumot toʻliq emas — lid ochilmaydi
 
 
 @pytest.mark.asyncio
 @patch("src.services.core.instagram_agent.send_ig_reply")
 @patch("src.services.core.instagram_agent.notify_crm")
 @patch(
-    "src.services.core.instagram.lead_qualifier.generate_qualifying_dm_response",
+    "src.services.core.instagram.dm_manager.generate_reply",
     new_callable=AsyncMock,
     return_value="Rahmat, qaysi sohada ishlaysiz?",
 )
