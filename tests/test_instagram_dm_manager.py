@@ -121,3 +121,13 @@ async def test_webhook_sends_dm_when_autoreply_on(monkeypatch):
          patch("src.services.core.instagram_agent.notify_crm"):
         await wp._handle_dm_event("9", "salom", "", None)
     send.assert_called_once_with("9", "Salom", "tok")
+
+
+def test_dm_reply_rate_limit():
+    from src.services.core.instagram import webhook_processor as wp
+
+    wp._dm_reply_log.clear()
+    assert all(wp.allow_dm_reply("x", now=1000.0) for _ in range(wp.DM_REPLY_LIMIT_PER_HOUR))
+    assert wp.allow_dm_reply("x", now=1001.0) is False
+    assert wp.allow_dm_reply("x", now=1000.0 + 3601) is True
+    wp._dm_reply_log.clear()
