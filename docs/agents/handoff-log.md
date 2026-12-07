@@ -3810,3 +3810,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/dm_manager.py` (yangi), `src/services/core/instagram/webhook_processor.py`, `src/services/core/instagram_agent.py`, `tests/test_instagram_dm_manager.py` (yangi), `tests/test_instagram_integration.py`, `.env.example`.
 - **Dalil:** PR tavsifida (pytest, bandit natijasi).
 - **Qolgan / bloker:** Mijozga DM yuborish OʻCHIQ: `INSTAGRAM_DM_AUTOREPLY=0` (default). Yoqish faqat egasi tasdiqlagach (Hetzner `.env` + restart). Eski `[SAVE_INFO]` profil yozuvi DM yoʻlidan olib tashlandi. Yigʻilgan holat xotirada (`_state`) — restartdan keyin LLM tarixdan qayta oladi. `LOW_BUDGET_USD`=300 va `USD_TO_UZS`=12800 taxminiy — egasi tasdiqlashi kerak. Meta reklamasi (ad 120250644360740032) hali draft.
+
+## 2026-12-07 — Claude — Instagram Direct avto-menejer: deploy
+- **Ish:** PR #1323 merge qilindi, `oracle-deploy.yml` orqali Hetzner prodga chiqdi. Avto-DM uchun sikl himoyasi qoʻshildi: bitta mijozga soatiga 20 ta javob (`allow_dm_reply`, PR #1324).
+- **Fayllar:** `src/services/core/instagram/webhook_processor.py`, `tests/test_instagram_dm_manager.py`.
+- **Dalil:** prod `c12cebd4`, `oisha.service` active, `/readyz` 200, `dm_manager.py` joyida; `tests/test_instagram_dm_manager.py` + `test_instagram_integration.py` 33 passed. Logdagi `airtable_stagnation.py` traceback deploydan oldin ham bor edi.
+- **Qolgan / bloker:** `INSTAGRAM_DM_AUTOREPLY` prod `.env` da YOʻQ — avto-DM oʻchiq. Yoqish egasining shu sessiyadagi bevosita tasdigʻini kutmoqda. Meta reklamasi draft. Tungi soat cheklovi DM yoʻlida yoʻq.
+
