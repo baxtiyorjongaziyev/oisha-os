@@ -212,6 +212,11 @@ async def handle_reel_keyword(
 
 async def campaign_of_media(media_id: str, access_token: str) -> Optional[ReelCampaign]:
     """Media qaysi kampaniya reeli. Permalink olinmasa LookupError."""
+    return campaign_for_permalink(await permalink_of_media(media_id, access_token))
+
+
+async def permalink_of_media(media_id: str, access_token: str) -> str:
+    """Media permalinki (keshlanadi). Olinmasa LookupError."""
     if media_id not in _permalinks:
         try:
             resp = await asyncio.to_thread(
@@ -223,7 +228,7 @@ async def campaign_of_media(media_id: str, access_token: str) -> Optional[ReelCa
             _permalinks[media_id] = resp.json().get("permalink") or ""
         except (requests.RequestException, ValueError) as exc:
             raise LookupError(type(exc).__name__) from None  # exc matnida token boʻlishi mumkin
-    return campaign_for_permalink(_permalinks[media_id])
+    return _permalinks[media_id]
 
 
 async def campaign_for_media(media_id: str, comment_text: str, access_token: str) -> Optional[ReelCampaign]:

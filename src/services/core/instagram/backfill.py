@@ -15,6 +15,7 @@ from src.services.core.instagram.graph_client import InstagramGraphClient
 from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
 from src.services.core.instagram.graph_version import graph_base
 from src.services.core.instagram.older_posts import next_older_posts, recent_comments
+from src.services.core.instagram import follow_gate
 from src.services.core.instagram.reel_campaigns import (
     _resolve_db,
     REEL_CAMPAIGNS,
@@ -232,12 +233,16 @@ async def backfill_unanswered_comments(
                 summary["answered"] += 1
                 continue
 
-            if comment_ai_enabled():
+            outcome = await follow_gate.try_comment(
+                media.get("permalink"), comment_id=comment_id, comment_text=text,
+                commenter_id=commenter_id, commenter_name=commenter_name, access_token=token,
+            )
+            if outcome is None and comment_ai_enabled():
                 outcome = await answer_comment(
                     media_id=media_id, caption=caption, campaign=campaign, comment=comment,
                     commenter_name=commenter_name, token=token, db=db,
                 )
-            else:
+            elif outcome is None:
                 outcome = await handle_reel_keyword(
                     campaign, comment_id=comment_id, comment_text=text, commenter_id=commenter_id,
                     commenter_name=commenter_name, access_token=token, db=db,

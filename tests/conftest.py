@@ -129,3 +129,10 @@ def pytest_unconfigure(config):
         code = getattr(config, "_pytest_exitstatus", 0)
         os._exit(code)
 
+
+
+@pytest.fixture(autouse=True)
+def _isolated_ig_flow_db(tmp_path, monkeypatch):
+    """Instagram obuna-darvoza oqimlari testda repo `data/` ga yozilmasin."""
+    if "OISHA_IG_FLOW_DB_PATH" not in os.environ:
+        monkeypatch.setenv("OISHA_IG_FLOW_DB_PATH", str(tmp_path / "ig_flows.db"))
