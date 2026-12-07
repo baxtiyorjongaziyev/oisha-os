@@ -3822,4 +3822,5 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
 - **Dalil:** PR tavsifida.
 - **Qolgan / bloker:** `_synced` xotirada — restartdan keyin bir marta takror izoh yozilishi mumkin (yangi lid ochilmaydi). Jonli DM sinovi qilinmagan.
+- **Qoʻshimcha (review tuzatishlari):** avto-DM endi faqat reklamadan kelgan suhbatlarga (`referral` source=ADS / ad_id; `ig_dm_ad_senders` jadvalida saqlanadi). Hamma DMʼga yoqish: `INSTAGRAM_DM_AUTOREPLY_SCOPE=all`. Qayta yetkazilgan xabar (bir xil `mid`) va echo oʻtkazib yuboriladi, bitta mijoz xabarlari navbat bilan ishlanadi, Meta yuborish `asyncio.to_thread` da, DB log xatosi javobni toʻxtatmaydi. Tekshirilmagan: Meta haqiqatan `referral` yuboradimi — birinchi reklama DMʼida logdan qarash kerak ("not an ad conversation" chiqsa, scope=all).
 
