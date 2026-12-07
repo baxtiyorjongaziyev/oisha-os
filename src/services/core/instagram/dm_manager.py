@@ -84,7 +84,10 @@ class DMLead:
         return not self.missing()
 
 
-# Bitta jarayon ichida: lid ochilgan yoki "jiddiy emas" deb belgilangan suhbatlar.
+# amoCRMʼga oxirgi yozilgan maʼlumot nusxasi (sender -> maydonlar). Yangi maydon chiqsa,
+# Hunter shu lidga izoh qoʻshadi (telefon + ig:<id> dedup), yangi lid ochilmaydi.
+_synced: Dict[str, tuple] = {}
+# "Jiddiy emas" xabari bir marta yuborilgan suhbatlar.
 _finalized: Dict[str, str] = {}
 # Yigʻilgan maʼlumot (DB tarixida teglar saqlanmaydi; restartdan keyin LLM tarixdan qayta oladi).
 _state: Dict[str, DMLead] = {}
@@ -236,41 +239,48 @@ async def handle_dm(
     """Bitta DMʼni qayta ishlaydi.
 
     Qaytaradi: (Oisha javobi teglar bilan, lid holati, natija):
-    natija = "created" | "not_serious" | None (hali suhbat davom etmoqda / allaqachon yakunlangan).
+    natija = "created" (ism+telefon bilan lid ochildi) | "updated" (shu lidga izoh qoʻshildi)
+    | "not_serious" | None (oʻzgarish yoʻq).
     """
     lead = _state.get(sender_id) or rebuild_lead(history)
     _state[sender_id] = lead
     reply = await generate_reply(text, history, lead)
     merge(lead, parse_lead_data(reply), text)
 
-    if sender_id in _finalized:
+    has_contact = bool(lead.data.get("name") and lead.data.get("phone"))
+    if not has_contact:
+        if not lead.serious and sender_id not in _finalized:
+            _finalized[sender_id] = "not_serious"
+            notify_lead(sender_id, lead, history, text, lead_id=None)
+            return reply, lead, "not_serious"
         return reply, lead, None
 
-    if not lead.serious:
-        _finalized[sender_id] = "not_serious"
-        notify_lead(sender_id, lead, history, text, lead_id=None)
-        return reply, lead, "not_serious"
-
-    if not lead.complete:
+    # Ism + telefon bor: lid darhol ochiladi; qolgan maydonlar keyin shu lidga izoh boʻladi.
+    snapshot = tuple(lead.data.get(f, "") for f in FIELDS) + (lead.serious,)
+    previous = _synced.get(sender_id)
+    if previous == snapshot:
         return reply, lead, None
 
     from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
 
-    quality = quality_of(lead)
     lead_id = await sync_lead_to_amocrm(
         name=lead.data["name"],
         phone=lead.data["phone"],
         details=summary(lead, history, text),
-        source=f"Instagram Direct ({quality})",
+        source=f"Instagram Direct ({quality_of(lead)})",
         ig_user_id=sender_id,
     )
     if lead_id is None:
         # Hunter pending qoldirgan boʻlishi mumkin — keyingi xabarda qayta urinadi.
-        logger.warning("[DM-MANAGER] amoCRM lead not created yet", sender_id=sender_id)
+        logger.warning("[DM-MANAGER] amoCRM lead not synced yet", sender_id=sender_id)
         return reply, lead, None
-    _finalized[sender_id] = "created"
-    notify_lead(sender_id, lead, history, text, lead_id=lead_id)
-    return reply, lead, "created"
+    _synced[sender_id] = snapshot
+    if previous is None:
+        notify_lead(sender_id, lead, history, text, lead_id=lead_id)
+        return reply, lead, "created"
+    if lead.complete and "" in previous[: len(FIELDS)]:
+        notify_lead(sender_id, lead, history, text, lead_id=lead_id)  # endi toʻliq
+    return reply, lead, "updated"
 
 
 def notify_lead(
@@ -280,7 +290,7 @@ def notify_lead(
     last_text: str,
     lead_id: Optional[int],
 ) -> None:
-    """CRM guruhiga tayyor / past sifatli lid xabari."""
+    """CRM guruhiga yangi / tayyor / past sifatli lid xabari."""
     import html
 
     from src.services.core.instagram_agent import post_crm_message
@@ -288,7 +298,8 @@ def notify_lead(
     esc = html.escape
     quality = quality_of(lead)
     title = {
-        "tayyor": "✅ INSTAGRAM DIRECT: tayyor lid",
+        "tayyor": "✅ INSTAGRAM DIRECT: tayyor lid" if lead.complete
+        else "🆕 INSTAGRAM DIRECT: yangi lid (maʼlumot yigʻilmoqda)",
         "past budjet": "⚠️ INSTAGRAM DIRECT: lid (toʻlov qobiliyati past)",
         "jiddiy emas": "🚫 INSTAGRAM DIRECT: jiddiy boʻlmagan suhbat",
     }[quality]

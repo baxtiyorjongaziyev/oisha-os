@@ -17,9 +17,11 @@ def _reply(text, **data):
 def _clean_state():
     dm._state.clear()
     dm._finalized.clear()
+    dm._synced.clear()
     yield
     dm._state.clear()
     dm._finalized.clear()
+    dm._synced.clear()
 
 
 def test_extract_phone_variants():
@@ -131,3 +133,28 @@ def test_dm_reply_rate_limit():
     assert wp.allow_dm_reply("x", now=1001.0) is False
     assert wp.allow_dm_reply("x", now=1000.0 + 3601) is True
     wp._dm_reply_log.clear()
+
+
+@pytest.mark.asyncio
+async def test_lead_opens_on_name_and_phone_then_details_append():
+    first = _reply("Qaysi sohada?", name="Ali", phone="+998901234567")
+    second = _reply("Budjet?", name="Ali", phone="+998901234567", activity="kafe", need="logo")
+    third = _reply("Rahmat!", name="Ali", phone="+998901234567", activity="kafe", need="logo", budget="1000$")
+    with patch.object(dm, "generate_reply", AsyncMock(side_effect=[first, second, second, third])),          patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock(return_value=42)) as sync,          patch("src.services.core.instagram_agent.post_crm_message") as post:
+        outcomes = [(await dm.handle_dm("7", t, []))[2] for t in ("Ali, 901234567", "kafe, logo", "ha", "1000$")]
+    assert outcomes == ["created", "updated", None, "updated"]
+    assert sync.await_count == 3  # oʻzgarishsiz xabar amoCRMʼga yozilmaydi
+    assert all(c.kwargs["ig_user_id"] == "7" for c in sync.await_args_list)
+    assert post.call_count == 2  # yangi lid + toʻliq boʻlganda
+    assert "yangi lid" in post.call_args_list[0].args[0]
+    assert "tayyor lid" in post.call_args_list[1].args[0]
+
+
+@pytest.mark.asyncio
+async def test_not_serious_with_phone_still_reaches_amocrm():
+    reply = _reply("Xoʻp", name="Ali", phone="+998901234567", serious=False)
+    with patch.object(dm, "generate_reply", AsyncMock(return_value=reply)),          patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock(return_value=9)) as sync,          patch("src.services.core.instagram_agent.post_crm_message") as post:
+        _, _, outcome = await dm.handle_dm("8", "901234567", [])
+    assert outcome == "created"
+    assert "jiddiy emas" in sync.await_args.kwargs["source"]
+    assert "jiddiy boʻlmagan" in post.call_args.args[0]
