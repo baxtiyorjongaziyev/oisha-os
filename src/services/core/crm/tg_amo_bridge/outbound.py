@@ -16,6 +16,7 @@ logger = logging.getLogger("TgAmoBridge.outbound")
 _MAX_TEXT = 4096
 _MAX_CAPTION = 1024
 _MIN_INTERVAL = 1.0  # seconds between sends per account (ban safety)
+_DIALOG_SCAN = 300  # recent dialogs fetched to refill the entity cache
 _locks: Dict[str, asyncio.Lock] = {}
 _bg_tasks: set = set()
 
@@ -64,6 +65,35 @@ def _extract(data: dict) -> Tuple[str, str, str, str]:
     src = message.get("source") or data.get("source") or {}
     source = src.get("external_id") if isinstance(src, dict) else ""
     return amo_msg_id, text, client_id, source or ""
+
+
+async def _ensure_peer(client: Any, store: MessageStore, tg_user_id: int) -> None:
+    """Refill Telethon's entity cache for a bare user id.
+
+    The userbot runs on a StringSession, so the cache is empty after every
+    restart and send_message(int) raises ValueError until the client writes again.
+    Whatever is still unresolved here surfaces as ValueError from the send itself.
+    """
+    try:
+        await client.get_input_entity(tg_user_id)
+        return
+    except ValueError:
+        logger.warning("[TG-AMO] peer not in entity cache, refreshing dialogs")
+    await client.get_dialogs(limit=_DIALOG_SCAN)
+    try:
+        await client.get_input_entity(tg_user_id)
+        return
+    except ValueError:
+        pass
+    username = (await store.get_chat_link(tg_user_id) or {}).get("username")
+    if not username:
+        return
+    try:
+        # Caches the entity by id as a side effect; the send still goes by id,
+        # so a username that changed hands cannot redirect the message.
+        await client.get_input_entity(username)
+    except Exception as exc:
+        logger.warning("[TG-AMO] username resolve failed: %s", type(exc).__name__)
 
 
 async def _send_and_record_parts(
@@ -144,6 +174,7 @@ async def dispatch(
     path = None
     async with lock:
         try:
+            await _ensure_peer(client, store, tg_user_id)
             path = await _send_and_record_parts(
                 client, store, account.key, amo_msg_id, tg_user_id, text, media
             )

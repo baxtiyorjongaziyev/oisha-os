@@ -164,6 +164,44 @@ async def test_outbound_dispatch_sends_and_dedups(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_outbound_refills_entity_cache_after_restart(monkeypatch):
+    """Bare-id send fails on a cold StringSession; dialogs refresh must rescue it."""
+    monkeypatch.setattr(outbound, "_MIN_INTERVAL", 0)
+    cached = set()
+
+    class ColdClient:
+        def __init__(self):
+            self.sent = []
+
+        async def get_input_entity(self, peer):
+            if peer not in cached:
+                raise ValueError("Could not find the input entity")
+            return peer
+
+        async def get_dialogs(self, limit=None):
+            cached.add(42)
+
+        async def send_message(self, peer, text):
+            await self.get_input_entity(peer)
+            self.sent.append((peer, text))
+            return SimpleNamespace(id=7)
+
+    tg = ColdClient()
+    acc = accounts.Account("owner", "O", "oisha-tg-owner", lambda: tg)
+    monkeypatch.setattr(accounts, "_ACCOUNTS", {"owner": acc})
+    monkeypatch.setattr(accounts, "OWNER", acc)
+    store, amojo = MessageStore(FakePool()), _amojo_mock()
+    data = {"message": {"msg_id": "m2", "text": "salom", "conversation": {"client_id": "42"}}}
+    assert (await outbound.dispatch(data, amojo, store))[0] == 200
+    assert tg.sent == [(42, "salom")]
+
+    # Unknown everywhere (no dialog, no stored username): still a clean 502, not a crash.
+    data = {"message": {"msg_id": "m3", "text": "x", "conversation": {"client_id": "77"}}}
+    assert (await outbound.dispatch(data, amojo, store))[0] == 502
+    amojo.send_status.assert_awaited_with("m3", STATUS_ERROR, "ValueError")
+
+
+@pytest.mark.asyncio
 async def test_outbound_rejects_bad_input():
     store, amojo = MessageStore(FakePool()), _amojo_mock()
     assert (await outbound.dispatch({"message": {"text": "x"}}, amojo, store))[0] == 200

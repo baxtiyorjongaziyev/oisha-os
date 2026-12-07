@@ -3849,3 +3849,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `docs/guides/whatsapp-amocrm-ulash.md`.
 - **Dalil:** `scripts/check_uzbek_text.py` toza.
 - **Qolgan / bloker:** Egasi: WABA yaratish, raqam + SMS kod, token, webhook obunasi; keyin Hetzner env va `oisha.jonbranding.uz` DNS. Oisha avtomatik WhatsApp javobi yoʻq (faqat menejer yuboradi) — kerak boʻlsa alohida vazifa.
+
+## 2026-12-07 — Claude — amoCRM ichidan Telegramga javob ketmasligi
+- **Ish:** Egasi savoli: menejerlar amoCRM ichidagi Telegram chatda nega javob yoza olmayapti. Prod logda `[TG-AMO] send failed: ValueError` + webhook 502 (2026-12-07 10:02:32). Sabab: userbot `StringSession` da ishlaydi, restartdan keyin (7 kunda 93 marta) Telethon entity keshi boʻsh, `outbound.py` esa mijozga faqat raqamli ID bilan yuborardi. Tuzatish: yuborishdan oldin `_ensure_peer` — keshda yoʻq boʻlsa oxirgi 300 dialogni yangilaydi, boʻlmasa `tg_amo_chat_links.username` orqali topadi; yuborish baribir ID bilan ketadi (username boshqa odamga oʻtgan boʻlsa xabar unga ketmaydi).
+- **Fayllar:** `src/services/core/crm/tg_amo_bridge/outbound.py`, `tests/test_tg_amo_bridge.py`.
+- **Dalil:** `tests/test_tg_amo_bridge.py` + media/wa/ssrf testlari 72 passed; toʻliq `SKIP_LIVE=1 pytest`: 5653 passed, 12 failed (hammasi Windows lokal muhitga xos, `tg_amo` ga aloqasiz: auto-merge reconcile, gemini MCP, cp1252); `bandit -r src/ -ll` toza.
+- **Qolgan / bloker:** Koʻprik faqat egasi akkauntiga ulangan (`accounts.py`): menejerlarning shaxsiy Telegram chatlari amoCRMga tushmaydi, javob egasi nomidan ketadi. Menejer akkauntlarini ulash alohida vazifa (har biriga alohida sessiya kerak). Xato sababi logdagi xato turidan xulosa qilingan (matni yozilmaydi) — deploydan keyin jonli javob bilan tasdiqlash kerak.
