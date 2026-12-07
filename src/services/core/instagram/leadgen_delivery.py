@@ -81,7 +81,7 @@ def get_lead_routing_mode() -> str:
     Priority:
     1. Environment variable: LEADGEN_ROUTING_MODE or LEADGEN_FORCE_DESTINATION
     2. Persistent database key: 'routing_mode' in leadgen_routing_state
-    3. Default: 'inhouse' (UTC outsourcing stopped)
+    3. Default: 'inhouse' (UTC outsourcing stopped, owner-reported 2026-12-07)
     """
     env_mode = (
         os.getenv("LEADGEN_ROUTING_MODE") or os.getenv("LEADGEN_FORCE_DESTINATION") or ""
