@@ -3817,6 +3817,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** prod `c12cebd4`, `oisha.service` active, `/readyz` 200, `dm_manager.py` joyida; `tests/test_instagram_dm_manager.py` + `test_instagram_integration.py` 33 passed. Logdagi `airtable_stagnation.py` traceback deploydan oldin ham bor edi.
 - **Qolgan / bloker:** `INSTAGRAM_DM_AUTOREPLY` prod `.env` da YOʻQ — avto-DM oʻchiq. Yoqish egasining shu sessiyadagi bevosita tasdigʻini kutmoqda. Meta reklamasi draft. Tungi soat cheklovi DM yoʻlida yoʻq.
 
+## 2026-12-07 — Claude — Instagram avto-DM prodda yoqildi
+- **Ish:** Egasi tasdigʻi bilan Hetzner prod `.env` ga `INSTAGRAM_DM_AUTOREPLY=1` qoʻyildi, `oisha.service` qayta ishga tushirildi. Endi Oisha Instagram Direct mijozlariga oʻzi javob yuboradi (bitta mijozga soatiga 20 tagacha).
+- **Fayllar:** faqat prod `.env` (repo oʻzgarmadi); zaxira `.env.bak-dm-autoreply-20261207`.
+- **Dalil:** prod `4014b0eb`, `oisha.service` active (07:31 UTC dan), `/readyz` 200, `.env` da flag bitta, restartdan keyin yangi traceback yoʻq.
+- **Qolgan / bloker:** Jonli DM bilan sinov qilinmadi — birinchi haqiqiy suhbatni kuzatish kerak. Oʻchirish: flagni `0` qilib restart. Tungi soat cheklovi DM yoʻlida yoʻq. `LOW_BUDGET_USD`=300 va kurs 12800 taxminiy. Meta reklamasini ota sessiya yoqadi.
+
 ## 2026-12-07 — Claude — Instagram DM: lid ism + telefon bilan ochiladi
 - **Ish:** Egasi talabi: lid 5 maydon toʻlishini kutmaydi — ism va telefon yozilishi bilan `sync_lead_to_amocrm` orqali ochiladi, CRM guruhiga "yangi lid (maʼlumot yigʻilmoqda)" boradi. Faoliyat/ehtiyoj/budjet keyin chiqsa, Hunter dedup (telefon + `ig:<id>`) shu lidga izoh qoʻshadi; toʻliq boʻlganda "tayyor lid" xabari. "Jiddiy emas" belgisi telefon bergan mijozni amoCRMʼdan toʻsmaydi (manbada belgilanadi).
 - **Fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
