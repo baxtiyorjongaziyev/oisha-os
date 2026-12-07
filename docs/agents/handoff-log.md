@@ -3800,6 +3800,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `pytest tests/test_dot_bridge.py tests/test_telegram_callback_auth.py tests/test_hisobchi_card_flow.py` — 37 passed; tuzatishsiz yangi test yiqiladi.
 - **Qolgan:** Dot tugmalarida alohida ruxsat tekshiruvi yoʻq — sotuv guruhidagi istalgan aʼzo bosa oladi (guruh yopiq). Deploydan keyin Rayxona bilan jonli tekshirish.
 
+## 2026-12-07 — Claude (Opus) — Dot bridge prod dispatch
+- Ish: Dot→Sheets→Oisha poll endi `BackgroundMonitor._run_daytime_jobs` ichida (har 5 daqiqa, quiet hoursdan tashqari). `periodic_reports` dagi o'lik chaqiruv olib tashlandi. PR #1320 merged.
+- Tekshiruv: `tests/test_dot_bridge.py` 5 passed; Hetzner'da restart, `/readyz` 200, `[MONITOR] Boshlandi`, DOT_BRIDGE xatosi yo'q.
+- Qolgan: #1316 (callback auth, aiogram, dedupe) conflict holatida, main bilan rebase kerak.
+
 ## 2026-12-07 — Claude — Instagram Direct avto-menejer
 - **Ish:** Yangi `dm_manager`: DM'da ism, telefon, faoliyat, ehtiyoj, budjetni yigʻadi (LLM `[LEAD_DATA: {...}]` tegi + telefon regex), faoliyatga mos xizmat taklif qiladi. Toʻliq boʻlgach `sync_lead_to_amocrm` (HunterWriter, telefon + `ig:<id>` dedup) orqali lid ochadi, suhbat xulosasini eslatma qiladi, CRM guruhiga "tayyor lid" yuboradi. Budjet < $300 — "toʻlov qobiliyati past", `serious=false` — "jiddiy boʻlmagan suhbat" (lid ochilmaydi). `notify_crm` dan `post_crm_message` ajratildi.
 - **Fayllar:** `src/services/core/instagram/dm_manager.py` (yangi), `src/services/core/instagram/webhook_processor.py`, `src/services/core/instagram_agent.py`, `tests/test_instagram_dm_manager.py` (yangi), `tests/test_instagram_integration.py`, `.env.example`.
