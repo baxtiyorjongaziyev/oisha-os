@@ -4,6 +4,7 @@ Handles DMs, mentions, and comment entries asynchronously.
 """
 from __future__ import annotations
 
+import asyncio
 import html
 import os
 import re
@@ -70,6 +71,73 @@ def allow_auto_reply(commenter_id: str, now: Optional[float] = None) -> bool:
     return True
 
 
+_seen_dm_ids: deque = deque(maxlen=2000)
+_sender_locks: dict[str, asyncio.Lock] = {}
+_ad_senders: set[str] = set()
+_AD_SENDERS_DDL = (
+    "CREATE TABLE IF NOT EXISTS ig_dm_ad_senders ("
+    "sender_id TEXT PRIMARY KEY, ad_id TEXT, created_at INTEGER NOT NULL)"
+)
+
+
+def dm_autoreply_scope() -> str:
+    """"ads" (default): faqat reklamadan kelgan suhbatlarga avto-DM; "all": hamma DMʼga."""
+    scope = os.getenv("INSTAGRAM_DM_AUTOREPLY_SCOPE", "ads").strip().lower()
+    return scope if scope in {"ads", "all"} else "ads"
+
+
+def is_duplicate_dm(mid: str) -> bool:
+    """Meta bir xabarni qayta yuborsa, ikkinchi marta ishlanmaydi."""
+    if not mid:
+        return False
+    if mid in _seen_dm_ids:
+        return True
+    _seen_dm_ids.append(mid)
+    return False
+
+
+async def _mark_ad_sender(sender_id: str, ad_id: str) -> None:
+    """Reklamadan kelgan mijozni eslab qoladi (restartdan keyin ham)."""
+    _ad_senders.add(sender_id)
+    try:
+        from src.database_pool import db_pool
+        await db_pool.execute(_AD_SENDERS_DDL, [])
+        await db_pool.execute(
+            "INSERT OR IGNORE INTO ig_dm_ad_senders(sender_id, ad_id, created_at) VALUES (?, ?, ?)",
+            [sender_id, ad_id, int(time.time())],
+        )
+        await db_pool.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[META] ad sender not persisted", error=type(exc).__name__)
+
+
+async def _is_ad_sender(sender_id: str) -> bool:
+    if sender_id in _ad_senders:
+        return True
+    try:
+        from src.database_pool import db_pool
+        await db_pool.execute(_AD_SENDERS_DDL, [])
+        rows = await db_pool.execute(
+            "SELECT 1 FROM ig_dm_ad_senders WHERE sender_id=?", [sender_id]
+        )
+    except Exception:  # noqa: BLE001
+        return False
+    if rows:
+        _ad_senders.add(sender_id)
+        return True
+    return False
+
+
+async def _best_effort_log(db: Optional[Any], user_id: str, text: str, is_ai: bool) -> None:
+    """DB xatosi javob yoʻlini toʻxtatmaydi."""
+    if not db:
+        return
+    try:
+        await db.log_message(user_id, text, is_ai=is_ai)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[META] DM log failed", error=type(exc).__name__)
+
+
 def _get_meta_credentials() -> tuple[str, str]:
     """Retrieves access token and account ID from environment or settings."""
     access_token = (
@@ -101,7 +169,20 @@ def _record_chat_manager(sender_id: str, text: str, direction: str, author: str)
 
 
 
-async def _handle_dm_event(sender_id: str, text: str, my_ig_id: str, db: Optional[Any]) -> None:
+async def _handle_dm_event(
+    sender_id: str, text: str, my_ig_id: str, db: Optional[Any], mid: str = "", ad_id: str = "",
+) -> None:
+    """Bitta mijoz xabarlari navbat bilan ishlanadi (javoblar tartibi buzilmasin)."""
+    if is_duplicate_dm(mid):
+        logger.info("[META] Duplicate DM delivery skipped", sender_id=sender_id)
+        return
+    if ad_id:
+        await _mark_ad_sender(sender_id, ad_id)
+    async with _sender_locks.setdefault(sender_id, asyncio.Lock()):
+        await _process_dm(sender_id, text, my_ig_id, db)
+
+
+async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any]) -> None:
     """Processes a single incoming Instagram Direct Message."""
     from src.services.core.instagram_agent import strip_bracket_tags, notify_crm
     if my_ig_id and sender_id == str(my_ig_id):
@@ -110,8 +191,7 @@ async def _handle_dm_event(sender_id: str, text: str, my_ig_id: str, db: Optiona
 
     user_id_str = f"ig_{sender_id}"
     logger.info("[META] Received Instagram DM", sender_id=sender_id, text=text[:50])
-    if db:
-        await db.log_message(user_id_str, text, is_ai=False)
+    await _best_effort_log(db, user_id_str, text, False)
 
     _record_chat_manager(sender_id, text, "in", "client")
 
@@ -132,13 +212,17 @@ async def _handle_dm_event(sender_id: str, text: str, my_ig_id: str, db: Optiona
     ai_reply, _lead, outcome = await dm_manager.handle_dm(sender_id, text, history)
 
     clean_reply = strip_bracket_tags(ai_reply)
-    if db:
-        await db.log_message(user_id_str, clean_reply, is_ai=True)
+    await _best_effort_log(db, user_id_str, clean_reply, True)
 
-    if dm_manager.autoreply_enabled():
-        from src.services.core.instagram_agent import send_ig_reply
+    in_scope = dm_autoreply_scope() == "all" or await _is_ad_sender(sender_id)
+    if dm_manager.autoreply_enabled() and not in_scope:
+        logger.info("[META] DM auto-reply skipped: not an ad conversation", sender_id=sender_id)
+    if dm_manager.autoreply_enabled() and in_scope:
+        from src.services.core import instagram_agent
         access_token, _ = _get_meta_credentials()
-        sent = bool(access_token) and allow_dm_reply(sender_id) and send_ig_reply(sender_id, clean_reply, access_token)
+        sent = bool(access_token) and allow_dm_reply(sender_id) and await asyncio.to_thread(
+            instagram_agent.send_ig_reply, sender_id, clean_reply, access_token
+        )
         _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
     else:
         _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
@@ -288,14 +372,26 @@ async def _handle_comment_event(
     notify_crm(source, commenter_name, commenter_id, comment_text, ai_reply)
 
 
-def _extract_dm_events(entry: dict) -> list[tuple[str, str]]:
-    """Extracts direct messaging event tuples from a webhook entry."""
-    dm_events: list[tuple[str, str]] = []
+def _ad_id_of(*objs: Any) -> str:
+    """Reklamadan kelgan xabarda Meta `referral` (source=ADS, ad_id) yuboradi."""
+    for obj in objs:
+        ref = (obj or {}).get("referral") if isinstance(obj, dict) else None
+        if isinstance(ref, dict) and (ref.get("ad_id") or str(ref.get("source") or "").upper() == "ADS"):
+            return str(ref.get("ad_id") or "ads")
+    return ""
+
+
+def _iter_dm_events(entry: dict) -> list[tuple[str, str, str, str]]:
+    """(sender_id, text, message_id, ad_id) — echo (oʻzimiz yuborgan) xabarlarsiz."""
+    dm_events: list[tuple[str, str, str, str]] = []
     for event in entry.get("messaging", []) or []:
+        msg = event.get("message", {}) or {}
+        if msg.get("is_echo"):
+            continue
         s = str(event.get("sender", {}).get("id") or "")
-        t = (event.get("message", {}) or {}).get("text", "") or ""
+        t = msg.get("text", "") or ""
         if s and t:
-            dm_events.append((s, t))
+            dm_events.append((s, t, str(msg.get("mid") or ""), _ad_id_of(msg, event)))
 
     for change in entry.get("changes", []) or []:
         if change.get("field") not in ("messages", "message"):
@@ -305,11 +401,21 @@ def _extract_dm_events(entry: dict) -> list[tuple[str, str]]:
         for m in msgs:
             s = str((m.get("from") or {}).get("id") or m.get("sender_id") or val.get("sender", {}).get("id") or "")
             body = m.get("message") or m.get("text") or ""
+            mid = str(m.get("mid") or m.get("id") or "") if m is not val else str(val.get("mid") or "")
+            ad_id = _ad_id_of(m, val, body if isinstance(body, dict) else None)
             if isinstance(body, dict):
+                if body.get("is_echo"):
+                    continue
+                mid = mid or str(body.get("mid") or "")
                 body = body.get("text", "")
             if s and body:
-                dm_events.append((s, body))
+                dm_events.append((s, body, mid, ad_id))
     return dm_events
+
+
+def _extract_dm_events(entry: dict) -> list[tuple[str, str]]:
+    """Extracts direct messaging event tuples from a webhook entry."""
+    return [(s, t) for s, t, _mid, _ad in _iter_dm_events(entry)]
 
 
 async def process_instagram_webhook(payload: dict, db: Optional[Any] = None) -> None:
@@ -328,8 +434,8 @@ async def process_instagram_webhook(payload: dict, db: Optional[Any] = None) -> 
 
     for entry in payload.get("entry", []):
         entry_id = str(entry.get("id") or "")
-        for sender_id, text in _extract_dm_events(entry):
-            await _handle_dm_event(sender_id, text, my_ig_id, db)
+        for sender_id, text, mid, ad_id in _iter_dm_events(entry):
+            await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
 
         for change in entry.get("changes", []):
             await _handle_comment_event(change, entry_id, my_ig_id, access_token, db)
