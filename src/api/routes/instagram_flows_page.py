@@ -47,7 +47,7 @@ function card(f){const id=f.id||'new',s=STATS[f.id]||{};const el=document.create
 el.innerHTML=`<div class="top"><h2>${esc(f.name||'Yangi oqim')}</h2><label class="chk"><input type="checkbox" data-k="active" ${f.active!==false?'checked':''}> Faol</label></div>
 <div>${(f.keywords||[]).map(k=>`<span class="kw">${esc(k)}</span>`).join('')}</div>
 ${f.id?`<div class="meta">Izohlar: ${s.comments||0} · javob kutilmoqda: ${(s.await_reply||0)+(s.await_follow||0)} · havola oldi: ${(s.done||0)+(s.lead_name||0)+(s.lead_niche||0)+(s.lead_phone||0)+(s.lead_done||0)} · lid: ${s.lead_done||0}</div>`:''}
-<div class="g2">${field(f,'name','Nomi','')}${field({keywords:(f.keywords||[]).join(', ')},'keywords','Kalit soʻzlar','vergul bilan: nom, NOM')}
+${f.id?`<input type="hidden" data-k="updated_at" value="${f.updated_at}">`:''}<div class="g2">${field(f,'name','Nomi','')}${field({keywords:(f.keywords||[]).join(', ')},'keywords','Kalit soʻzlar','vergul bilan: nom, NOM')}
 ${field(f,'video_code','Video kodi','amoCRMʼda manba, masalan SJ-05')}${field(f,'reel_shortcode','Reel kodi','boʻsh = barcha reellar')}
 ${field(f,'material_url','Material havolasi','https://...')}${TEXTS.map(([k,l,h])=>field(f,k,l,h,true)).join('')}
 <div class="full"><label class="chk"><input type="checkbox" data-k="lead_enabled" ${f.lead_enabled?'checked':''}> Havoladan keyin nom tekshiruvini taklif qilish</label></div>

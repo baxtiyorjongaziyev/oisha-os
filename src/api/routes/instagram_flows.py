@@ -48,6 +48,8 @@ async def create_flow(body: Dict[str, Any], principal: Principal = require_permi
 async def update_flow(flow_id: int, body: Dict[str, Any], principal: Principal = require_permissions(_WRITE)):
     try:
         return {"flow": await asyncio.to_thread(store.save_flow, body, flow_id)}
+    except store.ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     except LookupError:

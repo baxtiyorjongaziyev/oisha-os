@@ -22,6 +22,8 @@ _LIMITS = {"name": 80, "video_code": 40, "reel_shortcode": 40, "material_url": 5
 _TEXT_LIMIT = 640  # Instagram matnli xabar chegarasi 1000; zaxira bilan
 _CARD_TITLES = {"not_following_text", "lead_offer_text"}  # tugmali kartochka sarlavhasi
 _CARD_TITLE_LIMIT = 80
+_MESSAGE_LIMIT = 1000  # Instagram matnli xabar chegarasi
+MAX_ATTEMPTS = 3  # Private Reply rad etilsa, keyingi aylanishda qayta uriniladi
 
 DEFAULT_TEXTS: Dict[str, str] = {
     "dm_text": "Assalomu alaykum! Materialni olish uchun sahifamizga obuna boʻling, keyin shu yerga «tayyor» deb yozing.",
@@ -57,6 +59,8 @@ def _conn() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS ig_flow_comments (
             comment_id TEXT PRIMARY KEY,
             flow_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            attempts INTEGER NOT NULL DEFAULT 1,
             created_at REAL NOT NULL
         );
         CREATE TABLE IF NOT EXISTS ig_flow_sessions (
@@ -82,6 +86,15 @@ def _keywords(value: Any) -> List[str]:
     return out[:20]
 
 
+def _flag(value: Any, default: bool) -> bool:
+    """JSON "false" / "0" ham oʻchiq deb oʻqiladi."""
+    if value is None:
+        return default
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 def clean_flow(raw: Dict[str, Any]) -> Dict[str, Any]:
     """Admin kiritgan maʼlumotni tekshiradi. Xato boʻlsa ValueError."""
     flow: Dict[str, Any] = {}
@@ -91,14 +104,16 @@ def clean_flow(raw: Dict[str, Any]) -> Dict[str, Any]:
         text = str(raw.get(key) if raw.get(key) is not None else default).strip()
         flow[key] = text[:_CARD_TITLE_LIMIT if key in _CARD_TITLES else _TEXT_LIMIT]
     flow["keywords"] = _keywords(raw.get("keywords"))
-    flow["lead_enabled"] = bool(raw.get("lead_enabled"))
-    flow["active"] = bool(raw.get("active", True))
+    flow["lead_enabled"] = _flag(raw.get("lead_enabled"), False)
+    flow["active"] = _flag(raw.get("active"), True)
     if not flow["keywords"]:
         raise ValueError("Kamida bitta kalit soʻz kerak")
     if not flow["material_url"].startswith("https://"):
         raise ValueError("Material havolasi https:// bilan boshlansin")
     if flow["reel_shortcode"] and not _SHORTCODE.match(flow["reel_shortcode"]):
         raise ValueError("Reel kodi notoʻgʻri (masalan: DgYJeqgtWXb)")
+    if len(flow["material_text"]) + 1 + len(flow["material_url"]) > _MESSAGE_LIMIT:
+        raise ValueError("Havola va uning matni birga 1000 belgidan oshmasin")
     if not flow["dm_text"]:
         raise ValueError("Birinchi DM matni boʻsh boʻlmasin")
     flow["name"] = flow["name"] or flow["keywords"][0].upper()
@@ -122,10 +137,31 @@ def get_flow(flow_id: int) -> Optional[Dict[str, Any]]:
     return _flow_row(row) if row else None
 
 
+def _overlap(flow: Dict[str, Any], flow_id: Optional[int]) -> str:
+    """Bir reelda bir xil kalit soʻzli ikkita faol oqim boʻlmasin."""
+    if not flow["active"]:
+        return ""
+    for other in list_flows(active_only=True):
+        same_scope = other.get("reel_shortcode", "") == flow["reel_shortcode"]
+        common = set(other["keywords"]) & set(flow["keywords"])
+        if other["id"] != flow_id and same_scope and common:
+            return f"«{sorted(common)[0]}» kalit soʻzi «{other['name']}» oqimida bor"
+    return ""
+
+
 def save_flow(raw: Dict[str, Any], flow_id: Optional[int] = None) -> Dict[str, Any]:
+    """updated_at berilsa va bazadagidan farq qilsa (boshqa oynada saqlangan), ConflictError."""
     flow = clean_flow(raw)
+    clash = _overlap(flow, flow_id)
+    if clash:
+        raise ValueError(clash)
     data = json.dumps(flow, ensure_ascii=False)
+    expected = raw.get("updated_at")
     with _conn() as conn:
+        if flow_id is not None and expected is not None:
+            row = conn.execute("SELECT updated_at FROM ig_flows WHERE id=?", (flow_id,)).fetchone()
+            if row and abs(row["updated_at"] - float(expected)) > 1e-6:
+                raise ConflictError("Oqim boshqa oynada oʻzgartirilgan. Sahifani yangilang.")
         if flow_id is None:
             flow_id = conn.execute(
                 "INSERT INTO ig_flows (data, updated_at) VALUES (?, ?)", (data, time.time())
@@ -142,14 +178,34 @@ def delete_flow(flow_id: int) -> bool:
         return bool(conn.execute("DELETE FROM ig_flows WHERE id=?", (flow_id,)).rowcount)
 
 
-def claim_comment(comment_id: str, flow_id: int) -> bool:
-    """Har izohga DM koʻpi bilan bir marta: holat yuborishdan OLDIN yoziladi."""
+class ConflictError(Exception):
+    pass
+
+
+def claim_comment(comment_id: str, flow_id: int) -> int:
+    """Urinish raqami (1..MAX_ATTEMPTS) yoki 0: izoh band yoki tugagan.
+
+    Holat yuborishdan OLDIN yoziladi; rad etilgan yuborish keyinroq qayta uriniladi.
+    """
     with _conn() as conn:
-        cur = conn.execute(
+        if conn.execute(
             "INSERT OR IGNORE INTO ig_flow_comments (comment_id, flow_id, created_at) VALUES (?, ?, ?)",
             (comment_id, flow_id, time.time()),
-        )
-        return cur.rowcount == 1
+        ).rowcount == 1:
+            return 1
+        if conn.execute(
+            "UPDATE ig_flow_comments SET status='pending', attempts=attempts+1 "
+            "WHERE comment_id=? AND status='failed' AND attempts<?", (comment_id, MAX_ATTEMPTS),
+        ).rowcount != 1:
+            return 0
+        row = conn.execute("SELECT attempts FROM ig_flow_comments WHERE comment_id=?", (comment_id,)).fetchone()
+        return int(row["attempts"])
+
+
+def finish_comment(comment_id: str, sent: bool) -> None:
+    with _conn() as conn:
+        conn.execute("UPDATE ig_flow_comments SET status=? WHERE comment_id=?",
+                     ("sent" if sent else "failed", comment_id))
 
 
 def get_session(user_id: str, now: Optional[float] = None) -> Optional[Dict[str, Any]]:
@@ -186,8 +242,20 @@ def flow_stats() -> Dict[int, Dict[str, int]]:
     """Admin uchun: har oqimga nechta izoh va qaysi bosqichda nechta mijoz."""
     stats: Dict[int, Dict[str, int]] = {}
     with _conn() as conn:
-        for row in conn.execute("SELECT flow_id, COUNT(*) n FROM ig_flow_comments GROUP BY flow_id"):
+        for row in conn.execute(
+            "SELECT flow_id, COUNT(*) n FROM ig_flow_comments WHERE status='sent' GROUP BY flow_id"
+        ):
             stats.setdefault(row["flow_id"], {})["comments"] = row["n"]
-        for row in conn.execute("SELECT flow_id, state, COUNT(*) n FROM ig_flow_sessions GROUP BY flow_id, state"):
+        for row in conn.execute(
+            "SELECT flow_id, state, COUNT(*) n FROM ig_flow_sessions WHERE created_at>=? "
+            "GROUP BY flow_id, state", (time.time() - SESSION_TTL_SEC,),
+        ):
             stats.setdefault(row["flow_id"], {})[row["state"]] = row["n"]
     return stats
+
+
+def sessions_in_state(state: str) -> List[Dict[str, Any]]:
+    """amoCRMʼga hali yuborilmagan lidlar (jarayon toʻxtab qolgan boʻlsa)."""
+    with _conn() as conn:
+        rows = conn.execute("SELECT user_id FROM ig_flow_sessions WHERE state=?", (state,)).fetchall()
+    return [s for s in (get_session(r["user_id"], now=0) for r in rows) if s]
