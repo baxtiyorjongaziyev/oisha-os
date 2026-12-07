@@ -3855,3 +3855,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/crm/tg_amo_bridge/outbound.py`, `tests/test_tg_amo_bridge.py`.
 - **Dalil:** `tests/test_tg_amo_bridge.py` + media/wa/ssrf testlari 72 passed; toʻliq `SKIP_LIVE=1 pytest`: 5653 passed, 12 failed (hammasi Windows lokal muhitga xos, `tg_amo` ga aloqasiz: auto-merge reconcile, gemini MCP, cp1252); `bandit -r src/ -ll` toza.
 - **Qolgan / bloker:** Koʻprik faqat egasi akkauntiga ulangan (`accounts.py`): menejerlarning shaxsiy Telegram chatlari amoCRMga tushmaydi, javob egasi nomidan ketadi. Menejer akkauntlarini ulash alohida vazifa (har biriga alohida sessiya kerak). Xato sababi logdagi xato turidan xulosa qilingan (matni yozilmaydi) — deploydan keyin jonli javob bilan tasdiqlash kerak.
+
+## 2026-12-07 — Claude (Opus)
+- Ish: stagnation signal lidga haftasiga 1 marta (atomik claim), bot izohi endi yozilmaydi (updated_at buzilmasin); AI rad javobi / begona yozuvli (tibet va h.k.) transkript va tahlillar CRMga yozilmaydi; "xatolik tufayli yakunlanmadi" izohi olib tashlandi.
+- Fayllar: src/services/proactive/stagnation.py, src/services/call_analytics/helpers.py, src/services/core/crm/auditor/{audit_actions,classifier}.py, tests/test_crm_note_quality.py, tests/test_monitor_conversion_push.py
+- Tekshiruv: tegishli 549 test oʻtdi; 2 ta xato (metasell, drive_oauth) main da ham bor.
+- Qolgan: eski bot izohlari amoCRM da turibdi; 14 kunlik hisob eski lidlarda 14 kun oʻtgach toʻgʻrilanadi.

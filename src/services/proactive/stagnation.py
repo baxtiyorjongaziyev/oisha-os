@@ -61,23 +61,36 @@ async def _handle_amocrm_auth_error(
         await db.mark_job_run(job_key, today)
 
 
+# Bitta lidga signal haftasiga bir martadan koʻp yozilmaydi.
+_SIGNAL_COOLDOWN_KEY = "stagnation_signal:{lead_id}"
+
+
 async def _process_stagnated_leads(
-    amocrm_tool: Any, stagnated: List[Dict[str, Any]], now: datetime
+    amocrm_tool: Any, stagnated: List[Dict[str, Any]], now: datetime, db: Any = None
 ) -> List[Dict[str, Any]]:
     tool_results = []
+    iso_year, iso_week, _ = now.isocalendar()
+    week_key = f"{iso_year}-W{iso_week:02d}"
     now_ts = int(now.timestamp())
     complete_till = int((now + datetime.timedelta(hours=6)).timestamp())
     for lead in sorted(stagnated, key=lambda it: (_lead_idle_hours(it, now_ts), int(it.get("price") or 0)), reverse=True)[:10]:
         lead_id = int(lead.get("id") or 0)
         if not lead_id:
             continue
+        # Atomik claim: takroriy ishga tushishda ham bitta lidga haftasiga
+        # bitta signal (avval 4 daqiqada 3 marta yozilardi).
+        claim = getattr(db, "claim_job_run", None)
+        if claim is not None and not await claim(
+            _SIGNAL_COOLDOWN_KEY.format(lead_id=lead_id), week_key
+        ):
+            continue
         responsible_id = int(lead.get("responsible_user_id") or 0) or None
         next_step = _sales_action_for_lead(lead)
         task_text = f"Oisha: qotib qolgan lead. Bugun {next_step}. Natijani CRM izohiga yozing."
-        note_text = f"Oisha agent signal: lead 24+ soat qimirlamagan. Tavsiya: {next_step}."
+        # Izoh (note) yozilmaydi: u lid updated_at ni yangilab, bot ishini
+        # odam ishi qilib koʻrsatadi va 14 kunlik eskirgan hisobini buzadi.
         t_res = await amocrm_tool.create_followup_task(lead_id, task_text[:500], complete_till, responsible_user_id=responsible_id)
-        n_res = await amocrm_tool.add_lead_note(lead_id, note_text[:1000])
-        tool_results.extend([t_res.to_payload(), n_res.to_payload()])
+        tool_results.append(t_res.to_payload())
     return tool_results
 
 
@@ -127,7 +140,7 @@ async def check_amocrm_stagnation():
         planner_notes=["CRM threadga conversion push yuboriladi"], requested_by="scheduler",
     )
     async def executor(agent_task: AgentTask) -> Dict[str, Any]:
-        tool_results = await _process_stagnated_leads(amocrm_tool, stagnated, now)
+        tool_results = await _process_stagnated_leads(amocrm_tool, stagnated, now, db)
         execution = await _resolve('_execute_telegram_notification', _execute_telegram_notification)(
             registry, group_id=group_id, message=message, thread_id=thread_id, disable_web_page_preview=True,
         )

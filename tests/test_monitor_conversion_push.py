@@ -139,5 +139,5 @@ async def test_conversion_push_calculates_risk_sum_and_sorts_idle_leads(monkeypa
     assert captured["task"].payload["risk_sum"] == 300
     assert captured["execution"]["risk_sum"] == 300
     assert adapter.task_lead_ids == [2, 1]
-    assert adapter.note_lead_ids == [2, 1]
+    assert adapter.note_lead_ids == []  # izoh updated_at ni buzadi
     assert fake_db.marked_jobs == [("sales_conversion_push_12", "2026-06-01")]
