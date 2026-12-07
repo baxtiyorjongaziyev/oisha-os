@@ -160,11 +160,11 @@ _AI_REFUSAL_MARKERS = (
     "transkripsiya mutaxassisi emasman",
     "audio faylni eshita olmayman",
     "audioni tinglay olmayman",
-    "i am not able to",
     "i cannot transcribe",
-    "as an ai",
-    "я не могу",
-    "как ии",
+    "unable to transcribe",
+    "as an ai language model",
+    "как языковая модель",
+    "не могу транскрибировать",
     "xatolik tufayli yakunlanmadi",
 )
 

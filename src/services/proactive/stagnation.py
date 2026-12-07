@@ -73,16 +73,17 @@ async def _process_stagnated_leads(
     week_key = f"{iso_year}-W{iso_week:02d}"
     now_ts = int(now.timestamp())
     complete_till = int((now + datetime.timedelta(hours=6)).timestamp())
-    for lead in sorted(stagnated, key=lambda it: (_lead_idle_hours(it, now_ts), int(it.get("price") or 0)), reverse=True)[:10]:
+    for lead in sorted(stagnated, key=lambda it: (_lead_idle_hours(it, now_ts), int(it.get("price") or 0)), reverse=True):
+        if len(tool_results) >= 10:
+            break
         lead_id = int(lead.get("id") or 0)
         if not lead_id:
             continue
         # Atomik claim: takroriy ishga tushishda ham bitta lidga haftasiga
         # bitta signal (avval 4 daqiqada 3 marta yozilardi).
+        claim_key = _SIGNAL_COOLDOWN_KEY.format(lead_id=lead_id)
         claim = getattr(db, "claim_job_run", None)
-        if claim is not None and not await claim(
-            _SIGNAL_COOLDOWN_KEY.format(lead_id=lead_id), week_key
-        ):
+        if claim is not None and not await claim(claim_key, week_key):
             continue
         responsible_id = int(lead.get("responsible_user_id") or 0) or None
         next_step = _sales_action_for_lead(lead)
@@ -90,6 +91,12 @@ async def _process_stagnated_leads(
         # Izoh (note) yozilmaydi: u lid updated_at ni yangilab, bot ishini
         # odam ishi qilib koʻrsatadi va 14 kunlik eskirgan hisobini buzadi.
         t_res = await amocrm_tool.create_followup_task(lead_id, task_text[:500], complete_till, responsible_user_id=responsible_id)
+        if not getattr(t_res, "success", True):
+            # Vazifa yaratilmadi: claim qaytariladi, keyingi ishga tushishda qayta urinadi.
+            release = getattr(db, "release_job_run", None)
+            if release is not None:
+                await release(claim_key, week_key)
+            continue
         tool_results.append(t_res.to_payload())
     return tool_results
 
