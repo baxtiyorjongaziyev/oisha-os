@@ -193,7 +193,7 @@ def test_mcp_exposes_only_read_tools():
     mcp = build_mcp(AmoCRMReadService(client))
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert names == {"list_pipelines", "search_leads", "get_lead", "find_contact_by_phone",
-                     "get_lead_notes", "get_lead_tasks"}
+                     "get_lead_notes", "get_lead_tasks", "count_leads"}
 
 
 def test_network_error_is_retried():
@@ -245,3 +245,63 @@ def test_rate_limiter_rechecks_cooldown_after_sleep():
     lim.cooldown(1.0)
     asyncio.run(lim.wait())
     assert clock[0] >= 3.0
+
+
+# --- count_leads -----------------------------------------------------------
+
+import time as _time
+
+
+class FakeReadClient:
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.calls = []
+
+    async def get(self, path, params=None):
+        self.calls.append((path, params))
+        if path == "/api/v4/leads/pipelines":
+            return {"_embedded": {"pipelines": [{"id": 1, "name": "Sotuv", "_embedded": {
+                "statuses": [{"id": 10, "name": "Yangi"}, {"id": 142, "name": "Won"}]}}]}}
+        return self.pages.pop(0) if self.pages else {}
+
+
+def _lead(i, status=10, price=100, seller=None, tags=(), age_days=0):
+    lead = {"id": i, "pipeline_id": 1, "status_id": status, "price": price,
+            "updated_at": int(_time.time()) - age_days * 86400,
+            "_embedded": {"tags": [{"name": t} for t in tags]}}
+    if seller:
+        lead["custom_fields_values"] = [{"field_name": "Sotuvchi", "values": [{"value": seller}]}]
+    return lead
+
+
+def test_count_leads_paginates_and_groups_by_seller():
+    first = [_lead(i, seller="Shahnoza") for i in range(249)] + [_lead(999, tags=["mumtozmaxal"])]
+    second = [_lead(1000, seller="Mumtozmaxal", status=142, price=50),
+              _lead(1001, age_days=20), _lead(1002, tags=["random"])]
+    fake = FakeReadClient([{"_embedded": {"leads": first}}, {"_embedded": {"leads": second}}])
+    svc = AmoCRMReadService(fake)
+    res = asyncio.run(svc.count_leads(pipeline_id=1, group_by="seller"))
+    pages = [dict(p)["page"] for path, p in fake.calls if path == "/api/v4/leads"]
+    assert pages == [1, 2]
+    assert dict(fake.calls[0][1])["limit"] == 250 and dict(fake.calls[0][1])["with"] == "tags"
+    assert res["total"]["count"] == 253 and res["truncated"] is False
+    g = res["groups"]
+    assert g["Shahnoza"]["count"] == 249
+    assert g["Mumtozmaxal"] == {"count": 2, "open": 1, "price_sum": 150, "stale_14d": 0}
+    assert g["belgilanmagan"]["count"] == 2 and g["belgilanmagan"]["stale_14d"] == 1
+    assert "leads" not in res
+
+
+def test_count_leads_cached_and_groups_by_status():
+    fake = FakeReadClient([{"_embedded": {"leads": [_lead(1), _lead(2, status=142)]}}])
+    svc = AmoCRMReadService(fake)
+    res = asyncio.run(svc.count_leads(pipeline_id=1, group_by="status"))
+    assert res["groups"]["Yangi"]["count"] == 1 and res["groups"]["Won"]["open"] == 0
+    n = len(fake.calls)
+    assert asyncio.run(svc.count_leads(pipeline_id=1, group_by="status")) == res
+    assert len(fake.calls) == n
+
+
+def test_count_leads_rejects_bad_group_by():
+    with pytest.raises(AmoReadError):
+        asyncio.run(AmoCRMReadService(FakeReadClient([])).count_leads(group_by="x"))

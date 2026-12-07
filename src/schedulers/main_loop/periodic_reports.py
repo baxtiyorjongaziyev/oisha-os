@@ -227,14 +227,6 @@ async def _check_weekly_and_stagnation(now: datetime, task: Any) -> None:
 
 async def run_periodic_reports(now: datetime, background_monitor_task: Any) -> None:
     """Entry point for periodic reporting checks executed in the scheduler loop."""
-    # Dot koʻprigi boshqa tekshiruvlardan oldin: ularning xatosi pollni toʻxtatmaydi.
-    # 10 daqiqalik bucket — monitor fazasi daqiqa chegarasiga toʻgʻri kelmasa ham ishlaydi.
-    if not _is_job_sent(background_monitor_task, f"dot_bridge_{now:%Y-%m-%d_%H}_{now.minute // 10}"):
-        try:
-            from src.services.core.dot_bridge import poll_and_dispatch
-            await poll_and_dispatch()  # quiet-hours joriy vaqt boʻyicha tekshiriladi
-        except Exception as exc:
-            logger.error("[SCHEDULE][DOT_BRIDGE] Error: %s", exc)
     await _check_overdue_and_status(now, background_monitor_task)
     await _check_morning_jobs(now, background_monitor_task)
     await _check_daily_reports(now, background_monitor_task)

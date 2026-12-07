@@ -119,3 +119,21 @@ def test_header_check():
     db.check_headers(db.HEADERS)
     with pytest.raises(RuntimeError):
         db.check_headers(["id", "mijoz"])
+
+
+def test_admin_callback_handler_ignores_dot_buttons_for_non_admin():
+    """Menejer (admin emas) Dot tugmasini bossa, admin handler "Kirish rad etildi" demasligi kerak."""
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.services.core.admin_bot import handlers_callbacks as mod
+
+    registered = []
+    bot = SimpleNamespace(
+        bot_client=SimpleNamespace(on=lambda _ev: (lambda fn: registered.append(fn) or fn)),
+        access_manager=SimpleNamespace(is_admin=MagicMock(return_value=False)),
+    )
+    mod.register_callback_handlers(bot)
+    event = SimpleNamespace(data=b"dotok:42", sender_id=111, answer=AsyncMock())
+    asyncio.run(registered[0](event))
+    event.answer.assert_not_called()

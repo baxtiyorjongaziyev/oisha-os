@@ -1,0 +1,133 @@
+"""Instagram Direct avto-menejer: maʼlumot yigʻish, lid ochish, sifat belgisi."""
+import json
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from src.services.core.instagram import dm_manager as dm
+
+
+def _reply(text, **data):
+    payload = {f: "" for f in dm.FIELDS}
+    payload.update(data)
+    return f"{text}\n[LEAD_DATA: {json.dumps(payload, ensure_ascii=False)}]"
+
+
+@pytest.fixture(autouse=True)
+def _clean_state():
+    dm._state.clear()
+    dm._finalized.clear()
+    yield
+    dm._state.clear()
+    dm._finalized.clear()
+
+
+def test_extract_phone_variants():
+    assert dm.extract_phone("raqamim +998 90 123 45 67") == "+998901234567"
+    assert dm.extract_phone("901234567") == "+998901234567"
+    assert dm.extract_phone("12345") == ""
+
+
+def test_budget_and_quality():
+    assert dm.budget_usd("500$") == 500
+    assert dm.budget_usd("2 mln so'm") == pytest.approx(2_000_000 / dm.USD_TO_UZS)
+    lead = dm.DMLead(data={"budget": "1 mln so'm"})
+    assert dm.quality_of(lead) == "past budjet"
+    lead.data["budget"] = "1500$"
+    assert dm.quality_of(lead) == "tayyor"
+    lead.serious = False
+    assert dm.quality_of(lead) == "jiddiy emas"
+
+
+def test_suggest_service_by_activity():
+    assert "qadoq" in dm.suggest_service("Kafe ochmoqchiman")
+    assert dm.suggest_service("noma'lum") == dm.DEFAULT_SERVICE
+
+
+def test_hallucinated_phone_is_dropped():
+    lead = dm.merge(dm.DMLead(), {"phone": "nomaʼlum"}, "salom")
+    assert "phone" not in lead.data
+
+
+@pytest.mark.asyncio
+async def test_incomplete_dialog_does_not_create_lead():
+    with patch.object(dm, "generate_reply", AsyncMock(return_value=_reply("Ismingiz?", activity="kafe"))), \
+         patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock()) as sync:
+        _, lead, outcome = await dm.handle_dm("1", "kafe uchun logo kerak", [])
+    assert outcome is None
+    assert lead.data["activity"] == "kafe"
+    sync.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_complete_dialog_creates_lead_once_and_notifies():
+    full = _reply("Rahmat!", name="Ali", phone="+998901234567", activity="kafe", need="logo", budget="1000$")
+    with patch.object(dm, "generate_reply", AsyncMock(return_value=full)), \
+         patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock(return_value=77)) as sync, \
+         patch("src.services.core.instagram_agent.post_crm_message") as post:
+        _, _, outcome = await dm.handle_dm("2", "raqamim 90 123 45 67", [])
+        _, _, again = await dm.handle_dm("2", "yana savol", [])
+    assert outcome == "created" and again is None
+    sync.assert_awaited_once()
+    kwargs = sync.await_args.kwargs
+    assert kwargs["phone"] == "+998901234567" and kwargs["ig_user_id"] == "2"
+    assert "Tavsiya xizmat" in kwargs["details"]
+    post.assert_called_once()
+    assert "tayyor lid" in post.call_args.args[0] and "77" in post.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_low_budget_is_flagged():
+    full = _reply("Rahmat!", name="Vali", phone="+998901234567", activity="doʻkon", need="logo", budget="100 ming so'm")
+    with patch.object(dm, "generate_reply", AsyncMock(return_value=full)), \
+         patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock(return_value=5)) as sync, \
+         patch("src.services.core.instagram_agent.post_crm_message") as post:
+        await dm.handle_dm("3", "901234567", [])
+    assert "past budjet" in sync.await_args.kwargs["source"]
+    assert "toʻlov qobiliyati past" in post.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_not_serious_flagged_without_lead():
+    with patch.object(dm, "generate_reply", AsyncMock(return_value=_reply("Xoʻp", serious=False))), \
+         patch("src.services.core.instagram.lead_qualifier.sync_lead_to_amocrm", AsyncMock()) as sync, \
+         patch("src.services.core.instagram_agent.post_crm_message") as post:
+        _, _, outcome = await dm.handle_dm("4", "hazil", [])
+    assert outcome == "not_serious"
+    sync.assert_not_called()
+    assert "jiddiy boʻlmagan" in post.call_args.args[0]
+
+
+@pytest.mark.asyncio
+async def test_webhook_does_not_send_dm_when_autoreply_off(monkeypatch):
+    monkeypatch.delenv("INSTAGRAM_DM_AUTOREPLY", raising=False)
+    from src.services.core.instagram import webhook_processor as wp
+
+    with patch.object(dm, "handle_dm", AsyncMock(return_value=("Salom [LEAD_DATA: {}]", dm.DMLead(), None))), \
+         patch("src.services.core.instagram_agent.send_ig_reply") as send, \
+         patch("src.services.core.instagram_agent.notify_crm"):
+        await wp._handle_dm_event("9", "salom", "", None)
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_webhook_sends_dm_when_autoreply_on(monkeypatch):
+    monkeypatch.setenv("INSTAGRAM_DM_AUTOREPLY", "1")
+    from src.services.core.instagram import webhook_processor as wp
+
+    with patch.object(dm, "handle_dm", AsyncMock(return_value=("Salom [LEAD_DATA: {}]", dm.DMLead(), None))), \
+         patch.object(wp, "_get_meta_credentials", return_value=("tok", "")), \
+         patch("src.services.core.instagram_agent.send_ig_reply", return_value=True) as send, \
+         patch("src.services.core.instagram_agent.notify_crm"):
+        await wp._handle_dm_event("9", "salom", "", None)
+    send.assert_called_once_with("9", "Salom", "tok")
+
+
+def test_dm_reply_rate_limit():
+    from src.services.core.instagram import webhook_processor as wp
+
+    wp._dm_reply_log.clear()
+    assert all(wp.allow_dm_reply("x", now=1000.0) for _ in range(wp.DM_REPLY_LIMIT_PER_HOUR))
+    assert wp.allow_dm_reply("x", now=1001.0) is False
+    assert wp.allow_dm_reply("x", now=1000.0 + 3601) is True
+    wp._dm_reply_log.clear()

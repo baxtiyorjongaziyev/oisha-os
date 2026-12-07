@@ -1,0 +1,310 @@
+"""
+Instagram Direct avto-menejer (Oisha).
+
+Reklamadan Directʼga yozgan mijozdan qisqa savollar bilan ism, telefon, faoliyat
+turi, ehtiyoj va taxminiy budjetni aniqlaydi, faoliyatga mos Jon Branding
+xizmatini taklif qiladi. Maʼlumot toʻliq boʻlgach amoCRMʼda lid ochadi (Hunter
+dedup: telefon va ig:<id>), lidga suhbat xulosasini yozadi va CRM guruhiga
+"tayyor lid" xabarini yuboradi. Toʻlov qobiliyati past yoki jiddiy boʻlmagan
+suhbatlar alohida belgilanadi.
+
+Mijozga javob yuborish INSTAGRAM_DM_AUTOREPLY=1 boʻlmaguncha OʻCHIQ (egasi
+tasdiqlashi kerak): oʻchiq holatda javob faqat draft boʻlib qoladi.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+import structlog
+
+logger = structlog.get_logger("InstagramDMManager")
+
+FIELDS = ("name", "phone", "activity", "need", "budget")
+LOW_BUDGET_USD = 300  # bundan past budjet "toʻlov qobiliyati past" deb belgilanadi
+USD_TO_UZS = 12_800
+
+# Faoliyat kalit soʻzi -> mos xizmatlar (taklif uchun).
+SERVICE_MAP: Dict[str, str] = {
+    "kafe": "naming, logo, menyu va qadoq dizayni",
+    "restoran": "naming, logo, menyu va interyer brendingi",
+    "fastfood": "logo, qadoq dizayni va menyu",
+    "food": "logo, qadoq dizayni va menyu",
+    "qandolat": "logo va qadoq dizayni",
+    "ishlab chiqarish": "logo, qadoq va brendbuk",
+    "it": "naming, logo va brendbuk",
+    "startap": "naming, logo va brendbuk",
+    "klinika": "naming, logo va brendbuk",
+    "stomatolog": "logo va brendbuk",
+    "salon": "naming, logo va brendbuk",
+    "doʻkon": "logo, brendbuk va qadoq",
+    "magazin": "logo, brendbuk va qadoq",
+    "kiyim": "naming, logo va qadoq (birka, paket)",
+    "taʼlim": "naming, logo va brendbuk",
+    "oʻquv": "naming, logo va brendbuk",
+    "qurilish": "logo va brendbuk",
+}
+DEFAULT_SERVICE = "naming, logo va brendbuk"
+
+SYSTEM_PROMPT = (
+    "Sen — Oisha, Jon Branding agentligining Instagram menejerisan. Mijoz reklamadan "
+    "Directʼga yozdi. Maqsad: qisqa, samimiy savollar bilan quyidagilarni aniqlash: "
+    "ism, telefon raqami, faoliyat turi (kafe, IT, klinika va h.k.), ehtiyoj "
+    "(nima kerak) va taxminiy budjet.\n"
+    "Qoidalar:\n"
+    "- Faqat oʻzbek tilida, 1-3 gap, bir xabarda bitta savol.\n"
+    "- Allaqachon maʼlum maʼlumotni qayta soʻrama.\n"
+    "- Faoliyat maʼlum boʻlgach, mos xizmatni taklif qil (logo, naming, brendbuk, "
+    "qadoq dizayni va h.k.). Aniq narx vaʼda qilma — menejer hisoblab aytadi.\n"
+    "- Hamma maʼlumot yigʻilgach: rahmat ayt, menejer tez orada qoʻngʻiroq qilishini yoz.\n"
+    "Javobing oxirida ALBATTA bitta qatorda shu tegni yoz (maʼlum boʻlmaganini boʻsh qoldir):\n"
+    '[LEAD_DATA: {"name": "", "phone": "", "activity": "", "need": "", "budget": "", '
+    '"serious": true}]\n'
+    "serious=false — faqat mijoz hazillashsa, spam yoki xizmatga umuman qiziqmasa."
+)
+
+_LEAD_DATA_RE = re.compile(r"\[LEAD_DATA:\s*(\{.{0,1500}?\})\s*\]", re.DOTALL)
+_PHONE_RE = re.compile(r"(?:\+?998[\s-]?)?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}")
+_NUMBER_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mln|million|млн|ming|k|\$|usd|dollar|so.?m|sum)?", re.IGNORECASE)
+
+
+@dataclass
+class DMLead:
+    data: Dict[str, str] = field(default_factory=dict)
+    serious: bool = True
+
+    def missing(self) -> List[str]:
+        return [f for f in FIELDS if not (self.data.get(f) or "").strip()]
+
+    @property
+    def complete(self) -> bool:
+        return not self.missing()
+
+
+# Bitta jarayon ichida: lid ochilgan yoki "jiddiy emas" deb belgilangan suhbatlar.
+_finalized: Dict[str, str] = {}
+# Yigʻilgan maʼlumot (DB tarixida teglar saqlanmaydi; restartdan keyin LLM tarixdan qayta oladi).
+_state: Dict[str, DMLead] = {}
+
+
+def autoreply_enabled() -> bool:
+    """Mijozga DM yuborish faqat egasi tasdiqlab envʼni yoqqanda."""
+    return os.getenv("INSTAGRAM_DM_AUTOREPLY", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def extract_phone(text: str) -> str:
+    m = _PHONE_RE.search(text or "")
+    if not m:
+        return ""
+    digits = re.sub(r"\D", "", m.group(0))
+    if len(digits) == 9:
+        digits = "998" + digits
+    return f"+{digits}" if len(digits) == 12 and digits.startswith("998") else ""
+
+
+def parse_lead_data(reply: str) -> Optional[dict]:
+    m = _LEAD_DATA_RE.search(reply or "")
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def merge(lead: DMLead, parsed: Optional[dict], user_text: str) -> DMLead:
+    """LLM teglari + mijoz matnidagi telefonni yigʻadi; boʻsh qiymat eskisini oʻchirmaydi."""
+    if parsed:
+        for f in FIELDS:
+            val = str(parsed.get(f) or "").strip()
+            if val:
+                lead.data[f] = val[:200]
+        if parsed.get("serious") is False:
+            lead.serious = False
+    phone = extract_phone(user_text) or extract_phone(lead.data.get("phone", ""))
+    if phone:
+        lead.data["phone"] = phone
+    elif lead.data.get("phone"):
+        lead.data.pop("phone")  # LLM oʻylab topgan/notoʻgʻri raqam lid ochmasin
+    return lead
+
+
+def budget_usd(text: str) -> Optional[float]:
+    """Taxminiy budjetni USD ga keltiradi; aniqlab boʻlmasa None."""
+    m = _NUMBER_RE.search((text or "").replace(" ", ""))
+    if not m:
+        return None
+    value = float(m.group(1).replace(",", "."))
+    unit = (m.group(2) or "").lower()
+    if unit in {"mln", "million", "млн"}:
+        value *= 1_000_000
+    elif unit in {"ming", "k"}:
+        value *= 1_000
+    if unit in {"$", "usd", "dollar"}:
+        return value
+    if value >= 100_000 or unit.startswith("so") or unit == "sum" or unit in {"mln", "million", "млн"}:
+        return value / USD_TO_UZS
+    return value  # kichik son, birliksiz — dollar deb olinadi
+
+
+def quality_of(lead: DMLead) -> str:
+    if not lead.serious:
+        return "jiddiy emas"
+    usd = budget_usd(lead.data.get("budget", ""))
+    if usd is not None and usd < LOW_BUDGET_USD:
+        return "past budjet"
+    return "tayyor"
+
+
+def suggest_service(activity: str) -> str:
+    a = (activity or "").lower()
+    for key, service in SERVICE_MAP.items():
+        if key in a:
+            return service
+    return DEFAULT_SERVICE
+
+
+def summary(lead: DMLead, history: List[Dict[str, str]], last_text: str) -> str:
+    d = lead.data
+    lines = [
+        f"Ism: {d.get('name', '-')}",
+        f"Telefon: {d.get('phone', '-')}",
+        f"Faoliyat: {d.get('activity', '-')}",
+        f"Ehtiyoj: {d.get('need', '-')}",
+        f"Budjet: {d.get('budget', '-')}",
+        f"Tavsiya xizmat: {suggest_service(d.get('activity', ''))}",
+        f"Sifat: {quality_of(lead)}",
+        "",
+        "Suhbat (oxirgi xabarlar):",
+    ]
+    for h in history[-8:]:
+        who = "Mijoz" if h.get("role") == "user" else "Oisha"
+        lines.append(f"{who}: {(h.get('content') or '')[:200]}")
+    lines.append(f"Mijoz: {last_text[:200]}")
+    return "\n".join(lines)
+
+
+def rebuild_lead(history: List[Dict[str, str]]) -> DMLead:
+    """Oldingi Oisha javoblaridagi LEAD_DATA teglaridan holatni tiklaydi (restartga chidamli)."""
+    lead = DMLead()
+    for h in history:
+        if h.get("role") == "assistant":
+            merge(lead, parse_lead_data(h.get("content", "")), "")
+        else:
+            phone = extract_phone(h.get("content", ""))
+            if phone:
+                lead.data["phone"] = phone
+    return lead
+
+
+async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DMLead) -> str:
+    known = {k: v for k, v in lead.data.items() if v}
+    hist = "\n".join(
+        f"{'Mijoz' if h.get('role') == 'user' else 'Oisha'}: {h.get('content', '')}" for h in history[-8:]
+    )
+    hint = ""
+    if lead.data.get("activity"):
+        hint = f"\nFaoliyatga mos xizmat: {suggest_service(lead.data['activity'])}."
+    prompt = (
+        f"Maʼlum maʼlumot: {json.dumps(known, ensure_ascii=False)}\n"
+        f"Yetishmayapti: {', '.join(lead.missing()) or 'hech narsa'}{hint}\n\n"
+        f"Suhbat:\n{hist}\nMijoz: {user_text}\n\nOisha javobi:"
+    )
+    try:
+        from src.services.utils.free_ai_router import get_free_ai_router
+
+        result = await get_free_ai_router().generate_text(
+            prompt, system=SYSTEM_PROMPT, max_tokens=300, temperature=0.5
+        )
+        text = (result.text or "").strip()
+        if text:
+            return text
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[DM-MANAGER] LLM fallback", error=type(exc).__name__)
+    return "Yozganingiz uchun rahmat! Ismingiz va qaysi sohada faoliyat yuritishingizni yozib bersangiz 😊"
+
+
+async def handle_dm(
+    sender_id: str,
+    text: str,
+    history: List[Dict[str, str]],
+) -> tuple[str, DMLead, Optional[str]]:
+    """Bitta DMʼni qayta ishlaydi.
+
+    Qaytaradi: (Oisha javobi teglar bilan, lid holati, natija):
+    natija = "created" | "not_serious" | None (hali suhbat davom etmoqda / allaqachon yakunlangan).
+    """
+    lead = _state.get(sender_id) or rebuild_lead(history)
+    _state[sender_id] = lead
+    reply = await generate_reply(text, history, lead)
+    merge(lead, parse_lead_data(reply), text)
+
+    if sender_id in _finalized:
+        return reply, lead, None
+
+    if not lead.serious:
+        _finalized[sender_id] = "not_serious"
+        notify_lead(sender_id, lead, history, text, lead_id=None)
+        return reply, lead, "not_serious"
+
+    if not lead.complete:
+        return reply, lead, None
+
+    from src.services.core.instagram.lead_qualifier import sync_lead_to_amocrm
+
+    quality = quality_of(lead)
+    lead_id = await sync_lead_to_amocrm(
+        name=lead.data["name"],
+        phone=lead.data["phone"],
+        details=summary(lead, history, text),
+        source=f"Instagram Direct ({quality})",
+        ig_user_id=sender_id,
+    )
+    if lead_id is None:
+        # Hunter pending qoldirgan boʻlishi mumkin — keyingi xabarda qayta urinadi.
+        logger.warning("[DM-MANAGER] amoCRM lead not created yet", sender_id=sender_id)
+        return reply, lead, None
+    _finalized[sender_id] = "created"
+    notify_lead(sender_id, lead, history, text, lead_id=lead_id)
+    return reply, lead, "created"
+
+
+def notify_lead(
+    sender_id: str,
+    lead: DMLead,
+    history: List[Dict[str, str]],
+    last_text: str,
+    lead_id: Optional[int],
+) -> None:
+    """CRM guruhiga tayyor / past sifatli lid xabari."""
+    import html
+
+    from src.services.core.instagram_agent import post_crm_message
+
+    esc = html.escape
+    quality = quality_of(lead)
+    title = {
+        "tayyor": "✅ INSTAGRAM DIRECT: tayyor lid",
+        "past budjet": "⚠️ INSTAGRAM DIRECT: lid (toʻlov qobiliyati past)",
+        "jiddiy emas": "🚫 INSTAGRAM DIRECT: jiddiy boʻlmagan suhbat",
+    }[quality]
+    d = lead.data
+    body = (
+        f"<b>{title}</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 <b>Ism:</b> {esc(d.get('name', '-'))}\n"
+        f"📞 <b>Telefon:</b> {esc(d.get('phone', '-'))}\n"
+        f"🏢 <b>Faoliyat:</b> {esc(d.get('activity', '-'))}\n"
+        f"🎯 <b>Ehtiyoj:</b> {esc(d.get('need', '-'))}\n"
+        f"💰 <b>Budjet:</b> {esc(d.get('budget', '-'))}\n"
+        f"🧩 <b>Tavsiya:</b> {esc(suggest_service(d.get('activity', '')))}\n"
+        f"🆔 <b>IG ID:</b> <code>{esc(sender_id)}</code>\n"
+    )
+    if lead_id:
+        body += f"📋 <b>amoCRM lid:</b> <code>{lead_id}</code>\n"
+    body += f"💬 <b>Oxirgi xabar:</b> <i>{esc(last_text[:300])}</i>"
+    post_crm_message(body)

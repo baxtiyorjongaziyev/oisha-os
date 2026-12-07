@@ -50,6 +50,7 @@ __all__ = [
     "generate_comment_reply",
     "backfill_unanswered_comments",
     "notify_crm",
+    "post_crm_message",
     "process_instagram_webhook",
 ]
 
@@ -149,6 +150,16 @@ def notify_crm(source: str, user_name: str, user_id: str, message: str, reply: s
         f"🤖 <b>Oisha Javobi:</b> <i>{esc(clean_reply[:300])}</i>\n"
     )
 
+    post_crm_message(crm_msg)
+
+
+def post_crm_message(crm_msg: str) -> None:
+    """HTML xabarni Telegram CRM guruhiga (CRM_TOPIC_ID) yuboradi."""
+    crm_group_id = settings.CRM_GROUP_ID
+    bot_token = settings.BOT_TOKEN.get_secret_value() if settings.BOT_TOKEN else None
+    if not crm_group_id or not bot_token:
+        logger.warning("[CRM] CRM_GROUP_ID or BOT_TOKEN not configured, notification skipped")
+        return
     url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
     payload = {
         "chat_id": crm_group_id,
@@ -174,4 +185,3 @@ from src.services.core.instagram.webhook_processor import (
     _auto_reply_log,
     process_instagram_webhook,
 )
-

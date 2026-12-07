@@ -36,6 +36,20 @@ _UNSAFE_PUBLIC_REPLY = re.compile(
 MAX_PUBLIC_REPLY_CHARS = 400
 AUTO_REPLY_LIMIT_PER_HOUR = 3
 _auto_reply_log: dict[str, deque] = defaultdict(deque)
+DM_REPLY_LIMIT_PER_HOUR = 20
+_dm_reply_log: dict[str, deque] = defaultdict(deque)
+
+
+def allow_dm_reply(sender_id: str, now: Optional[float] = None) -> bool:
+    """Bitta mijozga soatiga koʻpi bilan DM_REPLY_LIMIT_PER_HOUR ta avto-DM (sikl himoyasi)."""
+    now = time.time() if now is None else now
+    log = _dm_reply_log[sender_id]
+    while log and now - log[0] > 3600:
+        log.popleft()
+    if len(log) >= DM_REPLY_LIMIT_PER_HOUR:
+        return False
+    log.append(now)
+    return True
 
 
 def is_safe_public_reply(text: str) -> bool:
@@ -114,26 +128,24 @@ async def _handle_dm_event(sender_id: str, text: str, my_ig_id: str, db: Optiona
         except Exception:
             history = []
 
-    from src.services.core.instagram.lead_qualifier import generate_qualifying_dm_response
-    ai_reply = await generate_qualifying_dm_response(user_message=text, history=history, commenter_name="")
-
-    info_updates: dict[str, str] = {}
-    for m in re.finditer(r"\[SAVE_INFO:\s*([^\[\]]+)\]", ai_reply, re.IGNORECASE):
-        parts = m.group(1).split("=", 1)
-        if len(parts) == 2:
-            info_updates[parts[0].strip().lower()] = parts[1].strip()
-    from src.db.repositories.users import filter_untrusted_profile_fields
-    info_updates = filter_untrusted_profile_fields(info_updates)
-    if info_updates and db:
-        await db.upsert_user(user_id_str, "Foydalanuvchi", **info_updates)
+    from src.services.core.instagram import dm_manager
+    ai_reply, _lead, outcome = await dm_manager.handle_dm(sender_id, text, history)
 
     clean_reply = strip_bracket_tags(ai_reply)
     if db:
         await db.log_message(user_id_str, clean_reply, is_ai=True)
 
-    _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
+    if dm_manager.autoreply_enabled():
+        from src.services.core.instagram_agent import send_ig_reply
+        access_token, _ = _get_meta_credentials()
+        sent = bool(access_token) and allow_dm_reply(sender_id) and send_ig_reply(sender_id, clean_reply, access_token)
+        _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
+    else:
+        _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
 
-    notify_crm("Instagram DM", "Foydalanuvchi", sender_id, text, ai_reply)
+    if outcome is None and not _lead.data:
+        # Hali hech narsa yigʻilmagan birinchi xabar: eski "hali tayyor lid emas" xabari.
+        notify_crm("Instagram DM", "Foydalanuvchi", sender_id, text, ai_reply)
 
 
 async def _dispatch_comment_reply(

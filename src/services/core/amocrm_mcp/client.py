@@ -1,6 +1,7 @@
-"""Read-only amoCRM access for the MCP server.
+"""amoCRM access for the MCP server.
 
-Only HTTP GET is ever issued, and only to an allowlist of API paths. Token
+Reads use GET; writes use POST/PATCH. Each method has its own path allowlist,
+and DELETE is never allowed. Token
 loading and refresh reuse the shared ``AmoCRMSync`` client (same token file,
 same refresh lock), so tokens never leave the server.
 
@@ -33,6 +34,26 @@ _ALLOWED_PATHS = (
     re.compile(r"^/api/v4/tasks$"),
     re.compile(r"^/api/v4/users$"),
 )
+
+
+# Write allowlist per method. No DELETE anywhere.
+_WRITE_PATHS = {
+    "PATCH": (
+        re.compile(r"^/api/v4/leads/\d+$"),
+        re.compile(r"^/api/v4/contacts/\d+$"),
+        re.compile(r"^/api/v4/tasks/\d+$"),
+    ),
+    "POST": (
+        re.compile(r"^/api/v4/contacts$"),
+        re.compile(r"^/api/v4/leads/\d+/notes$"),
+        re.compile(r"^/api/v4/contacts/\d+/notes$"),
+        re.compile(r"^/api/v4/tasks$"),
+    ),
+}
+
+
+def write_allowed(method: str, path: str) -> bool:
+    return any(p.match(path) for p in _WRITE_PATHS.get(method.upper(), ()))
 
 
 class AmoReadError(RuntimeError):
@@ -82,19 +103,37 @@ def _retry_after(response: Any, default: float) -> float:
 class ReadOnlyAmoClient:
     def __init__(self, amo: Any = None, *, min_interval: float = 0.5,
                  max_retries: int = 3, http_get: Callable[..., Any] = requests.get,
-                 limiter: Optional[RateLimiter] = None) -> None:
+                 limiter: Optional[RateLimiter] = None,
+                 http_write: Optional[Callable[[str], Callable[..., Any]]] = None) -> None:
         if amo is None:
             from src.services.core.crm.amocrm.sync import AmoCRMSync
 
             amo = AmoCRMSync()
         self._amo = amo
         self._get = http_get
+        self._write = http_write
         self._max_retries = max_retries
         self.limiter = limiter or RateLimiter(min_interval)
+
+    @property
+    def amo(self) -> Any:
+        return self._amo
 
     async def get(self, path: str, params: Any = None) -> Dict[str, Any]:
         if not path_allowed(path):
             raise AmoReadError("path not allowed")
+        return await self._send(self._get, path, params=params, idempotent=True)
+
+    async def write(self, method: str, path: str, payload: Any) -> Dict[str, Any]:
+        method = method.upper()
+        if not write_allowed(method, path):
+            raise AmoReadError("write path not allowed")
+        fn = getattr(requests, method.lower()) if self._write is None else self._write(method)
+        # POST is not idempotent: retry it only on 429 (amoCRM did not process it).
+        return await self._send(fn, path, json=payload, idempotent=method == "PATCH")
+
+    async def _send(self, fn: Callable[..., Any], path: str, *, params: Any = None,
+                    json: Any = None, idempotent: bool) -> Dict[str, Any]:
         if getattr(self._amo, "is_auth_blocked", lambda: False)():
             raise AmoReadError("amoCRM auth temporarily blocked")
         url = f"{self._amo.base_url}{path}"
@@ -103,17 +142,20 @@ class ReadOnlyAmoClient:
         while True:
             await self.limiter.wait()
             try:
-                response = await self._amo._request_with_auth(
-                    self._get, url, params=params, timeout=30
-                )
+                kwargs: Dict[str, Any] = {"timeout": 30}
+                if params is not None:
+                    kwargs["params"] = params
+                if json is not None:
+                    kwargs["json"] = json
+                response = await self._amo._request_with_auth(fn, url, **kwargs)
             except requests.RequestException as exc:
-                if attempt < self._max_retries:
+                if idempotent and attempt < self._max_retries:
                     self.limiter.cooldown(1.0 * (2 ** attempt))
                     attempt += 1
                     continue
                 raise AmoReadError(f"amoCRM unreachable ({type(exc).__name__})") from exc
             status = response.status_code
-            if status == 200:
+            if status in (200, 201, 202):
                 return response.json()
             if status == 204:
                 return {}
@@ -128,10 +170,21 @@ class ReadOnlyAmoClient:
                 self.limiter.cooldown(delay)
                 attempt += 1
                 continue
-            if status >= 500 and attempt < self._max_retries:
+            if status >= 500 and idempotent and attempt < self._max_retries:
                 self.limiter.cooldown(1.0 * (2 ** attempt))
                 attempt += 1
                 continue
             if status == 404:
                 raise AmoReadError("not found")
+            if status == 400:
+                raise AmoReadError(f"amoCRM rejected the request: {_short_error(response)}")
             raise AmoReadError(f"amoCRM HTTP {status}")
+
+
+def _short_error(response: Any) -> str:
+    try:
+        body = response.json()
+    except Exception:
+        return "bad request"
+    details = body.get("validation-errors") or body.get("detail") or body.get("title")
+    return str(details)[:300]

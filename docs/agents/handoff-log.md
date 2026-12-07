@@ -3787,3 +3787,33 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/services/core/dot_bridge.py`, `src/schedulers/main_loop/periodic_reports.py` (10 daq. hook), `src/bootstrap/orchestration/events.py` (`dotok:`/`dotno:` callback), `.env.example`, `tests/test_dot_bridge.py`.
 - Tekshiruv: `tests/test_dot_bridge.py` 5 passed; bandit -ll toza; uzbek-text guard toza.
 - Qolgan ish: prodda `DOT_BRIDGE_ENABLED=1`, `DOT_BRIDGE_SHEET_ID` qoʻyish, jadvalni service-account emailiga ulashish. 3-qism ("Oisha kontekst" sovigan lidlar) qilinmadi — alohida PR.
+
+## 2026-12-06 — Claude (amocrm-mcp count_leads)
+- Ish: read-only amoCRM MCP ga `count_leads` tool qoʻshildi (pipeline/status/query filtri, `group_by` status|seller; sahifalab 250 tadan, `with=tags`, 5 daqiqa kesh, 40 sahifa chegarasi).
+- Fayllar: `src/services/core/amocrm_mcp/server.py`, `tests/test_amocrm_mcp.py`.
+- Tekshiruv: `pytest tests/test_amocrm_mcp.py` 19 passed; bandit toza.
+- Qolgan: egasi tasdiqlasa merge + Hetzner deploy; deploydan keyin `count_leads(pipeline_id=11162698, group_by="seller")` jonli tekshiruvi.
+
+## 2026-12-07 — Claude — Dot tugmasi "Kirish rad etildi" tuzatildi
+- **Ish:** Menejer (admin emas) Dot taklifi kartasidagi "Tasdiqlash"/"Rad etish" ni bosganda admin bot `callback_handler` uni ham ushlab "⚠️ Kirish rad etildi." chiqarardi. Endi oʻz handleri bor prefikslar (`dotok:`, `dotno:`, `scapprove:`, `screject:`, `h*:`) admin handlerda oʻtkazib yuboriladi.
+- **Fayllar:** `src/services/core/admin_bot/handlers_callbacks.py`, `tests/test_dot_bridge.py`
+- **Dalil:** `pytest tests/test_dot_bridge.py tests/test_telegram_callback_auth.py tests/test_hisobchi_card_flow.py` — 37 passed; tuzatishsiz yangi test yiqiladi.
+- **Qolgan:** Dot tugmalarida alohida ruxsat tekshiruvi yoʻq — sotuv guruhidagi istalgan aʼzo bosa oladi (guruh yopiq). Deploydan keyin Rayxona bilan jonli tekshirish.
+
+## 2026-12-07 — Claude (Opus) — Dot bridge prod dispatch
+- Ish: Dot→Sheets→Oisha poll endi `BackgroundMonitor._run_daytime_jobs` ichida (har 5 daqiqa, quiet hoursdan tashqari). `periodic_reports` dagi o'lik chaqiruv olib tashlandi. PR #1320 merged.
+- Tekshiruv: `tests/test_dot_bridge.py` 5 passed; Hetzner'da restart, `/readyz` 200, `[MONITOR] Boshlandi`, DOT_BRIDGE xatosi yo'q.
+- Qolgan: #1316 (callback auth, aiogram, dedupe) conflict holatida, main bilan rebase kerak.
+
+## 2026-12-07 — Claude — Instagram Direct avto-menejer
+- **Ish:** Yangi `dm_manager`: DM'da ism, telefon, faoliyat, ehtiyoj, budjetni yigʻadi (LLM `[LEAD_DATA: {...}]` tegi + telefon regex), faoliyatga mos xizmat taklif qiladi. Toʻliq boʻlgach `sync_lead_to_amocrm` (HunterWriter, telefon + `ig:<id>` dedup) orqali lid ochadi, suhbat xulosasini eslatma qiladi, CRM guruhiga "tayyor lid" yuboradi. Budjet < $300 — "toʻlov qobiliyati past", `serious=false` — "jiddiy boʻlmagan suhbat" (lid ochilmaydi). `notify_crm` dan `post_crm_message` ajratildi.
+- **Fayllar:** `src/services/core/instagram/dm_manager.py` (yangi), `src/services/core/instagram/webhook_processor.py`, `src/services/core/instagram_agent.py`, `tests/test_instagram_dm_manager.py` (yangi), `tests/test_instagram_integration.py`, `.env.example`.
+- **Dalil:** PR tavsifida (pytest, bandit natijasi).
+- **Qolgan / bloker:** Mijozga DM yuborish OʻCHIQ: `INSTAGRAM_DM_AUTOREPLY=0` (default). Yoqish faqat egasi tasdiqlagach (Hetzner `.env` + restart). Eski `[SAVE_INFO]` profil yozuvi DM yoʻlidan olib tashlandi. Yigʻilgan holat xotirada (`_state`) — restartdan keyin LLM tarixdan qayta oladi. `LOW_BUDGET_USD`=300 va `USD_TO_UZS`=12800 taxminiy — egasi tasdiqlashi kerak. Meta reklamasi (ad 120250644360740032) hali draft.
+
+## 2026-12-07 — Claude — Instagram Direct avto-menejer: deploy
+- **Ish:** PR #1323 merge qilindi, `oracle-deploy.yml` orqali Hetzner prodga chiqdi. Avto-DM uchun sikl himoyasi qoʻshildi: bitta mijozga soatiga 20 ta javob (`allow_dm_reply`, PR #1324).
+- **Fayllar:** `src/services/core/instagram/webhook_processor.py`, `tests/test_instagram_dm_manager.py`.
+- **Dalil:** prod `c12cebd4`, `oisha.service` active, `/readyz` 200, `dm_manager.py` joyida; `tests/test_instagram_dm_manager.py` + `test_instagram_integration.py` 33 passed. Logdagi `airtable_stagnation.py` traceback deploydan oldin ham bor edi.
+- **Qolgan / bloker:** `INSTAGRAM_DM_AUTOREPLY` prod `.env` da YOʻQ — avto-DM oʻchiq. Yoqish egasining shu sessiyadagi bevosita tasdigʻini kutmoqda. Meta reklamasi draft. Tungi soat cheklovi DM yoʻlida yoʻq.
+
