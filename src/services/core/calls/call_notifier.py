@@ -235,18 +235,12 @@ async def send_call_analysis_telegram_alert(
     try:
         from src.settings import settings
 
+        # Qoʻngʻiroq tahlili faqat "AI qoʻngʻiroq tahlili" topiciga (548) boradi,
+        # hech qachon yangi lidlar topiciga tushmaydi.
         target_chat_id = (
-            getattr(settings, "CALL_ANALYSIS_GROUP_ID", None)
-            or getattr(settings, "AMOCRM_ALERT_FORWARD_GROUP_ID", None)
-            or getattr(settings, "CRM_GROUP_ID", None)
-            or getattr(settings, "TARGET_LEADS_GROUP_ID", None)
-            or os.getenv("TARGET_LEADS_GROUP_ID", "-1003854308552")
+            getattr(settings, "CALL_ANALYSIS_GROUP_ID", None) or -1003854308552
         )
-        topic_id = (
-            getattr(settings, "CALL_ANALYSIS_TOPIC_ID", None)
-            or getattr(settings, "AMOCRM_ALERT_FORWARD_TOPIC_ID", None)
-            or getattr(settings, "TARGET_LEADS_TOPIC_ID", None)
-        )
+        topic_id = getattr(settings, "CALL_ANALYSIS_TOPIC_ID", None) or 548
 
         # Agar qo'ng'iroqda muammo yoki e'tiroz bo'lsa va shoshilinch alert yoqilgan bo'lsa
         if send_urgent_alert and is_problem_call(analysis):
