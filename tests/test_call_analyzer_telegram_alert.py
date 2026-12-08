@@ -43,8 +43,8 @@ async def test_notify_telegram_call_analysis_triggers_bot():
 
         mock_bot.send_message.assert_called_once()
         call_kwargs = mock_bot.send_message.call_args.kwargs
-        assert call_kwargs["chat_id"] == -100123456789
-        assert call_kwargs["message_thread_id"] == 443
+        assert call_kwargs["chat_id"] == -1003854308552
+        assert call_kwargs["message_thread_id"] == 548
         assert "reply_to_message_id" not in call_kwargs
         assert "Call Intelligence" in call_kwargs["text"]
         assert "AmoCRM Lead #98765" in call_kwargs["text"]
