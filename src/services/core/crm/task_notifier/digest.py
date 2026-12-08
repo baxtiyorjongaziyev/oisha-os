@@ -267,6 +267,78 @@ async def _is_non_client(amocrm: Any, lead_id: int, lead: Optional[Dict[str, Any
 
 async def build_digest(amocrm: Any, tasks: List[Dict[str, Any]], now_local: datetime, subdomain: str) -> Tuple[Optional[str], Dict[str, int]]:
     """Vazifalardan digest matnini tuzadi. Roʻyxat boʻsh boʻlsa (None, stats)."""
+    overdue, today, stats = await collect_digest_tasks(amocrm, tasks, now_local)
+    if not overdue and not today:
+        return None, stats
+    return format_task_digest(overdue, today, now_local, subdomain), stats
+
+
+# Har sotuvchining shaxsiy topicʼi (Sales guruhi, owner 2026-10-28).
+SELLER_TOPICS: Dict[str, int] = {"rayxona": 2976, "mumtozmaxal": 120, "shahnoza": 122}
+SELLER_TOP_N = 10
+SELLER_OVERDUE_DAYS = 7  # bundan eski "qarz" shaxsiy roʻyxatga kirmaydi
+
+
+def _lead_price(pair: Tuple[Dict[str, Any], Optional[Dict[str, Any]]]) -> float:
+    try:
+        return float((pair[1] or {}).get("price") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _seller_slug(lead: Optional[Dict[str, Any]]) -> Optional[str]:
+    if not lead:
+        return None
+    try:
+        from src.services.core.crm.team_roster import get_lead_assigned_seller
+
+        staff = get_lead_assigned_seller(lead)
+    except Exception as e:
+        logger.debug(f"[TASK_DIGEST] seller lookup failed: {e}")
+        return None
+    slug = (getattr(staff, "slug", "") or "").lower() if staff else ""
+    return slug if slug in SELLER_TOPICS else None
+
+
+def build_seller_digests(
+    overdue: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]],
+    today: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]],
+    now_local: datetime,
+    subdomain: str = DEFAULT_SUBDOMAIN,
+) -> Dict[str, str]:
+    """Bitim tegi boʻyicha sotuvchiga tegishli eng muhim vazifalar: slug -> HTML matn.
+
+    Muhimlik: bugungi va yaqinda (SELLER_OVERDUE_DAYS) kechikkan vazifalar, bitim summasi
+    boʻyicha kamayish tartibida, eng koʻpi SELLER_TOP_N ta.
+    """
+    cutoff = now_local.timestamp() - SELLER_OVERDUE_DAYS * 86400
+    groups: Dict[str, Dict[str, list]] = {}
+    for kind, pairs in (("overdue", overdue), ("today", today)):
+        for pair in pairs:
+            if kind == "overdue" and float(pair[0]["complete_till"]) < cutoff:
+                continue
+            slug = _seller_slug(pair[1])
+            if slug:
+                groups.setdefault(slug, {"overdue": [], "today": []})[kind].append(pair)
+
+    out: Dict[str, str] = {}
+    for slug, g in groups.items():
+        ranked = sorted(
+            [("overdue", p) for p in g["overdue"]] + [("today", p) for p in g["today"]],
+            key=lambda kp: _lead_price(kp[1]),
+            reverse=True,
+        )[:SELLER_TOP_N]
+        od = sorted((p for k, p in ranked if k == "overdue"), key=lambda p: float(p[0]["complete_till"]), reverse=True)
+        td = sorted((p for k, p in ranked if k == "today"), key=lambda p: float(p[0]["complete_till"]))
+        text = format_task_digest(od, td, now_local, subdomain)
+        out[slug] = text.replace("📋 <b>Bugungi vazifalar", "🎯 <b>Eng muhim vazifalaringiz", 1)
+    return out
+
+
+async def collect_digest_tasks(
+    amocrm: Any, tasks: List[Dict[str, Any]], now_local: datetime
+) -> Tuple[list, list, Dict[str, int]]:
+    """Filtrlangan va saralangan (overdue, today, stats)."""
     stats = {"total_open": len(tasks), "overdue": 0, "today": 0, "skipped": 0}
     now_ts = now_local.timestamp()
     end_of_day = (now_local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
@@ -313,6 +385,4 @@ async def build_digest(amocrm: Any, tasks: List[Dict[str, Any]], now_local: date
     overdue.sort(key=lambda p: float(p[0]["complete_till"]), reverse=True)
     today.sort(key=lambda p: float(p[0]["complete_till"]))
     stats["overdue"], stats["today"] = len(overdue), len(today)
-    if not overdue and not today:
-        return None, stats
-    return format_task_digest(overdue, today, now_local, subdomain), stats
+    return overdue, today, stats

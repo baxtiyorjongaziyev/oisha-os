@@ -309,7 +309,8 @@ class AmoCrmTaskNotifier:
             subdomain = getattr(self.amocrm, "subdomain", None) or DEFAULT_SUBDOMAIN
             if not isinstance(subdomain, str):
                 subdomain = DEFAULT_SUBDOMAIN
-            text, dstats = await _digest.build_digest(self.amocrm, tasks or [], now_local, subdomain)
+            overdue, today, dstats = await _digest.collect_digest_tasks(self.amocrm, tasks or [], now_local)
+            text = _digest.format_task_digest(overdue, today, now_local, subdomain) if (overdue or today) else None
             stats.update(dstats)
             if not text:
                 # Boʻsh: hech narsa yuborilmaydi va kun belgilanmaydi; keyingi tekshiruv 1 soatdan keyin.
@@ -341,7 +342,31 @@ class AmoCrmTaskNotifier:
             )
             stats["digest_sent"] = 1
             logger.info(f"[TASK_DIGEST] Sent daily digest {key}: {dstats}")
+            await self._send_seller_digests(overdue, today, now_local, subdomain, stats)
             return True
+
+    async def _send_seller_digests(self, overdue, today, now_local, subdomain, stats) -> None:
+        """Har sotuvchiga oʻz tegidagi eng muhim vazifalarni oʻz topicʼiga yuboradi (xato boshqasini toʻxtatmaydi)."""
+        from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
+
+        stats.setdefault("seller_digests_sent", 0)
+        try:
+            per_seller = _digest.build_seller_digests(overdue, today, now_local, subdomain)
+        except Exception as e:
+            logger.error(f"[TASK_DIGEST] seller digests build failed: {e}")
+            return
+        for slug, text in per_seller.items():
+            try:
+                await self.bot_runtime.send_message(
+                    chat_id=SALES_GROUP_ID,
+                    text=text,
+                    message_thread_id=_digest.SELLER_TOPICS[slug],
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                )
+                stats["seller_digests_sent"] += 1
+            except Exception as e:
+                logger.error(f"[TASK_DIGEST] seller digest {slug} failed: {e}")
 
 
 def parse_amocrm_task_webhook_data(data: Dict[str, Any]) -> List[Dict[str, Any]]:
