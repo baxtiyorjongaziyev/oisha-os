@@ -167,7 +167,6 @@ async def try_comment(
         if flow.get("public_ack"):
             from src.services.core.instagram_agent import reply_to_comment
             await asyncio.to_thread(reply_to_comment, comment_id, flow["public_ack"], access_token)
-        await _notify(f"Instagram oqim {flow['name']}", session, comment_text, flow["dm_text"])
     elif attempt >= store.MAX_ATTEMPTS:
         await _notify(f"Instagram oqim {flow['name']}", session, comment_text,
                       "DM YUBORILMADI. Izohga qoʻlda javob bering.")
@@ -190,7 +189,6 @@ async def _check_and_deliver(session: Dict[str, Any], flow: Dict[str, Any], toke
     if not await _send(user_id, {"text": text}, token, "material"):
         return  # holat oʻzgarmaydi: keyingi xabar yoki tugma qayta uradi
     await _set(session, flow, "done", data)
-    await _notify(f"Instagram oqim {flow['name']}", session, "Obuna tasdiqlandi", "Havola yuborildi")
     if flow.get("lead_enabled"):
         await _send(user_id, _button_card(flow["lead_offer_text"], "Ha, tekshiraylik",
                                           _payload("LEAD", flow["id"])), token, "lead offer")
