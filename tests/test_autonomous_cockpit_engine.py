@@ -236,3 +236,30 @@ async def test_ad_anomalies_skip_non_uzs_spend(mock_bridge, monkeypatch):
     engine = AutonomousCockpitEngine(bridge=mock_bridge)
     alerts = await engine.scan_ad_spend_anomalies(cpl_alert_threshold=45_000.0)
     assert alerts == []
+
+
+@pytest.mark.asyncio
+async def test_sla_escalation_includes_amo_link():
+    from unittest.mock import AsyncMock, MagicMock
+
+    from src.services.command_center.speed_to_lead import LeadInteraction
+
+    now = datetime(2026, 12, 8, 14, 10, tzinfo=UTC)
+    bridge = MagicMock()
+    bridge.fetch_recent_lead_interactions = AsyncMock(return_value=[
+        LeadInteraction(
+            lead_id="call_55205841", customer_name="+998959737307", channel="call",
+            manager_id="Sotuv", created_at=datetime(2026, 12, 8, 13, 30, tzinfo=UTC),
+            crm_lead_id="55205841",
+        ),
+        LeadInteraction(
+            lead_id="call_abc", customer_name="+998900000000", channel="call",
+            manager_id="Sotuv", created_at=datetime(2026, 12, 8, 13, 30, tzinfo=UTC),
+        ),
+    ])
+    engine = AutonomousCockpitEngine(bridge=bridge)
+    engine.save_state = lambda **_: None
+    alerts = await engine.scan_speed_to_lead_alerts(now=now, escalation_chat_id="-1001234567")
+    esc = {a.metadata["lead_id"]: a.message_text for a in alerts if a.alert_type == "sla_escalation"}
+    assert "amocrm.ru/leads/detail/55205841" in esc["call_55205841"]
+    assert "leads/detail" not in esc["call_abc"]

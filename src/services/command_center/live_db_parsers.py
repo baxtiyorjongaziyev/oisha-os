@@ -75,6 +75,7 @@ def parse_call_rows(rows: list[Any], cutoff_dt: datetime) -> list[LeadInteractio
                 manager_id=str(row.get("manager_name") or row.get("manager_id") or "Belgilanmagan"),
                 created_at=dt,
                 first_response_at=resp,
+                crm_lead_id=str(row.get("lead_id") or ""),
             )
         )
     return parsed
@@ -136,6 +137,7 @@ def parse_chat_rows(rows: list[dict[str, Any]], cutoff_dt: datetime) -> list[Lea
         parsed.append(
             LeadInteraction(
                 lead_id=f"chat_{row.get('thread_id') or row.get('lead_id') or ''}",
+                crm_lead_id=str(row.get("lead_id") or ""),
                 customer_name=str(row.get("contact_name") or "Mijoz"),
                 channel=str(row.get("channel") or "telegram").lower(),
                 manager_id=str(row.get("responsible_name") or "Belgilanmagan"),

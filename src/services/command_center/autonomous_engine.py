@@ -202,13 +202,20 @@ class AutonomousCockpitEngine:
         cust_safe = html.escape(item.customer_name)
         chan_safe = html.escape(item.channel)
         mgr_safe = html.escape(manager_id)
+        crm_id = str(getattr(item, "crm_lead_id", "") or "").strip()
+        amo_line = (
+            f"🔗 <b>Sdelka:</b> https://jonbranding.amocrm.ru/leads/detail/{crm_id}\n"
+            if crm_id.isdigit()
+            else ""
+        )
 
         tg_target = self._resolve_seller_tg(sellers, manager_id)
         if tg_target and lead_id not in self.reminded_leads:
             text = (
                 "⏰ <b>[OISHA AVTO-ESLATMA]: Yangi lid kutmoqda!</b>\n\n"
                 f"📌 <b>Mijoz:</b> {cust_safe} ({chan_safe})\n"
-                f"⏳ <b>Kutish vaqti:</b> {wait_minutes} daqiqa\n\n"
+                f"⏳ <b>Kutish vaqti:</b> {wait_minutes} daqiqa\n"
+                f"{amo_line}\n"
                 "Lid sovimasligi uchun zudlik bilan qoʻngʻiroq qiling yoki xabar yozing!"
             )
             alerts.append(
@@ -229,7 +236,8 @@ class AutonomousCockpitEngine:
                     "🚨 <b>[SLA BUZILIShI OGOHLANTIRISHI]</b>\n\n"
                     f"📌 <b>Mijoz:</b> {cust_safe} ({chan_safe})\n"
                     f"👤 <b>Masʼul:</b> {mgr_safe}\n"
-                    f"⏳ <b>Kutish vaqti:</b> {wait_minutes} daqiqadan oshdi!\n\n"
+                    f"⏳ <b>Kutish vaqti:</b> {wait_minutes} daqiqadan oshdi!\n"
+                    f"{amo_line}\n"
                     "Menejer oʻz vaqtida javob bermadi. Lidni zudlik bilan boshqa sotuvchiga "
                     "biriktirish yoki ROP aralashuvi talab etiladi."
                 )

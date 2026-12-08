@@ -3886,3 +3886,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/core/sales_reminders.py, src/handlers/messages.py, src/bootstrap/orchestration/schedulers.py, tests/test_sales_reminders.py
 - Tekshiruv: tests/test_sales_reminders.py 4 passed; bog'liq testlar 298 passed; bandit toza.
 - Qolgan: prodda real xabar bilan tekshirish. O'chirish: SALES_REMINDERS=0. Ravshan uchun eski va'da bu kod deploydan oldin yozilgan — qo'lda eslatish kerak.
+
+## 2026-12-08 — Claude Code — SLA alertga amoCRM sdelka havolasi
+- Ish: SLA nudge/escalation xabarlariga `🔗 Sdelka: https://jonbranding.amocrm.ru/leads/detail/<id>` qatori qoʻshildi (faqat raqamli amoCRM lead_id boʻlsa). `LeadInteraction.crm_lead_id` maydoni, call/chat parserlar toʻldiradi.
+- Fayllar: src/services/command_center/{autonomous_engine,live_db_parsers,speed_to_lead}.py, tests/test_autonomous_cockpit_engine.py
+- Tekshiruv: `pytest -k "speed_to_lead or command_center or cockpit or sla"` 111 passed; bandit toza.
+- Qolgan: alertga reply ("linkini ber") ga Oisha javob berishi alohida qilinmadi — havola endi alertning oʻzida.
