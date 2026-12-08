@@ -45,3 +45,31 @@ def test_format_reminder_mentions_and_links():
     assert 'tg://user?id=42' in text
     assert "&lt;qoʻngʻiroq&gt;" in text
     assert "leads/detail/55205437" in text
+
+
+def test_inferred_time_never_sets_call_at():
+    raw = ('{"reminders": [{"remind_at": "2026-12-09 09:30", "call_at": "2026-12-09 10:00", '
+           '"inferred": true, "text": "Ravshan bilan bogʻlanish"}]}')
+    (r,) = sr.parse_llm_reminders(raw, NOW)
+    assert r.inferred and r.call_at is None
+
+
+def test_past_advance_reminder_kept_when_call_still_ahead():
+    raw = ('{"reminders": [{"remind_at": "2026-12-08 18:20", "call_at": "2026-12-08 18:35", '
+           '"text": "Qoʻngʻiroq"}]}')
+    (r,) = sr.parse_llm_reminders(raw, NOW)
+    assert r.remind_at == NOW and r.call_at.minute == 35
+
+
+def test_next_state_retries_then_fails():
+    sql, params = sr.next_state_sql({"id": 7, "attempts": 0}, False, 1000)
+    assert "remind_at" in sql and params == [1, 1000 + sr.RETRY_SECONDS, 7]
+    sql, params = sr.next_state_sql({"id": 7, "attempts": sr.MAX_ATTEMPTS - 1}, False, 1000)
+    assert "'failed'" in sql
+    sql, _ = sr.next_state_sql({"id": 7, "attempts": 0}, True, 1000)
+    assert "'sent'" in sql
+
+
+def test_inferred_label_in_message():
+    text = sr.format_reminder({"user_id": 1, "user_name": "S", "text": "x", "inferred": 1})
+    assert "aniq kelishilmagan" in text

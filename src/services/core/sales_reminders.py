@@ -29,6 +29,8 @@ logger = logging.getLogger("SalesReminders")
 
 LEAD_ID_RE = re.compile(r"(?:#|leads/detail/)(\d{6,10})")
 MAX_AHEAD_DAYS = 60
+MAX_ATTEMPTS = 5
+RETRY_SECONDS = 120
 _TABLE_READY = False
 
 _CREATE_SQL = (
@@ -37,7 +39,8 @@ _CREATE_SQL = (
     "chat_id INTEGER NOT NULL, thread_id INTEGER, reply_to_msg_id INTEGER, "
     "user_id INTEGER, user_name TEXT, lead_id INTEGER, "
     "remind_at INTEGER NOT NULL, text TEXT NOT NULL, "
-    "status TEXT NOT NULL DEFAULT 'pending', created_at INTEGER NOT NULL)"
+    "status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, "
+    "inferred INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)"
 )
 
 _SYSTEM = (
@@ -55,15 +58,17 @@ Sotuvchi xabari:
 Vazifa: eslatma kerakmi, aniqla.
 Qoidalar:
 1. Aniq eslatma soʻralsa ("eslat", "eslatma ber", "esimga sol") - aynan oʻsha vaqt.
-2. Mijoz bilan aloqa/uchrashuv/qoʻngʻiroq vaqti kelishilsa (eslatma soʻralmasa ham)
-   - oʻsha vaqtdan 15 daqiqa oldin eslatma qoʻsh va call_at ga oʻsha vaqtni yoz.
+2. Mijoz bilan aloqa/uchrashuv/qoʻngʻiroq uchun ANIQ vaqt (soat) aytilsa
+   (eslatma soʻralmasa ham) - oʻsha vaqtdan 15 daqiqa oldin eslatma qoʻsh va
+   call_at ga aytilgan vaqtni yoz.
 3. Vaqt noaniq boʻlsa ("ertaga", "keyinroq", "hafta boshida") - ish vaqti
-   ichida oqilona vaqt tanla (masalan ertaga 09:30). Ish vaqti 09:00-19:00.
+   ichida eslatish vaqtini tanla (masalan ertaga 09:30), inferred=true qil,
+   call_at=null qoldir. Aniq aytilmagan vaqtni hech qachon call_at ga yozma.
 4. Hech qanday vaʼda yoki vaqt boʻlmasa - boʻsh roʻyxat.
 5. text - sotuvchiga qisqa, aniq oʻzbekcha eslatma (mijoz ismi, nima qilish kerak).
 
 Format (faqat JSON):
-{{"reminders": [{{"remind_at": "YYYY-MM-DD HH:MM", "call_at": "YYYY-MM-DD HH:MM yoki null", "text": "..."}}]}}"""
+{{"reminders": [{{"remind_at": "YYYY-MM-DD HH:MM", "call_at": "YYYY-MM-DD HH:MM yoki null", "inferred": false, "text": "..."}}]}}"""
 
 _WEEKDAYS = ["dushanba", "seshanba", "chorshanba", "payshanba", "juma", "shanba", "yakshanba"]
 
@@ -73,6 +78,7 @@ class Reminder:
     remind_at: datetime
     text: str
     call_at: Optional[datetime] = None
+    inferred: bool = False
 
 
 def extract_lead_id(*texts: Optional[str]) -> Optional[int]:
@@ -110,12 +116,17 @@ def parse_llm_reminders(raw: str, now: datetime) -> list[Reminder]:
         text = str(item.get("text") or "").strip()
         if not at or not text:
             continue
-        if at <= now - timedelta(minutes=1) or at > now + timedelta(days=MAX_AHEAD_DAYS):
-            continue
-        call_at = _parse_dt(item.get("call_at"))
-        if call_at and call_at <= now:
+        inferred = bool(item.get("inferred"))
+        call_at = None if inferred else _parse_dt(item.get("call_at"))
+        if call_at and (call_at <= now or call_at > now + timedelta(days=MAX_AHEAD_DAYS)):
             call_at = None
-        out.append(Reminder(at, text[:500], call_at))
+        if at > now + timedelta(days=MAX_AHEAD_DAYS):
+            continue
+        if at <= now - timedelta(minutes=1):
+            if not call_at:
+                continue
+            at = now  # aloqa hali oldinda: kech qolgan eslatma darhol yuboriladi
+        out.append(Reminder(at, text[:500], call_at, inferred))
     return out
 
 
@@ -145,7 +156,8 @@ async def _create_crm_task(lead_id: int, call_at: datetime, text: str) -> None:
     try:
         from src.context import app_ctx
 
-        amo = getattr(app_ctx, "amocrm", None)
+        controller = getattr(app_ctx, "msg_controller", None)
+        amo = getattr(getattr(controller, "crm", None), "amocrm", None) or getattr(app_ctx, "amocrm", None)
         if amo is None:
             return
         await amo.create_task(lead_id, f"🤖 {text}", int(call_at.timestamp()))
@@ -170,11 +182,13 @@ async def capture_from_message(*, chat_id: int, thread_id: Optional[int], messag
         for r in reminders:
             await db_pool.execute(
                 "INSERT INTO sales_reminders (chat_id, thread_id, reply_to_msg_id, user_id, "
-                "user_name, lead_id, remind_at, text, status, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                "user_name, lead_id, remind_at, text, status, inferred, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
                 [chat_id, thread_id, message_id, user_id, user_name, lead_id,
-                 int(r.remind_at.timestamp()), r.text, int(time.time())],
+                 int(r.remind_at.timestamp()), r.text, int(r.inferred), int(time.time())],
             )
+        await db_pool.commit()
+        for r in reminders:
             if lead_id and r.call_at:
                 await _create_crm_task(lead_id, r.call_at, r.text)
         logger.info("[REMINDER] %s ta eslatma saqlandi chat=%s lead=%s", len(reminders), chat_id, lead_id)
@@ -187,7 +201,8 @@ async def capture_from_message(*, chat_id: int, thread_id: Optional[int], messag
 def format_reminder(row: dict) -> str:
     name = html.escape(str(row.get("user_name") or "Hamkasb"))
     mention = f'<a href="tg://user?id={row["user_id"]}">{name}</a>' if row.get("user_id") else name
-    lines = [f"⏰ {mention}, eslatma:", html.escape(str(row.get("text") or ""))]
+    head = "eslatma (vaqtni men tanladim, aniq kelishilmagan)" if row.get("inferred") else "eslatma"
+    lines = [f"⏰ {mention}, {head}:", html.escape(str(row.get("text") or ""))]
     if row.get("lead_id"):
         lid = row["lead_id"]
         lines.append(f'🧾 <a href="https://jonbranding.amocrm.ru/leads/detail/{lid}">AmoCRM #{lid}</a>')
@@ -213,6 +228,18 @@ def _send(token: str, row: dict) -> bool:
         return False
 
 
+def next_state_sql(row: dict, ok: bool, now_ts: int) -> tuple[str, list]:
+    """Yuborish natijasiga koʻra keyingi holat: vaqtinchalik xatoda qayta urinadi."""
+    if ok:
+        return "UPDATE sales_reminders SET status = 'sent' WHERE id = ?", [row["id"]]
+    attempts = int(row.get("attempts") or 0) + 1
+    if attempts >= MAX_ATTEMPTS:
+        return ("UPDATE sales_reminders SET status = 'failed', attempts = ? WHERE id = ?",
+                [attempts, row["id"]])
+    return ("UPDATE sales_reminders SET attempts = ?, remind_at = ? WHERE id = ?",
+            [attempts, now_ts + RETRY_SECONDS * attempts, row["id"]])
+
+
 async def sales_reminder_loop() -> None:
     from src.database_pool import db_pool
     from src.settings import settings
@@ -224,19 +251,18 @@ async def sales_reminder_loop() -> None:
         try:
             await _ensure_table(db_pool)
             rows = await db_pool.execute(
-                "SELECT id, chat_id, thread_id, reply_to_msg_id, user_id, user_name, lead_id, text "
+                "SELECT id, chat_id, thread_id, reply_to_msg_id, user_id, user_name, lead_id, text, attempts, inferred "
                 "FROM sales_reminders WHERE status = 'pending' AND remind_at <= ? "
                 "ORDER BY remind_at LIMIT 20",
                 [int(time.time())],
             )
-            cols = ["id", "chat_id", "thread_id", "reply_to_msg_id", "user_id", "user_name", "lead_id", "text"]
+            cols = ["id", "chat_id", "thread_id", "reply_to_msg_id", "user_id", "user_name",
+                    "lead_id", "text", "attempts", "inferred"]
             for row in rows:
                 data = {c: row[i] for i, c in enumerate(cols)}
                 ok = await asyncio.to_thread(_send, token, data)
-                await db_pool.execute(
-                    "UPDATE sales_reminders SET status = ? WHERE id = ?",
-                    ["sent" if ok else "failed", data["id"]],
-                )
+                await db_pool.execute(*next_state_sql(data, ok, int(time.time())))
+                await db_pool.commit()
         except Exception as e:
             logger.error("[REMINDER] loop xatosi: %s", e)
         await asyncio.sleep(60)
