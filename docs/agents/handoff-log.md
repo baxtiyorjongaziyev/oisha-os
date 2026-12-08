@@ -3868,3 +3868,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: task_notifier/digest.py, notifier.py, tests/test_amocrm_task_digest.py.
 - Tekshiruv: pytest task_digest+notifier 23 passed, bandit toza.
 - Qolgan: prod deploydan keyin ertangi digest topic'larga kelishini koʻrish.
+
+## 2026-12-08 — Claude: ochiq followup PR'larni tozalash
+- **Ish:** Ochiq PR'lar koʻrib chiqildi. #1335 ni egasi yopgan (#1336 orqali main'da). #1299 yopildi, chunki u #1300 orqali main'ga tushgan va main'dagi versiyada Sourcery topilmalari ham tuzatilgan. #1314 dagi commit (Codacy tuzatishlari) shu branchga koʻchirildi va Sourcery topilmasi tuzatildi: `_excluded_folder_user_ids` endi chaqirib boʻlmaydigan klientni yoki Telegram xatosini boʻsh roʻyxat sifatida 10 daqiqaga keshlamaydi (shaxsiy papka himoyasi oʻchib qolmaydi). `claude_max.generate` da `max_tokens: int` annotatsiyasi qaytarildi.
+- **Fayllar:** `src/entrypoint/filters.py`, `src/services/core/business_reply/handler.py`, `src/services/utils/claude_max.py`, `tests/test_business_reply.py`.
+- **Dalil:** pastdagi PR tavsifida (pytest + bandit).
+- **Qolgan / bloker:** #1314 bu PR merge boʻlgach ortiqcha boʻlib yopiladi.

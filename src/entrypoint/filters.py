@@ -71,24 +71,28 @@ async def _excluded_folder_user_ids() -> set[int]:
 
         user_ids: set[int] = set()
         client = getattr(app_ctx, "client", None)
-        if client:
-            try:
-                raw_filters = await client(functions.messages.GetDialogFiltersRequest())
-                filters = getattr(raw_filters, "filters", raw_filters)
-                keywords = _excluded_folder_keywords()
-                for dialog_filter in filters or []:
-                    title = _dialog_filter_title(dialog_filter).lower()
-                    if not title or not any(keyword in title for keyword in keywords):
-                        continue
-                    for attr in ("include_peers", "pinned_peers"):
-                        for peer in getattr(dialog_filter, attr, []) or []:
-                            user_id = _peer_user_id(peer)
-                            if user_id:
-                                user_ids.add(int(user_id))
-            except Exception as exc:
-                logger.warning(
-                    f"[FOLDER_GUARD] Could not inspect Telegram folders: {type(exc).__name__}"
-                )
+        if not callable(client):
+            # Klient tayyor emas: boʻsh natija keshlanmaydi, keyingi chaqiruv qayta tekshiradi.
+            return set()
+        try:
+            raw_filters = await client(functions.messages.GetDialogFiltersRequest())
+            filters = getattr(raw_filters, "filters", raw_filters)
+            keywords = _excluded_folder_keywords()
+            for dialog_filter in filters or []:
+                title = _dialog_filter_title(dialog_filter).lower()
+                if not title or not any(keyword in title for keyword in keywords):
+                    continue
+                for attr in ("include_peers", "pinned_peers"):
+                    for peer in getattr(dialog_filter, attr, []) or []:
+                        user_id = _peer_user_id(peer)
+                        if user_id:
+                            user_ids.add(int(user_id))
+        except Exception as exc:
+            logger.warning(
+                f"[FOLDER_GUARD] Could not inspect Telegram folders: {type(exc).__name__}"
+            )
+            # Xato boʻlsa boʻsh roʻyxat keshlanmaydi (aks holda TTL davomida himoya oʻchadi).
+            return set()
 
         ttl = _negotiation_int("PERSONAL_FOLDER_CACHE_SECS", 600)
         _EXCLUDED_FOLDER_USER_CACHE["expires_at"] = now + ttl

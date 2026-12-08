@@ -147,7 +147,7 @@ async def generate(
     settings_obj: Any,
     prompt: str,
     system: Optional[str],
-    max_tokens,
+    max_tokens: int,
     *,
     timeout_seconds: Optional[float] = None,
 ) -> dict[str, Any]:

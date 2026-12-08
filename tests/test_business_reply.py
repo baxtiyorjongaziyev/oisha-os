@@ -356,6 +356,43 @@ async def test_personal_folder_check_fails_closed_without_userbot(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_personal_folder_check_rejects_non_callable_client(monkeypatch):
+    from src.context import app_ctx
+
+    monkeypatch.setattr(app_ctx, "client", object())
+    monkeypatch.setattr("src.entrypoint.filters._folder_exclusion_enabled", lambda: True)
+    monkeypatch.setitem(handler_filters()._EXCLUDED_FOLDER_USER_CACHE, "expires_at", 0.0)
+    reason = await handler._personal_contact_reason(77)
+    assert reason == "shaxsiy papka tekshirilmadi"
+
+
+def handler_filters():
+    import src.entrypoint.filters as filters_mod
+
+    return filters_mod
+
+
+@pytest.mark.asyncio
+async def test_folder_guard_does_not_cache_empty_set_on_failure(monkeypatch):
+    from src.context import app_ctx
+
+    filters_mod = handler_filters()
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "expires_at", 0.0)
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "user_ids", set())
+
+    monkeypatch.setattr(app_ctx, "client", object())
+    assert await filters_mod._excluded_folder_user_ids() == set()
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["expires_at"] == 0.0
+
+    async def _boom(_req):
+        raise RuntimeError("telegram down")
+
+    monkeypatch.setattr(app_ctx, "client", _boom)
+    assert await filters_mod._excluded_folder_user_ids() == set()
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["expires_at"] == 0.0
+
+
+@pytest.mark.asyncio
 async def test_amocrm_uncached_call_recording_is_transcribed_on_demand(monkeypatch):
     from src.services.core.business_reply import calls as calls_mod
 
