@@ -12,7 +12,7 @@ from src.context import app_ctx
 
 logger = logging.getLogger("OishaFilters")
 
-_EXCLUDED_FOLDER_USER_CACHE: Dict[str, Any] = {"expires_at": 0.0, "user_ids": set()}
+_EXCLUDED_FOLDER_USER_CACHE: Dict[str, Any] = {"expires_at": 0.0, "retry_after": 0.0, "user_ids": set()}
 _EXCLUDED_FOLDER_CACHE_LOCK = asyncio.Lock()
 
 
@@ -63,19 +63,30 @@ def _peer_user_id(peer: Any) -> Optional[int]:
     return getattr(peer, "user_id", None) or getattr(peer, "userId", None)
 
 
+_FOLDER_LOOKUP_TIMEOUT_SECS = 6
+_FOLDER_LOOKUP_RETRY_SECS = 30
+
+
 async def _excluded_folder_user_ids() -> set[int]:
     now = time.time()
     async with _EXCLUDED_FOLDER_CACHE_LOCK:
         if _EXCLUDED_FOLDER_USER_CACHE["expires_at"] > now:
             return set(_EXCLUDED_FOLDER_USER_CACHE["user_ids"])
+        # Oxirgi muvaffaqiyatli roʻyxat: xato boʻlsa shu qaytadi (boʻsh emas).
+        last_known = set(_EXCLUDED_FOLDER_USER_CACHE.get("user_ids") or set())
+        if _EXCLUDED_FOLDER_USER_CACHE.get("retry_after", 0.0) > now:
+            return last_known
 
-        user_ids: set[int] = set()
         client = getattr(app_ctx, "client", None)
         if not callable(client):
-            # Klient tayyor emas: boʻsh natija keshlanmaydi, keyingi chaqiruv qayta tekshiradi.
-            return set()
+            # Klient tayyor emas: "expires_at" yangilanmaydi (handler fail-closed qoladi).
+            return last_known
+        user_ids: set[int] = set()
         try:
-            raw_filters = await client(functions.messages.GetDialogFiltersRequest())
+            raw_filters = await asyncio.wait_for(
+                client(functions.messages.GetDialogFiltersRequest()),
+                _FOLDER_LOOKUP_TIMEOUT_SECS,
+            )
             filters = getattr(raw_filters, "filters", raw_filters)
             keywords = _excluded_folder_keywords()
             for dialog_filter in filters or []:
@@ -91,11 +102,13 @@ async def _excluded_folder_user_ids() -> set[int]:
             logger.warning(
                 f"[FOLDER_GUARD] Could not inspect Telegram folders: {type(exc).__name__}"
             )
-            # Xato boʻlsa boʻsh roʻyxat keshlanmaydi (aks holda TTL davomida himoya oʻchadi).
-            return set()
+            # Qisqa tanaffus: har xabarda Telegramga qayta soʻrov yuborilmaydi.
+            _EXCLUDED_FOLDER_USER_CACHE["retry_after"] = now + _FOLDER_LOOKUP_RETRY_SECS
+            return last_known
 
         ttl = _negotiation_int("PERSONAL_FOLDER_CACHE_SECS", 600)
         _EXCLUDED_FOLDER_USER_CACHE["expires_at"] = now + ttl
+        _EXCLUDED_FOLDER_USER_CACHE["retry_after"] = 0.0
         _EXCLUDED_FOLDER_USER_CACHE["user_ids"] = user_ids
         return set(user_ids)
 
