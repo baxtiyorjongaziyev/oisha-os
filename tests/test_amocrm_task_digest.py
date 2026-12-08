@@ -285,3 +285,25 @@ async def test_string_ids_from_batch_and_company_entity():
     assert "Ali" in text
     amo.get_lead.assert_not_called()
     assert "companies/detail/77" in text and "contacts/detail/77" not in text
+
+
+def test_seller_digests_route_by_tag_and_rank_by_price():
+    from datetime import datetime as _dt
+    from src.services.core.crm.task_notifier import digest as d
+    from src.time_utils import get_local_timezone
+
+    now = _dt(2026, 12, 8, 9, 0, tzinfo=get_local_timezone())
+    ts = now.timestamp()
+
+    def pair(i, tag, price, delta):
+        task = {"id": i, "text": f"t{i}", "complete_till": ts + delta, "entity_type": "leads", "entity_id": i}
+        lead = {"id": i, "name": f"L{i}", "price": price, "_embedded": {"tags": [{"name": tag}]}}
+        return task, lead
+
+    overdue = [pair(1, "Rayxona", 5, -3600), pair(2, "Rayxona", 9, -30 * 86400), pair(3, "Shahnoza", 1, -60)]
+    today = [pair(4, "Rayxona", 100, 3600), pair(5, "Boshqa", 50, 3600)]
+    out = d.build_seller_digests(overdue, today, now, "jonbranding")
+    assert set(out) == {"rayxona", "shahnoza"}
+    r = out["rayxona"]
+    assert "Eng muhim vazifalaringiz" in r and "L4" in r and "L1" in r
+    assert "L2" not in r  # 30 kunlik eski qarz kirmaydi

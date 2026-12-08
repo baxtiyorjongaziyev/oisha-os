@@ -3861,3 +3861,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/proactive/stagnation.py, src/services/call_analytics/helpers.py, src/services/core/crm/auditor/{audit_actions,classifier}.py, tests/test_crm_note_quality.py, tests/test_monitor_conversion_push.py
 - Tekshiruv: tegishli 549 test oʻtdi; 2 ta xato (metasell, drive_oauth) main da ham bor.
 - Qolgan: eski bot izohlari amoCRM da turibdi; 14 kunlik hisob eski lidlarda 14 kun oʻtgach toʻgʻrilanadi.
+
+## 2026-12-08 — Claude (Opus 5.5): sotuvchi topic'lariga shaxsiy vazifalar
+- Kunlik vazifalar digestidan keyin har sotuvchiga (bitim tegi boʻyicha) eng muhim ≤10 vazifa oʻz topicʼiga: Rayxona 2976, Mumtozmaxal 120, Shahnoza 122 (Sales guruhi).
+- Muhimlik: bugungi + 7 kungacha kechikkan, bitim summasi boʻyicha.
+- Fayllar: task_notifier/digest.py, notifier.py, tests/test_amocrm_task_digest.py.
+- Tekshiruv: pytest task_digest+notifier 23 passed, bandit toza.
+- Qolgan: prod deploydan keyin ertangi digest topic'larga kelishini koʻrish.
