@@ -18,6 +18,7 @@ class LeadInteraction:
     manager_id: str
     created_at: datetime
     first_response_at: Optional[datetime] = None
+    crm_lead_id: str = ""
 
 
 @dataclass
