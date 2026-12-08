@@ -146,6 +146,22 @@ async def process_message_logic(
         # Strip bot mention from message so agents don't see "@jonairobot" prefix
         clean_message = text_content.replace(bot_username, "").strip()
 
+        # Guruhda sotuvchi xabaridan eslatma/kelishuv vaqtlarini fon rejimida ajratib olish
+        if chat_type in ("group", "supergroup") and not user.is_bot:
+            from src.services.core.sales_reminders import capture_from_message
+
+            _replied = getattr(message, "reply_to_message", None)
+            _replied_text = (getattr(_replied, "text", None) or getattr(_replied, "caption", None) or "") if _replied else ""
+            asyncio.create_task(capture_from_message(
+                chat_id=chat.id,
+                thread_id=getattr(message, "message_thread_id", None) if getattr(message, "is_topic_message", False) else None,
+                message_id=message.message_id,
+                user_id=user_id,
+                user_name=first_name,
+                text=clean_message or text_content,
+                replied_text=_replied_text,
+            ))
+
         ai_response = await msg_controller.get_response(
             user_id=user_id,
             user_name=first_name,

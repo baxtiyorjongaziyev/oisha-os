@@ -1,0 +1,47 @@
+from datetime import datetime
+
+from src.services.core import sales_reminders as sr
+from src.time_utils import get_local_timezone
+
+NOW = datetime(2026, 12, 8, 18, 26, tzinfo=get_local_timezone())
+
+CARD = (
+    "🔥 YANGI FACEBOOK LEAD\n👤 Mijoz: Ravshan\n"
+    "🧾 AmoCRM: #55205437 (https://jonbranding.amocrm.ru/leads/detail/55205437)"
+)
+
+
+def test_extract_lead_id_from_card():
+    assert sr.extract_lead_id(CARD) == 55205437
+    assert sr.extract_lead_id("", "salom") is None
+
+
+def test_parse_explicit_and_call_reminders():
+    raw = (
+        'ok {"reminders": ['
+        '{"remind_at": "2026-12-09 09:00", "call_at": null, "text": "Ravshanga 10:00 da qoʻngʻiroq"},'
+        '{"remind_at": "2026-12-09 09:45", "call_at": "2026-12-09 10:00", "text": "Ravshan bilan aloqa"}'
+        "]}"
+    )
+    out = sr.parse_llm_reminders(raw, NOW)
+    assert [r.remind_at.strftime("%d %H:%M") for r in out] == ["09 09:00", "09 09:45"]
+    assert out[0].call_at is None
+    assert out[1].call_at.hour == 10
+
+
+def test_parse_rejects_past_garbage_and_empty():
+    assert sr.parse_llm_reminders("no json", NOW) == []
+    assert sr.parse_llm_reminders('{"reminders": []}', NOW) == []
+    past = '{"reminders": [{"remind_at": "2026-12-01 09:00", "text": "x"}]}'
+    assert sr.parse_llm_reminders(past, NOW) == []
+    bad = '{"reminders": [{"remind_at": "ertaga", "text": "x"}, {"remind_at": "2026-12-09 09:00", "text": ""}]}'
+    assert sr.parse_llm_reminders(bad, NOW) == []
+
+
+def test_format_reminder_mentions_and_links():
+    text = sr.format_reminder(
+        {"user_id": 42, "user_name": "Shahnoza", "text": "Ravshanga <qoʻngʻiroq>", "lead_id": 55205437}
+    )
+    assert 'tg://user?id=42' in text
+    assert "&lt;qoʻngʻiroq&gt;" in text
+    assert "leads/detail/55205437" in text

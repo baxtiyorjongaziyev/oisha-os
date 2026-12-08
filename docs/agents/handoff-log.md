@@ -3880,3 +3880,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/entrypoint/filters.py`, `src/services/core/business_reply/handler.py`, `src/services/utils/claude_max.py`, `tests/test_business_reply.py`.
 - **Dalil:** PR #1344; `tests/test_business_reply.py` 65 passed, bandit va ruff F821 toza.
 - **Qolgan / bloker:** #1314 bu PR merge boʻlgach ortiqcha boʻlib yopiladi.
+
+## 2026-12-08 — Claude (Opus) — Sotuvchilar uchun avtomatik eslatmalar
+- Ish: Oisha guruhda "eslatma beraman" deb va'da berib, hech narsa rejalashtirmayotgan edi (Ravshan #55205437). Yangi `src/services/core/sales_reminders.py`: guruhda Oishaga yozilgan har xabarni LLM tahlil qiladi — aniq eslatma so'rovi yoki kelishilgan aloqa vaqti (15 daq oldin) -> `sales_reminders` jadvali; lid ID bo'lsa AmoCRM vazifa (call_at). `sales_reminder_loop` har daqiqada yuboradi (sotuvchini mention, asl xabarga reply, topic saqlanadi).
+- Fayllar: src/services/core/sales_reminders.py, src/handlers/messages.py, src/bootstrap/orchestration/schedulers.py, tests/test_sales_reminders.py
+- Tekshiruv: tests/test_sales_reminders.py 4 passed; bog'liq testlar 298 passed; bandit toza.
+- Qolgan: prodda real xabar bilan tekshirish. O'chirish: SALES_REMINDERS=0. Ravshan uchun eski va'da bu kod deploydan oldin yozilgan — qo'lda eslatish kerak.
