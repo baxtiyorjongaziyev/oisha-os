@@ -4,6 +4,8 @@ import structlog
 from telegram import Update
 from telegram.ext import ContextTypes
 from src import config
+
+_REMINDER_TASKS: set = set()
 from src.services.core.telegram.telegram_ai_features import TelegramBotAPI10Client, build_text_article_result
 
 logger = structlog.get_logger()
@@ -152,7 +154,7 @@ async def process_message_logic(
 
             _replied = getattr(message, "reply_to_message", None)
             _replied_text = (getattr(_replied, "text", None) or getattr(_replied, "caption", None) or "") if _replied else ""
-            asyncio.create_task(capture_from_message(
+            _reminder_task = asyncio.create_task(capture_from_message(
                 chat_id=chat.id,
                 thread_id=getattr(message, "message_thread_id", None) if getattr(message, "is_topic_message", False) else None,
                 message_id=message.message_id,
@@ -161,6 +163,8 @@ async def process_message_logic(
                 text=clean_message or text_content,
                 replied_text=_replied_text,
             ))
+            _REMINDER_TASKS.add(_reminder_task)
+            _reminder_task.add_done_callback(_REMINDER_TASKS.discard)
 
         ai_response = await msg_controller.get_response(
             user_id=user_id,

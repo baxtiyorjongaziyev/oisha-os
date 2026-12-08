@@ -51,7 +51,7 @@ def start_background_schedulers(bot_runtime: Any) -> None:
     from src.schedulers.lunch_return_scheduler import lunch_return_loop
     asyncio.create_task(lunch_return_loop(), name="lunch_return_loop")
     from src.services.core.sales_reminders import sales_reminder_loop
-    asyncio.create_task(sales_reminder_loop(), name="sales_reminder_loop")
+    _BACKGROUND_TASKS.add(asyncio.create_task(sales_reminder_loop(), name="sales_reminder_loop"))
     from src.schedulers.card_payment_watch_scheduler import card_payment_watch_loop
     asyncio.create_task(card_payment_watch_loop(bot_runtime), name="card_payment_watch_loop")
     from src.schedulers.sales_copilot_scheduler import sales_copilot_loop
