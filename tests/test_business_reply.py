@@ -356,6 +356,72 @@ async def test_personal_folder_check_fails_closed_without_userbot(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_personal_folder_check_rejects_non_callable_client(monkeypatch):
+    from src.context import app_ctx
+
+    monkeypatch.setattr(app_ctx, "client", object())
+    monkeypatch.setattr("src.entrypoint.filters._folder_exclusion_enabled", lambda: True)
+    monkeypatch.setitem(handler_filters()._EXCLUDED_FOLDER_USER_CACHE, "expires_at", 0.0)
+    reason = await handler._personal_contact_reason(77)
+    assert reason == "shaxsiy papka tekshirilmadi"
+
+
+def handler_filters():
+    import src.entrypoint.filters as filters_mod
+
+    return filters_mod
+
+
+@pytest.mark.asyncio
+async def test_folder_guard_does_not_cache_empty_set_on_failure(monkeypatch):
+    from src.context import app_ctx
+
+    filters_mod = handler_filters()
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "expires_at", 0.0)
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "retry_after", 0.0)
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "user_ids", {42})
+
+    # Klient yoʻq: oxirgi maʼlum roʻyxat qaytadi, kesh "yangi" deb belgilanmaydi.
+    monkeypatch.setattr(app_ctx, "client", object())
+    assert await filters_mod._excluded_folder_user_ids() == {42}
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["expires_at"] == 0.0
+
+    calls = []
+
+    async def _boom(_req):
+        calls.append(1)
+        raise RuntimeError("telegram down")
+
+    monkeypatch.setattr(app_ctx, "client", _boom)
+    assert await filters_mod._excluded_folder_user_ids() == {42}
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["expires_at"] == 0.0
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["retry_after"] > 0.0
+    # Tanaffus davomida Telegramga qayta soʻrov yuborilmaydi.
+    assert await filters_mod._excluded_folder_user_ids() == {42}
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_folder_guard_times_out_hung_lookup(monkeypatch):
+    import asyncio
+
+    from src.context import app_ctx
+
+    filters_mod = handler_filters()
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "expires_at", 0.0)
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "retry_after", 0.0)
+    monkeypatch.setitem(filters_mod._EXCLUDED_FOLDER_USER_CACHE, "user_ids", set())
+    monkeypatch.setattr(filters_mod, "_FOLDER_LOOKUP_TIMEOUT_SECS", 0.05)
+
+    async def _hang(_req):
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(app_ctx, "client", _hang)
+    assert await asyncio.wait_for(filters_mod._excluded_folder_user_ids(), 2) == set()
+    assert not filters_mod._EXCLUDED_FOLDER_CACHE_LOCK.locked()
+    assert filters_mod._EXCLUDED_FOLDER_USER_CACHE["retry_after"] > 0.0
+
+@pytest.mark.asyncio
 async def test_amocrm_uncached_call_recording_is_transcribed_on_demand(monkeypatch):
     from src.services.core.business_reply import calls as calls_mod
 

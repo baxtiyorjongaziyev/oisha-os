@@ -3874,3 +3874,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/core/calls/call_notifier.py, tests/test_call_notifier_topic.py, tests/test_call_analyzer_telegram_alert.py
 - Dalil: PR #1342 merged (a91007f8), CI yashil, oracle-deploy success, Hetzner da a91007f8, oisha.service active.
 - Qolgan: yoʻq.
+
+## 2026-12-08 — Claude: ochiq followup PR'larni tozalash
+- **Ish:** Ochiq PR'lar koʻrib chiqildi. #1335 ni egasi yopgan (#1336 orqali main'da). #1299 yopildi, chunki u #1300 orqali main'ga tushgan va main'dagi versiyada Sourcery topilmalari ham tuzatilgan. #1314 dagi commit (Codacy tuzatishlari) shu branchga koʻchirildi va Sourcery topilmasi tuzatildi: `_excluded_folder_user_ids` endi chaqirib boʻlmaydigan klientni yoki Telegram xatosini boʻsh roʻyxat sifatida 10 daqiqaga keshlamaydi (shaxsiy papka himoyasi oʻchib qolmaydi). Sourcery review'idan keyin: Telegram soʻroviga 6 s timeout, xatodan keyin 30 s tanaffus (`retry_after`), xatoda oxirgi muvaffaqiyatli roʻyxat qaytadi. `claude_max.generate` da `max_tokens: int` annotatsiyasi qaytarildi.
+- **Fayllar:** `src/entrypoint/filters.py`, `src/services/core/business_reply/handler.py`, `src/services/utils/claude_max.py`, `tests/test_business_reply.py`.
+- **Dalil:** PR #1344; `tests/test_business_reply.py` 65 passed, bandit va ruff F821 toza.
+- **Qolgan / bloker:** #1314 bu PR merge boʻlgach ortiqcha boʻlib yopiladi.
