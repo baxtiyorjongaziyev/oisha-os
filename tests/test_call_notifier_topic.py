@@ -50,7 +50,7 @@ async def test_call_alert_uses_dedicated_topic_and_thread_id(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_call_alert_falls_back_to_amocrm_forward_topic(monkeypatch):
+async def test_call_alert_defaults_to_call_analysis_topic(monkeypatch):
     bot = FakeBotRuntime()
     import src.context as ctx
     monkeypatch.setattr(ctx, "app_ctx", SimpleNamespace(bot_runtime=bot), raising=False)
@@ -67,5 +67,6 @@ async def test_call_alert_falls_back_to_amocrm_forward_topic(monkeypatch):
         analysis={}, task_id=None,
     )
 
-    assert bot.calls[0]["chat_id"] == -100999
-    assert bot.calls[0]["message_thread_id"] == 443
+    # Lid/vazifa topiclariga tushmaydi: doim qo'ng'iroq tahlili topici (548)
+    assert bot.calls[0]["chat_id"] == -1003854308552
+    assert bot.calls[0]["message_thread_id"] == 548
