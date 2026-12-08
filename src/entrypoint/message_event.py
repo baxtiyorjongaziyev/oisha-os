@@ -261,6 +261,7 @@ async def handle_new_message(event):
             _PHONE_TASKS.add(phone_task)
             phone_task.add_done_callback(_PHONE_TASKS.discard)
 
+    await _capture_sales_reminders(event, sender, sender_name, message_text)
     await _handle_media_and_voice(event, sender, sender_name)
     if not _should_block_private_userbot_reply(event):
         if safe_responder is None or await safe_responder.should_respond(event):
@@ -279,6 +280,44 @@ async def handle_new_message(event):
                 action_parser=action_parser,
                 admin_bot=admin_bot,
             )
+
+
+async def _capture_sales_reminders(event: Any, sender: Any, sender_name: str, message_text: str) -> None:
+    """Guruhda Oishaga (reply/mention) yozilgan xabardan eslatmalarni fon rejimida ajratadi."""
+    try:
+        if event.is_private or event.out or getattr(sender, "bot", False) or not (message_text or "").strip():
+            return
+        me = await event.client.get_me()
+        username = (getattr(me, "username", "") or "").lower()
+        mentioned = bool(username and f"@{username}" in message_text.lower())
+        reply_msg = await event.get_reply_message() if event.message.reply_to else None
+        replied_to_us = False
+        if reply_msg is not None:
+            reply_sender = await reply_msg.get_sender()
+            replied_to_us = bool(reply_msg.out or getattr(reply_sender, "bot", False))
+        if not (mentioned or replied_to_us):
+            return
+        reply_to = event.message.reply_to
+        thread_id = None
+        if reply_to is not None and getattr(reply_to, "forum_topic", False):
+            thread_id = getattr(reply_to, "reply_to_top_id", None) or getattr(reply_to, "reply_to_msg_id", None)
+        replied_text = (getattr(reply_msg, "raw_text", "") or "") if reply_msg is not None else ""
+
+        from src.services.core.sales_reminders import capture_from_message
+
+        task = asyncio.create_task(capture_from_message(
+            chat_id=event.chat_id,
+            thread_id=thread_id,
+            message_id=event.message.id,
+            user_id=event.sender_id,
+            user_name=sender_name,
+            text=message_text,
+            replied_text=replied_text,
+        ))
+        _PHONE_TASKS.add(task)
+        task.add_done_callback(_PHONE_TASKS.discard)
+    except Exception:
+        logger.debug("sales_reminder_capture_skipped", exc_info=True)
 
 
 def _negotiation_int(name: str, default: int) -> int:
