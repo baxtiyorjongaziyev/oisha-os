@@ -3868,3 +3868,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: task_notifier/digest.py, notifier.py, tests/test_amocrm_task_digest.py.
 - Tekshiruv: pytest task_digest+notifier 23 passed, bandit toza.
 - Qolgan: prod deploydan keyin ertangi digest topic'larga kelishini koʻrish.
+
+## 2026-12-08 — Claude (Opus 5.5): qoʻngʻiroq tahlili kartasi topic 548 ga
+- Ish: `call_notifier.py` da qoʻngʻiroq tahlili/eʼtiroz kartasi topic fallbacki (443 → yangi lidlar topici) olib tashlandi; default guruh -1003854308552, topic 548.
+- Fayllar: src/services/core/calls/call_notifier.py, tests/test_call_notifier_topic.py, tests/test_call_analyzer_telegram_alert.py
+- Dalil: PR #1342 merged (a91007f8), CI yashil, oracle-deploy success, Hetzner da a91007f8, oisha.service active.
+- Qolgan: yoʻq.
