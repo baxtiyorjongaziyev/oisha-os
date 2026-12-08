@@ -46,6 +46,12 @@ async def _create_follow_up(self, lead, lead_id, next_step_task, existing_tasks)
 
     # Create task in AmoCRM (with duplication prevention)
     if next_step_task:
+        from src.services.core.leads.upsell import has_open_upsell_task
+
+        if has_open_upsell_task(existing_tasks):
+            # Upsell bitimida sotuvchining bitta vazifasi yetarli.
+            logger.info("[AUDITOR] Upsell vazifasi bor, keyingi qadam qoʻyilmadi: lead %s", lead_id)
+            return
         next_step_task_clean = next_step_task.strip()
         # Double check duplication logic
         is_dup = self.is_duplicate_task(next_step_task_clean, existing_tasks)

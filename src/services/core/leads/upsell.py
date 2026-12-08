@@ -63,6 +63,9 @@ RESERVATION_TTL_SECONDS = 600
 # Eski bitimdan koʻchiriladigan maydonlar (nomi boʻyicha, kichik harfda qidiriladi).
 COPY_FIELD_HINTS = ("faoliyat", "manba", "sotuvchi", "telegram", "brend")
 BRAND_FIELD_HINT = "brend"
+# Upsell bitimining yagona vazifasi shu bilan boshlanadi; auditor uni koʻrsa
+# oʻz «Keyingi qadam» vazifasini qoʻymaydi.
+UPSELL_TASK_PREFIX = "Birinchi qoʻngʻiroq:"
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS upsell_links (
     source_lead_id INTEGER PRIMARY KEY,
@@ -246,7 +249,7 @@ class UpsellService:
             )
             await self.amocrm.create_task(
                 new_id,
-                f"Birinchi qoʻngʻiroq: {SERVICE_NAMES[service]} taklifi (oldingi bitim #{source_id})",
+                f"{UPSELL_TASK_PREFIX} {SERVICE_NAMES[service]} taklifi (oldingi bitim #{source_id})",
                 int(self.clock()) + TASK_DUE_SECONDS,
                 int(responsible) if responsible else None,
             )
@@ -275,3 +278,11 @@ class UpsellService:
             [source_id, SERVICE_NAMES[service], now, now, now - RESERVATION_TTL_SECONDS],
         )
         return bool(rows)
+
+
+def has_open_upsell_task(tasks) -> bool:
+    """Bitimda upsellning ochiq «birinchi qoʻngʻiroq» vazifasi bormi."""
+    return any(
+        not t.get("is_completed") and str(t.get("text") or "").startswith(UPSELL_TASK_PREFIX)
+        for t in tasks or []
+    )
