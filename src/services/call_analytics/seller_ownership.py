@@ -1,0 +1,320 @@
+"""15 kunlik lid egaligi qoidasi ("Sotuvchi" maydoni, amoCRM 1559389).
+
+Qoida (egasi, 2026-12-09): lid bilan 15 kun hech kim gaplashmagan boʻlsa, 16-kuni kim
+gaplashsa, lid (va sotuv) oʻsha sotuvchiga yoziladi.
+
+Soatlik "Sotuv nazorati" har ishga tushganda:
+1. Oxirgi oraliqdagi javob berilgan Moizvonki qoʻngʻiroqlarini oladi. Har raqam uchun amoCRMdan
+   Sotuv voronkasidagi bitta ochiq lidni topadi (bir nechta boʻlsa tegmaydi).
+2. Maydon boʻsh boʻlsa, qoʻngʻiroq qilgan sotuvchi yoziladi. Maydonda boshqa sotuvchi boʻlsa,
+   qoʻngʻiroqdan oldingi 15 kun ichida aloqa (qoʻngʻiroq yoki xabar) yoki lid yaratilgani
+   tekshiriladi: 15 kun jim boʻlgan boʻlsa maydon qoʻngʻiroq qilgan sotuvchiga oʻtadi, aks holda
+   oʻzgarmaydi va hisobotda koʻrsatiladi.
+3. Kimdir maydonni qoʻlda bir sotuvchidan boshqasiga oʻzgartirgan boʻlsa va undan oldingi 15
+   kunda aloqa boʻlgan boʻlsa, hisobotda ogohlantirish chiqadi.
+
+``SELLER_OWNERSHIP_MODE``: ``live`` (standart, egasi tasdiqlagan) maydonni oʻzgartiradi,
+``report`` faqat hisobotda koʻrsatadi, ``off`` oʻchiradi. amoCRM tokeni faqat oʻqiladi
+(``read_access_token``), refresh qilinmaydi va faylga yozilmaydi.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from src.services.call_analytics.sales_control import (
+    BOT_USER_ID, PIPELINE_ID, SELLER_FIELD_ID, UNASSIGNED, _answered, _base_url, _get_paged, _int,
+    is_real_lead, norm_phone, read_access_token, seller_slug,
+)
+
+logger = logging.getLogger(__name__)
+
+OWNERSHIP_DAYS = 15
+DAY = 86400
+CLOSED_STATUSES = (142, 143)
+# Live amoCRM enum IDs, "Sotuvchi" maydoni (phone_hunter/seller_notify.py bilan bir xil, 2026-12-03).
+SELLER_ENUMS: Dict[str, int] = {"rayxona": 1390507, "shahnoza": 1390509, "mumtozmaxal": 1390511}
+ENUM_SLUGS = {v: k for k, v in SELLER_ENUMS.items()}
+CONTACT_TYPES = ("outgoing_call", "incoming_call", "outgoing_chat_message")
+CHANGE_EVENT = f"custom_field_{SELLER_FIELD_ID}_value_changed"
+NOTE_PREFIX = "Oisha: 15 kun qoidasi"
+OWN_CALL_GAP = 180  # sek: sotuvchining oʻz qoʻngʻiroq eventi shu oraliqda deb hisoblanadi
+
+
+def ownership_mode() -> str:
+    mode = (os.environ.get("SELLER_OWNERSHIP_MODE") or "live").strip().lower()
+    return mode if mode in {"off", "report", "live"} else "report"
+
+
+@dataclass
+class OwnershipItem:
+    kind: str  # assigned | reassigned | kept | early_change
+    lead_id: int
+    lead_name: str
+    seller: str  # qoʻngʻiroq qilgan (yoki qoʻlda yozilgan) sotuvchi
+    previous: str  # oldingi "Sotuvchi" qiymati (slug yoki UNASSIGNED)
+    days: Optional[int] = None  # oxirgi aloqadan beri toʻliq kunlar (kept / early_change)
+    applied: bool = False
+    failed: bool = False
+
+
+# --- Sof hisoblar -----------------------------------------------------------------------------
+
+def _is_contact(ev: Dict[str, Any]) -> bool:
+    """Qoʻngʻiroq (kiruvchi/chiquvchi) yoki odam yozgan xabar. Tizim va bot xabari aloqa emas."""
+    kind = ev.get("type")
+    if kind in ("outgoing_call", "incoming_call"):
+        return True
+    return kind == "outgoing_chat_message" and _int(ev.get("created_by")) not in (0, BOT_USER_ID)
+
+
+def last_contact_ts(events: Iterable[Dict[str, Any]], created_at: int, before_ts: int, skip_ts: Iterable[int] = ()) -> int:
+    """``before_ts`` gacha oxirgi aloqa vaqti; aloqa boʻlmasa lid yaratilgan vaqt.
+
+    ``skip_ts`` - yangi sotuvchining oʻz qoʻngʻiroqlari (ular "boshqa odam aloqasi" emas).
+    """
+    skip = list(skip_ts)
+    times = [_int(created_at)]
+    for ev in events:
+        ts = _int(ev.get("created_at"))
+        if ts and ts < before_ts and _is_contact(ev) and not any(abs(ts - s) <= OWN_CALL_GAP for s in skip):
+            times.append(ts)
+    return max(times)
+
+
+def hour_conversations(
+    calls: Iterable[Dict[str, Any]], account_slugs: Dict[str, str], start_ts: int, end_ts: int,
+) -> Dict[str, Tuple[str, int]]:
+    """Oraliqda gaplashilgan raqamlar: ``{raqam: (sotuvchi, bugungi birinchi qoʻngʻiroq vaqti)}``.
+
+    Bir raqam bilan oraliqda ikki sotuvchi gaplashgan boʻlsa, raqam tashlab ketiladi.
+    """
+    first: Dict[Tuple[str, str], int] = {}
+    spoke: Dict[str, set] = {}
+    for c in calls:
+        slug = account_slugs.get(str(c.get("user_account") or "").lower())
+        phone = norm_phone(c.get("client_number"))
+        ts = _int(c.get("start_time"))
+        if not slug or len(phone) < 9 or not ts:
+            continue
+        key = (phone, slug)
+        first[key] = min(first.get(key, ts), ts)
+        if _answered(c) and start_ts <= ts < end_ts:
+            spoke.setdefault(phone, set()).add(slug)
+    return {phone: (next(iter(s)), first[(phone, next(iter(s)))]) for phone, s in spoke.items() if len(s) == 1}
+
+
+def decide(lead: Dict[str, Any], caller: str, last_ts: int, ref_ts: int) -> Optional[OwnershipItem]:
+    current = seller_slug(lead)
+    if current == caller:
+        return None
+    lid = _int(lead.get("id"))
+    name = str(lead.get("name") or f"#{lid}")
+    if current == UNASSIGNED:
+        return OwnershipItem("assigned", lid, name, caller, current)
+    days = max(0, (ref_ts - last_ts) // DAY)
+    if days >= OWNERSHIP_DAYS:
+        # Eventlar faqat 15 kunlik oynada oʻqiladi: aniq kun emas, "15 kundan ortiq".
+        return OwnershipItem("reassigned", lid, name, caller, current)
+    return OwnershipItem("kept", lid, name, caller, current, days=days)
+
+
+def _changed_slug(values: Any) -> str:
+    for item in values or []:
+        v = (item or {}).get("custom_field_value") or {}
+        enum = _int(v.get("enum_id"))
+        if enum in ENUM_SLUGS:
+            return ENUM_SLUGS[enum]
+        text = str(v.get("text") or v.get("value") or "").strip().lower()
+        if text:
+            return "rayxona" if text == "rayxon" else text
+    return UNASSIGNED
+
+
+def _phones(contact: Dict[str, Any]) -> List[str]:
+    out = []
+    for f in contact.get("custom_fields_values") or []:
+        if str(f.get("field_code") or "").upper() == "PHONE":
+            out += [norm_phone(v.get("value")) for v in f.get("values") or []]
+    return [p for p in out if len(p) >= 9]
+
+
+def _is_open_sales_lead(lead: Dict[str, Any]) -> bool:
+    return (
+        is_real_lead(lead)
+        and _int(lead.get("pipeline_id")) == PIPELINE_ID
+        and _int(lead.get("status_id")) not in CLOSED_STATUSES
+    )
+
+
+# --- amoCRM ---------------------------------------------------------------------------------
+
+def _leads_by_ids(session: Any, base: str, ids: Iterable[int]) -> List[Dict[str, Any]]:
+    ids = sorted(set(ids))
+    out: List[Dict[str, Any]] = []
+    for i in range(0, len(ids), 50):
+        out += _get_paged(session, base, "/api/v4/leads", [
+            ("limit", 250), ("with", "contacts"), *[("filter[id][]", x) for x in ids[i:i + 50]],
+        ], "leads", max_pages=2)
+    return out
+
+
+def open_leads_by_phone(session: Any, base: str, phone: str) -> List[Dict[str, Any]]:
+    contacts = _get_paged(session, base, "/api/v4/contacts", [("query", phone), ("with", "leads"), ("limit", 50)], "contacts", max_pages=2)
+    lead_ids = set()
+    for c in contacts:
+        if phone not in _phones(c):
+            continue
+        lead_ids |= {_int(ld.get("id")) for ld in (c.get("_embedded") or {}).get("leads") or []}
+    lead_ids.discard(0)
+    return [ld for ld in _leads_by_ids(session, base, lead_ids) if _is_open_sales_lead(ld)] if lead_ids else []
+
+
+def lead_contact_events(session: Any, base: str, lead_id: int, from_ts: int, to_ts: int) -> List[Dict[str, Any]]:
+    return _get_paged(session, base, "/api/v4/events", [
+        ("limit", 100), ("filter[entity]", "lead"), ("filter[entity_id][]", lead_id),
+        ("filter[created_at][from]", from_ts), ("filter[created_at][to]", to_ts),
+        *[(f"filter[type][{i}]", t) for i, t in enumerate(CONTACT_TYPES)],
+    ], "events", max_pages=10)
+
+
+def _note_text(item: OwnershipItem, display: Dict[str, str]) -> str:
+    new = display.get(item.seller, item.seller)
+    if item.kind == "assigned":
+        return f"{NOTE_PREFIX}: «Sotuvchi» boʻsh edi, {new} gaplashdi va lid unga yozildi."
+    old = display.get(item.previous, item.previous)
+    return f"{NOTE_PREFIX}: {OWNERSHIP_DAYS} kundan ortiq aloqa boʻlmagan, {new} gaplashdi. «Sotuvchi» {old} → {new}."
+
+
+def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str, str]) -> bool:
+    enum = SELLER_ENUMS.get(item.seller)
+    if not enum:
+        return False
+    resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json={
+        "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": enum}]}],
+    }, timeout=30)
+    resp.raise_for_status()
+    try:
+        note = session.post(f"{base}/api/v4/leads/{item.lead_id}/notes", json=[
+            {"note_type": "common", "params": {"text": _note_text(item, display)}},
+        ], timeout=30)
+        note.raise_for_status()
+    except Exception as exc:  # noqa: BLE001 - izoh yozilmasa ham maydon oʻzgargan
+        logger.warning("[OWNERSHIP] izoh yozilmadi %s: %s", item.lead_id, type(exc).__name__)
+    return True
+
+
+def _oisha_changed(session: Any, base: str, lead_id: int, ts: int) -> bool:
+    notes = _get_paged(session, base, f"/api/v4/leads/{lead_id}/notes", [
+        ("limit", 50), ("filter[note_type]", "common"), ("filter[updated_at][from]", ts - 900),
+    ], "notes", max_pages=2)
+    return any(str((n.get("params") or {}).get("text") or "").startswith(NOTE_PREFIX) for n in notes)
+
+
+def early_changes(
+    session: Any, base: str, calls: List[Dict[str, Any]], account_slugs: Dict[str, str], start_ts: int, end_ts: int,
+) -> List[OwnershipItem]:
+    """Oraliqda qoʻlda bir sotuvchidan boshqasiga oʻtkazilgan, 15 kun hali oʻtmagan lidlar."""
+    events = _get_paged(session, base, "/api/v4/events", [
+        ("limit", 100), ("filter[entity]", "lead"), ("filter[type][0]", CHANGE_EVENT),
+        ("filter[created_at][from]", start_ts), ("filter[created_at][to]", end_ts - 1),
+    ], "events", max_pages=5)
+    changes = {}
+    for ev in events:
+        before, after = _changed_slug(ev.get("value_before")), _changed_slug(ev.get("value_after"))
+        lid, ts = _int(ev.get("entity_id")), _int(ev.get("created_at"))
+        if lid and ts and before != UNASSIGNED and after != UNASSIGNED and before != after:
+            changes[lid] = (before, after, ts)  # bir lid uchun oxirgisi
+    if not changes:
+        return []
+    leads = {_int(ld.get("id")): ld for ld in _leads_by_ids(session, base, changes)}
+    contact_ids = {
+        _int(c.get("id")) for ld in leads.values() for c in (ld.get("_embedded") or {}).get("contacts") or []
+    } - {0}
+    phones_by_contact: Dict[int, List[str]] = {}
+    ids = sorted(contact_ids)
+    for i in range(0, len(ids), 50):
+        for c in _get_paged(session, base, "/api/v4/contacts", [("limit", 250), *[("filter[id][]", x) for x in ids[i:i + 50]]], "contacts", max_pages=2):
+            phones_by_contact[_int(c.get("id"))] = _phones(c)
+    out = []
+    for lid, (before, after, ts) in sorted(changes.items()):
+        lead = leads.get(lid)
+        if not lead or not is_real_lead(lead) or _int(lead.get("pipeline_id")) != PIPELINE_ID:
+            continue
+        if _oisha_changed(session, base, lid, ts):
+            continue
+        phones = {p for c in (lead.get("_embedded") or {}).get("contacts") or [] for p in phones_by_contact.get(_int(c.get("id")), [])}
+        own = [
+            _int(c.get("start_time")) for c in calls
+            if account_slugs.get(str(c.get("user_account") or "").lower()) == after and norm_phone(c.get("client_number")) in phones
+        ]
+        evs = lead_contact_events(session, base, lid, ts - OWNERSHIP_DAYS * DAY, ts - 1)
+        days = max(0, (ts - last_contact_ts(evs, _int(lead.get("created_at")), ts, own)) // DAY)
+        if days < OWNERSHIP_DAYS:
+            out.append(OwnershipItem("early_change", lid, str(lead.get("name") or f"#{lid}"), after, before, days=days))
+    return out
+
+
+def _check_phone(session: Any, base: str, phone: str, caller: str, first_ts: int) -> Optional[OwnershipItem]:
+    leads = open_leads_by_phone(session, base, phone)
+    if len(leads) != 1:
+        return None
+    lead = leads[0]
+    if seller_slug(lead) == caller:
+        return None
+    events = lead_contact_events(session, base, _int(lead.get("id")), first_ts - OWNERSHIP_DAYS * DAY, first_ts - 60)
+    return decide(lead, caller, last_contact_ts(events, _int(lead.get("created_at")), first_ts - 60), first_ts)
+
+
+def run_ownership(
+    calls: List[Dict[str, Any]],
+    account_slugs: Dict[str, str],
+    start_ts: int,
+    end_ts: int,
+    display: Optional[Dict[str, str]] = None,
+    token: Optional[str] = None,
+    session: Any = None,
+    base: Optional[str] = None,
+    mode: Optional[str] = None,
+) -> Optional[List[OwnershipItem]]:
+    """15 kun qoidasini qoʻllaydi. ``None`` - amoCRM oʻqilmadi; ``[]`` - hech narsa yoʻq."""
+    mode = mode or ownership_mode()
+    if mode == "off":
+        return []
+    display = display or {}
+    try:
+        import requests
+
+        token = token or read_access_token()
+        if not token:
+            logger.warning("[OWNERSHIP] amoCRM access token yoʻq yoki muddati oʻtgan")
+            return None
+        session = session or requests.Session()
+        session.headers.update({"Authorization": f"Bearer {token}"})
+        base = base or _base_url()
+        items: List[OwnershipItem] = []
+        for phone, (caller, first_ts) in sorted(hour_conversations(calls, account_slugs, start_ts, end_ts).items()):
+            try:
+                item = _check_phone(session, base, phone, caller, first_ts)
+            except Exception as exc:  # noqa: BLE001 - bitta raqam xatosi qolganlarini toʻxtatmaydi
+                logger.warning("[OWNERSHIP] raqam tekshirilmadi: %s", type(exc).__name__)
+                continue
+            if item is None:
+                continue
+            if item.kind in ("assigned", "reassigned") and mode == "live":
+                try:
+                    item.applied = apply_change(session, base, item, display)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("[OWNERSHIP] maydon oʻzgarmadi %s: %s", item.lead_id, type(exc).__name__)
+                    item.failed = True
+            items.append(item)
+        try:
+            items += early_changes(session, base, calls, account_slugs, start_ts, end_ts)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[OWNERSHIP] qoʻlda oʻzgarishlar tekshirilmadi: %s", type(exc).__name__)
+        return items
+    except Exception as exc:  # noqa: BLE001 - hisobot yiqilmasligi kerak
+        logger.warning("[OWNERSHIP] amoCRM oʻqilmadi: %s", type(exc).__name__)
+        return None

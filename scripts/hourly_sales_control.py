@@ -16,6 +16,7 @@ from src.services.call_analytics.moizvonki_roster import (
 from src.services.call_analytics.sales_control import (
     FIRST_CONTACT_MIN, UNASSIGNED, SellerCrm, fetch_crm_outcomes, phone_summary,
 )
+from src.services.call_analytics.seller_ownership import OWNERSHIP_DAYS, ownership_mode, run_ownership
 import requests
 
 
@@ -71,7 +72,55 @@ def _crm_lines(row, plan=True):
     return lines
 
 
-def render(calls, names, end, unmapped=None, crm=None):
+# Timer bilan bir xil (deploy/systemd/oisha-sales-hourly.timer): 13:05 da ishlamaydi.
+RUN_HOURS = (10, 11, 12, 14, 15, 16, 17, 18, 19)
+
+
+def ownership_window_start(end):
+    """Oldingi ishga tushish soati: 14:00 da 12:00 dan, birinchi ishda 09:00 dan."""
+    prev = [h for h in RUN_HOURS if h < end.hour]
+    return end.replace(hour=prev[-1] if prev else 9)
+
+
+def _lead(lid, name):
+    return f'<a href="{AMO_LEAD_URL}{lid}">{escape(name)}</a>'
+
+
+def ownership_lines(items, display):
+    """15 kunlik qoida boʻlimi; items=None -> tekshirilmagan."""
+    title = "\n<b>Lid egaligi (15 kun qoidasi)</b>"
+    if items is None:
+        return [title, "amoCRM oʻqilmadi, tekshirilmagan."]
+    if not items:
+        return []
+
+    def who(slug):
+        return escape(display.get(slug, slug))
+
+    limit = MAX_PENDING * 2
+    lines = [title]
+    for it in items[:limit]:
+        lead = _lead(it.lead_id, it.lead_name)
+        if it.kind in ("assigned", "reassigned"):
+            was = "boʻsh edi" if it.kind == "assigned" else f"{who(it.previous)} edi, {OWNERSHIP_DAYS} kundan ortiq aloqa yoʻq"
+            if it.applied:
+                lines.append(f"✅ {lead} → {who(it.seller)} ({was}).")
+            elif it.failed:
+                lines.append(f"❗ {lead}: {who(it.seller)} ga oʻtkazib boʻlmadi ({was}). Qoʻlda oʻzgartiring.")
+            else:
+                lines.append(f"🔎 {lead}: {who(it.seller)} ga oʻtishi kerak ({was}). Maydon oʻzgartirilmadi.")
+        elif it.kind == "kept":
+            lines.append(f"ℹ️ {lead}: {who(it.seller)} gaplashdi, lid {who(it.previous)} niki "
+                         f"(oxirgi aloqa {it.days} kun oldin). Sotuvchi oʻzgarmadi.")
+        elif it.kind == "early_change":
+            lines.append(f"⚠️ {lead}: «Sotuvchi» {who(it.previous)} → {who(it.seller)} qoʻlda oʻzgartirildi, "
+                         f"lekin oxirgi aloqa {it.days} kun oldin edi ({OWNERSHIP_DAYS} kun oʻtmagan).")
+    if len(items) > limit:
+        lines.append(f"… yana {len(items) - limit} ta")
+    return lines
+
+
+def render(calls, names, end, unmapped=None, crm=None, ownership=()):
     """crm: {slug: SellerCrm} yoki None (amoCRM oʻqilmadi)."""
     grouped = {}
     for account, name in names.items():
@@ -115,6 +164,8 @@ def render(calls, names, end, unmapped=None, crm=None):
         parts += _crm_lines(orphan, plan=False)
         for lid, lead_name in orphan.won:
             parts.append(f'❗ Sotuvchisiz sotuv: <a href="{AMO_LEAD_URL}{lid}">{escape(lead_name)}</a> — «Sotuvchi» maydonini toʻldiring.')
+    display = {a.split('@')[0]: n for a, n in names.items()}
+    parts += ownership_lines(ownership, display)
     if unmapped:
         parts.append('\n<b>Ro‘yxatda yo‘q akkauntlar</b> (hisobotga kirmadi, config/moizvonki_roster.json ga qo‘shing):')
         for account, count in sorted(unmapped.items(), key=lambda item: (-item[1], item[0])):
@@ -137,7 +188,14 @@ def main():
     calls = fetch(int(start.timestamp()), int(end.timestamp()))
     exclude = [os.environ.get('MOIZVONKI_EMAIL', ''), *load_excludes()]
     crm = fetch_crm_outcomes(int(end.replace(hour=0).timestamp()), int(end.timestamp()))
-    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm)
+    ownership = []
+    if ownership_mode() != 'off':
+        account_slugs = {a: a.split('@')[0] for a in names}
+        display = {a.split('@')[0]: n for a, n in names.items()}
+        mode = ownership_mode() if not args.dry_run else 'report'
+        ownership = run_ownership(calls, account_slugs, int(ownership_window_start(end).timestamp()),
+                                  int(end.timestamp()), display=display, mode=mode)
+    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership)
     if args.dry_run:
         print(text)
         return
