@@ -3926,3 +3926,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
 - Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
 - Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
+
+## 2026-12-09 — Claude (Opus): 15 kunlik lid egaligi qoidasi avtomatikasi
+- Egasi qoidasi va tasdigʻi: lid bilan 15 kun hech kim gaplashmagan boʻlsa, 16-kuni gaplashgan sotuvchiga yoziladi; Oisha «Sotuvchi» maydonini oʻzi oʻzgartiradi, 15 kun oʻtmasdan qoʻlda oʻzgartirilsa signal beradi.
+- Ish: yangi `src/services/call_analytics/seller_ownership.py`, soatlik `scripts/hourly_sales_control.py` ga ulandi. Oxirgi ishga tushishdan beri (14:05 da 12:00 dan) javob berilgan Moizvonki qoʻngʻiroqlari -> raqam boʻyicha Sotuv voronkasidagi yagona ochiq lid -> qoʻngʻiroqdan oldingi 15 kun aloqa (amoCRM call/chat eventlari, sotuvchining bugungi oʻz urinishlari hisobga olinmaydi; aloqa boʻlmasa lid yaratilgan sana). Maydon boʻsh -> qoʻngʻiroq qilgan sotuvchi; 15+ kun jim -> oʻtkaziladi (PATCH enum + "Oisha: 15 kun qoidasi" izohi); aks holda "ℹ️ oʻzgarmadi". `custom_field_1559389_value_changed` eventlari: bir sotuvchidan boshqasiga qoʻlda oʻtkazilgan va 15 kun oʻtmagan lidlar "⚠️" bilan (Oisha izohi bor oʻzgarishlar va yangi sotuvchining oʻz qoʻngʻiroqlari chiqarib tashlanadi).
+- `SELLER_OWNERSHIP_MODE=live|report|off` (standart live). `--dry-run` doim report. Token faqat oʻqiladi.
+- Fayllar: src/services/call_analytics/seller_ownership.py, scripts/hourly_sales_control.py, tests/test_seller_ownership.py
+- Dalil: test_seller_ownership + test_sales_control + test_sales_won_check 41 passed, bandit toza, uzbek guard toza.
+- Cheklovlar: 19:00 dan keyingi qoʻngʻiroqlar qaralmaydi (hisobot 19:05 da tugaydi, Moizvonki 09:00 dan oʻqiladi); bitta raqamda bir nechta ochiq lid boʻlsa tegilmaydi; amoCRM eventida qoʻngʻiroq javobsiz boʻlsa ham aloqa deb hisoblanadi (ehtiyotkor tomonga).
+- Qolgan: prodda birinchi live soatni koʻrish.
