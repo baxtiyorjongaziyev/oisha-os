@@ -26,7 +26,7 @@ a727952cdc268c1a1d3de3b91b93d54274d5abf6:README.md:aws-access-token:223
 
 # AmoCRM chat channel secret — tarixiy commitda ochiq qolgan,
 # hozirgi versiyada GitHub Secrets (AMOCRM_CHAT_CHANNEL_SECRET) ga o'tkazildi.
-7af66912297f1b51124143b47c2cba4b5be86175:.github/workflows/hetzner-deploy.yml:generic-api-key:228
+7af66912297f1b51124143b47c2cba4b5be86175:.github/workflows/oracle-deploy.yml:generic-api-key:228
 
 # Tarixiy Airtable PAT va Oisha secret fingerprint'lar (2026-08-22 - 2026-08-27).
 # Hozirgi barcha skriptlar va runtime AIRTABLE_API_KEY / OISHA_API_SECRET env'dan o'qiydi.
