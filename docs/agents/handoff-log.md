@@ -3926,6 +3926,19 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
 - Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
 - Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
+## 2026-12-09 — Claude (Opus): amoCRM dan chiqish — reja va farq hisoboti (1-qism)
+- Ish: egasi tasdiqlagan reja `docs/crm/amocrm-dan-chiqish.md` (asos `crm/parallel/`, Twenty va `crm/engine/` toʻxtatiladi). Yangi faqat oʻqiydigan farq hisoboti `src/services/core/crm/parallel/reconcile.py` + CLI `scripts/crm_mirror_reconcile.py`: har tur boʻyicha amoCRM vs `parallel_crm_entities` (yoʻq / eski / ortiqcha).
+- Topilma: `parallel/runtime.py` `worker()` API lifespan ga ulanmagan — nusxa faqat `POST /api/crm/parallel/sync` bilan yangilanadi. Keyingi qism shu.
+- Fayllar: docs/crm/amocrm-dan-chiqish.md, src/services/core/crm/parallel/reconcile.py, scripts/crm_mirror_reconcile.py, tests/test_parallel_crm_reconcile.py
+- Dalil: `pytest tests/test_parallel_crm_reconcile.py tests/test_parallel_crm.py` 33 passed; bandit toza; uzbek guard toza.
+- Qolgan: prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (SSH egasi ruxsati bilan); birinchi jonli farq hisobotini serverda ishga tushirish.
+
+## 2026-12-09 — Claude (davomat: aniqliksiz jonli lokatsiya)
+- Muammo: ayrim Android telefonlar jonli lokatsiyaga ham `horizontal_accuracy` qoʻshmaydi, `location_rejection` uni `no_accuracy` deb rad etardi. Bot esa aynan jonli lokatsiyani maslahat berardi: xodim boshi berk koʻchaga tushardi (egasi skrinshotlari, 2026-12-07).
+- Tuzatish: aniqlik boʻlmasa faqat statik (xaritadan tanlanishi mumkin) lokatsiya rad etiladi; jonli lokatsiya qabul qilinadi, aniqlik `DEFAULT_ACCURACY_M` bilan olinadi.
+- Fayllar: `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_location_guards.py`.
+- Tekshiruv: `pytest tests/test_attendance_location_guards.py tests/test_attendance_auto.py` 27 passed.
+- Qolgan: aniqliksiz statik «📍 Keldim» tugmasi hali rad etiladi (xodim jonli lokatsiya yuborsa ishlaydi).
 
 ## 2026-12-09 — Claude (Opus): 15 kunlik lid egaligi qoidasi avtomatikasi
 - Egasi qoidasi va tasdigʻi: lid bilan 15 kun hech kim gaplashmagan boʻlsa, 16-kuni gaplashgan sotuvchiga yoziladi; Oisha «Sotuvchi» maydonini oʻzi oʻzgartiradi, 15 kun oʻtmasdan qoʻlda oʻzgartirilsa signal beradi.
