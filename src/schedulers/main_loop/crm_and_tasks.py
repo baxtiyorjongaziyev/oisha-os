@@ -34,6 +34,7 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
     await check_airtable_deadlines()
 
     # AmoCRM task due/overdue alert dispatch (Follow-up topic)
+    amocrm_client = bot_rt = db_inst = None
     try:
         from src.services.core.amocrm_task_notifier import AmoCrmTaskNotifier
         from src.context import app_ctx
@@ -53,6 +54,18 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
             await notifier.check_and_notify_due_tasks()
     except Exception as task_exc:
         logger.error("[TASK_NOTIFIER] Scheduler task check failed: %s", task_exc)
+
+    # Sotuv voronkasi bosqich SLA (har 15 daqiqada; quiet-hours ichida oʻzi toʻxtaydi)
+    try:
+        last_sla = getattr(monitor_fn, "_stage_sla_at", None)
+        if amocrm_client and bot_rt and (not last_sla or (now - last_sla).total_seconds() >= 900):
+            monitor_fn._stage_sla_at = now
+            from src.services.core.crm.stage_sla import run_stage_sla
+            from src.time_utils import get_local_now
+
+            await run_stage_sla(amocrm_client, db_inst, bot_rt, get_local_now())
+    except Exception as sla_exc:
+        logger.error("[STAGE_SLA] cycle failed: %s", sla_exc)
 
     if m.msg_controller:
         if not hasattr(monitor_fn, "_lead_os"):
