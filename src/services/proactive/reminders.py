@@ -139,7 +139,14 @@ async def _execute_telegram_notification(
 
     telegram_tool = None
     if hasattr(client_or_registry, "get"):
-        telegram_tool = client_or_registry.get("telegram_notifications") or client_or_registry.get("telegram")
+        # ToolRegistry.get() topilmasa KeyError beradi, None qaytarmaydi: zaxira nomini alohida sinaymiz.
+        for tool_name in ("telegram_notifications", "telegram"):
+            try:
+                telegram_tool = client_or_registry.get(tool_name)
+            except KeyError:
+                telegram_tool = None
+            if telegram_tool:
+                break
 
     group_sent = False
     group_message_id = None
