@@ -3957,6 +3957,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-09 — Claude (Opus) — RNP kunlik hisobot + Airtable sotuvchi paneli
 - Bajarildi: `src/services/core/crm/sales_rnp.py` — har kuni 19:00 dan keyin (kuniga 1, `claim_job_run`) amoCRM dan sotuvchi boʻyicha bugungi lid/suhbat, oy sotuvi/tushumi, reja %, temp prognozi; sotuv guruhiga umumiy RNP + topiclarga shaxsiy xabar. Rejim `RNP_DAILY_MODE` (default `shadow` = faqat egaga nusxa). Scheduler: `schedulers/main_loop/crm_and_tasks.py` (stage SLA dan keyin).
 - Bonus: Notion "Sotuv menejeri — Job Offer" pogʻonalari (3/4/5/6/7/8%, 40/50/60/80/100 mln). FIX va qoʻngʻiroq KPI hisoblanmaydi.
-- Airtable: base `app8xoyx1XCumYFXV`, jadval `Sotuvchi natijalari` (`tblvF9sDXnfHXWEjx`, upsert `Kalit`), interface `Mening natijam` (`pbd5d2lK4FCwAI1j2`), sahifa filtri `Xodim = currentUser`.
+- Airtable: base `app8xoyx1XCumYFXV`, jadval `Sotuvchi natijalari` (upsert `Kalit`), interface `Mening natijam` (`pbd5d2lK4FCwAI1j2`), sahifa filtri `Xodim = currentUser`.
 - Tekshiruv: `tests/test_sales_rnp.py` 4 passed; prod'da jonli amoCRM bilan quruq ishga tushirildi, Airtable upsert True.
 - Qolgan: (1) egasi `Xodim` ustuniga har sotuvchini belgilashi va ularni interface ga taklif qilishi kerak; (2) shadow koʻrilgach `.env` da `RNP_DAILY_MODE=live`; (3) yutilgan sdelkalarda narx 0 — tushum past chiqadi.

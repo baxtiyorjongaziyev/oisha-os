@@ -22,6 +22,7 @@ import os
 import sqlite3
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from urllib.parse import quote
 
 from src.services.core.crm.stage_sla import (
     PIPELINE_ID,
@@ -38,7 +39,7 @@ logger = logging.getLogger("SalesRNP")
 ST_WON = 142
 RNP_HOUR = 19
 TARGETS_DB = "data/crm_dialer.db"
-AIRTABLE_TABLE = "tblvF9sDXnfHXWEjx"  # "Sotuvchi natijalari"
+AIRTABLE_TABLE = os.getenv("RNP_AIRTABLE_TABLE") or "Sotuvchi natijalari"
 # crm_sales_targets.seller_name -> slug
 _TARGET_NAME_TO_SLUG = {"rayxona": "rayxona", "mumtozmaxal": "mumtozmaxal", "shahnoza abdijabborova": "shahnoza", "shahnoza": "shahnoza"}
 
@@ -275,7 +276,7 @@ async def sync_airtable(stats: Dict[str, Dict[str, Any]], now: datetime) -> bool
     body = {"performUpsert": {"fieldsToMergeOn": ["Kalit"]}, "typecast": True, "records": airtable_records(stats, now)}
     resp = await asyncio.to_thread(
         requests.patch,
-        f"https://api.airtable.com/v0/{base}/{AIRTABLE_TABLE}",
+        f"https://api.airtable.com/v0/{base}/{quote(AIRTABLE_TABLE)}",
         headers={"Authorization": f"Bearer {key}"},
         json=body,
         timeout=30,
