@@ -1,4 +1,4 @@
-"""Toʻlov kartasi tabrigidan keyin amoCRM tekshiruvi: bitim Won ga oʻtkazilganmi.
+"""Toʻlov kartasi tabrigidan keyin amoCRM tekshiruvi: bitim Won ga oʻtkazilganmi va «Sotuvchi» toʻgʻrimi.
 
 Sotuvchi "TOʻLOV TASDIQLASH" kartasini yuborgach, bir oz kutib, uning oxirgi
 sutkada Won (142) ga oʻtgan bitimi bor-yoʻqligi tekshiriladi. Yoʻq boʻlsa,
@@ -13,7 +13,8 @@ from typing import Any, Awaitable, Callable, Optional
 import structlog
 
 from src.context import app_ctx
-from src.handlers.non_crm_payment_intake import save_pending_intake
+from src.handlers.non_crm_payment_intake import parse_amount_uzs, save_pending_intake
+from src.services.call_analytics.sales_control import UNASSIGNED, seller_slug
 from src.services.core.crm.team_roster import find_staff
 from src.services.core.rop.fetchers import RopFetcher, RopFetchError
 from src.services.core.rop.targets import load_roster
@@ -33,6 +34,12 @@ REMINDER_TEMPLATE = (
     "{seller}, amoCRMda bu bitim hali «Sotuv boʻldi» bosqichiga oʻtkazilmagan. "
     "Iltimos, bitimni yopib qoʻying."
 )
+
+SELLER_FIELD_TEMPLATE = (
+    "{seller}, «{lead}» bitimi amoCRMda «Sotuv boʻldi» bosqichida, lekin «Sotuvchi» maydoni {current}. "
+    "Sotuv sizniki boʻlsa (15 kunlik qoida ham), maydonga oʻzingizni yozib qoʻying: {url}"
+)
+AMO_LEAD_URL = "https://jonbranding.amocrm.ru/leads/detail/"
 
 CLIENT_INFO_REQUEST_TEMPLATE = (
     "{seller}, bu toʻlov boʻyicha mijoz maʼlumotlarini shu yerga yozib qoldiring, iltimos:\n"
@@ -71,14 +78,53 @@ def _find_seller(roster: list, sender_id: Optional[int], card_seller: Optional[s
     return None
 
 
-async def _won_lead_id(seller: Any, delay: int) -> Optional[int]:
-    """Won bitim id yoki None. CRM oʻqilmasa RopFetchError koʻtariladi (xulosa chiqarilmaydi)."""
+def _seller_slug_of(sender_id: Optional[int], seller_label: Optional[str], card_seller: Optional[str]) -> Optional[str]:
+    for identifier in (sender_id, card_seller, seller_label):
+        member = find_staff(identifier) if identifier else None
+        if member:
+            return member.slug
+    return None
+
+
+def _matches_card(lead: dict, card: Optional[dict]) -> bool:
+    """Karta (mijoz/loyiha nomi yoki summa) shu bitimga tegishlimi."""
+    if not card:
+        return False
+    project = (card.get("project") or "").strip().lower()
+    name = str(lead.get("name") or "").lower()
+    if len(project) >= 3 and (project in name or (name and name in project)):
+        return True
+    amount = parse_amount_uzs(card.get("amount"))
+    return bool(amount) and int(lead.get("price") or 0) == amount
+
+
+def won_verdict(leads: list, seller: Any, slug: Optional[str], card: Optional[dict]) -> tuple:
+    """("won", id) | ("seller_field", lead, joriy_slug) | ("not_won", None).
+
+    Hamma sotuvchi bitta amoCRM userda ishlagani uchun egalik «Sotuvchi» maydonidan olinadi.
+    Slug nomaʼlum boʻlsa eski yoʻl: responsible_user_id.
+    """
+    if slug:
+        for lead in leads:
+            if seller_slug(lead) == slug:
+                return ("won", int(lead.get("id") or 0))
+        suspects = [ld for ld in leads if _matches_card(ld, card)]
+        suspects = suspects or [ld for ld in leads if seller_slug(ld) == UNASSIGNED]
+        if suspects:
+            lead = suspects[0]
+            return ("seller_field", lead, seller_slug(lead))
+        return ("not_won", None)
+    for lead in leads:
+        if lead.get("responsible_user_id") == seller.responsible_user_id:
+            return ("won", int(lead.get("id") or 0))
+    return ("not_won", None)
+
+
+async def _won_leads(delay: int) -> list:
+    """Oxirgi sutkadagi Won bitimlar. CRM oʻqilmasa RopFetchError koʻtariladi (xulosa chiqarilmaydi)."""
     amocrm = app_ctx.msg_controller.crm.amocrm
     since = int(time.time()) - _WON_LOOKBACK_SECONDS - delay
-    for lead in await RopFetcher(amocrm).fetch_won_leads_since(since, strict=True):
-        if lead.get("responsible_user_id") == seller.responsible_user_id:
-            return int(lead.get("id") or 0)
-    return None
+    return await RopFetcher(amocrm).fetch_won_leads_since(since, strict=True)
 
 
 async def check_won_after_payment(
@@ -119,19 +165,31 @@ async def check_won_after_payment(
             return
 
         try:
-            lead_id = await _won_lead_id(seller, delay)
+            leads = await _won_leads(delay)
         except RopFetchError as exc:
             logger.warning(f"[SALES_WON_CHECK] CRM oʻqilmadi, eslatma yuborilmadi: {exc}")
             await db.set_state(state_key, "crm_unavailable")
             return
-        if lead_id is not None:
-            await db.set_state(state_key, f"won:{lead_id}")
+        verdict = won_verdict(leads, seller, _seller_slug_of(sender_id, seller_label, card_seller), card)
+        if verdict[0] == "won":
+            await db.set_state(state_key, f"won:{verdict[1]}")
             return
         if is_quiet_hours():
             logger.info(f"[SALES_WON_CHECK] Quiet hours; eslatma yuborilmadi msg={message_id}")
             await db.set_state(state_key, "quiet_hours")
             return
 
+        if verdict[0] == "seller_field":
+            lead, current = verdict[1], verdict[2]
+            text = SELLER_FIELD_TEMPLATE.format(
+                seller=seller_label,
+                lead=lead.get("name") or f"#{lead.get('id')}",
+                current="boʻsh" if current == UNASSIGNED else f"«{current.capitalize()}»",
+                url=f"{AMO_LEAD_URL}{lead.get('id')}",
+            )
+            await send(chat_id, message_id, text)
+            await db.set_state(state_key, f"seller_field:{lead.get('id')}")
+            return
         await send(chat_id, message_id, REMINDER_TEMPLATE.format(seller=seller_label))
         await db.set_state(state_key, "reminded")
     except Exception as exc:

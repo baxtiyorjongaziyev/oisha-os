@@ -3913,6 +3913,19 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Dalil: tests/test_sales_control.py 9 passed, test_jamoa_ritm + test_daily_sales_calls_report oʻtdi; uzbek guard toza.
 - Qolgan: prodda birinchi soatlik hisobotni koʻrish (amoCRM "outgoing_call" eventlari Moizvonki integratsiyasidan kelishi taxmin); "Sotuvchi" maydoni boʻsh lidlar koʻp (dry-run: 43) - ular "Sotuvchi belgilanmagan" blokida chiqadi.
 
+## 2026-12-09 — Claude (Opus): «Sotuvchi» maydoni nazorati (sotuv yopilganda)
+- Ish: `src/handlers/sales_won_check.py` — toʻlov kartasidan keyingi Won tekshiruvi endi «Sotuvchi» maydoni (1559389) boʻyicha (avval `responsible_user_id`, lekin hamma sotuvchi bitta amoCRM userda — har qanday Won bitim "topildi" deb oʻtib ketardi). Sotuvchining Won bitimi yoʻq, lekin karta (mijoz/loyiha nomi yoki summa) mos bitim boshqa sotuvchida yoki maydon boʻsh boʻlsa: "«Sotuvchi» maydoni boʻsh/«X», sizniki boʻlsa oʻzingizni yozing" + havola. Slug nomaʼlum boʻlsa eski yoʻl. Soatlik hisobotda bugun yutilgan, sotuvchisiz bitimlar "❗ Sotuvchisiz sotuv" qatorida.
+- Egasi qoidasi: 15 kun hech kim gaplashmagan lidni 16-kuni sotgan menejerga yoziladi.
+- Fayllar: src/handlers/sales_won_check.py, src/services/call_analytics/sales_control.py, scripts/hourly_sales_control.py, tests/test_sales_won_check.py, tests/test_sales_control.py
+- Dalil: 3 test fayli 42 passed, bandit toza, uzbek guard toza.
+- Qolgan: amoCRMda «Sotuvchi» maydonini 1→2 bosqich va Won uchun majburiy qilish (egasi sozlamada); 15 kunlik qoidani avtomatik nazorat (taklif qilingan, javob kutilmoqda).
+- Qoʻshimcha (shu PR): #1350 review topilmalari tuzatildi — amoCRM tokeni endi faqat oʻqiladi (env -> DB/fayldagi eng yangisi, muddati oʻtgan boʻlsa None), `AmoCRMSync()` ishlatilmaydi (eski fayl tokeni DB ga yozilib, asosiy servis tokenini bosib ketish xavfi); CRM davri 09:00 emas, yarim tundan; birinchi aloqa faqat qoʻngʻiroq/xabar (bosqich oʻzgarishi emas), umumiy 13021974 user qoʻngʻiroqlari hisoblanadi; "synthetic test" lidlar chiqarildi; 15 daqiqasi tugamagan lidlar ulush maxrajidan chiqarildi; jamoadoshi gaplashgan raqam "gaplashildi"; rosterdan tashqari akkauntlar jamoa hisobiga kirmaydi; 8 tadan ortiq kutayotgan lid soni koʻrsatiladi. Testlar: 45 passed.
+## 2026-12-09 — Claude (Opus) — hh.uz issiq kompaniyalar skauti
+- Ish: `src/services/core/leads/hh_vacancy_scout.py` (hh API dan Oʻzbekistondagi oxirgi kunning dizayner/SMM/marketolog vakansiyalari, kompaniya boʻyicha guruhlash), `src/schedulers/hh_vacancy_scheduler.py` (Du–Shan 09:00 Toshkent, egasiga bitta hisobot, `OWNER_TOPIC_SALES` boʻlsa oʻsha topicga), hook `src/bootstrap/orchestration/schedulers.py`, testlar `tests/test_hh_vacancy_scout.py`.
+- Yoqish: `ENABLE_HH_SCOUT=1` + `HH_APP_TOKEN`. hh 2026-apreldan anonim `/vacancies` ni yopgan (403) — token uchun owner hh.uz da ish beruvchi akkaunti ochib, dev.hh.ru da ilova roʻyxatdan oʻtkazishi kerak. Ixtiyoriy `HH_USER_AGENT` (hh talab qiladi: `Ilova/1.0 (email)`).
+- Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
+- Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
+- Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
 ## 2026-12-09 — Claude (Opus): amoCRM dan chiqish — reja va farq hisoboti (1-qism)
 - Ish: egasi tasdiqlagan reja `docs/crm/amocrm-dan-chiqish.md` (asos `crm/parallel/`, Twenty va `crm/engine/` toʻxtatiladi). Yangi faqat oʻqiydigan farq hisoboti `src/services/core/crm/parallel/reconcile.py` + CLI `scripts/crm_mirror_reconcile.py`: har tur boʻyicha amoCRM vs `parallel_crm_entities` (yoʻq / eski / ortiqcha).
 - Topilma: `parallel/runtime.py` `worker()` API lifespan ga ulanmagan — nusxa faqat `POST /api/crm/parallel/sync` bilan yangilanadi. Keyingi qism shu.

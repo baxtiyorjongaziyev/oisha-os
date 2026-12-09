@@ -62,9 +62,12 @@ def _crm_lines(row, plan=True):
     if row.new_leads:
         avg = row.avg_touch
         avg_txt = f" · oʻrtacha {avg:.0f} daq." if avg is not None else ''
-        lines.append(f"Yangi lidlar: {row.new_leads} · {FIRST_CONTACT_MIN} daqiqada aloqa: {row.fast}/{row.new_leads}{avg_txt}")
+        fresh_txt = f" · {row.fresh} tasi hali 15 daqiqa ichida" if row.fresh else ""
+        lines.append(f"Yangi lidlar: {row.new_leads} · {FIRST_CONTACT_MIN} daqiqada aloqa: {row.fast}/{row.due}{avg_txt}{fresh_txt}")
     for lid, name, mins in row.waiting[:MAX_PENDING]:
         lines.append(f'⚠️ Aloqa kutmoqda: <a href="{AMO_LEAD_URL}{lid}">{escape(name)}</a> — {mins} daq.')
+    if len(row.waiting) > MAX_PENDING:
+        lines.append(f"… yana {len(row.waiting) - MAX_PENDING} ta lid aloqa kutmoqda")
     return lines
 
 
@@ -77,13 +80,15 @@ def render(calls, names, end, unmapped=None, crm=None):
              'Kunlik reja: 50 ta ≥3 daqiqalik suhbat · 3 uchrashuv · 1 sotuv.',
              f"Qoida: yangi lid tushishi bilan {FIRST_CONTACT_MIN} daqiqa ichida qoʻngʻiroq."]
     hour_start = int((end - timedelta(hours=1)).timestamp())
+    roster_accounts = {a for accs in grouped.values() for a in accs}
+    team_calls = [c for c in calls if str(c.get('user_account', '')).lower() in roster_accounts]
     for name, accounts in grouped.items():
         day = [c for c in calls if str(c.get('user_account', '')).lower() in accounts]
         hour = [c for c in day if int(c.get('start_time') or 0) >= hour_start]
         answered = [c for c in day if str(c.get('answered')) == '1']
         solid = sum(int(c.get('duration') or 0) >= 180 for c in answered)
         spoken = [c for c in hour if str(c.get('answered')) == '1']
-        ph = phone_summary(day, calls)
+        ph = phone_summary(day, team_calls)
         parts += [f'\n<b>{escape(name)}</b>',
                   f'Soatda: {len(hour)} urinish · {len(spoken)} javobli suhbat · {sum(int(c.get("duration") or 0) for c in spoken)/60:.1f} daqiqa.',
                   f'Kun boshidan: {len(day)} urinish · {len(answered)} javobli · {sum(int(c.get("duration") or 0) for c in answered)/60:.1f} daqiqa.',
@@ -91,7 +96,8 @@ def render(calls, names, end, unmapped=None, crm=None):
                   + (f" ({ph.recovered} tasi qayta qoʻngʻiroqda)" if ph.recovered else '')
                   + f" · {len(ph.pending)} tasi hali javob bermadi.",
                   f'≥3 daqiqa: {solid}/50 · qoldi: {max(0,50-solid)}.']
-        slug = sorted(accounts)[0].split('@')[0]
+        slugs = sorted(a.split('@')[0] for a in accounts)
+        slug = next((x for x in slugs if crm and x in crm), slugs[0])
         parts += _crm_lines(None if crm is None else crm.get(slug, SellerCrm()))
         for c in spoken:
             who = c.get('client_name') or c.get('client_number') or 'Mijoz nomi noma’lum'
@@ -107,6 +113,8 @@ def render(calls, names, end, unmapped=None, crm=None):
     if orphan and (orphan.new_leads or orphan.meetings or orphan.sales):
         parts.append('\n<b>Sotuvchi belgilanmagan lidlar</b>')
         parts += _crm_lines(orphan, plan=False)
+        for lid, lead_name in orphan.won:
+            parts.append(f'❗ Sotuvchisiz sotuv: <a href="{AMO_LEAD_URL}{lid}">{escape(lead_name)}</a> — «Sotuvchi» maydonini toʻldiring.')
     if unmapped:
         parts.append('\n<b>Ro‘yxatda yo‘q akkauntlar</b> (hisobotga kirmadi, config/moizvonki_roster.json ga qo‘shing):')
         for account, count in sorted(unmapped.items(), key=lambda item: (-item[1], item[0])):
@@ -128,7 +136,7 @@ def main():
         raise ValueError('Roster unavailable: config/moizvonki_roster.json')
     calls = fetch(int(start.timestamp()), int(end.timestamp()))
     exclude = [os.environ.get('MOIZVONKI_EMAIL', ''), *load_excludes()]
-    crm = fetch_crm_outcomes(int(start.timestamp()), int(end.timestamp()))
+    crm = fetch_crm_outcomes(int(end.replace(hour=0).timestamp()), int(end.timestamp()))
     text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm)
     if args.dry_run:
         print(text)
