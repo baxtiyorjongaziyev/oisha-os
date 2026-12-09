@@ -56,6 +56,8 @@ def ertalabki_start(day: date, bot_username: Optional[str] = None) -> str:
         "1) Bugungi asosiy vazifangiz nima?\n"
         "2) Biror toʻsiq bormi?\n"
         "3) Kimdandir yordam kerakmi?\n\n"
+        "Sotuv: yangi lid tushishi bilan 15 daqiqa ichida qoʻngʻiroq qiling. "
+        "Javob bermasa, kun davomida qayta qoʻngʻiroq qiling.\n\n"
         f"{REPLY_HINT}\n{_help_line(bot_username)}"
     )
 
