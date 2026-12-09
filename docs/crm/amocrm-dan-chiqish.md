@@ -42,7 +42,12 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | 4 | amoCRM webhook → nusxani darhol yangilash | — |
 | 5 | Izohlar (notes) va qoʻngʻiroqlarni nusxalash | — |
 | 6 | Kompaniyalar va maxsus maydonlar roʻyxati | — |
-| 7 | Twenty va native engine ni oʻchirish (kod tozalash) | — |
+| 7 | amoCRMʼda oʻchirilgan yozuvlarni nusxada belgilash (hozir `ortiqcha` boʻlib qoladi) | — |
+| 8 | Twenty va native engine ni oʻchirish (kod tozalash) | — |
+
+Farq hisoboti hozir faqat nusxalanadigan 5 turni tekshiradi (voronka, xodim, bitim,
+kontakt, vazifa). Har yangi tur (izoh, kompaniya, maxsus maydon...) nusxaga qoʻshilgan
+PRʼda hisobotga ham qoʻshiladi.
 
 ## Ishga tushirish
 
@@ -51,6 +56,6 @@ python scripts/crm_mirror_reconcile.py          # oʻzbekcha qisqa hisobot
 python scripts/crm_mirror_reconcile.py --json   # toʻliq, namunaviy ID lar bilan
 ```
 
-Faqat oʻqiydi. `yoʻq` — amoCRMʼda bor, nusxada yoʻq; `eski` — nusxa orqada;
+Faqat oʻqiydi (jadval ham yaratmaydi). Nusxa boshqa amoCRM hisobidan boʻlsa solishtirmaydi. `yoʻq` — amoCRMʼda bor, nusxada yoʻq; `eski` — nusxa orqada;
 `ortiqcha` — nusxada bor, amoCRMʼda yoʻq (oʻchirilgan). amoCRM toʻliq oʻqilmasa natija
 hech qachon "farq yoʻq" deb chiqmaydi.

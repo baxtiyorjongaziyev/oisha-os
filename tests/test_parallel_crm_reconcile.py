@@ -22,8 +22,12 @@ class SQLitePool:
 
 
 class FakeRemote:
-    def __init__(self, pages, fail=None):
+    def __init__(self, pages, fail=None, account_id=42):
         self.pages, self.fail, self.calls = pages, fail, []
+        self.account_id = account_id
+
+    async def account(self):
+        return {"id": self.account_id}
 
     async def page(self, kind, page, start, end):
         self.calls.append((kind, page, start))
@@ -92,10 +96,50 @@ async def test_remote_error_reported_not_raised(store):
 @pytest.mark.asyncio
 async def test_reconcile_does_not_write(store):
     await store.upsert("leads", item(1), 1)
-    before = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities")
-    await reconcile.reconcile(store, FakeRemote({("leads", 1): ([item(2)], False)}), kinds=["leads"])
-    after = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities")
-    assert before == after
+    await store.set_meta("account", {"id": 42})
+    conn = store.pool.conn
+    before = list(conn.iterdump())
+    changes = conn.total_changes
+    await reconcile.reconcile(store, FakeRemote({("leads", 1): ([item(1, 200), item(2)], False)}),
+                              kinds=["leads"])
+    assert conn.total_changes == changes
+    assert list(conn.iterdump()) == before
+
+
+@pytest.mark.asyncio
+async def test_malformed_rows_are_not_silently_skipped(store):
+    for bad in ("x", {"name": "no id"}, {"id": True}):
+        remote = FakeRemote({("leads", 1): ([item(1), bad], False)})
+        report = await reconcile.reconcile(store, remote, kinds=["leads"])
+        assert report["kinds"]["leads"]["error"] == "IncompleteScan"
+        assert report["ok"] is False
+
+
+@pytest.mark.asyncio
+async def test_untimestamped_kinds_compare_content(store):
+    await store.upsert("users", {"id": 5, "name": "SYNTHETIC old"}, 1)
+    remote = FakeRemote({("users", 1): ([{"id": 5, "name": "SYNTHETIC new"}], False)})
+    row = (await reconcile.reconcile(store, remote, kinds=["users"]))["kinds"]["users"]
+    assert row["stale_ids"] == [5]
+    same = FakeRemote({("users", 1): ([{"id": 5, "name": "SYNTHETIC old"}], False)})
+    assert (await reconcile.reconcile(store, same, kinds=["users"]))["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_other_account_is_not_compared(store):
+    await store.set_meta("account", {"id": 42})
+    remote = FakeRemote({("leads", 1): ([], False)}, account_id=99)
+    report = await reconcile.reconcile(store, remote, kinds=["leads"])
+    assert report["ok"] is False and report["error"] == "account_mismatch"
+    assert remote.calls == []
+    assert "boshqa amoCRM hisobidan" in reconcile.format_uz(report)
+
+
+@pytest.mark.asyncio
+async def test_empty_or_unknown_kinds_rejected(store):
+    for kinds in ([], ["leads", "companies"], [" leads"]):
+        with pytest.raises(ValueError):
+            await reconcile.reconcile(store, FakeRemote({}), kinds=kinds)
 
 
 def test_format_uz_summary():
@@ -103,5 +147,5 @@ def test_format_uz_summary():
         "source": 2, "mirror": 2, "missing": 0, "stale": 0, "extra": 0, "complete": True}}}
     text = reconcile.format_uz(report)
     assert "Bitimlar: amoCRM 2, Oisha 2" in text
-    assert "farq yoʻq" in text
+    assert text.splitlines()[-1] == "Natija: farq yoʻq ✅"
     assert "hali bir marta ham" in text
