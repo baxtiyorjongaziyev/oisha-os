@@ -3912,3 +3912,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: scripts/hourly_sales_control.py, src/services/call_analytics/sales_control.py, src/services/core/jamoa_ritm/texts.py, tests/test_sales_control.py
 - Dalil: tests/test_sales_control.py 9 passed, test_jamoa_ritm + test_daily_sales_calls_report oʻtdi; uzbek guard toza.
 - Qolgan: prodda birinchi soatlik hisobotni koʻrish (amoCRM "outgoing_call" eventlari Moizvonki integratsiyasidan kelishi taxmin); "Sotuvchi" maydoni boʻsh lidlar koʻp (dry-run: 43) - ular "Sotuvchi belgilanmagan" blokida chiqadi.
+
+## 2026-12-09 — Claude (Opus): amoCRM dan chiqish — reja va farq hisoboti (1-qism)
+- Ish: egasi tasdiqlagan reja `docs/crm/amocrm-dan-chiqish.md` (asos `crm/parallel/`, Twenty va `crm/engine/` toʻxtatiladi). Yangi faqat oʻqiydigan farq hisoboti `src/services/core/crm/parallel/reconcile.py` + CLI `scripts/crm_mirror_reconcile.py`: har tur boʻyicha amoCRM vs `parallel_crm_entities` (yoʻq / eski / ortiqcha).
+- Topilma: `parallel/runtime.py` `worker()` API lifespan ga ulanmagan — nusxa faqat `POST /api/crm/parallel/sync` bilan yangilanadi. Keyingi qism shu.
+- Fayllar: docs/crm/amocrm-dan-chiqish.md, src/services/core/crm/parallel/reconcile.py, scripts/crm_mirror_reconcile.py, tests/test_parallel_crm_reconcile.py
+- Dalil: `pytest tests/test_parallel_crm_reconcile.py tests/test_parallel_crm.py` 33 passed; bandit toza; uzbek guard toza.
+- Qolgan: prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (SSH egasi ruxsati bilan); birinchi jonli farq hisobotini serverda ishga tushirish.
