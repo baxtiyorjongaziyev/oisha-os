@@ -1100,3 +1100,41 @@ def test_register_business_draft_callbacks_ignores_plain_namespace():
     from types import SimpleNamespace
 
     handler.register_business_draft_callbacks(SimpleNamespace(name="dispatcher"))
+
+
+@pytest.mark.asyncio
+async def test_harvest_stops_quietly_when_userbot_disconnects(monkeypatch):
+    from src.services.core.business_reply import style_memory
+
+    class _Client:
+        def is_connected(self):
+            return False
+
+        async def iter_dialogs(self, limit=None):
+            yield object()
+
+    style_memory._harvest_started = True
+    await style_memory._run_harvest(_Client())
+    assert style_memory._harvest_started is False
+
+
+@pytest.mark.asyncio
+async def test_harvest_resumes_until_marked_done(monkeypatch):
+    from src.services.core.business_reply import style_memory
+
+    spawned = []
+
+    async def _load():
+        style_memory._index = []
+        return []
+
+    monkeypatch.setattr(style_memory, "_load_index", _load)
+    monkeypatch.setattr(style_memory, "spawn", lambda coro: (spawned.append(coro), coro.close()))
+    for done, expected in ((False, 1), (True, 1)):
+        async def _done(value=done):
+            return value
+
+        monkeypatch.setattr(style_memory, "_harvest_done", _done)
+        style_memory._harvest_started = False
+        await style_memory.ensure_harvest(object())
+        assert len(spawned) == expected
