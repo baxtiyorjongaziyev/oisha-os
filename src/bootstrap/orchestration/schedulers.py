@@ -207,6 +207,13 @@ def start_background_schedulers(bot_runtime: Any) -> None:
     except ImportError as exc:
         logger.warning("[COMMUNITY_SYNC] scheduler unavailable: %s", exc)
     try:
+        from src.schedulers.hh_vacancy_scheduler import hh_vacancy_loop
+        _hh_task = asyncio.create_task(hh_vacancy_loop(), name="hh_vacancy_loop")
+        _BACKGROUND_TASKS.add(_hh_task)
+        _hh_task.add_done_callback(_BACKGROUND_TASKS.discard)
+    except ImportError as exc:
+        logger.warning("[HH-SCOUT] scheduler unavailable: %s", exc)
+    try:
         from src.schedulers.juma_greeting_scheduler import juma_greeting_loop
         asyncio.create_task(juma_greeting_loop(bot_runtime), name="juma_greeting_loop")
     except ImportError as exc:
