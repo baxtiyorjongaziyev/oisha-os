@@ -1,4 +1,4 @@
-# Oracle VM salomatlik tekshiruvi — FAQAT O'QISH.
+# Hetzner VPS salomatlik tekshiruvi — FAQAT O'QISH.
 #
 # Nega kerak: prod yiqilganda mavjud workflow'lar sababni ko'rsatmaydi.
 # verify-session.yml faqat /readyz javobini oladi (ulanmasa "000" beradi),
@@ -8,7 +8,7 @@
 #
 # Bu yerda HECH NARSA o'zgartirilmaydi: na servis qayta ishga tushiriladi,
 # na fayl yoziladi, na Telethon ulanishi ochiladi. Faqat o'qish.
-name: Oracle VM Health
+name: Hetzner VPS Health
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   health:
-    name: Oracle VM holati (read-only)
+    name: Hetzner VPS holati (read-only)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

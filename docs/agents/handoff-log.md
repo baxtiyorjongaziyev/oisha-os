@@ -3932,3 +3932,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: docs/crm/amocrm-dan-chiqish.md, src/services/core/crm/parallel/reconcile.py, scripts/crm_mirror_reconcile.py, tests/test_parallel_crm_reconcile.py
 - Dalil: `pytest tests/test_parallel_crm_reconcile.py tests/test_parallel_crm.py` 33 passed; bandit toza; uzbek guard toza.
 - Qolgan: prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (SSH egasi ruxsati bilan); birinchi jonli farq hisobotini serverda ishga tushirish.
+
+## 2026-12-09 — Claude: Oracle nomlarini Hetzner ga almashtirish
+
+- Bajarildi: 6 ta `oracle-*.yml` workflow `hetzner-*.yml` ga qayta nomlandi; barcha `runs-on: [self-hosted, oracle]` → `[self-hosted, hetzner]`; workflow nomlari "Oracle VM" → "Hetzner VPS"; testlar, skill va CLAUDE.md havolalari yangilandi. Secretlar `HETZNER_* || ORACLE_*` fallback bilan qoldi.
+- Dalil: prod runner nomi `hetzner-prod` (2026-12-09 13:17 UTC deploy job), `ORACLE_HOST` Hetzner `2.29.198.0` ga qaraydi. Workflow testlari: 78 passed.
+- Bloker: merge DAN OLDIN egasi GitHub → Settings → Actions → Runners → `hetzner-prod` ga `hetzner` labelini qoʻshishi shart, aks holda self-hosted joblar navbatda qotib qoladi. `oracle` labelini keyin olib tashlash mumkin.

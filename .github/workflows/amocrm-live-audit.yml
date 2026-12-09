@@ -14,7 +14,7 @@ concurrency:
 jobs:
   audit:
     name: Read-only AmoCRM audit on Hetzner
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 10
     steps:
       - name: Run audit script on Hetzner VPS

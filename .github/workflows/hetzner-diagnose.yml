@@ -1,8 +1,8 @@
-name: Oracle VM Diagnose
+name: Hetzner VPS Diagnose
 
 # Deadline-alert spam tekshiruvi uchun qo'lda ishga tushiriladigan workflow.
-# oracle-deploy.yml bilan bir xil self-hosted runner'da ishlaydi, ya'ni
-# buyruqlar to'g'ridan-to'g'ri Oracle VM da bajariladi.
+# hetzner-deploy.yml bilan bir xil self-hosted runner'da ishlaydi, ya'ni
+# buyruqlar to'g'ridan-to'g'ri Hetzner VPS da bajariladi.
 #
 # Standart rejim (diagnose) FAQAT o'qiydi — hech qanday process to'xtatilmaydi.
 
@@ -20,7 +20,7 @@ on:
           - stop-service
 
 concurrency:
-  group: oracle-diagnose
+  group: hetzner-diagnose
   cancel-in-progress: false
 
 permissions:
@@ -28,8 +28,8 @@ permissions:
 
 jobs:
   diagnose:
-    name: Oracle VM diagnose
-    runs-on: [self-hosted, oracle]
+    name: Hetzner VPS diagnose
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 5
     steps:
       - name: Collect runtime state

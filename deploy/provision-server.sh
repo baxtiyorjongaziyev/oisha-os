@@ -8,7 +8,7 @@
 # Asia/Tashkent timezone, a non-root "deploy" user with SSH-key-only sudo
 # access, and role-specific firewall ports. It does NOT install oisha-os
 # itself or touch any application secrets — pair it with the relevant
-# GitHub Actions deploy workflow (oracle-deploy.yml / userbot-vps.yml) once
+# GitHub Actions deploy workflow (hetzner-deploy.yml / userbot-vps.yml) once
 # the box is reachable.
 
 set -euo pipefail

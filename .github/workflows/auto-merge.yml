@@ -13,7 +13,7 @@ name: auto-merge
 # sweep disables a pending auto-merge whose opt-out was missed.
 # REPO_ADMIN_PAT: a merge performed with GITHUB_TOKEN does not trigger push
 # workflows (production deploy). Enabling auto-merge with a PAT makes the merge
-# run as that user, so oracle-deploy.yml fires on the merge commit. Fine-grained
+# run as that user, so hetzner-deploy.yml fires on the merge commit. Fine-grained
 # PAT permissions: Contents and Pull requests, both read and write.
 on:
   pull_request:

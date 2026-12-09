@@ -43,11 +43,11 @@ jobs:
             echo "repository=$GITHUB_REPOSITORY"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  oracle-probe:
+  hetzner-probe:
     if: >-
       (github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
       github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 5
     permissions:
       contents: read
@@ -57,7 +57,7 @@ jobs:
         with:
           ref: main
 
-      - name: Reach Oracle step one
+      - name: Reach Hetzner step one
         run: echo "oracle-step-1-reached=true" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run safe diagnostic

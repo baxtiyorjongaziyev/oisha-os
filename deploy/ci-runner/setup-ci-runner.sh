@@ -2,9 +2,9 @@
 # Isolated GitHub Actions runner for UNTRUSTED pull-request jobs.
 #
 # Why: GitHub-hosted minutes are billed, and PR code must never run on the
-# production runner (label "oracle"), which can read prod secrets/sessions.
+# production runner (label "hetzner"), which can read prod secrets/sessions.
 # This runner lives in a throwaway Docker container with:
-#   - its own label "ci-sandbox" (never "oracle")
+#   - its own label "ci-sandbox" (never "hetzner")
 #   - no host volumes (no access to /home/ubuntu/oisha-os, .env, sessions)
 #   - registration token only (no long-lived PAT inside the container, so a
 #     PR job cannot steal repo-admin credentials). Non-ephemeral on purpose:

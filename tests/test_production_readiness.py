@@ -163,7 +163,7 @@ async def test_readiness_rejects_cached_unauthorized_userbot_on_vm_service(monke
 
     # A cached-unauthorized userbot on the Oracle VM is exactly the
     # AUTH_KEY_DUPLICATED scenario: Oisha keeps serving in bot-token mode, so
-    # this must degrade rather than fail the whole oracle-deploy health gate.
+    # this must degrade rather than fail the whole hetzner-deploy health gate.
     assert response.status_code == 200
     assert b'"status":"degraded"' in response.body
     assert b'"userbot":"unauthorized"' in response.body

@@ -1,9 +1,9 @@
 # Oisha-OS: Userbot VPS Decommission
 # [REFRESH: 2026-07-03.1] Architecture fix
-# ⚠️ VPS no longer runs the userbot. Oracle VM (oracle-deploy.yml) is the
+# ⚠️ VPS no longer runs the userbot. Hetzner VPS (hetzner-deploy.yml) is the
 #    sole owner of USERBOT_SESSION_STRING — it auto-deploys on every push
 #    to main and is health-checked via /readyz. Running the same Telegram
-#    session from VPS *and* Oracle VM concurrently causes Telegram to kick
+#    session from VPS *and* Hetzner VPS concurrently causes Telegram to kick
 #    both sides with AuthKeyDuplicatedError ("used under two different IP
 #    addresses simultaneously"), which was the root cause of recurring
 #    Oracle production deploy failures. This workflow now just ensures any
@@ -33,7 +33,7 @@ jobs:
   stop-userbot:
     name: SSH → Legacy VPS → Stop userbot
     if: ${{ inputs.confirm == 'STOP_PRODUCTION_USERBOT' }}
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 10
     env:
       # `secrets` step-level `if:` da ishlamaydi (workflow fayli rad etiladi).
@@ -63,7 +63,7 @@ jobs:
               echo "XATO: jarayon hali ham ishlayapti"
               exit 1
             fi
-            echo "SUCCESS: VPS 1 userbot to'xtatildi (Oracle VM yagona production runner)"
+            echo "SUCCESS: VPS 1 userbot to'xtatildi (Hetzner VPS yagona production runner)"
 
       - name: Stop on VPS 2 (104.197.19.4)
         id: vps2
@@ -85,7 +85,7 @@ jobs:
               echo "XATO: jarayon hali ham ishlayapti"
               exit 1
             fi
-            echo "SUCCESS: VPS 2 userbot to'xtatildi (Oracle VM yagona production runner)"
+            echo "SUCCESS: VPS 2 userbot to'xtatildi (Hetzner VPS yagona production runner)"
 
       - name: Telegram — natijani yuborish
         if: always()
@@ -95,7 +95,7 @@ jobs:
           # continue-on-error, hiding real SSH/auth failures.
           VPS1_STATUS="${{ steps.vps1.outcome }}"
           VPS2_STATUS="${{ steps.vps2.outcome }}"
-          MSG="Oisha userbot VPS decommission%0AVPS 1: $VPS1_STATUS%0AVPS 2: $VPS2_STATUS%0AOracle VM endi yagona userbot session egasi."
+          MSG="Oisha userbot VPS decommission%0AVPS 1: $VPS1_STATUS%0AVPS 2: $VPS2_STATUS%0AHetzner VPS endi yagona userbot session egasi."
           if [ "$VPS1_STATUS" != "success" ] || [ "$VPS2_STATUS" != "success" ]; then
             MSG="⚠️ ${MSG}%0ADIQQAT: kamida bitta VPS ga ulanib bo'lmadi — userbot u yerda hali ham ishlab turgan bo'lishi mumkin. VPS_PASSWORD_1/VPS_PASSWORD_2 secretlarini tekshiring."
           fi

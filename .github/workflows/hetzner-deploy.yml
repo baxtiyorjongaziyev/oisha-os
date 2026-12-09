@@ -10,7 +10,7 @@ on:
       - 'scripts/**'
       - 'config/**'
       - 'data/service_account.json'
-      - '.github/workflows/oracle-deploy.yml'
+      - '.github/workflows/hetzner-deploy.yml'
   pull_request:
     # Draft PR'larda ishlamaydi (Actions kvotasini tejash); "Ready for review"
     # bosilganda ready_for_review hodisasi tekshiruvni ishga tushiradi.
@@ -103,7 +103,7 @@ jobs:
   manual-guard:
     name: Manual deploy guard (self-hosted)
     if: "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY_PRODUCTION'"
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -122,8 +122,8 @@ jobs:
     # Manual workflow_dispatch deploys only from main, with the typed
     # confirmation, after manual-guard passes on the self-hosted runner.
     if: "always() && !cancelled() && ((github.event_name == 'push' && needs.import-guard.result == 'success' && !startsWith(github.event.head_commit.message, 'chore(auto):')) || (github.event_name == 'workflow_dispatch' && needs.manual-guard.result == 'success'))"
-    # Runner label "oracle" is historical: the runner itself lives on Hetzner.
-    runs-on: [self-hosted, oracle]
+    # Runner label "hetzner": the production runner on the Hetzner VPS.
+    runs-on: [self-hosted, hetzner]
     environment: production
     permissions:
       contents: read

@@ -13,7 +13,7 @@ def test_pull_request_jobs_never_use_oracle_runner():
         condition = str(job.get("if", ""))
         runs_on = job.get("runs-on")
         if "pull_request" in condition or not condition:
-            assert runs_on != ["self-hosted", "oracle"], job_name
+            assert runs_on != ["self-hosted", "hetzner"], job_name
 
 
 def test_pr_ci_has_python_and_typescript_jobs_on_ubuntu():
@@ -39,20 +39,20 @@ def test_runner_diagnostic_has_action_free_github_hosted_probe():
 
 def test_oracle_probe_is_trusted_main_only_and_has_no_secrets():
     workflow_text = Path(".github/workflows/runner-diagnostics.yml").read_text(encoding="utf-8")
-    oracle_block = workflow_text.split("oracle-probe:", 1)[1]
-    pre_steps = oracle_block.split("steps:", 1)[0]
+    hetzner_block = workflow_text.split("hetzner-probe:", 1)[1]
+    pre_steps = hetzner_block.split("steps:", 1)[0]
     assert "github.ref == 'refs/heads/main'" in pre_steps
     assert "github.event_name == 'workflow_dispatch'" in pre_steps
     assert "github.event_name == 'push'" in pre_steps
     assert "pull_request" not in pre_steps
-    assert "secrets." not in oracle_block
-    assert "[self-hosted, oracle]" in oracle_block
+    assert "secrets." not in hetzner_block
+    assert "[self-hosted, hetzner]" in hetzner_block
 
 
 DRAFT_GATED_JOBS = {
     "test.yml": ["changes", "pull-request-tests"],
     "gitleaks.yml": ["gitleaks"],
-    "oracle-deploy.yml": ["import-guard"],
+    "hetzner-deploy.yml": ["import-guard"],
 }
 
 
@@ -70,7 +70,7 @@ def test_pr_jobs_skip_draft_pull_requests_to_save_actions_minutes():
 def test_uzbek_guard_runs_inside_import_guard_on_pull_requests():
     guard = load_workflow("uzbek-text-guard.yml")
     assert "pull_request" not in guard[True]
-    steps = load_workflow("oracle-deploy.yml")["jobs"]["import-guard"]["steps"]
+    steps = load_workflow("hetzner-deploy.yml")["jobs"]["import-guard"]["steps"]
     assert any("check_uzbek_text.py --base" in str(step.get("run", "")) for step in steps)
 
 
@@ -80,10 +80,10 @@ def test_labeler_does_not_run_on_every_push():
 
 
 def test_manual_deploy_is_main_only_confirmed_and_does_not_need_hosted_runner():
-    workflow = load_workflow("oracle-deploy.yml")
+    workflow = load_workflow("hetzner-deploy.yml")
     guard = workflow["jobs"]["manual-guard"]
     condition = str(guard["if"])
-    assert guard["runs-on"] == ["self-hosted", "oracle"]
+    assert guard["runs-on"] == ["self-hosted", "hetzner"]
     assert "github.event_name == 'workflow_dispatch'" in condition
     assert "github.ref == 'refs/heads/main'" in condition
     assert "inputs.confirm == 'DEPLOY_PRODUCTION'" in condition
@@ -95,7 +95,7 @@ def test_manual_deploy_is_main_only_confirmed_and_does_not_need_hosted_runner():
 
 
 def test_deploy_requires_a_passed_guard_for_each_trigger():
-    workflow = load_workflow("oracle-deploy.yml")
+    workflow = load_workflow("hetzner-deploy.yml")
     deploy = workflow["jobs"]["deploy"]
     condition = str(deploy["if"])
     assert set(deploy["needs"]) == {"import-guard", "manual-guard"}
@@ -124,7 +124,7 @@ def test_self_hosted_workflows_never_ssh_to_dead_oracle_host():
         text = path.read_text(encoding="utf-8")
         doc = yaml.safe_load(text)
         uses_self_hosted = any(
-            "oracle" in (j.get("runs-on") if isinstance(j.get("runs-on"), list) else [j.get("runs-on")])
+            "hetzner" in (j.get("runs-on") if isinstance(j.get("runs-on"), list) else [j.get("runs-on")])
             for j in doc["jobs"].values()
         )
         if uses_self_hosted:
@@ -133,7 +133,7 @@ def test_self_hosted_workflows_never_ssh_to_dead_oracle_host():
 
 
 def test_deploy_workflow_targets_hetzner_and_preserves_live_env():
-    text = Path(".github/workflows/oracle-deploy.yml").read_text(encoding="utf-8")
+    text = Path(".github/workflows/hetzner-deploy.yml").read_text(encoding="utf-8")
     assert "/home/deploy/oisha-os" in text
     assert "oisha.service" in text
     assert "git init -b main" in text

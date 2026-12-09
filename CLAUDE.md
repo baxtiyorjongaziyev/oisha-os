@@ -236,11 +236,10 @@ ALLOW_LOCAL_RUN, ENABLE_CLOUD_USERBOT, SURGICAL_MODE, ENABLE_AI_NEGOTIATION
 ## CI/CD
 
 - **`test.yml`** — CI on `main`/PRs (path-filtered to `src/`, `tests/`, `requirements*`).
-  Runs on the **self-hosted runner** (runner label `"oracle"` tarixiy; Hetzner'ga
-  runner ko'chirilishi tekshirilmagan): bandit → `pytest --cov` → Codecov.
-- **`oracle-deploy.yml`** — **primary production deploy workflow** (runner label
-  `"oracle"` tarixiy; health-verified via `/readyz`, skips `chore(auto):` commits).
-  Hetzner (`2.29.198.0`) da runner va Nginx/TLS to'liq moslanishi alohida tekshiriladi.
+  Runs on GitHub-hosted `ubuntu-latest`: bandit → `pytest --cov` → Codecov.
+- **`hetzner-deploy.yml`** — **primary production deploy workflow** (self-hosted runner
+  `hetzner-prod`, label `hetzner`; health-verified via `/readyz`, skips `chore(auto):` commits).
+  SSH workflowlari `HETZNER_HOST/SSH_KEY/SSH_FINGERPRINT || ORACLE_*` secretlaridan foydalanadi.
 - Other workflows: `codeql.yml`, `gitleaks.yml`, `oisha-web.yml`, `userbot-vps.yml`,
   `generate-session.yml`/`verify-session.yml`, `mcp-diagnose.yml`, plus scheduled AmoCRM
   audits (`amocrm-*.yml`) and greetings (`juma-greeting.yml`, `qurbon-greeting.yml`).

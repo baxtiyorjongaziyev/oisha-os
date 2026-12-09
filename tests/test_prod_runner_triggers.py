@@ -1,4 +1,4 @@
-"""Jobs on the production runner (label "oracle") must only run trusted code.
+"""Jobs on the production runner (label "hetzner") must only run trusted code.
 
 A push to any feature branch would otherwise execute that branch's code on
 the prod host with prod secrets, so push triggers must be limited to main.
@@ -15,7 +15,7 @@ def _uses_prod_runner(doc):
     for job in (doc.get("jobs") or {}).values():
         runs_on = job.get("runs-on")
         labels = runs_on if isinstance(runs_on, list) else [runs_on]
-        if "oracle" in labels:
+        if "hetzner" in labels:
             return True
     return False
 
