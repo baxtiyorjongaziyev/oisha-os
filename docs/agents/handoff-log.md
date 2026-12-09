@@ -3892,3 +3892,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/command_center/{autonomous_engine,live_db_parsers,speed_to_lead}.py, tests/test_autonomous_cockpit_engine.py
 - Tekshiruv: `pytest -k "speed_to_lead or command_center or cockpit or sla"` 111 passed; bandit toza.
 - Qolgan: alertga reply ("linkini ber") ga Oisha javob berishi alohida qilinmadi — havola endi alertning oʻzida.
+
+## 2026-12-09 — Claude (Opus) — Sotuv voronkasi bosqich SLA (RNP)
+- Ish: `src/services/core/crm/stage_sla.py` (pipeline 11162698, 6 bosqich SLA, ertalabki "qotgan sdelkalar" hisoboti sotuvchi topiclariga), scheduler hook `src/schedulers/main_loop/crm_and_tasks.py` (har 15 daqiqa, quiet-hours tashqarisida), dry-run `scripts/stage_sla_dry_run.py`, testlar `tests/test_stage_sla.py`.
+- Rejim: `STAGE_SLA_MODE` default `shadow` (hech narsa yubormaydi). Live uchun owner `.env` da `STAGE_SLA_MODE=live` qoʻyadi. Avtoyopish `STAGE_SLA_AUTO_CLOSE=1` (default oʻchiq). Rahbar signali `STAGE_SLA_LEADER_CHAT_ID`, boʻlmasa OWNER_ID.
+- Taxminlar: 4-bosqichda uchrashuv sanasi maydoni yoʻq, "Qayta aloqa sanasi" (1552247) + ochiq vazifa muddati ishlatiladi; 2-bosqichda "3 urinish" hisoblanmaydi (faqat 3 kun); 1-bosqich "birinchi aloqa" = 15 daqiqadan koʻp "Murojaat qildi" da turish.
+- Tekshiruv: 12 yangi test oʻtdi; toʻliq suite 5725 passed, 12 failed (auto_merge/oauth/metasell — bu oʻzgarishga aloqasiz). Hetzner dry-run 09.12: 530 signal, hisobot: Shahnoza 168, Mumtozmaxal 132, Rayxona 42, sotuvchisiz 43.
+- Qolgan: owner dry-run natijasini koʻrib live ni yoqishi; live birinchi kuni backlog katta (signal bir marta/bosqichga kirish, vazifa 20 ta/tsikl).
