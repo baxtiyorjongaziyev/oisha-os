@@ -58,10 +58,10 @@ jobs:
         continue-on-error: true
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
-          host: ${{ secrets.HETZNER_HOST }}
+          host: ${{ secrets.HETZNER_HOST || secrets.ORACLE_HOST }}
           username: ${{ vars.PROD_SSH_USER || 'deploy' }}
-          key: ${{ secrets.HETZNER_SSH_KEY }}
-          fingerprint: ${{ secrets.HETZNER_SSH_FINGERPRINT }}
+          key: ${{ secrets.HETZNER_SSH_KEY || secrets.ORACLE_SSH_KEY }}
+          fingerprint: ${{ secrets.HETZNER_SSH_FINGERPRINT || secrets.ORACLE_SSH_FINGERPRINT }}
           timeout: 30s
           command_timeout: 1m
           capture_stdout: true

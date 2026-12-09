@@ -3926,3 +3926,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
 - Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
 - Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
+
+## 2026-12-09 — Claude: External Uptime SSH host fallback
+
+- Muammo: 2026-12-07 dan beri barcha rejali External Uptime ishlari qizil. Loglar: SSH qadami `missing server host` (repoda `HETZNER_HOST` secret yoʻq; Hetzner manzili `ORACLE_HOST` da, `oracle-health.yml` ham shu fallbackni ishlatadi) va Telegram `sendMessage` 401 (`BOT_TOKEN` GitHub secreti eskirgan).
+- Tuzatish: `.github/workflows/external-uptime.yml` host/key/fingerprint `HETZNER_* || ORACLE_*`.
+- Qolgan ish (egasi): GitHub `BOT_TOKEN` secretini prod `.env` dagi amaldagi @jonairobot tokeniga yangilash; busiz ogohlantirish yetib bormaydi.
