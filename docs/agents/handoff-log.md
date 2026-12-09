@@ -3912,3 +3912,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: scripts/hourly_sales_control.py, src/services/call_analytics/sales_control.py, src/services/core/jamoa_ritm/texts.py, tests/test_sales_control.py
 - Dalil: tests/test_sales_control.py 9 passed, test_jamoa_ritm + test_daily_sales_calls_report oʻtdi; uzbek guard toza.
 - Qolgan: prodda birinchi soatlik hisobotni koʻrish (amoCRM "outgoing_call" eventlari Moizvonki integratsiyasidan kelishi taxmin); "Sotuvchi" maydoni boʻsh lidlar koʻp (dry-run: 43) - ular "Sotuvchi belgilanmagan" blokida chiqadi.
+
+## 2026-12-09 — Claude (Opus): «Sotuvchi» maydoni nazorati (sotuv yopilganda)
+- Ish: `src/handlers/sales_won_check.py` — toʻlov kartasidan keyingi Won tekshiruvi endi «Sotuvchi» maydoni (1559389) boʻyicha (avval `responsible_user_id`, lekin hamma sotuvchi bitta amoCRM userda — har qanday Won bitim "topildi" deb oʻtib ketardi). Sotuvchining Won bitimi yoʻq, lekin karta (mijoz/loyiha nomi yoki summa) mos bitim boshqa sotuvchida yoki maydon boʻsh boʻlsa: "«Sotuvchi» maydoni boʻsh/«X», sizniki boʻlsa oʻzingizni yozing" + havola. Slug nomaʼlum boʻlsa eski yoʻl. Soatlik hisobotda bugun yutilgan, sotuvchisiz bitimlar "❗ Sotuvchisiz sotuv" qatorida.
+- Egasi qoidasi: 15 kun hech kim gaplashmagan lidni 16-kuni sotgan menejerga yoziladi.
+- Fayllar: src/handlers/sales_won_check.py, src/services/call_analytics/sales_control.py, scripts/hourly_sales_control.py, tests/test_sales_won_check.py, tests/test_sales_control.py
+- Dalil: 3 test fayli 42 passed, bandit toza, uzbek guard toza.
+- Qolgan: amoCRMda «Sotuvchi» maydonini 1→2 bosqich va Won uchun majburiy qilish (egasi sozlamada); 15 kunlik qoidani avtomatik nazorat (taklif qilingan, javob kutilmoqda).

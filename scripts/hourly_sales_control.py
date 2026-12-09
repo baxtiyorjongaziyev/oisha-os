@@ -107,6 +107,8 @@ def render(calls, names, end, unmapped=None, crm=None):
     if orphan and (orphan.new_leads or orphan.meetings or orphan.sales):
         parts.append('\n<b>Sotuvchi belgilanmagan lidlar</b>')
         parts += _crm_lines(orphan, plan=False)
+        for lid, lead_name in orphan.won:
+            parts.append(f'❗ Sotuvchisiz sotuv: <a href="{AMO_LEAD_URL}{lid}">{escape(lead_name)}</a> — «Sotuvchi» maydonini toʻldiring.')
     if unmapped:
         parts.append('\n<b>Ro‘yxatda yo‘q akkauntlar</b> (hisobotga kirmadi, config/moizvonki_roster.json ga qo‘shing):')
         for account, count in sorted(unmapped.items(), key=lambda item: (-item[1], item[0])):

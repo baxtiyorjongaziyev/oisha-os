@@ -121,3 +121,14 @@ def test_hourly_render_uses_crm_and_retry_lines():
     assert "1 tasi qayta qoʻngʻiroqda" in text and "↻ 998907777777" in text
     assert "leads/detail/5" in text and "Mijoz &lt;A&gt;" in text
     assert "tekshirilmagan" in render(calls, names, end, None, None)
+
+
+def test_unassigned_won_listed_in_hourly():
+    from scripts.hourly_sales_control import render
+
+    leads = {8: lead(8, None)}
+    out = sc.crm_outcomes([status_ev(8, sc.STATUS_WON)], leads, [], T)
+    assert out[sc.UNASSIGNED].won == [(8, "L8")]
+    end = datetime(2026, 12, 9, 15, 0, tzinfo=sc_tz)
+    text = render([], {R: "Rayxon"}, end, None, out)
+    assert "Sotuvchisiz sotuv" in text and "leads/detail/8" in text

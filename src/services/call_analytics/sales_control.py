@@ -97,6 +97,7 @@ class SellerCrm:
     fast: int = 0  # 15 daqiqada aloqa qilinganlar
     touch_minutes: List[float] = field(default_factory=list)
     waiting: List[Tuple[int, str, int]] = field(default_factory=list)  # (lead_id, nomi, kutgan daqiqa)
+    won: List[Tuple[int, str]] = field(default_factory=list)  # bugun yutilgan (lead_id, nomi)
 
     @property
     def avg_touch(self) -> Optional[float]:
@@ -165,7 +166,9 @@ def crm_outcomes(
     for slug, ids in meetings.items():
         out.setdefault(slug, SellerCrm()).meetings = len(ids)
     for slug, ids in sales.items():
-        out.setdefault(slug, SellerCrm()).sales = len(ids)
+        row = out.setdefault(slug, SellerCrm())
+        row.sales = len(ids)
+        row.won = sorted((lid, str(leads_by_id[lid].get("name") or f"#{lid}")) for lid in ids)
     for lead in new_leads:
         lid, created = _int(lead.get("id")), _int(lead.get("created_at"))
         if not lid or not created:
