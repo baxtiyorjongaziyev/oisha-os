@@ -61,7 +61,8 @@ def test_speed_to_lead_and_waiting():
     fresh = lead(4, None, created=T - 300)
     events = [
         {"type": "outgoing_call", "entity_id": 1, "created_at": T - 3600 + 300, "created_by": 5},
-        {"type": "outgoing_call", "entity_id": 2, "created_at": T - 3600 + 60, "created_by": sc.BOT_USER_ID},
+        {"type": "outgoing_chat_message", "entity_id": 2, "created_at": T - 3600 + 60, "created_by": sc.BOT_USER_ID},
+        {"type": "lead_status_changed", "entity_id": 2, "created_at": T - 3600 + 90, "created_by": 5},
         {"type": "outgoing_call", "entity_id": 2, "created_at": T - 600, "created_by": 5},
     ]
     out = sc.crm_outcomes(events, {}, [fast, slow, waiting, fresh], T)
@@ -70,13 +71,47 @@ def test_speed_to_lead_and_waiting():
     assert r.touch_minutes == [5.0, 50.0]
     u = out[sc.UNASSIGNED]
     assert u.new_leads == 2 and [w[0] for w in u.waiting] == [3]
+    assert (u.fresh, u.due) == (1, 1)
 
 
-def test_fetch_returns_none_without_token():
-    class Amo:
-        access_token = None
-        base_url = "https://x"
-    assert sc.fetch_crm_outcomes(0, 1, amo=Amo()) is None
+def test_shared_user_call_counts_and_synthetic_excluded():
+    ld = lead(1, "Rayxon", created=T - 3600)
+    fake = dict(lead(2, "Rayxon", created=T - 3600), name="Synthetic Test lead")
+    events = [{"type": "outgoing_call", "entity_id": 1, "created_at": T - 3500, "created_by": sc.BOT_USER_ID},
+              status_ev(2, sc.STATUS_WON)]
+    out = sc.crm_outcomes(events, {2: fake}, [ld, fake], T)
+    assert (out["rayxona"].new_leads, out["rayxona"].fast, out["rayxona"].sales) == (1, 1, 0)
+
+
+def test_teammate_answer_counts_as_reached():
+    mine = [call("998901111111", 0, T - 100)]
+    other = call("998901111111", 1, T, account="shahnoza@jonbranding.uz")
+    s = sc.phone_summary(mine, [*mine, other])
+    assert (s.clients, s.reached, s.pending) == (1, 1, [])
+
+
+def test_fetch_returns_none_without_token(monkeypatch):
+    monkeypatch.setattr(sc, "read_access_token", lambda: None)
+    assert sc.fetch_crm_outcomes(0, 1) is None
+
+
+def test_read_access_token_prefers_fresh_and_never_writes(tmp_path, monkeypatch):
+    import json
+    import time as _t
+
+    monkeypatch.delenv("AMOCRM_ACCESS_TOKEN", raising=False)
+    f = tmp_path / "t.json"
+    f.write_text(json.dumps({"access_token": "file", "expires_at": int(_t.time()) + 3600}))
+    monkeypatch.setattr("src.services.core.crm.amocrm.token_store.load_token_from_db",
+                        lambda: {"access_token": "db", "expires_at": int(_t.time()) + 7200})
+    saved = []
+    monkeypatch.setattr("src.services.core.crm.amocrm.token_store.save_token_to_db", saved.append)
+    assert sc.read_access_token(str(f)) == "db" and saved == []
+    monkeypatch.setattr("src.services.core.crm.amocrm.token_store.load_token_from_db", lambda: None)
+    f.write_text(json.dumps({"access_token": "old", "expires_at": int(_t.time()) - 10}))
+    assert sc.read_access_token(str(f)) is None
+    monkeypatch.setenv("AMOCRM_ACCESS_TOKEN", "long")
+    assert sc.read_access_token(str(f)) == "long"
 
 
 def test_fetch_uses_pages_and_handles_error():
@@ -96,17 +131,29 @@ def test_fetch_uses_pages_and_handles_error():
             self.headers, self.responses = {}, list(responses)
 
         def get(self, url, params, timeout):
+            self.calls.append((url, dict(params)))
             return self.responses.pop(0)
 
-    class Amo:
-        access_token = "tok"
-        base_url = "https://x"
-
     ev = status_ev(7, sc.ST_MEETING_AGREED)
-    ok = Session([Resp(200, {"_embedded": {"events": [ev]}}), Resp(204), Resp(200, {"_embedded": {"leads": [lead(7, "Shahnoza")]}})])
-    out = sc.fetch_crm_outcomes(0, T, amo=Amo(), session=ok)
-    assert out["shahnoza"].meetings == 1 and ok.headers["Authorization"] == "Bearer tok"
-    assert sc.fetch_crm_outcomes(0, T, amo=Amo(), session=Session([Resp(401)])) is None
+    ev2 = status_ev(8, sc.STATUS_WON)
+    ok = Session([
+        Resp(200, {"_embedded": {"events": [ev]}, "_links": {"next": {"href": "x"}}}),
+        Resp(200, {"_embedded": {"events": [ev2]}}),
+        Resp(204),
+        Resp(200, {"_embedded": {"leads": [lead(7, "Shahnoza"), lead(8, "Rayxon")]}}),
+    ])
+    ok.calls = []
+    out = sc.fetch_crm_outcomes(100, T, token="tok", session=ok, base="https://x")
+    assert out["shahnoza"].meetings == 1 and out["rayxona"].sales == 1
+    assert ok.headers["Authorization"] == "Bearer tok"
+    ev_url, ev_params = ok.calls[0]
+    assert ev_url == "https://x/api/v4/events" and ev_params["filter[created_at][from]"] == 100
+    assert ev_params["filter[entity]"] == "lead" and ev_params["filter[type][2]"] == "lead_status_changed"
+    assert ok.calls[1][1]["page"] == 2
+    assert ok.calls[2][0] == "https://x/api/v4/leads" and ok.calls[2][1]["filter[pipeline_id]"] == sc.PIPELINE_ID
+    bad = Session([Resp(401)])
+    bad.calls = []
+    assert sc.fetch_crm_outcomes(0, T, token="tok", session=bad, base="https://x") is None
 
 
 def test_hourly_render_uses_crm_and_retry_lines():

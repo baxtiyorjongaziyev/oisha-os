@@ -12,7 +12,10 @@ refresh token poygasi boʻlmasligi uchun). Xato boʻlsa natija ``None``: hisobot
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
+import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -26,7 +29,10 @@ STATUS_WON = 142
 SELLER_FIELD_ID = 1559389
 BOT_USER_ID = 13021974
 FIRST_CONTACT_MIN = 15
-TOUCH_TYPES = ("outgoing_call", "outgoing_chat_message", "lead_status_changed")
+# Birinchi aloqa = haqiqiy qoʻngʻiroq yoki xabar. Bosqich oʻzgarishi aloqa emas.
+TOUCH_TYPES = ("outgoing_call", "outgoing_chat_message")
+EVENT_TYPES = (*TOUCH_TYPES, "lead_status_changed")
+TOKEN_FILE = "data/amocrm_token.json"
 UNASSIGNED = "_"
 
 
@@ -74,7 +80,9 @@ def phone_summary(seller_calls: Iterable[Dict[str, Any]], all_calls: Iterable[Di
         if answered_idx:
             out.reached += 1
             out.recovered += int(answered_idx[0] > 0)
-        elif phone not in team_reached:
+        elif phone in team_reached:
+            out.reached += 1  # jamoadoshi gaplashgan
+        else:
             last = calls[-1]
             out.pending.append({
                 "phone": phone,
@@ -95,9 +103,15 @@ class SellerCrm:
     sales: int = 0
     new_leads: int = 0
     fast: int = 0  # 15 daqiqada aloqa qilinganlar
+    fresh: int = 0  # 15 daqiqalik muddati hali tugamagan, aloqasiz lidlar
     touch_minutes: List[float] = field(default_factory=list)
     waiting: List[Tuple[int, str, int]] = field(default_factory=list)  # (lead_id, nomi, kutgan daqiqa)
     won: List[Tuple[int, str]] = field(default_factory=list)  # bugun yutilgan (lead_id, nomi)
+
+    @property
+    def due(self) -> int:
+        """15 daqiqa muddati oʻtgan lidlar (ulush maxraji)."""
+        return self.new_leads - self.fresh
 
     @property
     def avg_touch(self) -> Optional[float]:
@@ -124,8 +138,18 @@ def _status_after(ev: Dict[str, Any]) -> Tuple[int, int]:
     return 0, 0
 
 
-def _human(ev: Dict[str, Any]) -> bool:
-    return _int(ev.get("created_by")) not in (0, BOT_USER_ID)
+def is_real_lead(lead: Dict[str, Any]) -> bool:
+    return bool(_int(lead.get("id"))) and "synthetic test" not in str(lead.get("name") or "").lower()
+
+
+def _is_touch(ev: Dict[str, Any]) -> bool:
+    """Qoʻngʻiroq har doim odamniki (Moizvonki). Xabar: tizim (0) va bot yozgani hisob emas.
+
+    Eslatma: sotuvchilar ham 13021974 userda ishlaydi, shuning uchun bu user qoʻngʻiroqlari hisoblanadi.
+    """
+    if ev.get("type") == "outgoing_call":
+        return True
+    return ev.get("type") == "outgoing_chat_message" and _int(ev.get("created_by")) not in (0, BOT_USER_ID)
 
 
 def work_minutes(start_ts: int, end_ts: int) -> float:
@@ -150,13 +174,13 @@ def crm_outcomes(
         lid = _int(ev.get("entity_id"))
         if not lid:
             continue
-        if ev.get("type") in TOUCH_TYPES and _human(ev):
+        if _is_touch(ev):
             touches.setdefault(lid, []).append(_int(ev.get("created_at")))
         if ev.get("type") != "lead_status_changed":
             continue
         status, pipeline = _status_after(ev)
         lead = leads_by_id.get(lid)
-        if lead is None:
+        if lead is None or not is_real_lead(lead):
             continue
         slug = seller_slug(lead)
         if status == ST_MEETING_AGREED:
@@ -171,7 +195,7 @@ def crm_outcomes(
         row.won = sorted((lid, str(leads_by_id[lid].get("name") or f"#{lid}")) for lid in ids)
     for lead in new_leads:
         lid, created = _int(lead.get("id")), _int(lead.get("created_at"))
-        if not lid or not created:
+        if not lid or not created or not is_real_lead(lead):
             continue
         row = out.setdefault(seller_slug(lead), SellerCrm())
         row.new_leads += 1
@@ -182,7 +206,9 @@ def crm_outcomes(
             row.fast += int(mins <= FIRST_CONTACT_MIN)
         else:
             waited = work_minutes(created, now_ts)
-            if waited > FIRST_CONTACT_MIN and _int(lead.get("status_id")) == ST_NEW:
+            if waited <= FIRST_CONTACT_MIN:
+                row.fresh += 1
+            elif _int(lead.get("status_id")) == ST_NEW:
                 row.waiting.append((lid, str(lead.get("name") or f"#{lid}"), int(waited)))
     for row in out.values():
         row.waiting.sort(key=lambda w: -w[2])
@@ -205,26 +231,58 @@ def _get_paged(session: Any, base: str, path: str, params: List[Tuple[str, Any]]
     raise RuntimeError(f"amoCRM {path} truncated")
 
 
-def fetch_crm_outcomes(start_ts: int, end_ts: int, amo: Any = None, session: Any = None) -> Optional[Dict[str, SellerCrm]]:
+def read_access_token(token_file: str = TOKEN_FILE) -> Optional[str]:
+    """Faqat oʻqish: env uzoq muddatli token, boʻlmasa DB/fayldagi eng yangi, muddati oʻtmagan token.
+
+    AmoCRMSync ishlatilmaydi: u eski fayl tokenini umumiy DB ga yozib, asosiy servisning
+    yangilangan tokenini bosib ketishi mumkin.
+    """
+    env = (os.environ.get("AMOCRM_ACCESS_TOKEN") or "").strip()
+    if env:
+        return env
+    candidates = []
+    try:
+        from src.services.core.crm.amocrm.token_store import load_token_from_db, pick_freshest
+
+        candidates.append(load_token_from_db())
+    except Exception:  # noqa: BLE001
+        pick_freshest = None
+    try:
+        with open(token_file, encoding="utf-8") as fh:
+            candidates.append(json.load(fh))
+    except (OSError, ValueError):
+        pass
+    candidates = [c for c in candidates if isinstance(c, dict) and c.get("access_token")]
+    if not candidates:
+        return None
+    best = pick_freshest(*candidates) if pick_freshest else candidates[0]
+    expires = _int(best.get("expires_at"))
+    if expires and expires < time.time() + 60:
+        return None
+    return str(best["access_token"])
+
+
+def _base_url() -> str:
+    sub = (os.environ.get("AMOCRM_SUBDOMAIN") or "jonbranding").strip()
+    return f"https://{sub}.amocrm.ru"
+
+
+def fetch_crm_outcomes(start_ts: int, end_ts: int, token: Optional[str] = None, session: Any = None, base: Optional[str] = None) -> Optional[Dict[str, SellerCrm]]:
     """amoCRMdan bugungi natijalar. Har qanday xatoda ``None``."""
     try:
         import requests
 
-        if amo is None:
-            from src.services.core.crm.amocrm.sync import AmoCRMSync
-
-            amo = AmoCRMSync()
-        token = getattr(amo, "access_token", None)
+        token = token or read_access_token()
         if not token:
-            logger.warning("[SALES-CONTROL] amoCRM access token yoʻq")
+            logger.warning("[SALES-CONTROL] amoCRM access token yoʻq yoki muddati oʻtgan")
             return None
         session = session or requests.Session()
         session.headers.update({"Authorization": f"Bearer {token}"})
-        base = amo.base_url
+        base = base or _base_url()
         events = _get_paged(session, base, "/api/v4/events", [
             ("limit", 100), ("filter[entity]", "lead"),
             ("filter[created_at][from]", start_ts), ("filter[created_at][to]", end_ts),
-            *[(f"filter[type][{i}]", t) for i, t in enumerate(TOUCH_TYPES)],
+            *[(f"filter[type][{i}]", t) for i, t in enumerate(EVENT_TYPES)],
         ], "events", max_pages=40)
         new_leads = _get_paged(session, base, "/api/v4/leads", [
             ("limit", 250), ("filter[pipeline_id]", PIPELINE_ID),
