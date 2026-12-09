@@ -384,7 +384,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     bot_token = os.environ.get("BOT_TOKEN", "")
-    # oracle-deploy .env ga bu qiymatlarni yozmaydi -> settings.py defaultlari
+    # hetzner-deploy .env ga bu qiymatlarni yozmaydi -> settings.py defaultlari
     chat_id = os.environ.get("CRM_SALES_REPORT_GROUP_ID") or str(DEFAULT_REPORT_GROUP_ID)
     topic_id = os.environ.get("CRM_SALES_REPORT_TOPIC_ID") or str(DEFAULT_REPORT_TOPIC_ID)
     if not bot_token:

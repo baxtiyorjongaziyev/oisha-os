@@ -1,5 +1,5 @@
 # Oisha-OS: Juma Greeting Automation
-# Runs directly on Oracle VM using the live Telethon session —
+# Runs directly on Hetzner VPS using the live Telethon session —
 # no StringSession expiry, no manual token renewal needed.
 #
 # Juma 06:00 Toshkent (06:00–08:00 silent=True) dan Juma Shomigacha (17:00)
@@ -24,7 +24,7 @@ concurrency:
 jobs:
   send-greetings:
     name: Tez Natija Juma Tabrigi (Hetzner VPS)
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 10
     steps:
       - name: Send Juma greetings on Hetzner VPS (fon rejimida)

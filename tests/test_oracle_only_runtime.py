@@ -46,7 +46,7 @@ def test_health_check_defaults_to_oracle_local_service():
 
 
 def test_oracle_deploy_does_not_materialize_google_credentials():
-    text = (ROOT / ".github" / "workflows" / "oracle-deploy.yml").read_text(
+    text = (ROOT / ".github" / "workflows" / "hetzner-deploy.yml").read_text(
         encoding="utf-8"
     )
 
@@ -57,7 +57,7 @@ def test_oracle_deploy_does_not_materialize_google_credentials():
 
 
 def test_oracle_deploy_delegates_bot_ingress_to_cloud_head():
-    text = (ROOT / ".github" / "workflows" / "oracle-deploy.yml").read_text(
+    text = (ROOT / ".github" / "workflows" / "hetzner-deploy.yml").read_text(
         encoding="utf-8"
     )
 

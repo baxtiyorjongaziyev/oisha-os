@@ -1,11 +1,11 @@
-# Oracle VM dagi GitHub Actions self-hosted runner'ini qayta ishga tushiradi.
+# Hetzner VPS dagi GitHub Actions self-hosted runner'ini qayta ishga tushiradi.
 #
-# Nega alohida workflow: runner o'lganda `runs-on: [self-hosted, oracle]`
+# Nega alohida workflow: runner o'lganda `runs-on: [self-hosted, hetzner]`
 # bo'lgan HAR QANDAY job navbatda qotib qoladi — ya'ni runner'ni runner'ning
 # o'zi bilan tiklab bo'lmaydi. Bu yerda GitHub-hosted runner'dan SSH bilan
 # kiriladi, shuning uchun VM'ning runner agenti o'lik bo'lsa ham ishlaydi.
 #
-# oracle-health.yml dan ATAYLAB ajratilgan: u faqat o'qiydi va shunday
+# hetzner-health.yml dan ATAYLAB ajratilgan: u faqat o'qiydi va shunday
 # qolishi kerak. Bu esa prod mashinasida servisni qayta ishga tushiradi,
 # shuning uchun alohida nom va alohida tasdiq talab qiladi.
 #
@@ -18,8 +18,8 @@
 #             butun deploy navbatini to'xtatib qo'yadi.
 #
 # oisha-os.service GA TEGMAYDI — faqat runner agenti. Ilovani qayta ishga
-# tushirish uchun oracle-userbot-auth.yml → step: restart ishlatiladi.
-name: Oracle Runner Restart
+# tushirish uchun hetzner-userbot-auth.yml → step: restart ishlatiladi.
+name: Hetzner Runner Restart
 
 on:
   workflow_dispatch:
@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   restart:
-    name: Restart self-hosted runner on Oracle VM
+    name: Restart self-hosted runner on Hetzner VPS
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -56,7 +56,7 @@ jobs:
           fi
 
       - name: Restart runner service
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         env:
           # Rejim skript matniga emas, env orqali uzatiladi.
           RESTART_MODE: ${{ inputs.mode }}
@@ -65,7 +65,7 @@ jobs:
           host: ${{ secrets.HETZNER_HOST || secrets.ORACLE_HOST }}
           username: ${{ vars.PROD_SSH_USER || 'deploy' }}
           key: ${{ secrets.HETZNER_SSH_KEY || secrets.ORACLE_SSH_KEY }}
-          # Host key pinning — qarang oracle-health.yml dagi izoh.
+          # Host key pinning — qarang hetzner-health.yml dagi izoh.
           fingerprint: ${{ secrets.HETZNER_SSH_FINGERPRINT || secrets.ORACLE_SSH_FINGERPRINT }}
           port: 22
           timeout: 30s
@@ -99,7 +99,7 @@ jobs:
               # (status=137, "Failed with result 'oom-kill'") va u 24
               # soatdan ortiq o'lik yotgan, chunki unit'da qayta ishga
               # tushirish siyosati yo'q edi. oisha-os.service da bunday
-              # drop-in bor (oracle-deploy.yml o'rnatadi) — runner ham
+              # drop-in bor (hetzner-deploy.yml o'rnatadi) — runner ham
               # xuddi shunday himoyalanishi kerak.
               #
               # StartLimitIntervalSec=0 — ketma-ket yiqilishlar unit'ni

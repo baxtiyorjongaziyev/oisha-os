@@ -1,12 +1,12 @@
 # Userbot session tekshiruvi.
 #
 # MUHIM: bu workflow ILGARI ubuntu-latest da prod USERBOT_SESSION_STRING bilan
-# ikkinchi Telethon client ochardi. Runner ning IP si Oracle VM dan boshqa, shu
+# ikkinchi Telethon client ochardi. Runner ning IP si Hetzner VPS dan boshqa, shu
 # sababli Telegram auth key ni "two different IP addresses simultaneously" deb
 # butunlay bekor qilardi (AuthKeyDuplicatedError) — natijada prod userbot ham,
 # Juma tabrigi ham o'lardi.
 #
-# Endi hech qanday yangi Telethon ulanishi ochilmaydi: Oracle VM da ishlab
+# Endi hech qanday yangi Telethon ulanishi ochilmaydi: Hetzner VPS da ishlab
 # turgan oisha-os.service ning o'z health endpointi so'raladi.
 name: Verify Userbot Session
 
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   verify:
     name: Session Tekshiruv (Hetzner VPS health)
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 5
 
     steps:
@@ -60,7 +60,7 @@ jobs:
           userbot: ${USERBOT_STATE}
 
           Agar AuthKeyDuplicated bo'lsa, prod kaliti boshqa IP dan ochilgan.
-          Yangi session: oracle-userbot-auth.yml (Hetzner VPS da xavfsiz tiklash)."
+          Yangi session: hetzner-userbot-auth.yml (Hetzner VPS da xavfsiz tiklash)."
             STATUS=1
           fi
 

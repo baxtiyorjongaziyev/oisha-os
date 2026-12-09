@@ -21,7 +21,7 @@ concurrency:
 jobs:
   cleanup:
     name: Clean Oisha tasks from closed AmoCRM deals
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 15
     steps:
       - name: Run task cleanup on Hetzner VPS
