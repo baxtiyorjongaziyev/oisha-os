@@ -67,6 +67,18 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
     except Exception as sla_exc:
         logger.error("[STAGE_SLA] cycle failed: %s", sla_exc)
 
+    # RNP: kunlik sotuvchi reja/fakt hisoboti + Airtable panel (RNP_HOUR dan keyin, kuniga 1)
+    try:
+        if amocrm_client and bot_rt:
+            from src.services.core.crm.sales_rnp import RNP_HOUR, run_rnp
+            from src.time_utils import get_local_now
+
+            local_now = get_local_now()
+            if local_now.hour >= RNP_HOUR:
+                await run_rnp(amocrm_client, db_inst, bot_rt, local_now)
+    except Exception as rnp_exc:
+        logger.error("[RNP] daily run failed: %s", rnp_exc)
+
     if m.msg_controller:
         if not hasattr(monitor_fn, "_lead_os"):
             monitor_fn._lead_os = LeadOperatingSystem(
