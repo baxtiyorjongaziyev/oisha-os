@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+PROD_RUNNER_LABELS = {"hetzner", "oracle"}
 TRUSTED_BRANCHES = {"main", "master", "ops/web-deploy"}
 
 
@@ -15,7 +16,7 @@ def _uses_prod_runner(doc):
     for job in (doc.get("jobs") or {}).values():
         runs_on = job.get("runs-on")
         labels = runs_on if isinstance(runs_on, list) else [runs_on]
-        if "hetzner" in labels:
+        if PROD_RUNNER_LABELS & set(labels):
             return True
     return False
 

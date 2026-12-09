@@ -99,6 +99,7 @@ class TestAPISecurity:
         cloud_run_workflow = os.path.join(workflow_dir, 'deploy.yml')
         oracle_workflow = os.path.join(workflow_dir, 'hetzner-deploy.yml')
         assert not os.path.exists(cloud_run_workflow)
+        assert not os.path.exists(os.path.join(workflow_dir, 'oracle-deploy.yml'))
         with open(oracle_workflow, 'r', encoding='utf-8') as f:
             content = f.read()
         assert "CLOUD_RUN_CONTROL_PLANE_ONLY=false" in content

@@ -2,6 +2,8 @@ from pathlib import Path
 
 import yaml
 
+PROD_RUNNER_LABELS = {"hetzner", "oracle"}
+
 
 def load_workflow(name: str):
     return yaml.safe_load(Path(f".github/workflows/{name}").read_text(encoding="utf-8"))
@@ -13,7 +15,8 @@ def test_pull_request_jobs_never_use_oracle_runner():
         condition = str(job.get("if", ""))
         runs_on = job.get("runs-on")
         if "pull_request" in condition or not condition:
-            assert runs_on != ["self-hosted", "hetzner"], job_name
+            labels = runs_on if isinstance(runs_on, list) else [runs_on]
+            assert not PROD_RUNNER_LABELS & set(labels), job_name
 
 
 def test_pr_ci_has_python_and_typescript_jobs_on_ubuntu():
