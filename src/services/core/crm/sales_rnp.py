@@ -223,11 +223,15 @@ async def fetch_data(amocrm: Any, now: datetime) -> Tuple[List[Dict[str, Any]], 
         ("filter[entity]", "lead"),
         ("filter[created_at][from]", day_start),
     ]
-    events, _ok = await _amo_get_paged(amocrm, "/api/v4/events", ev_params, "events", max_pages=20)
+    events, ok = await _amo_get_paged(amocrm, "/api/v4/events", ev_params, "events", max_pages=20)
+    if not ok:
+        raise RuntimeError("amoCRM events fetch failed")
     talk_ids = {_int(ev.get("entity_id")) for ev in events if _status_after(ev) == ST_TALK}
     talk_sellers: Dict[int, Optional[str]] = {}
     if talk_ids:
-        upd, _ok = await _amo_get_paged(amocrm, "/api/v4/leads", base + [("filter[updated_at][from]", day_start)], "leads", max_pages=10)
+        upd, ok = await _amo_get_paged(amocrm, "/api/v4/leads", base + [("filter[updated_at][from]", day_start)], "leads", max_pages=10)
+        if not ok:
+            raise RuntimeError("amoCRM updated leads fetch failed")
         by_id = {_int(ld.get("id")): ld for ld in upd}
         for lid in talk_ids:
             talk_sellers[lid] = seller_of(by_id[lid]) if lid in by_id else None
@@ -243,10 +247,10 @@ def airtable_records(stats: Dict[str, Dict[str, Any]], now: datetime) -> List[Di
         r = stats[slug]
         nxt = r["next"] or (0, 0, 0)
         recs.append({"fields": {
-            "Kalit": f"{slug}:{month}",
+            "Kalit": slug,
             "Sotuvchi": name,
             "Oy": month,
-            "Reja": r["plan"],
+            "Reja": r["plan"] or None,
             "Fakt tushum": r["revenue"],
             "Sotuv soni": r["won"],
             "Bajarilish": r["pct"] / 100,
@@ -301,7 +305,7 @@ async def run_rnp(amocrm: Any, db: Any, bot: Any, now: datetime, mode: Optional[
 
         db = Database()
     day = now.strftime("%Y-%m-%d")
-    job = f"sales_rnp:{mode}"
+    job = "sales_rnp"
     if not force and not await db.claim_job_run(job, day):
         return result
     try:

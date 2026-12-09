@@ -41,7 +41,7 @@ def test_compute_and_format():
     p = r.format_personal("rayxona", ra)
     assert "rejaga yetib boryapsizmi" in p and "Yana" in p
     recs = r.airtable_records(stats, now)
-    assert recs[0]["fields"]["Kalit"] == "rayxona:2026-12"
+    assert recs[0]["fields"]["Kalit"] == "rayxona"
 
 
 def test_status_after():
