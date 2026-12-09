@@ -40,9 +40,19 @@ def test_forwarded_rejected():
     assert h.location_rejection(_msg(forward_date=NOW), _loc(), edited=False, now=NOW) == "forwarded"
 
 
-def test_missing_or_zero_accuracy_rejected():
-    assert h.location_rejection(_msg(), _loc(horizontal_accuracy=None), edited=False, now=NOW) == "no_accuracy"
-    assert h.location_rejection(_msg(), _loc(horizontal_accuracy=0), edited=False, now=NOW) == "no_accuracy"
+def test_static_missing_or_zero_accuracy_rejected():
+    static = dict(live_period=None)
+    assert h.location_rejection(_msg(), _loc(horizontal_accuracy=None, **static),
+                                edited=False, now=NOW) == "no_accuracy"
+    assert h.location_rejection(_msg(), _loc(horizontal_accuracy=0, **static),
+                                edited=False, now=NOW) == "no_accuracy"
+
+
+def test_live_location_without_accuracy_accepted():
+    # Ayrim Android telefonlar jonli lokatsiyaga aniqlik qoʻshmaydi; u xaritadan tanlanmaydi.
+    assert h.location_rejection(_msg(), _loc(horizontal_accuracy=None), edited=False, now=NOW) is None
+    edit = _msg(date=NOW - timedelta(minutes=5), edit_date=NOW - timedelta(seconds=3))
+    assert h.location_rejection(edit, _loc(horizontal_accuracy=None), edited=True, now=NOW) is None
 
 
 def test_stale_rejected():

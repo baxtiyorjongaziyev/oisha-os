@@ -82,10 +82,12 @@ def location_rejection(message: Any, loc: Any, *, edited: bool, now: datetime | 
     """
     if getattr(message, "forward_origin", None) or getattr(message, "forward_date", None):
         return "forwarded"
-    # Jonli yoki "📍 Keldim" tugmasi bilan yuborilgan joriy GPS. Xaritadan qoʻlda tanlangan nuqtada
-    # horizontal_accuracy boʻlmaydi, shu orqali ajratiladi.
+    # Xaritadan qoʻlda tanlangan nuqtada horizontal_accuracy boʻlmaydi, shu orqali ajratiladi.
+    # Jonli lokatsiyani xaritadan tanlab boʻlmaydi, ayrim Android telefonlar esa unga aniqlik
+    # qoʻshmaydi: bunday holda jonli lokatsiya qabul qilinadi (aniqlik standart qiymat bilan olinadi).
     accuracy = getattr(loc, "horizontal_accuracy", None)
-    if not isinstance(accuracy, (int, float)) or accuracy <= 0:
+    has_accuracy = isinstance(accuracy, (int, float)) and accuracy > 0
+    if not has_accuracy and not getattr(loc, "live_period", None):
         return "no_accuracy"
     stamp = (getattr(message, "edit_date", None) if edited else None) or getattr(message, "date", None)
     if not isinstance(stamp, datetime):

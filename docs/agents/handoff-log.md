@@ -3926,3 +3926,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
 - Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
 - Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
+
+## 2026-12-09 — Claude (davomat: aniqliksiz jonli lokatsiya)
+- Muammo: ayrim Android telefonlar jonli lokatsiyaga ham `horizontal_accuracy` qoʻshmaydi, `location_rejection` uni `no_accuracy` deb rad etardi. Bot esa aynan jonli lokatsiyani maslahat berardi: xodim boshi berk koʻchaga tushardi (egasi skrinshotlari, 2026-12-07).
+- Tuzatish: aniqlik boʻlmasa faqat statik (xaritadan tanlanishi mumkin) lokatsiya rad etiladi; jonli lokatsiya qabul qilinadi, aniqlik `DEFAULT_ACCURACY_M` bilan olinadi.
+- Fayllar: `src/services/core/dispatcher/handlers_attendance.py`, `tests/test_attendance_location_guards.py`.
+- Tekshiruv: `pytest tests/test_attendance_location_guards.py tests/test_attendance_auto.py` 27 passed.
+- Qolgan: aniqliksiz statik «📍 Keldim» tugmasi hali rad etiladi (xodim jonli lokatsiya yuborsa ishlaydi).
