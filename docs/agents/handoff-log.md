@@ -3905,3 +3905,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayl: `docs/reports/2026-12-09-target-lidlar-qongiroq-tahlili.md`.
 - Dalil: Hetzner'da amoCRM API (844 target lid, 2 882 call notasi) + Turso `call_analyses` (799 tahlil, 795 transkript). Skriptlar serverda `/tmp/ta/`.
 - Qolgan: 375 sotuvchisiz target lid; amoCRM'ga note/task yozilmadi (owner ruxsati kerak).
+
+## 2026-12-09 — Claude (Opus) — hh.uz issiq kompaniyalar skauti
+- Ish: `src/services/core/leads/hh_vacancy_scout.py` (hh API dan Oʻzbekistondagi oxirgi kunning dizayner/SMM/marketolog vakansiyalari, kompaniya boʻyicha guruhlash), `src/schedulers/hh_vacancy_scheduler.py` (Du–Shan 09:00 Toshkent, egasiga bitta hisobot, `OWNER_TOPIC_SALES` boʻlsa oʻsha topicga), hook `src/bootstrap/orchestration/schedulers.py`, testlar `tests/test_hh_vacancy_scout.py`.
+- Yoqish: `ENABLE_HH_SCOUT=1` + `HH_APP_TOKEN`. hh 2026-apreldan anonim `/vacancies` ni yopgan (403) — token uchun owner hh.uz da ish beruvchi akkaunti ochib, dev.hh.ru da ilova roʻyxatdan oʻtkazishi kerak. Ixtiyoriy `HH_USER_AGENT` (hh talab qiladi: `Ilova/1.0 (email)`).
+- Kompaniyalarga hech narsa yubormaydi; faqat egasiga roʻyxat. Tayyor matnlar: loyiha papkasi `hh-uz/hh-uz-matnlar.md`.
+- Tekshiruv: 7 yangi test oʻtdi; bandit toza; uzbek-text guard toza. Lokal toʻliq suite telethon oʻrnatilmagani uchun yigʻilmadi (CI tekshiradi).
+- Qolgan: hh ilova tokeni (owner), prod `.env` ga kalitlar.
