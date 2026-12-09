@@ -13,6 +13,9 @@ from scripts.daily_sales_calls_report import (
 from src.services.call_analytics.moizvonki_roster import (
     load_excludes, load_roster, unmapped_accounts,
 )
+from src.services.call_analytics.sales_control import (
+    FIRST_CONTACT_MIN, UNASSIGNED, SellerCrm, fetch_crm_outcomes, phone_summary,
+)
 import requests
 
 
@@ -43,32 +46,73 @@ def fetch(start, end):
     raise ValueError('Moizvonki page limit reached')
 
 
-def render(calls, names, end, unmapped=None):
+AMO_LEAD_URL = 'https://jonbranding.amocrm.ru/leads/detail/'
+MAX_PENDING = 8
+
+
+def _crm_lines(row, plan=True):
+    """amoCRM natijasi qatorlari; row=None -> tekshirilmagan."""
+    if row is None:
+        return ['Uchrashuv: tekshirilmagan / 3. Sotuv: tekshirilmagan / 1 (amoCRM oʻqilmadi).']
+    lines = []
+    if plan:
+        lines.append(f"Uchrashuv: {row.meetings}/3 · Sotuv: {row.sales}/1 (amoCRM, bugun bosqichga oʻtgan).")
+    elif row.meetings or row.sales:
+        lines.append(f"Uchrashuv: {row.meetings} · Sotuv: {row.sales}.")
+    if row.new_leads:
+        avg = row.avg_touch
+        avg_txt = f" · oʻrtacha {avg:.0f} daq." if avg is not None else ''
+        lines.append(f"Yangi lidlar: {row.new_leads} · {FIRST_CONTACT_MIN} daqiqada aloqa: {row.fast}/{row.new_leads}{avg_txt}")
+    for lid, name, mins in row.waiting[:MAX_PENDING]:
+        lines.append(f'⚠️ Aloqa kutmoqda: <a href="{AMO_LEAD_URL}{lid}">{escape(name)}</a> — {mins} daq.')
+    return lines
+
+
+def render(calls, names, end, unmapped=None, crm=None):
+    """crm: {slug: SellerCrm} yoki None (amoCRM oʻqilmadi)."""
     grouped = {}
     for account, name in names.items():
         grouped.setdefault(name, set()).add(account.lower())
     parts = [f'<b>Sotuv nazorati · {end:%d.%m.%Y %H:%M}</b>',
-             'Kunlik reja: 50 ta ≥3 daqiqalik suhbat · 3 uchrashuv · 1 sotuv.']
+             'Kunlik reja: 50 ta ≥3 daqiqalik suhbat · 3 uchrashuv · 1 sotuv.',
+             f"Qoida: yangi lid tushishi bilan {FIRST_CONTACT_MIN} daqiqa ichida qoʻngʻiroq."]
+    hour_start = int((end - timedelta(hours=1)).timestamp())
     for name, accounts in grouped.items():
         day = [c for c in calls if str(c.get('user_account', '')).lower() in accounts]
-        hour = [c for c in day if int(c.get('start_time') or 0) >= int((end-timedelta(hours=1)).timestamp())]
+        hour = [c for c in day if int(c.get('start_time') or 0) >= hour_start]
         answered = [c for c in day if str(c.get('answered')) == '1']
         solid = sum(int(c.get('duration') or 0) >= 180 for c in answered)
         spoken = [c for c in hour if str(c.get('answered')) == '1']
+        ph = phone_summary(day, calls)
         parts += [f'\n<b>{escape(name)}</b>',
                   f'Soatda: {len(hour)} urinish · {len(spoken)} javobli suhbat · {sum(int(c.get("duration") or 0) for c in spoken)/60:.1f} daqiqa.',
                   f'Kun boshidan: {len(day)} urinish · {len(answered)} javobli · {sum(int(c.get("duration") or 0) for c in answered)/60:.1f} daqiqa.',
-                  f'≥3 daqiqa: {solid}/50 · qoldi: {max(0,50-solid)}.',
-                  'Uchrashuv: tekshirilmagan / 3. Sotuv: tekshirilmagan / 1.']
+                  f"Mijozlar: {ph.clients} ta raqam · {ph.reached} tasi bilan gaplashildi"
+                  + (f" ({ph.recovered} tasi qayta qoʻngʻiroqda)" if ph.recovered else '')
+                  + f" · {len(ph.pending)} tasi hali javob bermadi.",
+                  f'≥3 daqiqa: {solid}/50 · qoldi: {max(0,50-solid)}.']
+        slug = sorted(accounts)[0].split('@')[0]
+        parts += _crm_lines(None if crm is None else crm.get(slug, SellerCrm()))
         for c in spoken:
             who = c.get('client_name') or c.get('client_number') or 'Mijoz nomi noma’lum'
             parts.append(f'• {escape(str(who))} — {int(c.get("duration") or 0)/60:.1f} daq.')
-        parts.append('Suhbat mazmuni va savdo konversiyasi: CRM/transkripsiya bilan bog‘lanmagan.')
+        if ph.pending:
+            parts.append('Qayta qoʻngʻiroq qiling:')
+            for p in ph.pending[:MAX_PENDING]:
+                kind = 'kiruvchi, javobsiz' if p['incoming'] else f"{p['attempts']} urinish"
+                parts.append(f"↻ {escape(str(p['name']))} — {kind}, oxirgisi {datetime.fromtimestamp(p['last_ts'], TASHKENT):%H:%M}")
+            if len(ph.pending) > MAX_PENDING:
+                parts.append(f'… yana {len(ph.pending) - MAX_PENDING} ta')
+    orphan = (crm or {}).get(UNASSIGNED)
+    if orphan and (orphan.new_leads or orphan.meetings or orphan.sales):
+        parts.append('\n<b>Sotuvchi belgilanmagan lidlar</b>')
+        parts += _crm_lines(orphan, plan=False)
     if unmapped:
         parts.append('\n<b>Ro‘yxatda yo‘q akkauntlar</b> (hisobotga kirmadi, config/moizvonki_roster.json ga qo‘shing):')
         for account, count in sorted(unmapped.items(), key=lambda item: (-item[1], item[0])):
             parts.append(f'• {escape(account)} — {count} qo‘ng‘iroq')
-    parts += ['\nManba: Moizvonki, to‘liq sahifalangan davr. Suhbat davomiyligi sifat yoki sotuv isboti emas.',
+    parts += ['\nManba: Moizvonki (qoʻngʻiroqlar) va amoCRM Sotuv voronkasi («Sotuvchi» maydoni). '
+              'Suhbat davomiyligi sifat yoki sotuv isboti emas.',
               'Tavsiya: har suhbat oxirida keyingi qadam va vaqtni kelishing; bu umumiy tavsiya.']
     return '\n'.join(parts)
 
@@ -84,7 +128,8 @@ def main():
         raise ValueError('Roster unavailable: config/moizvonki_roster.json')
     calls = fetch(int(start.timestamp()), int(end.timestamp()))
     exclude = [os.environ.get('MOIZVONKI_EMAIL', ''), *load_excludes()]
-    text = render(calls, names, end, unmapped_accounts(calls, names, exclude))
+    crm = fetch_crm_outcomes(int(start.timestamp()), int(end.timestamp()))
+    text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm)
     if args.dry_run:
         print(text)
         return
