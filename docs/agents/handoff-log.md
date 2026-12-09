@@ -3899,3 +3899,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Taxminlar: 4-bosqichda uchrashuv sanasi maydoni yoʻq, "Qayta aloqa sanasi" (1552247) + ochiq vazifa muddati ishlatiladi; 2-bosqichda "3 urinish" hisoblanmaydi (faqat 3 kun); 1-bosqich "birinchi aloqa" = 15 daqiqadan koʻp "Murojaat qildi" da turish.
 - Tekshiruv: 12 yangi test oʻtdi; toʻliq suite 5725 passed, 12 failed (auto_merge/oauth/metasell — bu oʻzgarishga aloqasiz). Hetzner dry-run 09.12: 530 signal, hisobot: Shahnoza 168, Mumtozmaxal 132, Rayxona 42, sotuvchisiz 43.
 - Qolgan: owner dry-run natijasini koʻrib live ni yoqishi; live birinchi kuni backlog katta (signal bir marta/bosqichga kirish, vazifa 20 ta/tsikl).
+
+## 2026-12-09 — Claude (Opus): target lidlar qo'ng'iroq tahlili
+- Ish: target reklama (2026-09-13 dan) lidlari bo'yicha sotuvchilar qo'ng'iroqlari tahlili, faqat o'qish.
+- Fayl: `docs/reports/2026-12-09-target-lidlar-qongiroq-tahlili.md`.
+- Dalil: Hetzner'da amoCRM API (844 target lid, 2 882 call notasi) + Turso `call_analyses` (799 tahlil, 795 transkript). Skriptlar serverda `/tmp/ta/`.
+- Qolgan: 375 sotuvchisiz target lid; amoCRM'ga note/task yozilmadi (owner ruxsati kerak).
