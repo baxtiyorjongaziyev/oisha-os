@@ -3960,3 +3960,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Airtable: base `app8xoyx1XCumYFXV`, jadval `Sotuvchi natijalari` (upsert `Kalit`), interface `Mening natijam` (`pbd5d2lK4FCwAI1j2`), sahifa filtri `Xodim = currentUser`.
 - Tekshiruv: `tests/test_sales_rnp.py` 4 passed; prod'da jonli amoCRM bilan quruq ishga tushirildi, Airtable upsert True.
 - Qolgan: (1) egasi `Xodim` ustuniga har sotuvchini belgilashi va ularni interface ga taklif qilishi kerak; (2) shadow koʻrilgach `.env` da `RNP_DAILY_MODE=live`; (3) yutilgan sdelkalarda narx 0 — tushum past chiqadi.
+
+## 2026-12-10 — Claude (Opus) — RNP tushum manbasi Airtable'ga
+- Ish: `sales_rnp.py` RNP va bonus tushumini Airtable moliya "Tranzaksiyalar" kirimlaridan oladi (sof daromad, boj tranzitisiz; sotuvchi bogʻlanmasi boʻyicha). Airtable xato bersa amoCRM won narxi zaxira. Egasi tasdigʻi 2026-12-10.
+- Qoʻshimcha: iHouse (Mumtozmaxal) kirimi Airtable'ga yozildi (reckFtEcFejjFBBdl, 🤖), amoCRM lid 55227781 narxi 3 928 → 3 928 000 (egasi tasdigʻi).
+- Fayllar: src/services/core/crm/sales_rnp.py, tests/test_sales_rnp.py.
+- Dalil: pytest tests/test_sales_rnp.py 5 passed; bandit toza; Hetzner'da jonli fetch: rayxona 0, mumtozmaxal 3 928 000, shahnoza 6 080 000.
+- Qolgan: Airtable sotuvchi yozuv ID lari kodda qattiq (FIN_SELLER_SLUG) — yangi sotuvchi qoʻshilsa yangilash kerak. Busro metall (Shahnoza) won, kirim yoʻq; Palma narxi amoCRM'da 0.
