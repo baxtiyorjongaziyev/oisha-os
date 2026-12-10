@@ -46,3 +46,22 @@ def test_compute_and_format():
 
 def test_status_after():
     assert r._status_after({"value_after": [{"lead_status": {"id": 87609522}}]}) == 87609522
+
+
+def test_fin_revenue_overrides_amocrm():
+    now = datetime(2026, 12, 10, 19, 0)
+    recs = [
+        {"fields": {r.FIN_TURI: "Kirim", r.FIN_MONTH: "2026-12", r.FIN_NET: 3_928_000, r.FIN_SELLER: ["recndwD6R8Wk3CNtY"]}},
+        {"fields": {r.FIN_TURI: "Kirim", r.FIN_MONTH: "2026-12", r.FIN_NET: 880_000, r.FIN_SELLER: ["rec8fmSHRpZi5Rx9N"]}},
+        {"fields": {r.FIN_TURI: "Kirim", r.FIN_MONTH: "2026-11", r.FIN_NET: 9_000_000, r.FIN_SELLER: ["rec8fmSHRpZi5Rx9N"]}},
+        {"fields": {r.FIN_TURI: "Chiqim", r.FIN_MONTH: "2026-12", r.FIN_NET: 0, r.FIN_SELLER: ["rec8fmSHRpZi5Rx9N"]}},
+        {"fields": {r.FIN_TURI: "Kirim", r.FIN_MONTH: "2026-12", r.FIN_NET: 24_000_000, r.FIN_SELLER: ["reccXjZIGIcRezKgB"]}},
+    ]
+    fin = r.fin_revenue_from_records(recs, "2026-12")
+    assert fin == {"rayxona": 0, "mumtozmaxal": 3_928_000, "shahnoza": 880_000}
+    won = [_lead(10, "Shahnoza", price=0)]
+    stats = r.compute([], won, {}, {}, now, fin)
+    assert stats["shahnoza"]["revenue"] == 880_000 and stats["shahnoza"]["zero_price"] == 1
+    txt = r.format_group(stats, now)
+    assert "Airtable kirimlari" in txt and "narx 0" not in txt
+    assert "amoCRM narxi" in r.format_group(r.compute([], won, {}, {}, now), now)

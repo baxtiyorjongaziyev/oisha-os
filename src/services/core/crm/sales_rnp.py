@@ -13,6 +13,10 @@ Rejim: RNP_DAILY_MODE = off | shadow (default) | live.
 Bonus qoidasi: Notion "Sotuv menejeri — Job Offer" (2026-12-04): oylik real tushumning
 pogʻonali foizi — <40 mln 3%, 40 mln 4%, 50 mln 5%, 60 mln 6%, 80 mln 7%, 100 mln+ 8%.
 FIX va qoʻngʻiroq KPI bonuslari bu yerda hisoblanmaydi.
+
+Tushum manbasi (egasi qarori, 2026-12-10): Airtable moliya bazasidagi "Tranzaksiyalar"
+kirimlari (davlat boji tranzitisiz sof daromad, sotuvchi bogʻlanmasi boʻyicha). Airtable
+javob bermasa — amoCRM yutilgan sdelka narxi zaxira sifatida ishlatiladi.
 """
 from __future__ import annotations
 
@@ -40,6 +44,18 @@ ST_WON = 142
 RNP_HOUR = 19
 TARGETS_DB = "data/crm_dialer.db"
 AIRTABLE_TABLE = os.getenv("RNP_AIRTABLE_TABLE") or "Sotuvchi natijalari"
+# Airtable moliya: Tranzaksiyalar jadvali va maydonlari (ID boʻyicha — nom oʻzgarsa ham ishlaydi).
+FIN_TX_TABLE = "tblrqxqIzyrvg7XpQ"
+FIN_TURI = "fld7NPdhFXdh32iNY"
+FIN_MONTH = "fld5rWSui6sprxSq6"  # Hisobot oyi yoki Sana dan "YYYY-MM"
+FIN_NET = "fldz5Ru5dEp5bWr97"  # tranzit va kapitalsiz sof kirim
+FIN_SELLER = "fldUx6X8PONUivwDI"
+# Airtable "Sotuvchilar" yozuvi -> slug
+FIN_SELLER_SLUG = {
+    "recDbMupPcviBctAd": "rayxona",
+    "recndwD6R8Wk3CNtY": "mumtozmaxal",
+    "rec8fmSHRpZi5Rx9N": "shahnoza",
+}
 # crm_sales_targets.seller_name -> slug
 _TARGET_NAME_TO_SLUG = {"rayxona": "rayxona", "mumtozmaxal": "mumtozmaxal", "shahnoza abdijabborova": "shahnoza", "shahnoza": "shahnoza"}
 
@@ -91,8 +107,12 @@ def compute(
     talk_lead_sellers: Dict[int, Optional[str]],
     targets: Dict[str, float],
     now: datetime,
+    fin_revenue: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    """slug -> koʻrsatkichlar. month_leads: shu oy yaratilgan; won_leads: shu oy yutilgan."""
+    """slug -> koʻrsatkichlar. month_leads: shu oy yaratilgan; won_leads: shu oy yutilgan.
+
+    fin_revenue berilsa (Airtable kirimlari), tushum shundan olinadi; aks holda amoCRM narxidan.
+    """
     day_start = int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
     days_in_month = calendar.monthrange(now.year, now.month)[1]
     out: Dict[str, Dict[str, Any]] = {
@@ -115,6 +135,9 @@ def compute(
         if price <= 0:
             row["zero_price"] += 1
     for slug, row in out.items():
+        row["source"] = "airtable" if fin_revenue is not None else "amocrm"
+        if fin_revenue is not None:
+            row["revenue"] = int(fin_revenue.get(slug, 0))
         plan = float(targets.get(slug) or 0)
         rev = row["revenue"]
         row["plan"] = plan
@@ -160,8 +183,10 @@ def format_group(stats: Dict[str, Dict[str, Any]], now: datetime) -> str:
     n = stats["_none"]
     if n["leads_today"] or n["won"]:
         lines.append(f"\nSotuvchi belgilanmagan: bugun {n['leads_today']} lid, oyda {n['won']} sotuv")
+    src = stats["rayxona"].get("source")
+    lines.append("\nTushum: Airtable kirimlari" if src == "airtable" else "\nTushum: amoCRM narxi (Airtable ishlamadi — zaxira)")
     zero = sum(stats[s]["zero_price"] for s in stats)
-    if zero:
+    if zero and src != "airtable":
         lines.append(f"\n⚠️ {zero} ta yutilgan sdelkada narx 0 — tushumga kirmadi. amoCRM da summani toʻldiring.")
     return "\n".join(lines)
 
@@ -176,7 +201,7 @@ def format_personal(slug: str, r: Dict[str, Any]) -> str:
     if r["next"]:
         thr, need, b = r["next"]
         text += f"\nYana {_mln(need)} sotsangiz ({_mln(thr)}), bonus {_som(b)} boʻladi."
-    if r["zero_price"]:
+    if r["zero_price"] and r.get("source") != "airtable":
         text += f"\n⚠️ {r['zero_price']} ta sotuvda narx 0 — summani kiriting, aks holda bonusga kirmaydi."
     return text
 
@@ -239,6 +264,63 @@ async def fetch_data(amocrm: Any, now: datetime) -> Tuple[List[Dict[str, Any]], 
 
 
 # --- Airtable -----------------------------------------------------------------------------
+
+def fin_revenue_from_records(records: Iterable[Dict[str, Any]], month: str) -> Dict[str, int]:
+    """Airtable Tranzaksiyalar yozuvlaridan (returnFieldsByFieldId) sotuvchi -> oy sof kirimi."""
+    out: Dict[str, int] = {slug: 0 for slug in SELLER_TOPICS}
+    for rec in records:
+        f = rec.get("fields") or {}
+        turi = f.get(FIN_TURI)
+        turi = turi.get("name") if isinstance(turi, dict) else turi
+        if turi != "Kirim" or str(f.get(FIN_MONTH) or "") != month:
+            continue
+        for rid in f.get(FIN_SELLER) or []:
+            rid = rid.get("id") if isinstance(rid, dict) else rid
+            slug = FIN_SELLER_SLUG.get(str(rid))
+            if slug:
+                out[slug] += _int(f.get(FIN_NET))
+                break
+    return out
+
+
+async def fetch_fin_revenue(now: datetime) -> Dict[str, int]:
+    """Airtable moliyadan shu oy kirimlari. Xato boʻlsa RuntimeError (chaqiruvchi zaxiraga oʻtadi)."""
+    import asyncio
+
+    import requests
+
+    from src import config
+
+    key, base = config.AIRTABLE_API_KEY, config.AIRTABLE_BASE_ID
+    if not key or not base:
+        raise RuntimeError("Airtable sozlanmagan")
+    month = now.strftime("%Y-%m")
+    records: List[Dict[str, Any]] = []
+    offset: Optional[str] = None
+    for _ in range(20):
+        params: List[Tuple[str, Any]] = [
+            ("returnFieldsByFieldId", "true"),
+            ("pageSize", 100),
+            ("filterByFormula", "DATETIME_DIFF(TODAY(),{Sana},'days')<=70"),
+        ] + [("fields[]", fid) for fid in (FIN_TURI, FIN_MONTH, FIN_NET, FIN_SELLER)]
+        if offset:
+            params.append(("offset", offset))
+        resp = await asyncio.to_thread(
+            requests.get,
+            f"https://api.airtable.com/v0/{base}/{FIN_TX_TABLE}",
+            headers={"Authorization": f"Bearer {key}"},
+            params=params,
+            timeout=30,
+        )
+        if getattr(resp, "status_code", 0) != 200:
+            raise RuntimeError(f"Airtable kirimlar {getattr(resp, 'status_code', '?')}: {getattr(resp, 'text', '')[:200]}")
+        data = resp.json()
+        records.extend(data.get("records") or [])
+        offset = data.get("offset")
+        if not offset:
+            break
+    return fin_revenue_from_records(records, month)
+
 
 def airtable_records(stats: Dict[str, Dict[str, Any]], now: datetime) -> List[Dict[str, Any]]:
     month = now.strftime("%Y-%m")
@@ -310,7 +392,12 @@ async def run_rnp(amocrm: Any, db: Any, bot: Any, now: datetime, mode: Optional[
         return result
     try:
         month_leads, won, talks = await fetch_data(amocrm, now)
-        stats = compute(month_leads, won, talks, load_targets(now.strftime("%Y-%m")), now)
+        try:
+            fin = await fetch_fin_revenue(now)
+        except Exception as e:  # noqa: BLE001 — zaxira: amoCRM narxi
+            logger.warning("[RNP] Airtable kirimlari olinmadi, amoCRM zaxira: %s", e)
+            fin = None
+        stats = compute(month_leads, won, talks, load_targets(now.strftime("%Y-%m")), now, fin)
     except Exception:
         if not force:
             await db.release_job_run(job, day)
