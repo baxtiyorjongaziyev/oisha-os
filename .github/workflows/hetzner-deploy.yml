@@ -516,7 +516,7 @@ jobs:
             sudo systemctl daemon-reload
             sudo systemctl enable --now oisha-calls-report.timer || echo "calls report timer enable skipped"
             sudo systemctl enable --now oisha-sales-hourly.timer || echo "sales hourly timer enable skipped"
-            # Read-only amoCRM MCP (Claude connector). Faqat AMOCRM_MCP_TOKEN
+            # amoCRM MCP (Claude connector, read + write, delete yoʻq). Faqat AMOCRM_MCP_TOKEN
             # .env da boʻlsa yoqiladi; qiymat oʻqilmaydi va chiqarilmaydi.
             if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ] && grep -q '^AMOCRM_MCP_TOKEN=.\{32,\}' .env 2>/dev/null; then
               sudo install -m 0644 deploy/systemd/oisha-amocrm-mcp.service /etc/systemd/system/
@@ -538,8 +538,15 @@ jobs:
                 [ -s "$NGX_BAK" ] && sudo cp "$NGX_BAK" "$NGX_SITE"
               fi
               rm -f "$NGX_BAK"
-              sleep 3
-              curl -fsS http://127.0.0.1:8799/healthz && echo " amocrm mcp healthy" || echo "amocrm mcp healthz failed"
+              # Ishga tushish bir necha soniya oladi: 30 s gacha kutamiz.
+              MCP_OK=0
+              for _ in $(seq 1 15); do
+                if curl -fsS -m 3 http://127.0.0.1:8799/healthz >/dev/null 2>&1; then MCP_OK=1; break; fi
+                sleep 2
+              done
+              if [ "$MCP_OK" = 1 ]; then echo "amocrm mcp healthy"; else
+                echo "amocrm mcp healthz failed (service: $(systemctl is-active oisha-amocrm-mcp.service || true))"
+              fi
             else
               echo "AMOCRM_MCP_TOKEN yoʻq — amoCRM MCP oʻtkazib yuborildi"
             fi

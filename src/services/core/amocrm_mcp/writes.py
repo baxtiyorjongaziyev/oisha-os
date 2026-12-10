@@ -44,7 +44,9 @@ def _fields(fields: Optional[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
     out = []
     for fid, value in fields.items():
         values = value if isinstance(value, list) else [value]
-        out.append({"field_id": int(fid), "values": [{"value": v} for v in values]})
+        # A dict is passed through as-is, e.g. {"enum_id": 123} for a select field.
+        out.append({"field_id": int(fid),
+                    "values": [v if isinstance(v, dict) else {"value": v} for v in values]})
     return out
 
 
@@ -116,7 +118,8 @@ class AmoCRMWriteService:
                           responsible_user_id: Optional[int] = None,
                           price: Optional[int] = None,
                           custom_fields: Optional[Dict[str, Any]] = None,
-                          add_tags: Optional[List[str]] = None) -> Dict[str, Any]:
+                          add_tags: Optional[List[str]] = None,
+                          remove_tags: Optional[List[str]] = None) -> Dict[str, Any]:
         body = _compact({
             "name": name, "status_id": status_id, "pipeline_id": pipeline_id,
             "responsible_user_id": responsible_user_id, "price": price,
@@ -124,6 +127,8 @@ class AmoCRMWriteService:
         })
         if add_tags:
             body["tags_to_add"] = _tags(add_tags)
+        if remove_tags:
+            body["tags_to_delete"] = _tags(remove_tags)
         if not body:
             raise AmoReadError("nothing to update")
         args = {"lead_id": lead_id, **body}

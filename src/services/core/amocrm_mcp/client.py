@@ -29,6 +29,7 @@ _ALLOWED_PATHS = (
     re.compile(r"^/api/v4/leads/\d+$"),
     re.compile(r"^/api/v4/leads/\d+/notes$"),
     re.compile(r"^/api/v4/leads/pipelines$"),
+    re.compile(r"^/api/v4/leads/custom_fields$"),
     re.compile(r"^/api/v4/contacts$"),
     re.compile(r"^/api/v4/contacts/\d+$"),
     re.compile(r"^/api/v4/tasks$"),

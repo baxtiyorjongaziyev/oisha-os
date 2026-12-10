@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 from mcp.server.fastmcp import Context  # module level: FastMCP evaluates tool annotations
 
 from src.services.core.amocrm_mcp.client import AmoReadError, ReadOnlyAmoClient
+from src.services.core.amocrm_mcp import sellers
+from src.services.core.amocrm_mcp.sellers import seller_resolver
 from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
 
 PUBLIC_HOST = "oisha.jonbranding.uz"
@@ -22,8 +24,6 @@ _COUNT_PAGE_SIZE = 250
 _COUNT_MAX_PAGES = 40  # 10 000 leads; stops a runaway scan
 _STALE_SECONDS = 14 * 86400
 _CLOSED_STATUSES = {142, 143}
-SELLER_FIELD = "Sotuvchi"
-UNASSIGNED = "belgilanmagan"
 
 
 def _ts(value: Any) -> Optional[str]:
@@ -121,6 +121,27 @@ class AmoCRMReadService:
             return owners[0]
         return pipeline_id
 
+    async def scan_leads(self, pipeline_id: Optional[int] = None, status_id: Optional[int] = None,
+                         query: str = "") -> tuple:
+        """All matching leads with tags, 250 per page, sequential. Returns (leads, truncated)."""
+        pipeline_id = await self._resolve_pipeline(status_id, pipeline_id)
+        base: List[tuple] = [("limit", _COUNT_PAGE_SIZE), ("with", "tags")]
+        if query:
+            base.append(("query", query))
+        if status_id and pipeline_id:
+            base += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
+                     ("filter[statuses][0][status_id]", int(status_id))]
+        elif pipeline_id:
+            base.append(("filter[pipeline_id]", int(pipeline_id)))
+        leads: List[Dict[str, Any]] = []
+        for page in range(1, _COUNT_MAX_PAGES + 1):  # sequential, through the shared limiter
+            data = await self.client.get("/api/v4/leads", base + [("page", page)])
+            batch = data.get("_embedded", {}).get("leads", []) if data else []
+            leads.extend(batch)
+            if len(batch) < _COUNT_PAGE_SIZE:
+                return leads, False
+        return leads, True
+
     async def count_leads(self, pipeline_id: Optional[int] = None, status_id: Optional[int] = None,
                           query: str = "", group_by: Optional[str] = None) -> Dict[str, Any]:
         if group_by not in (None, "", "status", "seller"):
@@ -132,45 +153,10 @@ class AmoCRMReadService:
         if hit and time.monotonic() - hit[0] < _COUNT_TTL:
             return hit[1]
 
-        base: List[tuple] = [("limit", _COUNT_PAGE_SIZE), ("with", "tags")]
-        if query:
-            base.append(("query", query))
-        if status_id and pipeline_id:
-            base += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
-                     ("filter[statuses][0][status_id]", int(status_id))]
-        elif pipeline_id:
-            base.append(("filter[pipeline_id]", int(pipeline_id)))
-
-        leads: List[Dict[str, Any]] = []
-        truncated = False
-        for page in range(1, _COUNT_MAX_PAGES + 1):  # sequential, through the shared limiter
-            data = await self.client.get("/api/v4/leads", base + [("page", page)])
-            batch = data.get("_embedded", {}).get("leads", []) if data else []
-            leads.extend(batch)
-            if len(batch) < _COUNT_PAGE_SIZE:
-                break
-        else:
-            truncated = True
-
+        leads, truncated = await self.scan_leads(pipeline_id, status_id, query)
         pipes = await self.pipelines() if group_by == "status" else {}
-        sellers = {
-            str(v).strip()
-            for l in leads
-            for v in [_custom_fields(l).get(SELLER_FIELD)]
-            if isinstance(v, str) and v.strip()
-        }
-        by_lower = {s.lower(): s for s in sellers}
+        seller_of = seller_resolver(leads)
         now = time.time()
-
-        def seller_of(lead: Dict[str, Any]) -> str:
-            v = _custom_fields(lead).get(SELLER_FIELD)
-            if isinstance(v, str) and v.strip():
-                return v.strip()
-            for tag in lead.get("_embedded", {}).get("tags", []) or []:
-                name = str(tag.get("name") or "").strip().lower()
-                if name in by_lower:
-                    return by_lower[name]
-            return UNASSIGNED
 
         def status_of(lead: Dict[str, Any]) -> str:
             sid = int(lead.get("status_id") or 0)
@@ -306,7 +292,9 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
         instructions=(
             "Access to the Jon Branding amoCRM (jonbranding): read leads, contacts, "
             "notes and tasks, and write them (create/update leads and contacts, add "
-            "notes, add/complete tasks). Write tools change real CRM data: confirm the "
+            "notes, add/complete tasks, give a lead to a seller). A lead's seller is the "
+            "\"Sotuvchi\" field or a tag with the seller's name (Shahnoza, Rayxona, "
+            "Mumtozmaxal). Write tools change real CRM data: confirm the "
             "exact change with the user before calling one. There is no delete tool. "
             "New leads are deduplicated by phone/Telegram username. Every write is "
             "audit-logged. Times are Asia/Tashkent."
@@ -370,6 +358,7 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
         """Tasks on a lead; open tasks only unless include_completed is true."""
         return await _run(service.get_lead_tasks(lead_id, include_completed))
 
+    sellers.register(mcp, service, writer, _run, _actor)
     if writer is None:
         return mcp
 
@@ -397,13 +386,15 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
                           status_id: Optional[int] = None, pipeline_id: Optional[int] = None,
                           responsible_user_id: Optional[int] = None, price: Optional[int] = None,
                           custom_fields: Optional[Dict[str, Any]] = None,
-                          add_tags: Optional[List[str]] = None) -> Any:
+                          add_tags: Optional[List[str]] = None,
+                          remove_tags: Optional[List[str]] = None) -> Any:
         """WRITE. Update a lead: name, status/pipeline, responsible user, price (UZS),
-        custom fields ({field_id: value}) and tags to add. Only given fields change."""
+        custom fields ({field_id: value}; for a select field {field_id: {"enum_id": id}},
+        see list_lead_fields), tags to add and tags to remove. Only given fields change."""
         return await _w(writer.update_lead(
             _actor(ctx), lead_id, name=name, status_id=status_id, pipeline_id=pipeline_id,
             responsible_user_id=responsible_user_id, price=price,
-            custom_fields=custom_fields, add_tags=add_tags))
+            custom_fields=custom_fields, add_tags=add_tags, remove_tags=remove_tags))
 
     @mcp.tool()
     async def create_contact(ctx: Context, name: str, phone: Optional[str] = None,

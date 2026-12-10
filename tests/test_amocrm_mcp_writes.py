@@ -156,5 +156,18 @@ def test_write_tools_registered_and_no_delete():
     mcp = build_mcp(AmoCRMReadService(w.client), w)
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert {"create_lead", "update_lead", "create_contact", "update_contact", "add_note",
-            "add_task", "complete_task"} <= names
+            "add_task", "complete_task", "set_lead_seller"} <= names
     assert not any("delete" in n for n in names)
+
+
+def test_update_lead_remove_tags_and_enum_field():
+    w, amo, log, _ = _writer([FakeResponse(200, {"id": 5, "updated_at": 1})])
+    asyncio.run(w.update_lead(ACTOR, 5, custom_fields={1559389: {"enum_id": 1390509}},
+                              add_tags=["Shahnoza"], remove_tags=["Rayxona"]))
+    body = amo.calls[0][2]["json"]
+    assert body["custom_fields_values"] == [{"field_id": 1559389,
+                                             "values": [{"enum_id": 1390509}]}]
+    assert body["tags_to_add"] == [{"name": "Shahnoza"}]
+    assert body["tags_to_delete"] == [{"name": "Rayxona"}]
+    assert log[0]["ok"] is True
+
