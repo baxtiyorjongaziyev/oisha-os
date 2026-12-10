@@ -3967,3 +3967,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/core/crm/sales_rnp.py, tests/test_sales_rnp.py.
 - Dalil: pytest tests/test_sales_rnp.py 5 passed; bandit toza; Hetzner'da jonli fetch: rayxona 0, mumtozmaxal 3 928 000, shahnoza 6 080 000.
 - Qolgan: Airtable sotuvchi yozuv ID lari kodda qattiq (FIN_SELLER_SLUG) — yangi sotuvchi qoʻshilsa yangilash kerak. Busro metall (Shahnoza) won, kirim yoʻq; Palma narxi amoCRM'da 0.
+
+## 2026-12-10 — Claude (Opus) — Boshqaruv paneli (boʻlimlar + asoschi)
+- Ish: `owner_panel.py` — Moliya, Sotuv, Marketing, Mijoz koʻrsatkichlari joriy va oldingi oy kesimida, har birida manba. Maʼlumot yetishmasa qiymat boʻsh + sabab + "Tuzatish kerak" qatorlari. Kuniga 1 marta 20:00 dan keyin: Airtable `Boshqaruv paneli` (tbl2OmmYnmFZc8z7Y) upsert + asoschiga Telegram xulosa (`OWNER_PANEL_MODE=off` bilan oʻchadi). Moliya yozuvlari faqat oʻqiladi.
+- PR #1363 merged, Hetzner deploy ok (df4c7d22).
+- Dalil: tests/test_owner_panel.py 8 passed; prod quruq ishga tushirish: tushum 17.7 mln (noy 65.7), debitorlik 19.7 mln (4 loyiha), chek 8.8 mln, lid→uchrashuv 4%, sikl 31 kun, CAC (yutilgan bitimga boʻlib).
+- Qolgan/bloker: Loyihalar jadvaliga 2026-10 dan keyin loyiha kiritilmagan (yangi mijoz, takroriy, debitorlik toʻliq emas); kirimlarda sotuvchi/loyiha bogʻlanmagan; ROMI uchun mijozda Meta Ads kanali belgisi yoʻq; upsell maydoni yoʻq; Meta Ads API ulanmagan (xarajat moliyadagi Paid Ads dan). Airtable Interface sahifalari (boʻlim boʻyicha filtr) hali yaratilmagan.
