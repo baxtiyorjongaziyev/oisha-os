@@ -6,7 +6,6 @@ HunterWriter for dedup, every write is audit-logged, nothing deletes.
 
 from __future__ import annotations
 
-import hmac
 import time
 from typing import Any, Dict, List, Optional
 
@@ -15,6 +14,7 @@ from mcp.server.fastmcp import Context  # module level: FastMCP evaluates tool a
 from src.services.core.amocrm_mcp.client import AmoReadError, ReadOnlyAmoClient
 from src.services.core.amocrm_mcp import sellers
 from src.services.core.amocrm_mcp.sellers import seller_resolver
+from src.services.core.amocrm_mcp.oauth import BearerAuth  # noqa: F401  (re-export)
 from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
 
 PUBLIC_HOST = "oisha.jonbranding.uz"
@@ -271,6 +271,9 @@ def _actor(ctx: Any) -> Dict[str, Any]:
         request = ctx.request_context.request
         headers = request.headers
         actor["auth"] = request.scope.get("oisha_auth")
+        token = getattr(request.scope.get("user"), "access_token", None)
+        if token is not None:
+            actor["oauth_client"] = token.client_id
         actor["ip"] = (headers.get("x-forwarded-for") or "").split(",")[0].strip() or None
         actor["user_agent"] = (headers.get("user-agent") or "")[:120] or None
     except Exception:
@@ -283,9 +286,16 @@ def _actor(ctx: Any) -> Dict[str, Any]:
     return actor
 
 
-def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
+def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
+              oauth: Optional[Any] = None) -> Any:
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
+
+    auth_kwargs: Dict[str, Any] = {}
+    if oauth is not None:
+        from src.services.core.amocrm_mcp.oauth import auth_settings
+
+        auth_kwargs = {"auth_server_provider": oauth, "auth": auth_settings(oauth)}
 
     mcp = FastMCP(
         "oisha-amocrm",
@@ -307,7 +317,12 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
             allowed_hosts=[PUBLIC_HOST, "127.0.0.1:*", "localhost:*"],
             allowed_origins=[f"https://{PUBLIC_HOST}", "https://claude.ai", "http://127.0.0.1:*"],
         ),
+        **auth_kwargs,
     )
+    if oauth is not None:
+        from src.services.core.amocrm_mcp.oauth import register_routes
+
+        register_routes(mcp, oauth)
 
     async def _run(coro):
         try:
@@ -435,57 +450,22 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
     return mcp
 
 
-class BearerAuth:
-    """ASGI guard: ``Authorization: Bearer <secret>`` or ``/k/<secret>/mcp`` path.
-
-    The path form exists for clients that cannot send custom headers
-    (claude.ai custom connectors). nginx must not log those URLs.
-    """
-
-    def __init__(self, app: Any, secret: str) -> None:
-        if len(secret) < 32:
-            raise RuntimeError("AMOCRM_MCP_TOKEN must be at least 32 characters")
-        self.app = app
-        self._secret = secret.encode()
-
-    def _ok(self, candidate: str) -> bool:
-        return hmac.compare_digest(candidate.encode(), self._secret)
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        path = scope.get("path", "")
-        if path == "/healthz":
-            return await _plain(send, 200, b"ok")
-        authorized = False
-        if path.startswith("/k/"):
-            parts = path.split("/", 3)
-            if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
-                authorized = True
-        else:
-            headers = dict(scope.get("headers") or [])
-            auth = headers.get(b"authorization", b"").decode("latin-1")
-            if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
-                scope = dict(scope, oisha_auth="header")
-                authorized = True
-        if not authorized:
-            return await _plain(send, 401, b"unauthorized")
-        await self.app(scope, receive, send)
-
-
-async def _plain(send: Any, status: int, body: bytes) -> None:
-    await send({"type": "http.response.start", "status": status,
-                "headers": [(b"content-type", b"text/plain"), (b"cache-control", b"no-store")]})
-    await send({"type": "http.response.body", "body": body})
-
-
 def build_app(secret: str, service: Optional[AmoCRMReadService] = None,
-              writer: Optional[Any] = None) -> Any:
+              writer: Optional[Any] = None, oauth: Optional[Any] = None) -> Any:
+    """Without ``oauth`` only the static secret opens the server (BearerAuth).
+
+    With ``oauth`` the MCP SDK enforces OAuth on /mcp; the static secret is
+    accepted as a bearer token by the provider and via the /k/<secret>/mcp path.
+    """
     if service is None:
         from src.services.core.amocrm_mcp.writes import AmoCRMWriteService
 
         client = ReadOnlyAmoClient()
         service = AmoCRMReadService(client)
         writer = writer or AmoCRMWriteService(client)
-    return BearerAuth(build_mcp(service, writer).streamable_http_app(), secret)
+    app = build_mcp(service, writer, oauth).streamable_http_app()
+    if oauth is None:
+        return BearerAuth(app, secret)
+    from src.services.core.amocrm_mcp.oauth import SecretPath
+
+    return SecretPath(app, secret)

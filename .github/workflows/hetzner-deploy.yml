@@ -547,6 +547,12 @@ jobs:
               if [ "$MCP_OK" = 1 ]; then echo "amocrm mcp healthy"; else
                 echo "amocrm mcp healthz failed (service: $(systemctl is-active oisha-amocrm-mcp.service || true))"
               fi
+              # Tashqi yoʻl (nginx + domen): faqat HTTP kodlari chiqadi.
+              PUB=https://oisha.jonbranding.uz
+              echo "amocrm mcp public: mcp=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -X POST $PUB/amocrm/mcp || true)" \
+                "as_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-authorization-server/amocrm || true)" \
+                "pr_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-protected-resource/amocrm/mcp || true)" \
+                "include=$(sudo grep -c 'oisha-amocrm-mcp.conf' "$NGX_SITE" 2>/dev/null || echo 0)"
             else
               echo "AMOCRM_MCP_TOKEN yoʻq — amoCRM MCP oʻtkazib yuborildi"
             fi
