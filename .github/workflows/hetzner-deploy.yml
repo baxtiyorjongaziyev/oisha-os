@@ -158,6 +158,8 @@ jobs:
           GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.GDRIVE_OAUTH_CLIENT_SECRET }}
           SYNC_AGENTS_ON_DEPLOY: ${{ vars.SYNC_AGENTS_ON_DEPLOY || '0' }}
           USERBOT_SESSION_STRING: ${{ secrets.USERBOT_SESSION_STRING }}
+          # Telegram ulagichi uchun alohida sessiya (.env da boʻlmasa yoziladi).
+          TELEGRAM_MCP_SESSION_SECRET: ${{ secrets.TELEGRAM_MCP_SESSION_STRING }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
           AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
@@ -555,6 +557,68 @@ jobs:
                 "include=$(sudo grep -c 'oisha-amocrm-mcp.conf' "$NGX_SITE" 2>/dev/null || echo 0)"
             else
               echo "AMOCRM_MCP_TOKEN yoʻq — amoCRM MCP oʻtkazib yuborildi"
+            fi
+            # Telegram ulagichi (claude.ai, shaxsiy akkaunt): oʻqish toʻgʻridan-toʻgʻri,
+            # har bir yozish @jonairobot'da egasi tasdigʻi bilan. Alohida
+            # TELEGRAM_MCP_SESSION_STRING boʻlsagina yoqiladi; qiymat chiqarilmaydi.
+            if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ]; then
+              TG_KEY='^TELEGRAM_MCP_SESSION_STRING=.\{100,\}'
+              if ! grep -q "$TG_KEY" .env 2>/dev/null && [ -n "${TELEGRAM_MCP_SESSION_SECRET:-}" ]; then
+                sed -i '/^TELEGRAM_MCP_SESSION_STRING=/d' .env
+                printf '\nTELEGRAM_MCP_SESSION_STRING=%s\n' "$TELEGRAM_MCP_SESSION_SECRET" >> .env
+                echo "telegram mcp: session GitHub secret'dan .env ga yozildi"
+              fi
+              if grep -q "$TG_KEY" .env 2>/dev/null && ./venv/bin/python -c 'import sys; from dotenv import dotenv_values as d; v = d(".env"); m = (v.get("TELEGRAM_MCP_SESSION_STRING") or "").strip(); sys.exit(0 if m and m != (v.get("USERBOT_SESSION_STRING") or "").strip() else 1)'; then
+                if ! grep -q '^TELEGRAM_MCP_ENABLED=' .env; then
+                  printf '\nTELEGRAM_MCP_ENABLED=true\n' >> .env
+                fi
+                grep -q '^TELEGRAM_MCP_ENABLED=\(true\|1\|True\)$' .env \
+                  || echo "telegram mcp: TELEGRAM_MCP_ENABLED oʻchiq — tasdiqlangan amallar bajarilmaydi"
+                sudo install -m 0644 deploy/systemd/telegram-mcp-upstream.service \
+                  deploy/systemd/oisha-telegram-remote-mcp.service /etc/systemd/system/
+                sudo systemctl daemon-reload
+                sudo systemctl enable telegram-mcp-upstream.service oisha-telegram-remote-mcp.service
+                sudo systemctl restart telegram-mcp-upstream.service || echo "telegram upstream restart failed"
+                sudo systemctl restart oisha-telegram-remote-mcp.service || echo "telegram remote mcp restart failed"
+                sudo install -m 0644 deploy/nginx-telegram-mcp.conf /etc/nginx/snippets/oisha-telegram-mcp.conf
+                NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
+                [ -f "$NGX_SITE" ] || NGX_SITE=/etc/nginx/sites-enabled/oisha
+                NGX_BAK="$(mktemp /tmp/oisha-nginx.XXXXXX)"
+                sudo cp "$NGX_SITE" "$NGX_BAK" 2>/dev/null || true
+                if [ -f "$NGX_SITE" ] && ! sudo grep -q 'oisha-telegram-mcp.conf' "$NGX_SITE"; then
+                  sudo sed -i '0,/include \/etc\/nginx\/snippets\/oisha-gemini-telegram.conf;/s//&\n    include \/etc\/nginx\/snippets\/oisha-telegram-mcp.conf;/' "$NGX_SITE"
+                fi
+                if sudo nginx -t; then
+                  sudo systemctl reload nginx
+                else
+                  echo "nginx -t failed, restoring site config"
+                  [ -s "$NGX_BAK" ] && sudo cp "$NGX_BAK" "$NGX_SITE"
+                fi
+                rm -f "$NGX_BAK"
+                TG_OK=0
+                for _ in $(seq 1 15); do
+                  if curl -fsS -m 3 http://127.0.0.1:8798/healthz >/dev/null 2>&1; then TG_OK=1; break; fi
+                  sleep 2
+                done
+                if [ "$TG_OK" = 1 ]; then echo "telegram remote mcp healthy"; else
+                  echo "telegram remote mcp healthz failed (service: $(systemctl is-active oisha-telegram-remote-mcp.service || true))"
+                fi
+                # Upstream (alohida sessiya) Telegram'ga ulanganini faqat holat bilan koʻrsatamiz.
+                sleep 5
+                echo "telegram upstream: $(systemctl is-active telegram-mcp-upstream.service || true)" \
+                  "port8765=$(curl -s -o /dev/null -m 5 -w '%{http_code}' -X POST http://127.0.0.1:8765/mcp || true)"
+                if sudo journalctl -u telegram-mcp-upstream.service --since "-2 min" --no-pager 2>/dev/null \
+                    | grep -q -E 'AuthKey|SessionRevoked|SessionExpired|AuthKeyUnregistered|UserDeactivated'; then
+                  echo "telegram upstream: SESSIYA YAROQSIZ — yangi alohida sessiya kerak"
+                fi
+                PUB=https://oisha.jonbranding.uz
+                echo "telegram mcp public: mcp=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -X POST $PUB/telegram/mcp || true)" \
+                  "as_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-authorization-server/telegram || true)" \
+                  "pr_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-protected-resource/telegram/mcp || true)" \
+                  "include=$(sudo grep -c 'oisha-telegram-mcp.conf' "$NGX_SITE" 2>/dev/null || echo 0)"
+              else
+                echo "TELEGRAM_MCP_SESSION_STRING yoʻq yoki prod userbot bilan bir xil — Telegram ulagichi oʻtkazib yuborildi"
+              fi
             fi
             # Self-healing watchdog: repo'dan boshqariladi va deploy qilingan
             # kodni ishlatadi.

@@ -25,6 +25,23 @@ class DeploymentSecurityTests(unittest.TestCase):
         self.assertNotIn("print(dedicated", wrapper)
         self.assertNotIn("print(production", wrapper)
 
+    def test_remote_connector_exposes_only_oauth_port(self):
+        nginx = (ROOT / "deploy/nginx-telegram-mcp.conf").read_text()
+        unit = (ROOT / "deploy/systemd/oisha-telegram-remote-mcp.service").read_text()
+        self.assertIn("127.0.0.1:8798", nginx)
+        self.assertNotIn("8765", nginx)
+        self.assertNotIn("8766", nginx)
+        self.assertIn("TELEGRAM_REMOTE_MCP_HOST=127.0.0.1", unit)
+        self.assertNotIn("0.0.0.0", nginx + unit)
+        self.assertIn("NoNewPrivileges=true", unit)
+
+    def test_deploy_never_prints_the_session(self):
+        workflow = (ROOT / ".github/workflows/hetzner-deploy.yml").read_text()
+        block = workflow[workflow.index("TG_KEY="):workflow.index("Telegram ulagichi oʻtkazib")]
+        self.assertNotIn("echo \"$TELEGRAM_MCP_SESSION_SECRET", block)
+        self.assertNotIn("cat .env", block)
+        self.assertIn("m != (v.get(\"USERBOT_SESSION_STRING\")", block)
+
 
 if __name__ == "__main__":
     unittest.main()

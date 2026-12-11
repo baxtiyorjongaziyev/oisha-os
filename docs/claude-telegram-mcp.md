@@ -1,4 +1,32 @@
-# Claude Desktop Telegram MCP troubleshooting
+# Claude Telegram MCP
+
+## claude.ai custom connector (recommended)
+
+`https://oisha.jonbranding.uz/telegram/mcp` — the owner's personal Telegram
+account for claude.ai (web, desktop, mobile), with no SSH and no secret in the URL.
+
+- Code: `src/services/core/telegram_mcp/remote.py`, runner
+  `scripts/run_telegram_remote_mcp.py`, unit `oisha-telegram-remote-mcp.service`
+  (`127.0.0.1:8798`), nginx snippet `deploy/nginx-telegram-mcp.conf`.
+- Access: OAuth. When claude.ai connects, `@jonairobot` sends the owner a one-time
+  link (10 minutes). Nothing is granted until the owner presses **Tasdiqlash** on
+  that page. `python scripts/run_telegram_remote_mcp.py --revoke-all` cancels
+  every grant.
+- Tools: whatever the dedicated `telegram-mcp-upstream` session offers. Reviewed
+  read tools (`policy.READ_ALLOWLIST`) run directly. Every other tool returns
+  `pending_approval` and runs only after the owner approves it in `@jonairobot`
+  (requester `claude-ai`). `telegram_approval_status` reports the outcome without
+  message text.
+- Deploy (`hetzner-deploy.yml`): runs only when `.env` has a dedicated
+  `TELEGRAM_MCP_SESSION_STRING` (or the GitHub secret of that name, which is then
+  written to `.env`) that differs from `USERBOT_SESSION_STRING`. It installs the
+  upstream and the connector, sets `TELEGRAM_MCP_ENABLED=true` if the key is
+  missing (the AdminBot executor needs it), and logs only status codes.
+
+Owner setup: claude.ai → Settings → Connectors → Add custom connector → URL above
+→ Connect → approve in Telegram.
+
+## Claude Desktop over SSH (legacy, Oracle VM is decommissioned)
 
 This note documents the working Claude Desktop configuration for the Oisha Telegram MCP bridge when Claude runs on a Windows workstation and the MCP server runs remotely on the Oracle VM over SSH.
 
