@@ -175,3 +175,119 @@ def classify_tool(
         risk=risk,
         reason="owner approval required by deny-by-default policy",
     )
+
+
+# --- Jamoa ichidagi xabarlar tasdiqsiz (egasi, 2026-12-11: "Faqat jamoa uchun") ---
+# Faqat matnli xabar amallari. Fayl yuboruvchi amallar (send_file, send_voice,
+# send_album, send_sticker) bu yerda YOʻQ: ular serverdagi faylni yuboradi va
+# tasdiqsiz boʻlsa server fayllari tashqariga chiqib ketishi mumkin.
+TEAM_AUTO_TOOLS = frozenset(
+    {
+        "send_message",
+        "reply_to_message",
+        "edit_message",
+        "send_reaction",
+        "send_scheduled_message",
+        "create_poll",
+        "pin_message",
+        "forward_message",
+        "forward_messages",
+    }
+)
+# Ichki jamoa guruhlari (egasi tasdiqlagan roʻyxat). TELEGRAM_MCP_TEAM_CHATS
+# berilsa, guruhlar roʻyxati shu bilan almashtiriladi; xodimlarning shaxsiy
+# chatlari har doim team_roster dan olinadi.
+DEFAULT_TEAM_GROUPS = frozenset(
+    {
+        -1003854308552,  # Sotuv Bolim - Sales | Jon Agency
+        -1003792973489,  # Biznes asisstant
+        -1003114662117,  # Loyihalar | Jon.Branding
+        -1003608624065,  # Jon Branding | Marketing
+        -1003967389019,  # Moliya - Jon (Kirim Chiqim)
+    }
+)
+TEAM_CHATS_ENV = "TELEGRAM_MCP_TEAM_CHATS"
+_TEAM_TARGET_KEYS = {"forward_message": "to_chat_id", "forward_messages": "to_chat_id"}
+
+
+def _normalize_chat(value: Any) -> int | str | None:
+    """Chat ID ni solishtirish uchun: son yoki kichik harfli @username."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    text = str(value).strip()
+    if not text:
+        return None
+    if text.lstrip("-").isdigit():
+        return int(text)
+    if text.startswith("@"):
+        return text.lower()
+    return None  # boshqa koʻrinishdagi nom (masalan "me") jamoa deb hisoblanmaydi
+
+
+def parse_team_groups(value: str | None) -> frozenset[int | str]:
+    if value is None:
+        return frozenset(DEFAULT_TEAM_GROUPS)
+    items = {_normalize_chat(item) for item in value.split(",")}
+    return frozenset(item for item in items if item is not None)
+
+
+def team_member_chats() -> frozenset[int | str]:
+    """Faol xodimlarning Telegram ID va @username lari (yagona xodimlar roʻyxatidan)."""
+    try:
+        try:
+            from src.services.core.crm.team_roster import get_active_staff
+        except ImportError:  # testlarda src/ ning oʻzi sys.path da
+            from services.core.crm.team_roster import get_active_staff
+
+        staff = get_active_staff(include_owner=True)
+    except Exception:
+        logger.warning("team_roster oʻqilmadi: jamoa shaxsiy chatlari tasdiqsiz emas", exc_info=True)
+        return frozenset()
+    chats: set[int | str] = set()
+    for member in staff:
+        if member.tg_user_id:
+            chats.add(int(member.tg_user_id))
+        handle = (member.tg_username or "").strip()
+        if handle:
+            chats.add(("@" + handle.lstrip("@")).lower())
+    return frozenset(chats)
+
+
+def team_chats() -> frozenset[int | str]:
+    return parse_team_groups(os.getenv(TEAM_CHATS_ENV)) | team_member_chats()
+
+
+def team_target(name: str, arguments: dict[str, Any] | None) -> int | str | None:
+    if not arguments:
+        return None
+    key = _TEAM_TARGET_KEYS.get(name, "chat_id")
+    return _normalize_chat(arguments.get(key))
+
+
+def classify_call(
+    name: str,
+    annotations: Any = None,
+    arguments: dict[str, Any] | None = None,
+    *,
+    auto: frozenset[str] | None = None,
+    team: frozenset[int | str] | None = None,
+) -> ToolDecision:
+    """classify_tool + jamoa qoidasi: jamoa chatiga matnli xabar tasdiqsiz ketadi."""
+    decision = classify_tool(name, annotations, auto)
+    if decision.automatic:
+        return decision
+    normalized = (name or "").strip()
+    if normalized not in TEAM_AUTO_TOOLS:
+        return decision
+    target = team_target(normalized, arguments)
+    allowed = team_chats() if team is None else team
+    if target is not None and target in allowed:
+        return ToolDecision(
+            automatic=True,
+            risk="team",
+            reason="team chat: owner allowed internal messages without approval",
+            notify_owner=True,
+        )
+    return decision
