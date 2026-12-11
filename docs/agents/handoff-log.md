@@ -4011,6 +4011,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: 25 test lokal (stub `src.settings`, sandboxda structlog/pydantic yoʻq), CI toʻliq. Jamoa guruhiga sinov xabari yuborilmadi.
 - Qolgan: web CRM dagi Shahnoza standart qiymatlari (alohida); Airtable loyiha bosqichlari eskirgan (39 kechikkan) — egasi ruxsati bilan.
 
+## 2026-12-11 — Claude — Telegram MCP: add_contact foydalanuvchi ID si bilan (deploy kutilmoqda)
+- Sabab: ISAEV guruhidagi 7 kishining username va telefoni yoʻq, add_contact ularni qoʻsha olmadi. Egasi "Kengaytir" dedi; deploydan oldin oʻz soʻzi bilan tasdiq kerak.
+- Ish: baxtiyorjongaziyev/telegram-mcp PR #1 (branch feat/add-contact-by-user-id, 6f8ad53): add_contact ga user_id, chat_id, message_id; access hash shu odamning guruhdagi xabaridan olinadi, xabar egasi boshqa boʻlsa hech narsa qoʻshilmaydi. Bu PR faqat oisha-os dagi pinni 6f8ad53 ga oʻtkazadi.
+- Tekshiruv: telegram-mcp da `tests/test_add_contact_user_id.py` (6), CI shu repoda. Lokal sandboxda telethon yoʻq.
+- Qolgan: egasining deploy tasdigʻi; keyin telegram-mcp PR ni merge commit bilan birlashtirish (SHA saqlanishi uchun), shu PR ni merge = deploy.
 ## 2026-12-11 — Claude — Eski xodim roʻyxatlari asosiy jamoa roʻyxatiga ulandi (Oydin olib tashlandi)
 - Sabab (egasi aytgan, 2026-12-11): "oydin oisha bilan yozisha olmasin"; kodda team_roster dan tashqari eski roʻyxatlar topildi (manbadan tekshirilgan, kod qidiruvi 2026-12-11).
 - Ish: `safe_responder` whitelist endi `team_roster.get_active_staff()` dan (+ egasi tasdiqlagan qoʻshimcha akkauntlar: egasi, @YahyoNamer, @JonBranding_PM); Oydin ning @E_Oydinn / @Oydin_JonBranding olib tashlandi, Rayxona/Mumtozmaxal qoʻshildi, username katta-kichik harfga sezgir emas. `scorecard._get_user_name`: egasining amoCRM akkaunti "Oydin (Sales Manager)" deb koʻrsatilishi olib tashlandi, ism team_roster dan. `proactive/worker.py`: "jim mijozlar" xabari faol sotuvchilarni teg qiladi. `income_supervisor`: Oydin amoCRM ID lari va "oydin" taxallusi olib tashlandi. `pipelines_catalog.CRM_SELLERS` dan Oydin chiqarildi (tarixiy lidlarda "Oydin (ishdan ketgan)"). `access_manager`, `audit_agent` matnidan Oydin olib tashlandi.
