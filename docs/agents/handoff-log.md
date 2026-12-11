@@ -4010,3 +4010,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/services/core/finance/income_supervisor.py`, `src/handlers/income_seller_reply.py`, `src/bootstrap/orchestration/bot_head.py` (handler check-in va Hamroh dan oldin), `tests/test_income_supervisor.py`, `tests/test_income_seller_reply.py`.
 - Tekshiruv: 25 test lokal (stub `src.settings`, sandboxda structlog/pydantic yoʻq), CI toʻliq. Jamoa guruhiga sinov xabari yuborilmadi.
 - Qolgan: web CRM dagi Shahnoza standart qiymatlari (alohida); Airtable loyiha bosqichlari eskirgan (39 kechikkan) — egasi ruxsati bilan.
+
+## 2026-12-11 — Claude — Lidga javob xabari faqat haqiqiy javobni sanaydi
+- Ish: speed-to-lead endi "javob berdi" deb faqat sotuvchining mijozga yozgan xabarini (`outgoing_chat_message`, created_by≠0) yoki ulangan qoʻngʻiroqni (lid/kontakt `call_out`/`call_in` yozuvi, `params.duration`>0) sanaydi. Bosqich oʻzgarishi, teg, izoh va ulanmagan qoʻngʻiroq javob emas.
+- 15 daqiqadan kech javob ✅ emas, "⚠️ … kech (meʼyor 15 daqiqa)" boʻlib chiqadi. Vaqt "X kun Y soat Z daqiqa" koʻrinishida (nol birliklar tushib qoladi).
+- Masʼul avval amoCRM "Sotuvchi" maydonidan (team_roster.find_staff), keyin tegdan, keyin Ответственный dan olinadi. Lid nomi oxiridagi "|" kabi belgilar tozalanadi.
+- Fayllar: `src/schedulers/speed_to_lead.py`, yangi `src/schedulers/speed_to_lead_touch.py`, `tests/test_speed_to_lead.py`.
+- Ochiq: `seller_metrics` medianasi hali bosqich oʻzgarishini ham sanaydi (oʻzgartirilmadi).
