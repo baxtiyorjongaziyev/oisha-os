@@ -7,12 +7,13 @@ ikki tizim ulanmagan — toʻlov Airtable ga yoziladi, amoCRM da bitim summasiz 
 Pul boʻyicha haqiqat manbai — Airtable "Tranzaksiyalar" (egasi qarori, 2026-12-10).
 Kuniga bir marta (SYNC_HOUR dan keyin):
   1. START sanasidan keyingi "Kirim" yozuvlari olinadi (sof xizmat tushumi, boj tranzitisiz).
-  2. Har kirim amoCRM lidiga bogʻlanadi: avval Izoh dagi "amoCRM lid 12345678",
-     topilmasa Izoh dagi yoki Loyiha -> Mijoz telefoni boʻyicha kontakt orqali.
+  2. Har kirim amoCRM "Sotuv Boʻlimi" voronkasidagi lidga bogʻlanadi: avval Izoh dagi
+     "amoCRM lid 12345678", topilmasa telefon (Izoh yoki Loyiha -> Mijoz) boʻyicha kontakt
+     orqali — telefon boʻyicha faqat "Yopildi" (143) boʻlmagan lidlar olinadi.
+     Boshqa voronkadagi yoki topilmagan kirim — egaga roʻyxatda boradi, hech narsa yozilmaydi.
   3. Lidga toʻlov izohi qoʻshiladi; summa 0 boʻlsa kirim summasi yoziladi; lid
      "Sotuv boʻldi" (142) da boʻlmasa — oʻsha voronkada 142 ga oʻtkaziladi.
-  4. Bogʻlanmagan kirimlar roʻyxati egaga Telegram da yuboriladi.
-Har kirim bir marta ishlanadi (job_runs: "airtable_amo_tx" + Airtable yozuv id).
+  4. Bogʻlanmagan kirimlar egaga Telegram da. Har kirim bir marta (job_runs "airtable_amo_tx").
 
 Rejim: AIRTABLE_AMO_SYNC_MODE = off | shadow (default) | live.
   shadow — amoCRM ga hech narsa yozilmaydi, egaga faqat "nima qilinardi" hisoboti boradi.
@@ -27,13 +28,17 @@ import re
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from src.services.core.crm.airtable_payment_report import deliver_report, format_report
 from src.services.core.crm.sales_rnp import FIN_NET, FIN_SELLER, FIN_TURI, FIN_TX_TABLE
 from src.services.core.crm.stage_sla import PIPELINE_ID, _int
 
 logger = logging.getLogger("AirtableAmoSync")
 
 ST_WON = 142
+ST_LOST = 143
 SYNC_HOUR = 20
+QUIET_HOUR = 23  # 23:00–07:00 tinch soatlar — amoCRM ga yozilmaydi
+MAX_PAGES = 50
 DEFAULT_START = "2026-12-11"
 JOB_DAY = "airtable_amo_sync"
 JOB_TX = "airtable_amo_tx"
@@ -52,6 +57,7 @@ CLIENT_PHONE = "fldnA5SsIgWSxaatD"
 _REC_RE = re.compile(r"^rec[A-Za-z0-9]{14}$")
 _LEAD_RE = re.compile(r"(?:amo\s*crm|lid|lead|sdelka|сделка)[^0-9\n]{0,15}(\d{7,9})", re.IGNORECASE)
 _PHONE_RE = re.compile(r"\+?998[\s\-()]*(\d{2})[\s\-()]*(\d{3})[\s\-]*(\d{2})[\s\-]*(\d{2})(?!\d)")
+_LOCAL_RE = re.compile(r"(?<![\d+])(\d{2})[\s\-()]*(\d{3})[\s\-]*(\d{2})[\s\-]*(\d{2})(?![\d])")
 
 
 def get_mode() -> str:
@@ -70,9 +76,15 @@ def lead_ids_in_text(text: str) -> List[int]:
     return list(dict.fromkeys(int(m) for m in _LEAD_RE.findall(text or "")))
 
 
-def phone_tails(text: str) -> List[str]:
-    """Matndagi Oʻzbekiston raqamlarining oxirgi 9 raqami (amoCRM qidiruvi shunday ishlaydi)."""
+def phone_tails(text: str, allow_local: bool = False) -> List[str]:
+    """Matndagi Oʻzbekiston raqamlarining oxirgi 9 raqami (amoCRM qidiruvi shunday ishlaydi).
+
+    allow_local — faqat telefon maydoni uchun: 998 siz 9 xonali raqam ham olinadi. Erkin
+    matnda (Izoh) 998 majburiy, aks holda summalar telefon deb oʻqilishi mumkin.
+    """
     tails = ["".join(m) for m in _PHONE_RE.findall(text or "")]
+    if allow_local:
+        tails += ["".join(m) for m in _LOCAL_RE.findall(text or "")]
     return list(dict.fromkeys(t for t in tails if len(t) == 9))
 
 
@@ -102,20 +114,25 @@ def tx_from_record(rec: Dict[str, Any], start: str) -> Optional[Dict[str, Any]]:
     }
 
 
-def choose_lead(leads: Iterable[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """Bir mijozning bir nechta lidi boʻlsa: sotuv voronkasi, keyin oxirgi yangilangan."""
-    cands = [ld for ld in leads if isinstance(ld, dict) and _int(ld.get("id"))]
+def choose_lead(leads: Iterable[Dict[str, Any]], allow_lost: bool = False) -> Optional[Dict[str, Any]]:
+    """Faqat "Sotuv Boʻlimi" voronkasidagi lid; bir nechta boʻlsa — oxirgi yangilangani.
+
+    allow_lost=False (telefon boʻyicha topilganda): "Yopildi" lidlar olinmaydi — eski,
+    boshqa kelishuv boʻlishi mumkin. Izohda lid raqami aniq yozilgan boʻlsa — ruxsat.
+    """
+    cands = [ld for ld in leads if isinstance(ld, dict) and _int(ld.get("id"))
+             and _int(ld.get("pipeline_id")) == PIPELINE_ID
+             and (allow_lost or _int(ld.get("status_id")) != ST_LOST)]
     if not cands:
         return None
-    return max(cands, key=lambda ld: (_int(ld.get("pipeline_id")) == PIPELINE_ID, _int(ld.get("updated_at"))))
+    return max(cands, key=lambda ld: _int(ld.get("updated_at")))
 
 
 def plan_actions(tx: Dict[str, Any], lead: Dict[str, Any], prev_paid: int = 0) -> Dict[str, Any]:
     """prev_paid — shu lidga oldin Oisha yozgan kirimlar yigʻindisi.
 
-    Summa faqat bitim summasi 0 boʻlsa yoki uni Oisha oʻzi yozgan boʻlsa (= prev_paid)
-    yangilanadi: avans + qoldiq toʻlovlari qoʻshilib boradi. Sotuvchi shartnoma summasini
-    qoʻlda yozgan boʻlsa, unga tegilmaydi — faqat izoh qoʻshiladi.
+    Summa faqat 0 boʻlsa yoki uni Oisha yozgan boʻlsa (= prev_paid) yangilanadi: avans +
+    qoldiq qoʻshilib boradi. Sotuvchi qoʻlda yozgan summaga tegilmaydi — faqat izoh.
     """
     price = _int(lead.get("price"))
     total = prev_paid + tx["net"]
@@ -128,42 +145,15 @@ def plan_actions(tx: Dict[str, Any], lead: Dict[str, Any], prev_paid: int = 0) -
         "pipeline_id": _int(lead.get("pipeline_id")),
         "note": note,
         "price": total if price in (0, prev_paid) and total != price else None,
+        "expected_price": price,
         "paid_total": total,
         "status_id": ST_WON if _int(lead.get("status_id")) != ST_WON else None,
     }
 
 
-def _som(v: int) -> str:
-    return f"{v:,}".replace(",", " ")
-
-
-def format_report(done: List[Tuple[Dict[str, Any], Dict[str, Any]]], unmatched: List[Dict[str, Any]],
-                  mode: str, subdomain: str = "jonbranding") -> str:
-    head = "🧪 <b>Airtable → amoCRM (shadow)</b> — hech narsa yozilmadi, faqat reja." if mode != "live" \
-        else "🔄 <b>Airtable → amoCRM sinxroni</b>"
-    lines = [head]
-    if done:
-        lines.append(f"\n<b>Bogʻlandi: {len(done)}</b>")
-        for tx, act in done[:25]:
-            parts = ["izoh"]
-            if act["price"] is not None:
-                parts.append(f"summa {_som(act['price'])}")
-            if act["status_id"]:
-                parts.append("→ Sotuv boʻldi")
-            url = f"https://{subdomain}.amocrm.ru/leads/detail/{act['lead_id']}"
-            lines.append(f"• {tx['name']} ({_som(tx['net'])}) → <a href=\"{url}\">#{act['lead_id']}</a>: {', '.join(parts)}")
-    if unmatched:
-        lines.append(f"\n<b>Bitimi topilmadi: {len(unmatched)}</b> — Izohga \"amoCRM lid 12345678\" yozing")
-        for tx in unmatched[:25]:
-            lines.append(f"• {tx['date']} {tx['name']} — {_som(tx['net'])} soʻm")
-    if not done and not unmatched:
-        lines.append("\nYangi kirim yoʻq.")
-    return "\n".join(lines)
-
-
 # --- Airtable -----------------------------------------------------------------------------
 
-async def _airtable_list(table: str, params: List[Tuple[str, Any]], max_pages: int = 10) -> List[Dict[str, Any]]:
+async def _airtable_list(table: str, params: List[Tuple[str, Any]], max_pages: int = MAX_PAGES) -> List[Dict[str, Any]]:
     import requests
 
     from src import config
@@ -187,8 +177,8 @@ async def _airtable_list(table: str, params: List[Tuple[str, Any]], max_pages: i
         out.extend(data.get("records") or [])
         offset = data.get("offset")
         if not offset:
-            break
-    return out
+            return out
+    raise RuntimeError(f"Airtable {table}: {max_pages} sahifadan koʻp — toʻliq olinmadi")
 
 
 def _by_ids_formula(ids: Iterable[str]) -> str:
@@ -215,7 +205,7 @@ async def fetch_project_phones(project_ids: Iterable[str]) -> Dict[str, List[str
     if not cids:
         return {}
     clients = await _airtable_list(CLIENT_TABLE, [("filterByFormula", _by_ids_formula(cids)), ("fields[]", CLIENT_PHONE)])
-    phones = {str(c.get("id")): phone_tails(str((c.get("fields") or {}).get(CLIENT_PHONE) or "")) for c in clients}
+    phones = {str(c.get("id")): phone_tails(str((c.get("fields") or {}).get(CLIENT_PHONE) or ""), allow_local=True) for c in clients}
     return {pid: [t for c in cs for t in phones.get(c, [])] for pid, cs in proj_clients.items()}
 
 
@@ -263,7 +253,7 @@ async def _lead_ids_by_phone(amocrm: Any, tail: str) -> List[int]:
 async def find_lead(amocrm: Any, tx: Dict[str, Any], project_phones: Dict[str, List[str]]) -> Optional[Dict[str, Any]]:
     explicit = lead_ids_in_text(tx["note"])
     if explicit:
-        lead = choose_lead(await _leads_by_ids(amocrm, explicit))
+        lead = choose_lead(await _leads_by_ids(amocrm, explicit), allow_lost=True)
         if lead:
             return lead
     tails = phone_tails(tx["note"]) + [t for p in tx["projects"] for t in project_phones.get(p, [])]
@@ -274,16 +264,28 @@ async def find_lead(amocrm: Any, tx: Dict[str, Any], project_phones: Dict[str, L
     return None
 
 
+async def _price_still(amocrm: Any, lead_id: int, expected: int) -> bool:
+    """PATCH oldidan summani qayta oʻqish: sotuvchi shu orada oʻzgartirgan boʻlsa — tegilmaydi."""
+    fresh = await _leads_by_ids(amocrm, [lead_id])
+    return bool(fresh) and _int(fresh[0].get("price")) == expected
+
+
 async def apply_actions(amocrm: Any, act: Dict[str, Any]) -> bool:
+    """True — lid yangilandi (yoki faqat izoh qoʻshildi). False — hech narsa yozilmadi."""
     import requests
 
     headers = amocrm._get_headers()
     patch: Dict[str, Any] = {"id": act["lead_id"]}
     if act["price"] is not None:
-        patch["price"] = int(act["price"])
+        if await _price_still(amocrm, act["lead_id"], _int(act.get("expected_price"))):
+            patch["price"] = int(act["price"])
+        else:
+            logger.warning("[AT→AMO] lead %s summasi oʻzgargan — summa yozilmadi", act["lead_id"])
+            act["price"] = None
     if act["status_id"]:
         patch["status_id"] = act["status_id"]
         patch["pipeline_id"] = act["pipeline_id"] or PIPELINE_ID
+    patched = False
     if len(patch) > 1:
         resp = await asyncio.to_thread(
             requests.patch, f"{amocrm.base_url}/api/v4/leads", headers=headers, json=[patch], timeout=30)
@@ -291,21 +293,50 @@ async def apply_actions(amocrm: Any, act: Dict[str, Any]) -> bool:
             logger.error("[AT→AMO] lead %s patch %s: %s", act["lead_id"], getattr(resp, "status_code", "?"),
                          getattr(resp, "text", "")[:200])
             return False
+        patched = True
     body = [{"note_type": "common", "params": {"text": act["note"]}}]
     resp = await asyncio.to_thread(
         requests.post, f"{amocrm.base_url}/api/v4/leads/{act['lead_id']}/notes", headers=headers, json=body, timeout=30)
-    return getattr(resp, "status_code", 0) == 200
+    if getattr(resp, "status_code", 0) == 200:
+        return True
+    # Summa/holat yozildi, izoh yozilmadi: qayta urinish summani ikki marta qoʻshib yuborardi
+    logger.error("[AT→AMO] lead %s izoh yozilmadi (HTTP %s)", act["lead_id"], getattr(resp, "status_code", "?"))
+    return patched
 
 
 # --- ishga tushirish ----------------------------------------------------------------------
 
 async def _paid_before(db: Any, lead_id: int) -> int:
+    """Oʻqib boʻlmasa xato koʻtariladi — 0 deb jamini buzib yozmaslik uchun."""
     if not hasattr(db, "get_state"):
         return 0
-    try:
-        return _int(await db.get_state(f"{STATE_PAID}{lead_id}", 0))
-    except Exception:  # noqa: BLE001
-        return 0
+    return _int(await db.get_state(f"{STATE_PAID}{lead_id}", 0))
+
+
+async def _handle_tx(amocrm: Any, db: Any, tx: Dict[str, Any], phones: Dict[str, List[str]],
+                     run_paid: Dict[int, Tuple[int, int]], mode: str) -> Optional[Dict[str, Any]]:
+    """Bitta kirim. None — lid topilmadi. Xato — chaqiruvchi claim ni boʻshatadi."""
+    lead = await find_lead(amocrm, tx, phones)
+    if not lead:
+        return None
+    lid = _int(lead.get("id"))
+    if lid in run_paid:  # shu ishga tushirishda bu lid allaqachon yangilangan
+        lead = {**lead, "price": run_paid[lid][1], "status_id": ST_WON}
+    prev = run_paid[lid][0] if lid in run_paid else await _paid_before(db, lid)
+    act = plan_actions(tx, lead, prev)
+    if mode == "live" and not await apply_actions(amocrm, act):
+        raise RuntimeError(f"lead {lid}: amoCRM ga yozilmadi")
+    if act["price"] is None:  # summa sotuvchiniki — Oisha jamini kuzatmaydi
+        act["paid_total"] = prev
+        run_paid[lid] = (prev, _int(lead.get("price")))
+        return act
+    if mode == "live" and hasattr(db, "set_state"):
+        try:
+            await db.set_state(f"{STATE_PAID}{lid}", act["paid_total"])
+        except Exception as e:  # noqa: BLE001 — amoCRM ga yozilgan, claim saqlanadi
+            logger.error("[AT→AMO] lead %s jami saqlanmadi: %s", lid, e)
+    run_paid[lid] = (act["paid_total"], act["price"])
+    return act
 
 
 async def _process(amocrm: Any, db: Any, txs: List[Dict[str, Any]], mode: str) -> Tuple[list, list]:
@@ -313,44 +344,33 @@ async def _process(amocrm: Any, db: Any, txs: List[Dict[str, Any]], mode: str) -
     done: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
     unmatched: List[Dict[str, Any]] = []
     run_paid: Dict[int, Tuple[int, int]] = {}  # lid -> (Oisha yozgan jami, joriy summa)
-    for tx in txs[:MAX_TX_PER_RUN]:
+    handled = 0
+    for tx in txs:
+        if handled >= MAX_TX_PER_RUN:
+            break  # qolganlari ertaga
         job_key = tx["id"] if mode == "live" else f"shadow:{tx['id']}"
         if not await db.claim_job_run(JOB_TX, job_key):
             continue  # bu kirim avval ishlangan (yoki shadow da koʻrsatilgan)
+        handled += 1
         try:
-            lead = await find_lead(amocrm, tx, phones)
+            act = await _handle_tx(amocrm, db, tx, phones, run_paid, mode)
         except Exception as e:  # noqa: BLE001 — keyingi kun qayta urinadi
-            logger.warning("[AT→AMO] %s lid qidiruvi xato: %s", tx["id"], e)
+            logger.warning("[AT→AMO] %s ishlanmadi: %s", tx["id"], e)
             await db.release_job_run(JOB_TX, job_key)
             continue
-        if not lead:
+        if act is None:
             unmatched.append(tx)
             await db.release_job_run(JOB_TX, job_key)  # Izoh toʻldirilsa ertaga qayta tekshiriladi
             continue
-        lid = _int(lead.get("id"))
-        if lid in run_paid:  # shu ishga tushirishda bu lid allaqachon yangilangan
-            lead = {**lead, "price": run_paid[lid][1], "status_id": ST_WON}
-        prev = run_paid.get(lid, (await _paid_before(db, lid), 0))[0]
-        act = plan_actions(tx, lead, prev)
-        if mode == "live":
-            if not await apply_actions(amocrm, act):
-                await db.release_job_run(JOB_TX, job_key)
-                continue
-            if hasattr(db, "set_state"):
-                await db.set_state(f"{STATE_PAID}{lid}", act["paid_total"])
-        new_price = act["price"] if act["price"] is not None else _int(lead.get("price"))
-        run_paid[lid] = (act["paid_total"], new_price)
         done.append((tx, act))
     return done, unmatched
 
 
 async def run_payment_sync(amocrm: Any, db: Any, bot: Any, now: datetime,
                            mode: Optional[str] = None, force: bool = False) -> Dict[str, Any]:
-    from src.services.core.crm.stage_sla import _leader_chat, _send
-
     mode = mode or get_mode()
     result: Dict[str, Any] = {"mode": mode, "done": 0, "unmatched": 0, "sent": 0}
-    if mode == "off" or (now.hour < SYNC_HOUR and not force):
+    if mode == "off" or (not force and not SYNC_HOUR <= now.hour < QUIET_HOUR):
         return result
     if db is None or not hasattr(db, "claim_job_run"):
         from src.database import Database
@@ -369,8 +389,11 @@ async def run_payment_sync(amocrm: Any, db: Any, bot: Any, now: datetime,
     result.update(done=len(done), unmatched=len(unmatched))
     text = format_report(done, unmatched, mode, getattr(amocrm, "subdomain", None) or "jonbranding")
     result["text"] = text
-    chat = _leader_chat()
-    if chat and (done or unmatched):
-        await _send(bot, chat, text[:4000])
+    if not (done or unmatched):
+        return result
+    if await deliver_report(bot, text):
         result["sent"] = 1
+    elif mode != "live":  # shadow da hisobot — yagona natija: ertaga qayta koʻrsatilsin
+        for tx, _ in done:
+            await db.release_job_run(JOB_TX, f"shadow:{tx['id']}")
     return result
