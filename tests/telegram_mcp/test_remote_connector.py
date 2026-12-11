@@ -143,3 +143,64 @@ async def test_status_hides_other_requesters(tmp_path):
     other = await store.create("send_message", {"chat_id": 1}, "codex", 900, risk="mutation")
     assert (await remote.status(other.id))["status"] == "not_found"
     assert (await remote.status("missing-id"))["status"] == "not_found"
+
+
+@pytest.mark.parametrize("platform,redirect,origin", [
+    ("ChatGPT", "https://chatgpt.com/connector_platform_oauth_redirect", "https://chatgpt.com"),
+    ("Gemini", "https://oauth-redirect.googleusercontent.com/r/tg_full", "https://gemini.google.com"),
+])
+def test_telegram_remote_allows_chatgpt_and_gemini_full_oauth(tmp_path, platform, redirect, origin):
+    sent = []
+    auth = OwnerApprovedOAuth(
+        str(tmp_path / "tg.sqlite"), BASE,
+        notify=lambda text, button, url: sent.append((text, url)) or True,
+        scope=SCOPE, service="Telegram", consent=CONSENT,
+    )
+    upstream, notifier = FakeUpstream(), FakeNotifier()
+    store = ApprovalStore(tmp_path / "approvals.db")
+    app = build_app(RemoteTelegram(GatewayService(upstream, store, notifier)), auth)
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        reg = c.post("/register", json={
+            "redirect_uris": [redirect],
+            "client_name": platform,
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+        })
+        assert reg.status_code == 201
+        client_id = reg.json()["client_id"]
+        verifier = "v" * 64
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode()).digest()
+        ).decode().rstrip("=")
+        r = c.get("/authorize", params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": redirect,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "s",
+            "resource": BASE + "/mcp",
+        }, follow_redirects=False)
+        assert r.status_code == 302
+        msg_text, approve_url = sent[-1]
+        assert platform in msg_text
+        key = parse_qs(urlsplit(approve_url).query)["a"][0]
+        c.post("/oauth/approve", data={"a": key, "decision": "allow"})
+        loc = urlsplit(r.headers["location"])
+        w = c.get(loc.path.replace("/telegram", "", 1) + "?" + loc.query, follow_redirects=False)
+        code = parse_qs(urlsplit(w.headers["location"]).query)["code"][0]
+        tok = c.post("/token", data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect,
+            "client_id": client_id,
+            "code_verifier": verifier,
+            "resource": BASE + "/mcp",
+        }).json()
+        bearer = {**H, "authorization": f"Bearer {tok['access_token']}", "origin": origin}
+        assert c.post("/mcp", json=INIT, headers=bearer).status_code == 200
+        tools = c.post("/mcp", json=_rpc(2, "tools/list"), headers=bearer).json()["result"]["tools"]
+        assert {t["name"] for t in tools} == {"list_chats", "send_message", "delete_messages", STATUS_TOOL}
+        evil = {**bearer, "origin": "https://evil.example"}
+        assert c.post("/mcp", json=INIT, headers=evil).status_code in (403, 421)
