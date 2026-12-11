@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import requests
 
+from src.services.core.finance import team_directory
 from src.settings import settings
 
 logger = logging.getLogger("OishaIncomeSupervisor")
@@ -30,16 +31,8 @@ AMOCRM_USER_TO_JAMOA: Dict[int, str] = {
     13841510: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
 }
 
-# Jamoa record ID -> Display Name & Telegram Handle
-JAMOA_SELLER_INFO: Dict[str, Dict[str, str]] = {
-    "rec8fmSHRpZi5Rx9N": {"name": "Shahnoza Abdijabborova", "handle": "@jonbranding_assistant"},
-    "reccXjZIGIcRezKgB": {"name": "Baxtiyorjon Gaziyev", "handle": "@Baxtiyorjon_Gaziyev"},
-    "recp8ClrBsXi6G0Km": {"name": "Ahrorbek", "handle": "@Ahrorbek"},
-    "recfj3ExodGmnN2VW": {"name": "Oydin Ermuhammadova", "handle": "@oydin_jonbranding"},
-    "recndwD6R8Wk3CNtY": {"name": "Farangiz Shamsi", "handle": "@Farangiz_Shamsi"},
-    "recPi9SROzJNK8SX7": {"name": "Hasanboy Gaziyev", "handle": "@jonbranding_pm"},
-}
-
+# Sotuvchi ismi va Telegrami kodda saqlanmaydi — Airtable "Jamoa" jadvalidan
+# (team_directory). Quyidagi taxalluslar faqat Izoh matnidagi qisqa ismlar uchun.
 NAME_TO_JAMOA: Dict[str, str] = {
     "shahnoza": "rec8fmSHRpZi5Rx9N",
     "shaxnoza": "rec8fmSHRpZi5Rx9N",
@@ -48,7 +41,6 @@ NAME_TO_JAMOA: Dict[str, str] = {
     "ahrorbek": "recp8ClrBsXi6G0Km",
     "ahror": "recp8ClrBsXi6G0Km",
     "oydin": "recfj3ExodGmnN2VW",
-    "farangiz": "recndwD6R8Wk3CNtY",
     "hasanboy": "recPi9SROzJNK8SX7",
 }
 
@@ -151,6 +143,23 @@ def extract_brand_or_client(text: str) -> List[str]:
     return queries
 
 
+def _lead_resolution(lead: Dict[str, Any], team: Dict[str, Dict[str, str]], label: str) -> Optional[Dict[str, Any]]:
+    """Lid teglaridagi sotuvchi ("menejer:Rayxona") masʼul userdan ustun — sotuvchilar bitta
+    amoCRM akkauntida ishlaydi. Teg bor-u, aniq bitta sotuvchiga olib bormasa — taxmin qilinmaydi."""
+    from src.services.core.crm.lead_owner_resolver import _tag_names, owners_from_tags
+
+    owners = owners_from_tags(_tag_names(lead))
+    if owners:
+        seller_id = team_directory.find_seller(team, owners[0]) if len(owners) == 1 else None
+        source = f"AmoCRM teg ({label})"
+    else:
+        seller_id = AMOCRM_USER_TO_JAMOA.get(lead.get("responsible_user_id"))
+        source = f"AmoCRM {label}"
+    if not seller_id:
+        return None
+    return {"seller_id": seller_id, "source": source, "lead_id": lead.get("id"), "lead_name": lead.get("name")}
+
+
 def _fetch_project_record(record_id: str) -> Optional[Dict[str, Any]]:
     """Fetch one Loyihalar record by ID via the shared Airtable client."""
     from src.services.core.airtable_sync import AirtableSync
@@ -166,8 +175,10 @@ async def resolve_seller_for_income(
     record: Dict[str, Any],
     airtable_sync: Any = None,
     amocrm_sync: Any = None,
+    team: Optional[Dict[str, Dict[str, str]]] = None,
 ) -> Optional[Dict[str, Any]]:
     """Determine who sold this income entry."""
+    team = team or {}
     fields = record.get("fields", {}) or {}
     trx_title = fields.get("Tranzaksiya", "")
     izoh = fields.get("Izoh", "")
@@ -199,14 +210,9 @@ async def resolve_seller_for_income(
             try:
                 leads = await amocrm_sync.search_leads(phone, limit=2)
                 for lead in leads:
-                    resp_id = lead.get("responsible_user_id")
-                    if resp_id and resp_id in AMOCRM_USER_TO_JAMOA:
-                        return {
-                            "seller_id": AMOCRM_USER_TO_JAMOA[resp_id],
-                            "source": f"AmoCRM telefon ({phone})",
-                            "lead_id": lead.get("id"),
-                            "lead_name": lead.get("name"),
-                        }
+                    found = _lead_resolution(lead, team, f"telefon ({phone})")
+                    if found:
+                        return found
             except Exception as exc:
                 logger.debug("[SUPERVISOR] AmoCRM phone search failed: %s", exc)
 
@@ -222,21 +228,18 @@ async def resolve_seller_for_income(
             try:
                 leads = await amocrm_sync.search_leads(term, limit=3)
                 for lead in leads:
-                    resp_id = lead.get("responsible_user_id")
-                    if resp_id and resp_id in AMOCRM_USER_TO_JAMOA:
-                        return {
-                            "seller_id": AMOCRM_USER_TO_JAMOA[resp_id],
-                            "source": f"AmoCRM bitim ({term})",
-                            "lead_id": lead.get("id"),
-                            "lead_name": lead.get("name"),
-                        }
+                    found = _lead_resolution(lead, team, f"bitim ({term})")
+                    if found:
+                        return found
             except Exception as exc:
                 logger.debug("[SUPERVISOR] AmoCRM term search failed: %s", exc)
 
     # 4. Text keyword matching in Izoh
     lowered_izoh = izoh.lower()
-    for name_key, jamoa_id in NAME_TO_JAMOA.items():
-        if re.search(rf"\b{name_key}\b", lowered_izoh):
+    static = {k: v for k, v in NAME_TO_JAMOA.items() if not team or v in team}  # oʻchirilgan yozuv emas
+    names = {**static, **team_directory.name_index(team)}
+    for name_key, jamoa_id in names.items():
+        if re.search(rf"\b{re.escape(name_key)}\b", lowered_izoh):
             return {
                 "seller_id": jamoa_id,
                 "source": f"Izohdagi ism ({name_key.title()})",
@@ -262,12 +265,13 @@ def _is_unassigned_income(record: Dict[str, Any]) -> bool:
     return _select_name(fields.get("Turi")) == "Kirim" and not fields.get("Sotuvchi")
 
 
-def _resolved_message(fields: Dict[str, Any], resolution: Dict[str, Any]) -> str:
+def _resolved_message(fields: Dict[str, Any], resolution: Dict[str, Any],
+                      team: Optional[Dict[str, Dict[str, str]]] = None) -> str:
     trx_title = fields.get("Tranzaksiya") or "Nomsiz kirim"
     summa = fields.get("Summa UZS") or fields.get("Summa") or 0
     valyuta = fields.get("Valyuta") or "UZS"
     izoh = (fields.get("Izoh") or "").strip()
-    seller = JAMOA_SELLER_INFO.get(resolution["seller_id"], {"name": "Sotuvchi", "handle": ""})
+    seller = team_directory.seller_label(team or {}, resolution["seller_id"])
     patent_extra = ""
     if "patent" in (trx_title + " " + izoh).lower() and summa > 5_000_000:
         patent_extra = " <i>(5 mln so'mi xizmat haqi hisoblanadi, qolgani davlat boji)</i>"
@@ -275,7 +279,7 @@ def _resolved_message(fields: Dict[str, Any], resolution: Dict[str, Any]) -> str
         "🟢 <b>[OISHA AI NAZORATCHI] Kirim sotuvchisi aniqlandi:</b>\n\n"
         f"💰 <b>Summa:</b> {summa:,.0f} {valyuta}{patent_extra}\n"
         f"📝 <b>Tranzaksiya:</b> {trx_title}\n"
-        f"👤 <b>Sotuvchi:</b> {seller['name']} {seller['handle']}\n"
+        f"👤 <b>Sotuvchi:</b> {seller}\n"
         f"🔍 <b>Manba:</b> {resolution['source']}"
     )
 
@@ -295,7 +299,8 @@ def _unresolved_message(fields: Dict[str, Any]) -> str:
     )
 
 
-async def _apply_resolution(at_sync: Any, record: Dict[str, Any], resolution: Dict[str, Any], notify: bool) -> bool:
+async def _apply_resolution(at_sync: Any, record: Dict[str, Any], resolution: Dict[str, Any], notify: bool,
+                            team: Optional[Dict[str, Dict[str, str]]] = None) -> bool:
     """Write seller to Airtable; announce only after a successful write."""
     rec_id = record.get("id")
     fields = record.get("fields", {}) or {}
@@ -311,7 +316,7 @@ async def _apply_resolution(at_sync: Any, record: Dict[str, Any], resolution: Di
         logger.error("[SUPERVISOR] Airtable update failed for %s", rec_id)
         return False
     logger.info("[SUPERVISOR] Resolved seller for %s (%s)", rec_id, resolution["source"])
-    if notify and not _dispatch_supervisor_alert(_resolved_message(fields, resolution)):
+    if notify and not _dispatch_supervisor_alert(_resolved_message(fields, resolution, team)):
         logger.warning("[SUPERVISOR] Resolved alert for %s not delivered", rec_id)
     return True
 
@@ -325,6 +330,25 @@ def _alert_unresolved_once(record: Dict[str, Any], notify: bool) -> None:
     if _dispatch_supervisor_alert(_unresolved_message(record.get("fields", {}) or {})):
         alerted.add(rec_id)
         _save_alerted_ids()
+
+
+_TEAM_ALERTED = False
+
+
+async def _load_team(notify: bool) -> Dict[str, Dict[str, str]]:
+    """Jamoa jadvali; oʻqib boʻlmasa — egaga bir marta ogohlantirish, ishlash davom etadi."""
+    global _TEAM_ALERTED
+    try:
+        team = await team_directory.load_team()
+        _TEAM_ALERTED = False
+        return team
+    except team_directory.TeamDirectoryError as exc:
+        logger.error("[SUPERVISOR] Jamoa jadvali oʻqilmadi: %s", exc)
+        if notify and not _TEAM_ALERTED:
+            _TEAM_ALERTED = _dispatch_supervisor_alert(
+                "⚠️ <b>[OISHA AI NAZORATCHI] Airtable dagi Jamoa jadvalini oʻqiy olmadim.</b>\n"
+                "Sotuvchi ismlari koʻrsatilmaydi. Jadval yoki ustun nomi oʻzgarmaganini tekshiring.")
+        return {}
 
 
 async def supervise_recent_incomes(
@@ -346,10 +370,11 @@ async def supervise_recent_incomes(
 
     records = [r for r in raw_records if _is_unassigned_income(r)]
     stats = {"checked": len(records), "resolved": 0, "unresolved": 0}
+    team = await _load_team(notify_telegram) if records else {}
     for record in records:
-        resolution = await resolve_seller_for_income(record, airtable_sync=at_sync, amocrm_sync=crm_sync)
+        resolution = await resolve_seller_for_income(record, airtable_sync=at_sync, amocrm_sync=crm_sync, team=team)
         if resolution and resolution.get("seller_id"):
-            if await _apply_resolution(at_sync, record, resolution, notify_telegram):
+            if await _apply_resolution(at_sync, record, resolution, notify_telegram, team):
                 stats["resolved"] += 1
         else:
             stats["unresolved"] += 1
