@@ -32,7 +32,7 @@ def test_self_onboarding_run_and_validation(tmp_path: Path):
     assert "rayxon" in profile.team
     assert "mumtozmaxal" in profile.team
     assert "shahnoza" in profile.team
-    assert "ahrorbek" in profile.team
+    assert "ahrorbek" not in profile.team  # 2026-12-11 dan ishdan ketgan
 
     assert "moliya" in profile.workflows
     assert "sales_discipline" in profile.workflows
