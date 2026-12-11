@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 # Each entry was reviewed against baxtiyorjongaziyev/telegram-mcp. Annotation
@@ -73,11 +77,51 @@ DESTRUCTIVE_PREFIXES = (
 )
 
 
+# Egasi tasdiqsiz ishlashiga ruxsat bergan amallar. Bajarilgach @jonairobot ga
+# faqat xabarnoma boradi (tugmasiz). Roʻyxat TELEGRAM_MCP_AUTO_TOOLS da (.env),
+# kodga tegmasdan oʻzgartiriladi. Biroq NEVER_AUTO dagi amallar (yuborish, javob,
+# forward, tahrir, oʻchirish, bloklash, ban, guruhdan chiqish/qoʻshilish, taklif,
+# admin, maxfiylik, profil, guruh/kanal ochish, tugma bosish, rejalashtirilgan
+# xabar) roʻyxatga yozilsa ham har doim tasdiq bilan qoladi.
+DEFAULT_AUTO_TOOLS = frozenset(
+    {"add_contact", "import_contacts", "save_draft", "mark_as_read", "mute_chat", "unmute_chat"}
+)
+CONTACT_TOOLS = frozenset({"add_contact", "import_contacts"})
+NEVER_AUTO_PREFIXES = (
+    "send_", "reply_", "forward_", "edit_", "delete_", "block", "unblock", "ban", "unban",
+    "kick", "leave", "join", "import_chat_invite", "invite", "promote", "demote", "set_",
+    "update_", "create_", "press_", "pin", "unpin", "remove", "revoke", "discard",
+    "subscribe", "export_chat_invite", "upload", "archive", "unarchive", "toggle_",
+    "enable_", "add_chat_to_folder", "delete", "reorder",
+)
+AUTO_TOOLS_ENV = "TELEGRAM_MCP_AUTO_TOOLS"
+
+
+def never_auto(name: str) -> bool:
+    return (name or "").strip().lower().startswith(NEVER_AUTO_PREFIXES)
+
+
+def parse_auto_tools(value: str | None) -> frozenset[str]:
+    """Config qiymatidan tasdiqsiz amallar roʻyxati; xavfli nomlar tashlab yuboriladi."""
+    if value is None:
+        return DEFAULT_AUTO_TOOLS
+    names = {item.strip() for item in value.split(",") if item.strip()}
+    rejected = sorted(n for n in names if never_auto(n))
+    if rejected:
+        logger.warning("%s: tasdiqsiz ishlay olmaydigan amallar eʼtiborsiz: %s", AUTO_TOOLS_ENV, rejected)
+    return frozenset(n for n in names if not never_auto(n))
+
+
+def auto_tools() -> frozenset[str]:
+    return parse_auto_tools(os.getenv(AUTO_TOOLS_ENV))
+
+
 @dataclass(frozen=True)
 class ToolDecision:
     automatic: bool
     risk: str
     reason: str
+    notify_owner: bool = False
 
 
 def _annotation_value(annotations: Any, name: str) -> bool:
@@ -92,8 +136,25 @@ def _annotation_value(annotations: Any, name: str) -> bool:
     return getattr(annotations, name, False) is True
 
 
-def classify_tool(name: str, annotations: Any = None) -> ToolDecision:
+def classify_tool(
+    name: str, annotations: Any = None, auto: frozenset[str] | None = None
+) -> ToolDecision:
     normalized = (name or "").strip()
+    allowed_auto = auto_tools() if auto is None else auto
+    kind = "contact" if normalized in CONTACT_TOOLS else "auto"
+    if normalized in allowed_auto and not never_auto(normalized):
+        return ToolDecision(
+            automatic=True,
+            risk=kind,
+            reason="owner-approved automation: runs without approval, owner gets a notice",
+            notify_owner=True,
+        )
+    if normalized in CONTACT_TOOLS:
+        return ToolDecision(
+            automatic=False,
+            risk="contact",
+            reason="contact add removed from automation by config",
+        )
     annotated_read = _annotation_value(annotations, "readOnlyHint")
     if annotated_read and normalized in READ_ALLOWLIST:
         return ToolDecision(
