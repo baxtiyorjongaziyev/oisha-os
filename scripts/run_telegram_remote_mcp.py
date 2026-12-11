@@ -16,10 +16,11 @@ import uvicorn  # noqa: E402
 
 
 def _oauth():
-    from src.services.core.amocrm_mcp.oauth import OwnerApprovedOAuth, portable_callbacks
+    from src.services.core.amocrm_mcp.oauth import OwnerApprovedOAuth, portable_callbacks, codex_loopback_ports
     from src.services.core.telegram_mcp.remote import CONSENT, SCOPE
 
     portable = os.getenv("TELEGRAM_MCP_PORTABLE_WORK_GROUPS") == "1"
+    ports = codex_loopback_ports(os.getenv("TELEGRAM_MCP_CODEX_LOOPBACK_PORTS", "")) if portable else frozenset()
     os.umask(0o077)
     return OwnerApprovedOAuth(
         os.getenv("TELEGRAM_REMOTE_MCP_OAUTH_DB", "data/telegram_mcp_oauth.sqlite"),
@@ -27,7 +28,9 @@ def _oauth():
         scope=SCOPE, service="Telegram",
         consent=("Faqat ruxsat berilgan ish guruhlari. Har bir yozish amali alohida tasdiqlanadi."
                  if portable else CONSENT),
-        callbacks=portable_callbacks(os.getenv("TELEGRAM_MCP_CALLBACKS", "")) if portable else None,
+        callbacks=(portable_callbacks(os.getenv("TELEGRAM_MCP_CALLBACKS", ""), allow_empty=bool(ports))
+                   if portable else None),
+        loopback_ports=ports,
     )
 
 

@@ -21,8 +21,12 @@ traffic out of logs. Do not set a legacy static access key on either instance.
   owner-authorized callback URLs shown by each actual client. Do not allow a whole
   domain, wildcard, guessed callback path, or common shared API token. ChatGPT’s
   plugin editor provides its actual callback; it can differ by app. Desktop tools
-  with dynamic loopback ports need a fixed callback configuration supported by
-  their client, or a separately reviewed OAuth loopback policy; this build requires an exact port.
+  like Codex can opt in per service with `AMOCRM_MCP_CODEX_LOOPBACK_PORTS`
+  and/or `TELEGRAM_MCP_CODEX_LOOPBACK_PORTS` as comma-separated fixed ports.
+  Match Codex's `mcp_oauth_callback_port` to an approved port. Only literal
+  `127.0.0.1`, the fixed port and one Codex nonce segment under
+  `/oauth/callback/` are accepted. The full URL from registration must
+  still match exactly at authorization. Other redirects remain exact.
 - Set `TELEGRAM_MCP_WORK_GROUP_IDS` to the verified numeric negative IDs of the
   selected work groups. Empty, positive, alias and contact IDs are rejected. Do
   not reuse the mixed staff/private-chat roster as this allowlist.

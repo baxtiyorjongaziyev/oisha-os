@@ -22,14 +22,17 @@ def _oauth(secret: str):
         if portable:
             raise RuntimeError("Portable amoCRM MCP requires OAuth")
         return None
-    from src.services.core.amocrm_mcp.oauth import OwnerApprovedOAuth, portable_callbacks
+    from src.services.core.amocrm_mcp.oauth import OwnerApprovedOAuth, portable_callbacks, codex_loopback_ports
 
+    ports = codex_loopback_ports(os.getenv("AMOCRM_MCP_CODEX_LOOPBACK_PORTS", "")) if portable else frozenset()
     os.umask(0o077)
     return OwnerApprovedOAuth(
         os.getenv("AMOCRM_MCP_OAUTH_DB", "data/amocrm_mcp_oauth.sqlite"),
         os.getenv("AMOCRM_MCP_PUBLIC_URL", "https://oisha.jonbranding.uz/amocrm"),
         static_secret="" if portable else secret,
-        callbacks=portable_callbacks(os.getenv("AMOCRM_MCP_CALLBACKS", "")) if portable else None,
+        callbacks=(portable_callbacks(os.getenv("AMOCRM_MCP_CALLBACKS", ""), allow_empty=bool(ports))
+                   if portable else None),
+        loopback_ports=ports,
         **({"consent": ("Ulagich amoCRM maʼlumotlarini faqat oʻqiydi." if read_only
                           else "Har bir amoCRM oʻzgarishi uchun alohida tasdiq soʻraladi.")}
            if portable else {}),

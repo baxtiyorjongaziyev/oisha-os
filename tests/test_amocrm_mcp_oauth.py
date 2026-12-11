@@ -216,3 +216,32 @@ def test_portable_callback_config_is_exact_and_nonempty():
                     "https://host.example/cb#fragment", "http://host.example/cb", "http://127.0.0.1/cb"):
         with pytest.raises(ValueError):
             portable_callbacks(invalid)
+
+
+def test_codex_loopback_keeps_registered_redirect_exact(tmp_path):
+    exact = "http://127.0.0.1:40123/oauth/callback/nonceOne1234"
+    alternate = "http://127.0.0.1:40123/oauth/callback/nonceTwo1234"
+    notices = []
+    auth = OwnerApprovedOAuth(
+        str(tmp_path / "codex.sqlite"), BASE, callbacks=frozenset(), loopback_ports=frozenset({40123}),
+        notify=lambda *args: notices.append(args) or True,
+    )
+    app = build_app("", AmoCRMReadService(FakeClient()), oauth=auth, portable=True, read_only=True)
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        bad = (
+            exact.replace("40123", "40124"), exact.replace("127.0.0.1", "localhost"),
+            exact.replace("/oauth/callback/", "/other/callback/"), exact + "?extra=yes",
+            exact + "/nested", exact.replace("nonceOne1234", "short"),
+        )
+        for redirect in bad:
+            assert _register(c, redirect).status_code == 400, redirect
+        client = _register(c, exact).json()["client_id"]
+        params = {"response_type": "code", "client_id": client, "redirect_uri": alternate,
+                  "code_challenge": _pkce()[1], "code_challenge_method": "S256",
+                  "resource": BASE + "/mcp"}
+        r = c.get("/authorize", params=params, follow_redirects=False)
+        assert "/oauth/wait" not in r.headers.get("location", "")
+        assert not notices
+        params["redirect_uri"] = exact
+        r = c.get("/authorize", params=params, follow_redirects=False)
+        assert "/oauth/wait" in r.headers.get("location", "") and len(notices) == 1

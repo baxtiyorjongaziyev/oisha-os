@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -37,10 +38,11 @@ CLIENT_TTL = 86400
 PENDING_TTL = 10 * 60
 MAX_PENDING = 5
 CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
-def portable_callbacks(value: str) -> frozenset[str]:
+
+def portable_callbacks(value: str, *, allow_empty: bool = False) -> frozenset[str]:
     """Require operator-verified, exact callbacks; never accept host wildcards."""
     callbacks = frozenset(part.strip() for part in value.split(",") if part.strip())
-    if not callbacks:
+    if not callbacks and not allow_empty:
         raise ValueError("At least one exact OAuth callback is required")
     for callback in callbacks:
         uri = urlsplit(callback)
@@ -55,6 +57,13 @@ def portable_callbacks(value: str) -> frozenset[str]:
         if loopback and port is None:
             raise ValueError("Loopback OAuth callbacks require an explicit port")
     return callbacks
+
+
+def codex_loopback_ports(value: str) -> frozenset[int]:
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if any(not re.fullmatch(r"[0-9]{1,5}", part) or not 1024 <= int(part) <= 65535 for part in parts):
+        raise ValueError("Codex loopback ports must be explicitly set (1024–65535)")
+    return frozenset(map(int, parts))
 
 
 STATIC_CLIENT = "static-secret"
@@ -92,10 +101,13 @@ class OwnerApprovedOAuth:
                  notify: Callable[[str, str, str], bool] = send_telegram, *,
                  scope: str = SCOPE, service: str = "amoCRM",
                  consent: str = AMOCRM_CONSENT,
-                 callbacks: Optional[frozenset[str]] = None) -> None:
+                 callbacks: Optional[frozenset[str]] = None,
+                 loopback_ports: frozenset[int] = frozenset()) -> None:
         self.path = path
+        self.loopback_ports = codex_loopback_ports(",".join(map(str, loopback_ports)))
         self.callbacks = (frozenset(CALLBACKS) if callbacks is None
-                          else portable_callbacks(",".join(callbacks)))
+                          else portable_callbacks(",".join(callbacks),
+                                                  allow_empty=bool(self.loopback_ports)))
         self.extra_origins = sorted({f"{uri.scheme}://{uri.netloc}"
                                      for uri in map(urlsplit, self.callbacks)})
         self.scope = scope                       # OAuth scope (one per connector)
@@ -151,15 +163,32 @@ class OwnerApprovedOAuth:
         value = self.read("client", client_id)
         return OAuthClientInformationFull.model_validate(value) if value else None
 
+    def _callback_allowed(self, value: str) -> bool:
+        if value in self.callbacks:
+            return True
+        if not self.loopback_ports:
+            return False
+        uri = urlsplit(value)
+        # Current Codex adds a nonce segment even with a fixed callback base.
+        # Admit only the exact base/port + one nonce at registration; the full
+        # URI registered by that client is still required at authorization.
+        return bool(uri.scheme == "http" and
+                    uri.netloc in {f"127.0.0.1:{port}" for port in self.loopback_ports} and
+                    re.fullmatch(r"/oauth/callback/[A-Za-z0-9_-]{8,64}", uri.path) and
+                    not uri.query and not uri.fragment and not any(ch.isspace() for ch in value))
+
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(u) for u in client_info.redirect_uris or []]
-        if not uris or any(u not in self.callbacks for u in uris):
+        if not uris or any(not self._callback_allowed(u) for u in uris):
             raise RegistrationError("invalid_redirect_uri", "OAuth redirect URI is not registered")
         self.put("client", client_info.client_id, client_info.model_dump(mode="json"), CLIENT_TTL)
 
     # ---- authorization ----------------------------------------------------------
     async def authorize(self, client: OAuthClientInformationFull, params: Any) -> str:
-        if str(params.redirect_uri) not in self.callbacks or params.resource not in (None, self.resource):
+        callback = str(params.redirect_uri)
+        if (not self._callback_allowed(callback)
+                or callback not in {str(uri) for uri in client.redirect_uris or []}
+                or params.resource not in (None, self.resource)):
             raise AuthorizeError("invalid_request", "Invalid callback or resource")
         with self.db() as conn:
             pending = conn.execute("SELECT COUNT(*) FROM oauth WHERE kind='pending' AND expires>?",
