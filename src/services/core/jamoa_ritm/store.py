@@ -16,6 +16,8 @@ ROLE_MEMBER = "azo"      # jamoa a'zosining xabari
 ROLE_HAMROH = "hamroh"   # Hamroh'ning mention'ga javobi
 ROLE_RITM = "ritm"       # jadval bo'yicha yuborilgan ritm xabari
 
+MEMBER_MAX_AGE_SECONDS = 60 * 24 * 3600  # 60 kun yozmagan aʼzo roʻyxatdan tushadi
+
 SLOT_CLAIMED = "claimed"     # yuborish boshlandi (natija hali noma'lum)
 SLOT_SENT = "sent"           # Telegram qabul qildi
 SLOT_UNCERTAIN = "uncertain"  # natija noaniq: qayta yuborilmaydi, log'da ko'rinadi
@@ -143,31 +145,53 @@ class JamoaStore:
         return items
 
     async def save_member(
-        self, *, chat_id: int, user_id: int, full_name: str = "", username: str = ""
+        self,
+        *,
+        chat_id: int,
+        user_id: int,
+        full_name: str = "",
+        username: str = "",
+        ts: Optional[int] = None,
     ) -> None:
-        """Guruh aʼzosi (ism + Telegram username). Qayta yozilsa yangilanadi."""
+        """Guruh aʼzosi (ism + Telegram username). Eskiroq xabar yangisini bosib ketmaydi."""
         if not user_id:
             return
         await self.initialize()
         await self._exec(
-            "INSERT OR REPLACE INTO jamoa_azolar (chat_id, user_id, full_name, username, updated_at) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (int(chat_id), int(user_id), (full_name or "")[:120], (username or "").lstrip("@")[:64], int(time.time())),
+            "INSERT INTO jamoa_azolar (chat_id, user_id, full_name, username, updated_at) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET full_name = excluded.full_name, "
+            "username = excluded.username, updated_at = excluded.updated_at "
+            "WHERE excluded.updated_at >= jamoa_azolar.updated_at",
+            (
+                int(chat_id),
+                int(user_id),
+                (full_name or "")[:120],
+                (username or "").lstrip("@")[:64],
+                int(ts if ts is not None else time.time()),
+            ),
             write=True,
         )
 
-    async def members(self, chat_ids: list[int], limit: int = 200) -> list[dict]:
-        """Berilgan guruhlarda yozgan aʼzolar (eng yangilari birinchi)."""
+    async def members(
+        self, chat_ids: list[int], limit: int = 200, *, max_age_seconds: int = MEMBER_MAX_AGE_SECONDS
+    ) -> list[dict]:
+        """Berilgan guruhlarda yaqinda yozgan aʼzolar (eng yangilari birinchi).
+
+        ``max_age_seconds`` dan oldin oxirgi marta yozgan aʼzo qaytarilmaydi: guruhdan chiqqan
+        yoki usernameʼini almashtirgan odam eski username bilan belgilanmasin.
+        """
         ids = [int(c) for c in chat_ids if c]
         if not ids:
             return []
         await self.initialize()
+        since = int(time.time()) - int(max_age_seconds)
         rows: list = []
         for chat_id in ids:
             rows.extend(await self._exec(
                 "SELECT user_id, full_name, username, updated_at FROM jamoa_azolar "
-                "WHERE chat_id = ? ORDER BY updated_at DESC LIMIT ?",
-                (chat_id, int(limit)),
+                "WHERE chat_id = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT ?",
+                (chat_id, since, int(limit)),
             ))
         rows.sort(key=lambda r: int(_row_get(r, "updated_at", 3) or 0), reverse=True)
         seen: set[int] = set()

@@ -128,9 +128,10 @@ class HamrohService:
                 user_id=message.from_user.id,
                 full_name=_display_name(message.from_user),
                 username=getattr(message.from_user, "username", None) or "",
+                ts=_sent_ts(message),
             )
         except Exception:
-            logger.debug("[HAMROH] Aʼzo yozilmadi.", exc_info=True)
+            logger.warning("[HAMROH] Aʼzo yozilmadi.", exc_info=True)
 
     async def _chat_admins(self, message: Any) -> list[dict]:
         """Guruh adminlari (Bot API) — 10 daqiqa kesh. Xatoda boʻsh roʻyxat."""
@@ -151,6 +152,7 @@ class HamrohService:
                 })
         except Exception:
             logger.debug("[HAMROH] Adminlar roʻyxati olinmadi.", exc_info=True)
+            return cached[1] if cached else []  # xato natija keshga yozilmaydi
         self._admins[chat_id] = (time.monotonic(), admins)
         return admins
 
@@ -168,7 +170,8 @@ class HamrohService:
                 })
         people.extend(await self._chat_admins(message))
         try:
-            people.extend(await self.store.members([g for g in self.group_ids if g and g != self.finance_id]))
+            # Faqat shu guruh aʼzolari: boshqa guruhdagi odam bu yerda belgilanmasin.
+            people.extend(await self.store.members([message.chat.id]))
         except Exception:
             logger.debug("[HAMROH] Aʼzolar oʻqilmadi.", exc_info=True)
         return people
