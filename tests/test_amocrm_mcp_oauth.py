@@ -139,3 +139,109 @@ def test_static_secret_still_works(setup):
     assert c.post("/k/wrong/mcp", json=INIT, headers=H).status_code == 401
     assert c.post("/mcp", json=INIT, headers={**H, "authorization": f"Bearer {SECRET}"}).status_code == 200
     assert c.get("/healthz").text == "ok"
+
+
+def test_portable_crm_alternate_oauth_and_exact_owner_approval(tmp_path):
+    callback = "https://approved.example/oauth/callback"
+    sent, writes = [], []
+
+    class Writer:
+        async def add_note(self, actor, entity_type, entity_id, text):
+            writes.append((entity_id, text))
+            return {"ok": True}
+
+    auth = OwnerApprovedOAuth(str(tmp_path / "portable.sqlite"), BASE,
+                              notify=lambda text, button, url: sent.append(url) or True,
+                              callbacks=frozenset({callback}))
+    app = build_app("", AmoCRMReadService(FakeClient()), Writer(), oauth=auth, portable=True)
+
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        assert _register(c, callback + "/other").status_code == 400
+        assert _register(c, CALLBACK).status_code == 400
+
+        def login():
+            client = _register(c, callback).json()["client_id"]
+            verifier, challenge = _pkce()
+            args = {"response_type": "code", "client_id": client, "redirect_uri": callback,
+                    "code_challenge": challenge, "code_challenge_method": "S256",
+                    "resource": BASE + "/mcp"}
+            auth_response = c.get("/authorize", params=args, follow_redirects=False)
+            assert auth_response.status_code == 302
+            assert "approved.example" in c.get("/oauth/approve", params={"a": _approve_key(sent[-1])}).text
+            c.post("/oauth/approve", data={"a": _approve_key(sent[-1]), "decision": "allow"})
+            entry = urlsplit(auth_response.headers["location"])
+            result = c.get(entry.path.removeprefix("/amocrm") + "?" + entry.query,
+                           follow_redirects=False)
+            code = parse_qs(urlsplit(result.headers["location"]).query)["code"][0]
+            token = c.post("/token", data={"grant_type": "authorization_code", "code": code,
+                                           "redirect_uri": callback, "client_id": client,
+                                           "code_verifier": verifier, "resource": BASE + "/mcp"}).json()
+            return {**H, "authorization": f"Bearer {token['access_token']}"}
+
+        first, second = login(), login()
+
+        def call(headers, tool, arguments):
+            reply = c.post("/mcp", json={"jsonrpc": "2.0", "id": 44, "method": "tools/call",
+                                        "params": {"name": tool, "arguments": arguments}},
+                           headers=headers)
+            assert reply.status_code == 200
+            return reply.json()["result"]
+
+        assert c.post("/mcp", json=INIT, headers=first).status_code == 200
+        data = {"entity_id": 42, "text": "<b>literal</b>", "entity_type": "leads"}
+        queued = call(first, "add_note", data)["structuredContent"]
+        assert queued["status"] == "pending_approval"
+        op = {"operation_id": queued["operation_id"]}
+        ticket = _approve_key(sent[-1])
+        page = c.get("/oauth/crm-change", params={"a": ticket})
+        assert "&lt;b&gt;literal&lt;/b&gt;" in page.text
+        assert call(first, "apply_approved_crm_change", op)["structuredContent"]["status"] == "not_approved_or_expired"
+        assert not writes
+        c.post("/oauth/crm-change", data={"a": ticket, "decision": "allow"})
+        assert call(second, "apply_approved_crm_change", op)["structuredContent"]["status"] == "not_approved_or_expired"
+        assert not writes
+        applied = call(first, "apply_approved_crm_change", op)
+        assert not applied.get("isError", False), applied
+        assert writes == [(42, "<b>literal</b>")]
+        assert call(first, "apply_approved_crm_change", op)["structuredContent"]["status"] == "not_approved_or_expired"
+        assert len(writes) == 1
+
+
+def test_portable_callback_config_is_exact_and_nonempty():
+    from src.services.core.amocrm_mcp.oauth import portable_callbacks
+
+    assert portable_callbacks("https://approved.example/callback, http://127.0.0.1:37777/callback") == {
+        "https://approved.example/callback", "http://127.0.0.1:37777/callback"}
+    for invalid in ("", "https://*.example/cb", "https://user@host.example/cb",
+                    "https://host.example/cb#fragment", "http://host.example/cb", "http://127.0.0.1/cb"):
+        with pytest.raises(ValueError):
+            portable_callbacks(invalid)
+
+
+def test_codex_loopback_keeps_registered_redirect_exact(tmp_path):
+    exact = "http://127.0.0.1:40123/oauth/callback/nonceOne1234"
+    alternate = "http://127.0.0.1:40123/oauth/callback/nonceTwo1234"
+    notices = []
+    auth = OwnerApprovedOAuth(
+        str(tmp_path / "codex.sqlite"), BASE, callbacks=frozenset(), loopback_ports=frozenset({40123}),
+        notify=lambda *args: notices.append(args) or True,
+    )
+    app = build_app("", AmoCRMReadService(FakeClient()), oauth=auth, portable=True, read_only=True)
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        bad = (
+            exact.replace("40123", "40124"), exact.replace("127.0.0.1", "localhost"),
+            exact.replace("/oauth/callback/", "/other/callback/"), exact + "?extra=yes",
+            exact + "/nested", exact.replace("nonceOne1234", "short"),
+        )
+        for redirect in bad:
+            assert _register(c, redirect).status_code == 400, redirect
+        client = _register(c, exact).json()["client_id"]
+        params = {"response_type": "code", "client_id": client, "redirect_uri": alternate,
+                  "code_challenge": _pkce()[1], "code_challenge_method": "S256",
+                  "resource": BASE + "/mcp"}
+        r = c.get("/authorize", params=params, follow_redirects=False)
+        assert "/oauth/wait" not in r.headers.get("location", "")
+        assert not notices
+        params["redirect_uri"] = exact
+        r = c.get("/authorize", params=params, follow_redirects=False)
+        assert "/oauth/wait" in r.headers.get("location", "") and len(notices) == 1

@@ -62,16 +62,16 @@ def env(tmp_path):
         yield c, sent, upstream, notifier, store
 
 
-def _token(c, sent):
+def _token(c, sent, callback=CALLBACK):
     client_id = c.post("/register", json={
-        "redirect_uris": [CALLBACK], "client_name": "Claude", "token_endpoint_auth_method": "none",
+        "redirect_uris": [callback], "client_name": "Claude", "token_endpoint_auth_method": "none",
         "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
     }).json()["client_id"]
     verifier = "v" * 64
     challenge = base64.urlsafe_b64encode(
         hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     r = c.get("/authorize", params={
-        "response_type": "code", "client_id": client_id, "redirect_uri": CALLBACK,
+        "response_type": "code", "client_id": client_id, "redirect_uri": callback,
         "code_challenge": challenge, "code_challenge_method": "S256", "state": "s",
         "resource": BASE + "/mcp"}, follow_redirects=False)
     assert r.status_code == 302
@@ -85,7 +85,7 @@ def _token(c, sent):
     w = c.get(loc.path.replace("/telegram", "", 1) + "?" + loc.query, follow_redirects=False)
     code = parse_qs(urlsplit(w.headers["location"]).query)["code"][0]
     tok = c.post("/token", data={"grant_type": "authorization_code", "code": code,
-                                 "redirect_uri": CALLBACK, "client_id": client_id,
+                                 "redirect_uri": callback, "client_id": client_id,
                                  "code_verifier": verifier, "resource": BASE + "/mcp"}).json()
     assert tok["scope"] == SCOPE
     return {**H, "authorization": f"Bearer {tok['access_token']}"}
@@ -143,3 +143,94 @@ async def test_status_hides_other_requesters(tmp_path):
     other = await store.create("send_message", {"chat_id": 1}, "codex", 900, risk="mutation")
     assert (await remote.status(other.id))["status"] == "not_found"
     assert (await remote.status("missing-id"))["status"] == "not_found"
+
+
+async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tmp_path):
+    from src.services.core.telegram_mcp import remote as module
+    from src.services.core.telegram_mcp.executor import ApprovalExecutor
+
+    group = -1001234567890
+    schema = {"type": "object", "properties": {
+        "chat_id": {"type": "integer"}, "limit": {"type": "integer"},
+        "message": {"type": "string"}, "send_as": {"type": "string"},
+    }, "required": ["chat_id"]}
+
+    class GroupUpstream(FakeUpstream):
+        async def list_tools(self):
+            return [
+                types.Tool(name="get_history", inputSchema=schema, annotations=READ),
+                types.Tool(name="send_message", inputSchema=schema),
+                types.Tool(name="search_global", inputSchema=schema, annotations=READ),
+                types.Tool(name="list_contacts", inputSchema=schema, annotations=READ),
+            ]
+
+    monkeypatch.setenv("TELEGRAM_MCP_TEAM_CHATS", str(group))
+    monkeypatch.setattr(module, "_portable_requester", lambda: "portable-telegram:first")
+    upstream, notifier = GroupUpstream(), FakeNotifier()
+    store = ApprovalStore(tmp_path / "groups.db")
+    link = RemoteTelegram(GatewayService(upstream, store, notifier), frozenset({group}))
+    names = {tool.name for tool in await link.list_tools()}
+    assert names == {"get_history", "send_message", STATUS_TOOL}
+    for tool, args in [
+        ("get_history", {"chat_id": 1111111}), ("get_history", {"chat_id": "@private"}),
+        ("get_history", {"chat_id": -10099999}), ("get_history", {}),
+        ("search_global", {"chat_id": group}), ("list_contacts", {"chat_id": group}),
+        ("send_message", {"chat_id": group, "message": "x", "send_as": "me"}),
+    ]:
+        with pytest.raises(PermissionError):
+            await link.call_tool(tool, args)
+    assert upstream.calls == [] and notifier.operations == []
+    await link.call_tool("get_history", {"chat_id": group, "limit": 3})
+    pending = await link.call_tool("send_message", {"chat_id": group, "message": "Salom"})
+    assert upstream.calls == [("get_history", {"chat_id": group, "limit": 3})]
+    assert pending["status"] == "pending_approval"
+    assert notifier.operations[0].arguments["message"] == "Salom"
+    op = pending["operation_id"]
+    monkeypatch.setattr(module, "_portable_requester", lambda: "portable-telegram:other")
+    assert (await link.call_tool(STATUS_TOOL, {"operation_id": op}))["status"] == "not_found"
+    executor = ApprovalExecutor(store, upstream, owner_id=15)
+    await executor.approve(op, 14)
+    assert len(upstream.calls) == 1
+    await executor.approve(op, 15)
+    assert upstream.calls[-1] == ("send_message", {"chat_id": group, "message": "Salom"})
+    await executor.approve(op, 15)
+    assert len(upstream.calls) == 2
+
+
+def test_portable_groups_require_explicit_negative_ids():
+    from src.services.core.telegram_mcp.remote import portable_groups
+
+    assert portable_groups("-1001234, -555") == {-1001234, -555}
+    for invalid in ("", "me", "@group", "7777", "True", "-"):
+        with pytest.raises(ValueError):
+            portable_groups(invalid)
+
+
+def test_portable_telegram_oauth_allows_one_configured_group(tmp_path):
+    group = -1001234567890
+    callback = "https://approved.example/telegram-oauth"
+    sent = []
+    auth = OwnerApprovedOAuth(str(tmp_path / "o.sqlite"), BASE,
+                              notify=lambda text, button, url: sent.append((text, url)) or True,
+                              scope=SCOPE, service="Telegram", consent="Ish guruhlari. Har amal tasdigʻi alohida.",
+                              callbacks=frozenset({callback}))
+    group_schema = {"type": "object", "properties": {"chat_id": {"type": "integer"}}}
+
+    class Upstream(FakeUpstream):
+        async def list_tools(self):
+            return [types.Tool(name="get_history", inputSchema=group_schema, annotations=READ)]
+
+    upstream = Upstream()
+    store = ApprovalStore(tmp_path / "scoped.db")
+    app = build_app(RemoteTelegram(GatewayService(upstream, store, FakeNotifier()),
+                                   frozenset({group})), auth)
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        headers = _token(c, sent, callback)
+        p = {"name": "get_history", "arguments": {"chat_id": group}}
+        reply = c.post("/mcp", json=_rpc(2, "tools/call", p), headers=headers)
+        assert not reply.json()["result"].get("isError", False), reply.text
+        assert upstream.calls == [("get_history", {"chat_id": group})]
+        p["arguments"] = {"chat_id": -1009876543210}
+        reply = c.post("/mcp", json=_rpc(3, "tools/call", p), headers=headers)
+        assert reply.json()["result"]["isError"]
+        assert len(upstream.calls) == 1

@@ -317,7 +317,7 @@ def _actor(ctx: Any) -> Dict[str, Any]:
 
 
 def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
-              oauth: Optional[Any] = None) -> Any:
+              oauth: Optional[Any] = None, *, portable: bool = False) -> Any:
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
 
@@ -327,7 +327,36 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
 
         auth_kwargs = {"auth_server_provider": oauth, "auth": auth_settings(oauth)}
 
-    mcp = FastMCP(
+    if portable and oauth is None:
+        raise RuntimeError("Portable amoCRM MCP requires OAuth")
+    approval = None
+    if portable and writer is not None:
+        from src.services.core.amocrm_mcp.portable import CRMApprovals
+
+        approval = CRMApprovals(oauth)
+
+    class PortableCRM(FastMCP):
+        async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+            from mcp.server.auth.middleware.auth_context import get_access_token
+            from src.services.core.amocrm_mcp.portable import APPLY, READS, WRITES
+
+            token = get_access_token()
+            if token is None or not token.client_id or token.client_id == "static-secret":
+                raise PermissionError("A client-specific OAuth grant is required")
+            if name in READS:
+                return await super().call_tool(name, arguments)
+            if approval is not None and name in WRITES:
+                return approval.request(token.client_id, name, arguments)
+            if approval is not None and name == APPLY:
+                if set(arguments) != {"operation_id"} or not isinstance(arguments["operation_id"], str):
+                    raise ValueError("An exact operation_id is required")
+                action = approval.claim(token.client_id, arguments["operation_id"])
+                if action is None:
+                    return {"status": "not_approved_or_expired"}
+                return await super().call_tool(action["name"], action["arguments"])
+            raise PermissionError("This tool is not permitted")
+
+    mcp = (PortableCRM if portable else FastMCP)(
         "oisha-amocrm",
         instructions=(
             "Access to the Jon Branding amoCRM (jonbranding): read leads, contacts, "
@@ -345,7 +374,8 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=[PUBLIC_HOST, "127.0.0.1:*", "localhost:*"],
-            allowed_origins=[f"https://{PUBLIC_HOST}", "https://claude.ai", "http://127.0.0.1:*"],
+            allowed_origins=[f"https://{PUBLIC_HOST}", "https://claude.ai", "http://127.0.0.1:*",
+                             *getattr(oauth, "extra_origins", [])],
         ),
         **auth_kwargs,
     )
@@ -353,6 +383,14 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
         from src.services.core.amocrm_mcp.oauth import register_routes
 
         register_routes(mcp, oauth)
+    if approval is not None:
+        approval.attach(mcp)
+
+        @mcp.tool()
+        async def apply_approved_crm_change(operation_id: str) -> Any:
+            """Apply a previously owner-approved exact change once. Never retry an uncertain result."""
+            # PortableCRM handles this tool before dispatching decorated tools.
+            raise RuntimeError("Portable approval handler unavailable")
 
     async def _run(coro):
         try:
@@ -488,7 +526,8 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
 
 
 def build_app(secret: str, service: Optional[AmoCRMReadService] = None,
-              writer: Optional[Any] = None, oauth: Optional[Any] = None) -> Any:
+              writer: Optional[Any] = None, oauth: Optional[Any] = None, *,
+              read_only: bool = False, portable: bool = False) -> Any:
     """Without ``oauth`` only the static secret opens the server (BearerAuth).
 
     With ``oauth`` the MCP SDK enforces OAuth on /mcp; the static secret is
@@ -500,7 +539,7 @@ def build_app(secret: str, service: Optional[AmoCRMReadService] = None,
         client = ReadOnlyAmoClient()
         service = AmoCRMReadService(client)
         writer = writer or AmoCRMWriteService(client)
-    app = build_mcp(service, writer, oauth).streamable_http_app()
+    app = build_mcp(service, None if read_only else writer, oauth, portable=portable).streamable_http_app()
     if oauth is None:
         return BearerAuth(app, secret)
     from src.services.core.amocrm_mcp.oauth import SecretPath
