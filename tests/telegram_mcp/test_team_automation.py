@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
+sys.path.insert(0, str(Path(__file__).parents[2]))  # team_roster: from src.services...
 
 from services.core.telegram_mcp.approval_ui import build_auto_notice
 from services.core.telegram_mcp.gateway import GatewayService

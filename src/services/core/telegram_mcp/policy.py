@@ -236,10 +236,7 @@ def parse_team_groups(value: str | None) -> frozenset[int | str]:
 def team_member_chats() -> frozenset[int | str]:
     """Faol xodimlarning Telegram ID va @username lari (yagona xodimlar roʻyxatidan)."""
     try:
-        try:
-            from src.services.core.crm.team_roster import get_active_staff
-        except ImportError:  # testlarda src/ ning oʻzi sys.path da
-            from services.core.crm.team_roster import get_active_staff
+        from src.services.core.crm.team_roster import get_active_staff
 
         staff = get_active_staff(include_owner=True)
     except Exception:
