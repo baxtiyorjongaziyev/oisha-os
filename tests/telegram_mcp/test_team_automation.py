@@ -92,6 +92,13 @@ class TeamPolicyTests(unittest.TestCase):
         self.assertIn(8611068511, chats)  # Dilbar
         self.assertIn("@jonbranding_finansist", chats)
 
+    def test_former_staff_are_not_team(self):
+        chats = team_member_chats()
+        self.assertNotIn(1704424936, chats)  # Ahroriy
+        self.assertNotIn(7005708460, chats)  # Beslan
+        d = classify_call("send_message", {}, {"chat_id": 7005708460, "message": "x"}, team=chats)
+        self.assertFalse(d.automatic)
+
     def test_team_notice_title(self):
         notice = build_auto_notice("send_message", {"chat_id": SALES, "message": "Salom"}, "claude-ai", True)
         self.assertIn("JAMOAGA XABAR", notice)

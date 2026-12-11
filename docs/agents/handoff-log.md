@@ -4042,3 +4042,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `gateway.py`, `approval_ui.py`, `remote.py`, `.env.example`, `tests/telegram_mcp/test_team_automation.py`.
 - **Tekshiruv:** lokal telegram_mcp testlari 45 passed (+3 maʼlum muhit xatosi, mainʼda ham bor).
 - **Qolgan ish/bloker:** deploy egasining tasdigʻini kutadi (`no-automerge`).
+
+## 2026-12-11 — Claude (Telegram MCP: ishdan ketgan Ahroriy va Beslan jamoa chatlaridan chiqarildi)
+- **Sabab:** egasi "Ahror bilan Beslanni xaydadik" dedi.
+- **Bajarilgan ish:** `policy.FORMER_STAFF_SLUGS` = ahroriy, beslan: ularning shaxsiy chatiga xabar endi tasdiq bilan ketadi. `team_roster` ga tegilmadi (CRM, davomat va boshqa qismlar alohida koʻriladi).
+- **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `tests/telegram_mcp/test_team_automation.py`.
+- **Tekshiruv:** test_team_automation lokal oʻtdi.
+- **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
