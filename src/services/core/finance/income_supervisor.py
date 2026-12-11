@@ -23,10 +23,11 @@ from src.settings import settings
 
 logger = logging.getLogger("OishaIncomeSupervisor")
 
-# AmoCRM responsible_user_id -> Airtable 'Jamoa' record ID
+# AmoCRM responsible_user_id -> Airtable 'Jamoa' record ID.
+# 13021974 = "Sotuv boʻlimi" umumiy akkaunti: unda hamma sotuvchi ishlaydi, u bitta odam emas.
+# Shuning uchun u yerda yoʻq — tegsiz lid sotuvchisi taxmin qilinmaydi, egasidan soʻraladi.
 AMOCRM_USER_TO_JAMOA: Dict[int, str] = {
     8128012: "reccXjZIGIcRezKgB",   # Baxtiyorjon Gaziyev
-    13021974: "rec8fmSHRpZi5Rx9N",  # Shahnoza Abdijabborova
     13838466: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
     13841510: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
 }

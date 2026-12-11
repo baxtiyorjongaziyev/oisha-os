@@ -73,7 +73,8 @@ def test_unresolved_alert_survives_restart(_isolate_state):
 
 def test_no_resolved_alert_when_airtable_update_fails(_isolate_state):
     sent = _isolate_state
-    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974}
+    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974,
+            "_embedded": {"tags": [{"name": "menejer:Shahnoza"}]}}
     stats = asyncio.run(sup.supervise_recent_incomes(_at([REC], update_ok=False), _crm([lead])))
     assert sent == []
     assert stats["resolved"] == 0
@@ -81,7 +82,8 @@ def test_no_resolved_alert_when_airtable_update_fails(_isolate_state):
 
 def test_resolved_alert_when_update_ok(_isolate_state):
     sent = _isolate_state
-    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974}
+    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974,
+            "_embedded": {"tags": [{"name": "menejer:Shahnoza"}]}}
     stats = asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([lead])))
     assert stats["resolved"] == 1 and len(sent) == 1 and "Shahnoza" in sent[0]
 
@@ -149,8 +151,9 @@ def test_tags_without_single_seller_do_not_fall_back():
     two = {"id": 1, "responsible_user_id": 13021974,
            "_embedded": {"tags": [{"name": "menejer:Rayxona"}, {"name": "menejer:Shahnoza"}]}}
     assert sup._lead_resolution(two, TEAM, "x") is None
+    # "Sotuv boʻlimi" umumiy akkaunti bitta odam emas: tegsiz lid Shahnozaga yozilmaydi.
     plain = {"id": 2, "responsible_user_id": 13021974, "_embedded": {"tags": []}}
-    assert sup._lead_resolution(plain, TEAM, "x")["seller_id"] == "rec8fmSHRpZi5Rx9N"
+    assert sup._lead_resolution(plain, TEAM, "x") is None
 
 
 def test_duplicate_first_names_are_ambiguous_and_label_escaped():
