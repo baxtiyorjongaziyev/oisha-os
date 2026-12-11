@@ -7,6 +7,7 @@ chaqiruvchi egaga ogohlantirish yuboradi.
 """
 from __future__ import annotations
 
+import html
 import time
 from typing import Any, Dict, Iterable, Optional
 
@@ -66,7 +67,7 @@ def seller_label(team: Dict[str, Dict[str, str]], rec_id: str) -> str:
     info = team.get(rec_id)
     if not info:
         return "Sotuvchi (Jamoa jadvalida topilmadi)"
-    return f"{info['name']} {info['handle']}".strip()
+    return html.escape(f"{info['name']} {info['handle']}".strip())
 
 
 def _key(name: str) -> str:
@@ -75,17 +76,32 @@ def _key(name: str) -> str:
 
 def _same(a: str, b: str) -> bool:
     a, b = a.replace("h", "x"), b.replace("h", "x")
-    short = min(len(a), len(b))
-    return short >= MIN_KEY and (a.startswith(b) or b.startswith(a))
+    if a == b:
+        return True
+    return min(len(a), len(b)) >= MIN_KEY and (a.startswith(b) or b.startswith(a))
+
+
+def eligible(team: Dict[str, Dict[str, str]]) -> Dict[str, str]:
+    """Sotuv bilan shugʻullanadigan xodimlar: rec_id -> ism kaliti (teg boʻyicha qidirish uchun)."""
+    return {rid: _key(i["name"]) for rid, i in team.items() if i["role"] in SELLER_ROLES}
 
 
 def sellers(team: Dict[str, Dict[str, str]]) -> Dict[str, str]:
-    """Sotuv bilan shugʻullanadigan va Telegrami bor xodimlar: rec_id -> ism kaliti."""
-    return {rid: _key(i["name"]) for rid, i in team.items() if i["role"] in SELLER_ROLES and i["handle"]}
+    """Izoh matnidagi ism uchun: sotuv roli va Telegrami bor (tasodifiy yozuvlar chiqib ketadi)."""
+    return {rid: key for rid, key in eligible(team).items() if team[rid]["handle"]}
 
 
 def find_seller(team: Dict[str, Dict[str, str]], name: str) -> Optional[str]:
     """"Rayxona" -> Rayxon Rahimova yozuvi. Bir nechta mos kelsa — None (taxmin qilinmaydi)."""
     q = _key(name)
-    hits = [rid for rid, key in sellers(team).items() if q and _same(q, key)]
+    hits = [rid for rid, key in eligible(team).items() if q and key and _same(q, key)]
     return hits[0] if len(hits) == 1 else None
+
+
+def name_index(team: Dict[str, Dict[str, str]]) -> Dict[str, str]:
+    """Izoh uchun ism -> rec_id; ikki xodimda bir xil ism boʻlsa — u ism tashlab yuboriladi."""
+    seen: Dict[str, set] = {}
+    for rid, key in sellers(team).items():
+        if key:
+            seen.setdefault(key, set()).add(rid)
+    return {k: next(iter(ids)) for k, ids in seen.items() if len(ids) == 1}

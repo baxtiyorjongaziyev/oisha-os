@@ -143,21 +143,16 @@ def extract_brand_or_client(text: str) -> List[str]:
     return queries
 
 
-def _seller_from_lead(lead: Dict[str, Any], team: Dict[str, Dict[str, str]]) -> Optional[str]:
-    """Lid teglaridagi sotuvchi ("menejer:Rayxona", "Shahnoza") -> Jamoa yozuvi.
-
-    Sotuvchilar bitta amoCRM akkauntida ishlaydi, shuning uchun teg masʼul userdan aniqroq.
-    """
+def _lead_resolution(lead: Dict[str, Any], team: Dict[str, Dict[str, str]], label: str) -> Optional[Dict[str, Any]]:
+    """Lid teglaridagi sotuvchi ("menejer:Rayxona") masʼul userdan ustun — sotuvchilar bitta
+    amoCRM akkauntida ishlaydi. Teg bor-u, aniq bitta sotuvchiga olib bormasa — taxmin qilinmaydi."""
     from src.services.core.crm.lead_owner_resolver import _tag_names, owners_from_tags
 
     owners = owners_from_tags(_tag_names(lead))
-    return team_directory.find_seller(team, owners[0]) if len(owners) == 1 else None
-
-
-def _lead_resolution(lead: Dict[str, Any], team: Dict[str, Dict[str, str]], label: str) -> Optional[Dict[str, Any]]:
-    seller_id = _seller_from_lead(lead, team)
-    source = f"AmoCRM teg ({label})"
-    if not seller_id:
+    if owners:
+        seller_id = team_directory.find_seller(team, owners[0]) if len(owners) == 1 else None
+        source = f"AmoCRM teg ({label})"
+    else:
         seller_id = AMOCRM_USER_TO_JAMOA.get(lead.get("responsible_user_id"))
         source = f"AmoCRM {label}"
     if not seller_id:
@@ -241,9 +236,10 @@ async def resolve_seller_for_income(
 
     # 4. Text keyword matching in Izoh
     lowered_izoh = izoh.lower()
-    names = {**NAME_TO_JAMOA, **{k: rid for rid, k in team_directory.sellers(team).items() if k}}
+    static = {k: v for k, v in NAME_TO_JAMOA.items() if not team or v in team}  # oʻchirilgan yozuv emas
+    names = {**static, **team_directory.name_index(team)}
     for name_key, jamoa_id in names.items():
-        if re.search(rf"\b{name_key}\b", lowered_izoh):
+        if re.search(rf"\b{re.escape(name_key)}\b", lowered_izoh):
             return {
                 "seller_id": jamoa_id,
                 "source": f"Izohdagi ism ({name_key.title()})",

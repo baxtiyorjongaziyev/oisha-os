@@ -194,3 +194,29 @@ async def test_link_state_text_skips_name_prompt(db):
     assert "kutmoqda" in await bot_flow.link_state_text(db, 901)
     await bot_flow.decide(db, actor="1", data=f"{bot_flow.CB_APPROVE}{req['id']}")
     assert "allaqachon" in await bot_flow.link_state_text(db, 901)
+
+
+async def test_handle_link_bare_command_does_not_ask_linked_user(db, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from src.services.core.dispatcher import handlers_attendance as h
+
+    monkeypatch.setitem(sys.modules, "src.database_pool", SimpleNamespace(db_pool=db))
+    answers = []
+
+    async def answer(text, **kw):
+        answers.append(text)
+
+    def msg(uid, text):
+        return SimpleNamespace(chat=SimpleNamespace(type="private"), from_user=SimpleNamespace(id=uid, username=None),
+                               text=text, answer=answer)
+
+    await h.handle_link(msg(902, "/ulanish"))
+    assert "Ism-familiyangizni" in answers[-1]  # yangi odam — ism soʻraladi
+    req = await bot_flow.request_link(db, 902, "Yana Xodim")
+    await h.handle_link(msg(902, "/ulanish"))
+    assert "kutmoqda" in answers[-1]
+    await bot_flow.decide(db, actor="1", data=f"{bot_flow.CB_APPROVE}{req['id']}")
+    await h.handle_link(msg(902, "/ulanish"))
+    assert "allaqachon" in answers[-1]

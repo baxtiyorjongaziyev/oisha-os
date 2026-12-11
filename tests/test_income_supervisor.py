@@ -5,6 +5,8 @@ import pytest
 
 from src.services.core.finance import income_supervisor as sup
 
+REAL_LOAD_TEAM = sup.team_directory.load_team
+
 
 @pytest.fixture(autouse=True)
 def _isolate_state(tmp_path, monkeypatch):
@@ -140,3 +142,38 @@ def test_team_table_failure_alerts_once(_isolate_state, monkeypatch):
     asyncio.run(sup.supervise_recent_incomes(_at([REC], update_ok=False), _crm([lead])))
     sent = _isolate_state
     assert sum("Jamoa jadvalini" in t for t in sent) == 1
+
+
+def test_tags_without_single_seller_do_not_fall_back():
+    """Teg bor, lekin aniq bitta sotuvchiga olib bormasa — umumiy akkaunt egasiga yozilmaydi."""
+    two = {"id": 1, "responsible_user_id": 13021974,
+           "_embedded": {"tags": [{"name": "menejer:Rayxona"}, {"name": "menejer:Shahnoza"}]}}
+    assert sup._lead_resolution(two, TEAM, "x") is None
+    plain = {"id": 2, "responsible_user_id": 13021974, "_embedded": {"tags": []}}
+    assert sup._lead_resolution(plain, TEAM, "x")["seller_id"] == "rec8fmSHRpZi5Rx9N"
+
+
+def test_duplicate_first_names_are_ambiguous_and_label_escaped():
+    team = dict(TEAM)
+    team["recDup00000000001"] = {"name": "Rayxon <b>Boshqa", "handle": "@x", "role": "Sales"}
+    assert "rayxon" not in sup.team_directory.name_index(team)
+    assert sup.team_directory.find_seller(team, "Rayxona") is None
+    assert "&lt;b&gt;" in sup.team_directory.seller_label(team, "recDup00000000001")
+
+
+def test_load_team_reads_airtable(monkeypatch):
+    from src.services.core.crm import airtable_payment_sync as aps
+
+    asked = {}
+
+    async def fake_list(table, params, max_pages=50):
+        asked["table"] = table
+        return [{"id": "recDbMupPcviBctAd", "fields": {"fldpFHnQG26nrlCBu": "Rayxon Rahimova",
+                                                       "fldRnEcOqUedLT1X6": "RayxonJonbranding",
+                                                       "fld0MRh74WPPH1pNV": {"name": "Sales"}}}]
+
+    monkeypatch.setattr(aps, "_airtable_list", fake_list)
+    monkeypatch.setattr(sup.team_directory, "_cache", {"at": 0.0, "team": None})
+    team = asyncio.run(REAL_LOAD_TEAM(force=True))
+    assert asked["table"] == sup.team_directory.JAMOA_TABLE
+    assert sup.team_directory.seller_label(team, "recDbMupPcviBctAd") == "Rayxon Rahimova @RayxonJonbranding"

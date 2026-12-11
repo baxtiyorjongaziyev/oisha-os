@@ -272,13 +272,17 @@ async def handle_link(message: Any) -> None:
 
     if getattr(message.chat, "type", "") != "private" or message.from_user is None:
         return
-    known = await bot_flow.link_state_text(db_pool, int(message.from_user.id))
-    if known:  # allaqachon ulangan yoki soʻrov kutilmoqda — ism soʻralmaydi
-        await message.answer(known, parse_mode="HTML")
-        return
     parts = (message.text or "").split(maxsplit=1)
     name = parts[1].strip() if len(parts) > 1 else ""
     if len(name) < 2:
+        try:  # ulangan yoki soʻrovi kutilayotgan xodimdan ism soʻralmaydi
+            known = await bot_flow.link_state_text(db_pool, int(message.from_user.id))
+        except Exception as exc:  # noqa: BLE001 — baza ishlamasa ham ism soʻrovi chiqadi
+            logger.warning("[ATTENDANCE] /ulanish holati oʻqilmadi: %s", exc)
+            known = None
+        if known:
+            await message.answer(known, parse_mode="HTML")
+            return
         await message.answer("Ism-familiyangizni yozing, masalan:\n/ulanish Rayxona Rahimova")
         return
     try:
