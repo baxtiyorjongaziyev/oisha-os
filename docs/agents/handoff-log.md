@@ -4016,3 +4016,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Ish: baxtiyorjongaziyev/telegram-mcp PR #1 (branch feat/add-contact-by-user-id, 6f8ad53): add_contact ga user_id, chat_id, message_id; access hash shu odamning guruhdagi xabaridan olinadi, xabar egasi boshqa boʻlsa hech narsa qoʻshilmaydi. Bu PR faqat oisha-os dagi pinni 6f8ad53 ga oʻtkazadi.
 - Tekshiruv: telegram-mcp da `tests/test_add_contact_user_id.py` (6), CI shu repoda. Lokal sandboxda telethon yoʻq.
 - Qolgan: egasining deploy tasdigʻi; keyin telegram-mcp PR ni merge commit bilan birlashtirish (SHA saqlanishi uchun), shu PR ni merge = deploy.
+
+## 2026-12-11 — Claude (Instagram reklama DM: avval suhbat, keyin raqam)
+- **Bajarilgan ish:** `dm_manager` endi mijoz savoliga avval qisqa javob beradi (narx faqat egasi tasdiqlagan `PRICE_FACTS` dan, "...dan boshlanadi" shaklida), keyin bitta aniqlovchi savol beradi. Mijoz kamida 2 marta javob yozmaguncha (yoki oʻzi raqam/qoʻngʻiroq tilamaguncha) raqam soʻralmaydi: LLM erta soʻrasa, oʻsha gaplar olib tashlanadi. Fallback javob raqam soʻramaydi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
+- **Tekshiruv:** lokal yangi sof testlar oʻtdi (qolganlari lokal muhitda paket yoʻqligidan, CI asosiy). Uzbek guard toza.
+- **Qolgan ish/bloker:** skrinshotdagi "Raqamingizni qoldiring, qo'ng'iroq qilib..." matni oisha-os kodida yoʻq; reklama kreativida ham salomlashish shabloni yoʻq. Ehtimol Instagram/Business Suite avtomatik javobi (FAQ). Uni egasi Meta tomonda oʻzgartirishi kerak. Deploy egasining tasdigʻini kutadi (`no-automerge`).

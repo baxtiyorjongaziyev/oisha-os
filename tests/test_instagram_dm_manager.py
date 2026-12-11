@@ -206,3 +206,79 @@ async def test_not_serious_with_phone_still_reaches_amocrm():
     assert outcome == "created"
     assert "jiddiy emas" in sync.await_args.kwargs["source"]
     assert "jiddiy boʻlmagan" in post.call_args.args[0]
+
+
+# --- Avval suhbat, keyin raqam (egasi, 2026-12-11) ---
+
+def test_phone_ask_waits_for_two_client_answers():
+    lead = dm.DMLead()
+    assert dm.phone_ask_allowed([], "Patentlash qancha turadi?", lead) is False
+    one = [{"role": "user", "content": "Patentlash qancha turadi?"}, {"role": "assistant", "content": "..."}]
+    assert dm.phone_ask_allowed(one, "ha, nom tayyor", lead) is False
+    two = one + [{"role": "user", "content": "ha, nom tayyor"}, {"role": "assistant", "content": "..."}]
+    assert dm.phone_ask_allowed(two, "kafe", lead) is True
+
+
+def test_phone_ask_allowed_when_client_offers_contact():
+    lead = dm.DMLead()
+    assert dm.phone_ask_allowed([], "menga qoʻngʻiroq qiling", lead) is True
+    assert dm.phone_ask_allowed([], "90 123 45 67", lead) is True
+
+
+def test_drop_early_phone_ask_keeps_answer_and_tag():
+    reply = _reply("Patent 5 mln soʻmdan boshlanadi. Raqamingizni qoldiring, qoʻngʻiroq qilamiz.")
+    cleaned = dm.drop_early_phone_ask(reply)
+    assert "5 mln" in cleaned
+    assert "Raqamingiz" not in cleaned
+    assert dm.parse_lead_data(cleaned) is not None
+
+
+def test_drop_early_phone_ask_falls_back_when_nothing_left():
+    cleaned = dm.drop_early_phone_ask("Raqamingizni qoldiring, qo'ng'iroq qilib tushuntiramiz")
+    assert cleaned == dm.FALLBACK_REPLY
+
+
+def test_prompt_has_confirmed_prices_and_order():
+    assert "5 mln soʻmdan" in dm.SYSTEM_PROMPT
+    assert "AVVAL" in dm.SYSTEM_PROMPT
+    assert "raqam" not in dm.FALLBACK_REPLY.lower()
+
+
+class _FakeRouter:
+    def __init__(self, text):
+        self.text = text
+        self.prompts = []
+
+    async def generate_text(self, prompt, system=None, max_tokens=None, temperature=None):
+        self.prompts.append(prompt)
+
+        class _R:
+            pass
+
+        r = _R()
+        r.text = self.text
+        return r
+
+
+@pytest.mark.asyncio
+async def test_first_reply_never_asks_for_phone():
+    router = _FakeRouter(_reply("Patent 5 mln soʻmdan boshlanadi. Raqamingizni qoldiring."))
+    with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
+        text = await dm.generate_reply("Patentlash qancha turadi?", [], dm.DMLead())
+    assert "5 mln" in text and "Raqamingiz" not in text
+    assert "hali raqam SOʻRAMA" in router.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_later_reply_may_ask_for_phone():
+    history = [
+        {"role": "user", "content": "Patentlash qancha turadi?"},
+        {"role": "assistant", "content": "5 mln soʻmdan. Nom tayyormi?"},
+        {"role": "user", "content": "ha"},
+        {"role": "assistant", "content": "Qaysi sohada?"},
+    ]
+    router = _FakeRouter(_reply("Rahmat! Raqamingizni yozib qoldirasizmi?"))
+    with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
+        text = await dm.generate_reply("kafe", history, dm.DMLead())
+    assert "Raqamingiz" in text
+    assert "raqam yoki qulay vaqtni" in router.prompts[0]
