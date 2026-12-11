@@ -1,7 +1,7 @@
-"""Hamroh javobidan oldin ishonchli manbalardan faktlar yigʻish va toʻqilgan @username'larni ushlash.
+"""Hamroh javobidan oldin ishonchli manbalardan faktlar yigʻish va toʻqilgan @usernameʼlarni ushlash.
 
 Muammo (2026-12-11): rahbar "masʼullarni username bilan belgilab yoz" desa, Oisha
-``@dilbar_fin``, ``@hasanboy_proj`` kabi username'larni oʻylab topdi; muddat, lavozim va
+``@dilbar_fin``, ``@hasanboy_proj`` kabi usernameʼlarni oʻylab topdi; muddat, lavozim va
 Airtable yozuvini ham toʻqidi. Endi:
 
 - Jamoa roʻyxati Airtable "Jamoa" jadvalidan (ism, mutaxassislik, Telegram) va guruhda
@@ -38,7 +38,7 @@ _STOP_WORDS = {
     "loyiha", "loyihasi", "loyihani", "loyihalar", "patent", "patenti", "patentga", "logo",
     "naming", "qadoq", "brend", "brending", "mijoz", "mijozga", "jarayon", "jarayonda",
     "yakunlangan", "yopilgan", "qolgan", "kerak", "bilan", "uchun", "username", "masʼul",
-    "masul", "mas'ul", "oisha", "hamroh", "assalomu", "alaykum", "bugun", "ertaga", "yozing",
+    "masul", "oisha", "hamroh", "assalomu", "alaykum", "bugun", "ertaga", "yozing",
     "yozib", "berish", "berishimiz", "topshirib", "davlat", "bojini", "standart", "premium",
 }
 
@@ -71,8 +71,8 @@ def build_roster(
 ) -> list[Dict[str, str]]:
     """Airtable Jamoa + guruhda koʻrilgan aʼzolar -> ``[{name, role, handle, source}]``.
 
-    Airtable'da Telegram boʻsh boʻlsa, ismi (birinchi soʻz) aynan bitta guruh aʼzosiga mos
-    kelgandagina oʻsha aʼzoning username'i qoʻshiladi. Bir nechta mos kelsa — taxmin qilinmaydi.
+    Airtableʼda Telegram boʻsh boʻlsa, ismi (birinchi soʻz) aynan bitta guruh aʼzosiga mos
+    kelgandagina oʻsha aʼzoning usernameʼi qoʻshiladi. Bir nechta mos kelsa — taxmin qilinmaydi.
     """
     members = [m for m in members if (m.get("full_name") or m.get("username"))]
     roster: list[Dict[str, str]] = []
@@ -204,7 +204,7 @@ def format_project(record: Dict[str, Any], team: Optional[Dict[str, Dict[str, st
     deadline_state = _as_text(_field(f, "Deadline Holati"))
     if deadline_state:
         parts.append(f"holat: {deadline_state}")
-    pay = _as_text(_field(f, "To'lov statusi", "To'lovlar holati"))
+    pay = _as_text(_field(f, "Toʼlov statusi", "Toʼlovlar holati"))
     if pay:
         parts.append(f"toʻlov: {pay}")
     pm_raw = _field(f, "PM")
@@ -230,7 +230,7 @@ def _load_projects_sync() -> list[Dict[str, Any]]:
 
 def projects_block(records: Optional[list], question: str, team: Optional[Dict[str, Dict[str, str]]]) -> str:
     if records is None:
-        return "[LOYIHALAR — manba: Airtable \"Loyihalar\"]\n(Airtable'ni hozir oʻqib boʻlmadi — loyiha holatini tasdiqlay olmaysan.)"
+        return "[LOYIHALAR — manba: Airtable \"Loyihalar\"]\n(Airtableʼni hozir oʻqib boʻlmadi — loyiha holatini tasdiqlay olmaysan.)"
     hits = match_projects(records, question)
     if not hits:
         return ""
@@ -273,7 +273,7 @@ async def amo_block(amocrm: Any, question: str) -> str:
         return ""
     results = await asyncio.gather(*(_safe(amocrm.search_leads(q, limit=AMO_LIMIT)) for q in queries))
     if all(r is None for r in results):
-        return "[AMOCRM]\n(amoCRM'ni hozir oʻqib boʻlmadi — lid holatini tasdiqlay olmaysan.)"
+        return "[AMOCRM]\n(amoCRMʼni hozir oʻqib boʻlmadi — lid holatini tasdiqlay olmaysan.)"
     leads: dict[Any, Dict[str, Any]] = {}
     for batch in results:
         for lead in batch or []:
@@ -314,7 +314,7 @@ async def collect_facts(
     projects_loader: Any = None,
     amocrm: Any = None,
 ) -> tuple[str, set[str]]:
-    """Prompt uchun fakt bloklari va ruxsat etilgan username'lar toʻplami."""
+    """Prompt uchun fakt bloklari va ruxsat etilgan usernameʼlar toʻplami."""
     team, records, amo = await asyncio.gather(
         _safe((team_loader or _load_team)()),
         _safe((projects_loader or _load_projects)()),

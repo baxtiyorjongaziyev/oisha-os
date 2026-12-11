@@ -44,7 +44,7 @@ _SCHEMA = (
         PRIMARY KEY (slot, sana)
     )
     """,
-    # Guruhda yozgan aʼzolar: Hamroh username'ni toʻqimasin, shu yerdan olsin.
+    # Guruhda yozgan aʼzolar: Hamroh usernameʼni toʻqimasin, shu yerdan olsin.
     """
     CREATE TABLE IF NOT EXISTS jamoa_azolar (
         chat_id INTEGER NOT NULL,

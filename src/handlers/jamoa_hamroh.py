@@ -174,7 +174,7 @@ class HamrohService:
         return people
 
     async def _facts(self, message: Any, question: str) -> tuple[str, Optional[set[str]]]:
-        """Ishonchli manbalar bloki va ruxsat etilgan username'lar (manba yoʻq boʻlsa ``None``)."""
+        """Ishonchli manbalar bloki va ruxsat etilgan usernameʼlar (manba yoʻq boʻlsa ``None``)."""
         if self.facts_fn is None:
             return "", None
         try:
