@@ -79,6 +79,18 @@ async def run_stagnation_and_tasks(now: datetime, monitor_fn: Any) -> None:
     except Exception as rnp_exc:
         logger.error("[RNP] daily run failed: %s", rnp_exc)
 
+    # Airtable kirimlari -> amoCRM bitimlari (SYNC_HOUR dan keyin, kuniga 1; default shadow)
+    try:
+        if amocrm_client and bot_rt:
+            from src.services.core.crm.airtable_payment_sync import SYNC_HOUR, run_payment_sync
+            from src.time_utils import get_local_now
+
+            local_now = get_local_now()
+            if local_now.hour >= SYNC_HOUR:
+                await run_payment_sync(amocrm_client, db_inst, bot_rt, local_now)
+    except Exception as at_exc:
+        logger.error("[AT→AMO] daily sync failed: %s", at_exc)
+
     # Boshqaruv paneli: boʻlimlar + asoschi raqamlari (PANEL_HOUR dan keyin, kuniga 1)
     try:
         if amocrm_client and bot_rt:
