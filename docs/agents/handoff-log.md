@@ -4056,9 +4056,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv:** test_team_automation lokal oʻtdi.
 - **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
 
-## 2026-12-11 — Claude (thread): ishdan ketgan Ahroriy va Beslan "ketgan" deb belgilandi
+## 2026-12-11 — Claude (thread): ishdan ketgan Ahroriy va Beslan tizimdan butunlay olib tashlandi
 
-- Ish: owner "olib tashlama, faqat endi yoʻqligini bilsin" dedi. Yozuvlar oʻchirilmadi: `team_roster` da `active=False`, `left_on="2026-12-11"`; `get_former_staff()` / `find_former_staff()` qoʻshildi. Kechki sarhisob (18:00) roʻyxatidan ikkalasi teg qilinmaydi. Davomat bootstrap ular Telegram ID boʻyicha `employees.is_active=0` qiladi (audit `employee_left`, yozuv saqlanadi), Ahror grafigi `left_on` bilan oʻtkazib yuboriladi. Onboarding bilimida Ahrorbek "ishdan ketgan" deb yozildi. Moliya tarixidagi aliaslar oʻzgarmadi.
-- Fayllar: src/services/core/crm/team_roster.py, ai_agent_orchestrator.py, attendance/bootstrap.py, attendance/team_schedules.py, onboarding/knowledge_source.py, tests/test_team_roster.py, tests/test_attendance_former_staff.py
-- Tekshiruv: lokal roster/davomat/MCP testlari oʻtdi (test_attendance_bot_flow lokal muhitda mainda ham yiqiladi, CI asosiy dalil).
-- Qolgan: serverga chiqarish owner "Chiqar" deganidan keyin.
+- Ish: owner "Butunlay olib tashla" dedi. `team_roster.CANONICAL_STAFF`, kechki sarhisob (18:00) roʻyxati, davomat grafigi, onboarding bilimi, unowned_lead_alert va Telegram MCP dagi `FORMER_STAFF_SLUGS` dan olib tashlandi. Faqat `FORMER_STAFF_TG_IDS` qoldi: ularning chati mijoz deb CRM ga tushmasligi (analyzer, repetition_advisor) va davomat bootstrap ularni `employees.is_active=0` qilishi uchun (audit `employee_left`, yozuv oʻchirilmaydi). Moliya `income_supervisor` dagi eski tushum aliaslari tarix uchun qoldirildi.
+- Fayllar: team_roster.py, ai_agent_orchestrator.py, attendance/bootstrap.py, attendance/team_schedules.py, onboarding/knowledge_source.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, schedulers/unowned_lead_alert.py, telegram_mcp/policy.py, testlar.
+- Tekshiruv: lokal roster/davomat/MCP/repetition testlari oʻtdi; CI asosiy dalil.
+- Qolgan: serverga chiqarish owner "Chiqar" deganidan keyin. Owner "ishga olish va boʻshatish funksiyasi" ni ham soʻradi, alohida vazifa.

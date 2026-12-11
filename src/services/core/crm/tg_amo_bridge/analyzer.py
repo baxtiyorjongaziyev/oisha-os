@@ -124,7 +124,10 @@ def is_internal_team_member(
     if not tail and uid <= 0:
         return False
     try:
-        from src.services.core.crm.team_roster import CANONICAL_STAFF, get_active_staff
+        from src.services.core.crm.team_roster import CANONICAL_STAFF, FORMER_STAFF_TG_IDS, get_active_staff
+
+        if uid > 0 and uid in FORMER_STAFF_TG_IDS:
+            return True
 
         try:
             members = get_active_staff(include_owner=True)

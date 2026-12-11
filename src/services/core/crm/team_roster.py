@@ -28,6 +28,15 @@ EXCLUDED_NON_STAFF_SLUGS: Set[str] = {
 }
 
 
+# Ishdan ketgan xodimlarning Telegram ID lari (2026-12-11). Ular jamoa roʻyxatida yoʻq;
+# bu yerda faqat ularning chati mijoz deb CRM ga tushmasligi va davomatda
+# nofaol qilinishi uchun turadi.
+FORMER_STAFF_TG_IDS: Dict[int, str] = {
+    1704424936: "Ahroriy Abdulloh",
+    7005708460: "Beslan",
+}
+
+
 @dataclass(frozen=True)
 class StaffMember:
     slug: str
@@ -42,7 +51,6 @@ class StaffMember:
     airtable_record_id: Optional[str] = None
     aliases: Tuple[str, ...] = field(default_factory=tuple)
     active: bool = True
-    left_on: str = ""  # ishdan ketgan sana (YYYY-MM-DD); yozuv tarix uchun saqlanadi
 
     def tg_markdown_mention(self) -> str:
         """Return Markdown mention link `[Name](tg://user?id=...)` (+ @handle if present)."""
@@ -137,27 +145,6 @@ CANONICAL_STAFF: Tuple[StaffMember, ...] = (
         aliases=("ifora",),
     ),
     StaffMember(
-        slug="ahroriy",
-        name="Ahroriy Abdulloh",
-        role="marketing",
-        title="Targetolog va marketing mutaxassisi",
-        tg_user_id=1704424936,
-        airtable_record_id="recp8ClrBsXi6G0Km",
-        aliases=("ahroriy", "ahrorbek", "ahror", "abdulloh"),
-        active=False,
-        left_on="2026-12-11",
-    ),
-    StaffMember(
-        slug="beslan",
-        name="Beslan",
-        role="designer",
-        title="Dizayner",
-        tg_user_id=7005708460,
-        aliases=("beslan", "беслан"),
-        active=False,
-        left_on="2026-12-11",
-    ),
-    StaffMember(
         slug="dilbar",
         name="Dilbar",
         role="finance",
@@ -170,29 +157,6 @@ CANONICAL_STAFF: Tuple[StaffMember, ...] = (
 )
 
 _BY_SLUG: Dict[str, StaffMember] = {m.slug: m for m in CANONICAL_STAFF}
-
-
-def get_former_staff() -> List[StaffMember]:
-    """Ishdan ketgan xodimlar: yozuvi saqlanadi, lekin faol jamoa sifatida ishlatilmaydi."""
-    return [m for m in CANONICAL_STAFF if not m.active]
-
-
-def find_former_staff(identifier: Optional[str | int]) -> Optional[StaffMember]:
-    """Ism, alias, Telegram ID yoki @username boʼyicha ishdan ketgan xodimni topadi."""
-    if identifier is None:
-        return None
-    clean = str(identifier).strip().lstrip("@").lower()
-    if not clean:
-        return None
-    for m in get_former_staff():
-        keys = {m.slug, m.name.lower(), m.name.split()[0].lower(), *(a.lower() for a in m.aliases)}
-        if m.tg_user_id is not None:
-            keys.add(str(m.tg_user_id))
-        if m.tg_username:
-            keys.add(m.tg_username.lstrip("@").lower())
-        if clean in keys or clean.split()[0] in keys:
-            return m
-    return None
 
 
 def get_active_staff(

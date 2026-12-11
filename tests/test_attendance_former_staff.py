@@ -47,8 +47,13 @@ async def test_former_staff_deactivated_not_deleted(monkeypatch):
     assert await bootstrap.mark_former_staff(db) == []
 
 
-def test_left_schedule_is_skipped():
+def test_former_staff_removed_everywhere():
     from src.services.core.attendance.team_schedules import TEAM_SCHEDULES
+    from src.services.core.crm.team_roster import CANONICAL_STAFF
+    from src.services.core.crm.tg_amo_bridge.analyzer import is_internal_team_member
 
-    ahror = [i for i in TEAM_SCHEDULES if i["name"] == "Ahror"]
-    assert ahror and ahror[0]["left_on"] == "2026-12-11"
+    assert not {"ahroriy", "beslan"} & {m.slug for m in CANONICAL_STAFF}
+    assert not [i for i in TEAM_SCHEDULES if i["name"] == "Ahror"]
+    # Chatlari mijoz deb CRM ga tushmaydi
+    assert is_internal_team_member(tg_user_id=1704424936)
+    assert is_internal_team_member(tg_user_id=7005708460)

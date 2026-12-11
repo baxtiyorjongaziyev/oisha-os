@@ -24,8 +24,6 @@ async def run(db, today: date | None = None) -> dict:
     day = (today or date.today()).isoformat()
     report["left"] = await mark_former_staff(db)
     for item in TEAM_SCHEDULES:
-        if item.get("left_on"):
-            continue
         rows = await db.execute("SELECT id FROM employees WHERE is_active = 1 AND lower(name) LIKE lower(?)",
                                 [f"%{item['name']}%"])
         if len(rows) != 1:
@@ -42,21 +40,18 @@ async def run(db, today: date | None = None) -> dict:
 
 
 async def mark_former_staff(db) -> list[str]:
-    """Ishdan ketgan xodimni davomatda nofaol qiladi (yozuv va tarix oʻchirilmaydi)."""
-    from src.services.core.crm.team_roster import get_former_staff
+    """Ishdan ketgan xodimni davomat roʻyxatidan chiqaradi (is_active=0, tarix saqlanadi)."""
+    from src.services.core.crm.team_roster import FORMER_STAFF_TG_IDS
 
     marked: list[str] = []
-    for member in get_former_staff():
-        if member.tg_user_id is None:
-            continue
-        rows = await db.execute("SELECT id FROM employees WHERE telegram_id = ? AND is_active = 1",
-                                [member.tg_user_id])
+    for tg_id, name in FORMER_STAFF_TG_IDS.items():
+        rows = await db.execute("SELECT id FROM employees WHERE telegram_id = ? AND is_active = 1", [tg_id])
         for row in rows:
             emp_id = int(row[0])
             await db.execute("UPDATE employees SET is_active = 0 WHERE id = ?", [emp_id])
             await audit.log(db, actor=ACTOR, action="employee_left", entity="employee", entity_id=emp_id,
-                            details={"telegram_id": member.tg_user_id, "left_on": member.left_on})
-            marked.append(member.name)
+                            details={"telegram_id": tg_id})
+            marked.append(name)
     if marked:
         await db.commit()
     return marked

@@ -42,7 +42,7 @@ def test_find_staff_resolves_by_slug_alias_tg_id_username_and_email():
     assert find_staff("Rayxon").slug == "rayxona"
     assert find_staff("Mumtozmahal").slug == "mumtozmaxal"
     assert find_staff("Shahnoza Xayrullayevna").slug == "shahnoza"
-    # Ishdan ketganlar faol xodim sifatida topilmaydi
+    # Ishdan ketganlar roʻyxatda yoʻq
     assert find_staff("БЕСЛАН") is None
     assert find_staff("Ahrorbek") is None
 
@@ -162,16 +162,3 @@ def test_find_staff_by_tags_and_lead():
     assert seller.slug == "mumtozmaxal"
     assert seller.name == "Mumtozmaxal Normurodova"
 
-
-
-def test_former_staff_kept_but_marked_left():
-    from src.services.core.crm.team_roster import CANONICAL_STAFF, find_former_staff, get_former_staff
-
-    former = {m.slug: m for m in get_former_staff()}
-    assert set(former) == {"ahroriy", "beslan"}
-    assert all(m.left_on == "2026-12-11" for m in former.values())
-    # Yozuv oʻchirilmagan
-    assert {"ahroriy", "beslan"} <= {m.slug for m in CANONICAL_STAFF}
-    assert find_former_staff("Ahrorbek").slug == "ahroriy"
-    assert find_former_staff(7005708460).slug == "beslan"
-    assert find_former_staff("rayxona") is None

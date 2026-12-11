@@ -113,17 +113,6 @@ def get_core_team(config_path: Optional[Path] = None) -> Dict[str, TeamMember]:
             ],
             tone_guidance="amaliy, professional, aniq va yordamga tayyor",
         ),
-        "ahrorbek": TeamMember(
-            id="ahrorbek",
-            name="Ahrorbek",
-            role="Dizayner va texnik ijrochi (2026-12-11 dan ishdan ketgan)",
-            authority="creative_tech",
-            responsibilities=[
-                "Brending vizual elementlari va logotip dizayni",
-                "Veb-sayt va texnik vositalarni amalga oshirish",
-            ],
-            tone_guidance="samimiy, doʻstona va ijodiy",
-        ),
     }
 
     # Sotuv jamoasini dinamik konfiguratsiyadan toʻldirish
