@@ -4035,3 +4035,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
 - **Tekshiruv:** lokal yangi sof testlar oʻtdi (qolganlari lokal muhitda paket yoʻqligidan, CI asosiy). Uzbek guard toza.
 - **Qolgan ish/bloker:** skrinshotdagi "Raqamingizni qoldiring, qo'ng'iroq qilib..." matni oisha-os kodida yoʻq; reklama kreativida ham salomlashish shabloni yoʻq. Ehtimol Instagram/Business Suite avtomatik javobi (FAQ). Uni egasi Meta tomonda oʻzgartirishi kerak. Deploy egasining tasdigʻini kutadi (`no-automerge`).
+
+## 2026-12-11 — Claude (Telegram MCP: jamoa chatlariga matnli xabar tasdiqsiz)
+- **Sabab:** egasi "Faqat jamoa uchun" dedi (@jonairobot tasdigʻi faqat ichki jamoa chatlari uchun oʻchsin, mijozlarga avvalgidek tasdiq).
+- **Bajarilgan ish:** `policy.classify_call` — `TEAM_AUTO_TOOLS` (send_message, reply_to_message, edit_message, send_reaction, send_scheduled_message, create_poll, pin_message, forward_message(s)) maqsad chati jamoa boʻlsa tasdiqsiz ishlaydi, @jonairobot ga "👥 JAMOAGA XABAR" xabarnomasi ketadi. Jamoa = 5 guruh (`DEFAULT_TEAM_GROUPS`: Sotuv, Biznes asisstant, Loyihalar, Marketing, Moliya; `TELEGRAM_MCP_TEAM_CHATS` bilan almashtiriladi) + `team_roster` dagi faol xodimlarning ID/@username. Forward da faqat qabul qiluvchi chat tekshiriladi. Fayl yuborish (send_file/voice/album/sticker), oʻchirish, ban va boshqalar jamoada ham tasdiq bilan qoladi.
+- **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `gateway.py`, `approval_ui.py`, `remote.py`, `.env.example`, `tests/telegram_mcp/test_team_automation.py`.
+- **Tekshiruv:** lokal telegram_mcp testlari 45 passed (+3 maʼlum muhit xatosi, mainʼda ham bor).
+- **Qolgan ish/bloker:** deploy egasining tasdigʻini kutadi (`no-automerge`).

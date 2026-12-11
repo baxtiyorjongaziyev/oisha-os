@@ -6,6 +6,7 @@ from typing import Any
 
 from .batch import BATCH_TOOL
 from .models import PendingOperation
+from .policy import TEAM_AUTO_TOOLS
 
 
 SENSITIVE_KEYS = frozenset(
@@ -77,7 +78,12 @@ def build_auto_notice(tool_name: str, arguments: dict[str, Any], requester: str,
     from datetime import datetime, timedelta, timezone
 
     when = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y %H:%M")
-    title = "📇 <b>KONTAKT QOʻSHISH</b>" if tool_name in ("add_contact", "import_contacts") else "⚙️ <b>AVTOMATIK AMAL</b>"
+    if tool_name in ("add_contact", "import_contacts"):
+        title = "📇 <b>KONTAKT QOʻSHISH</b>"
+    elif tool_name in TEAM_AUTO_TOOLS:
+        title = "👥 <b>JAMOAGA XABAR</b>"
+    else:
+        title = "⚙️ <b>AVTOMATIK AMAL</b>"
     status = "✅ Bajarildi (tasdiq soʻralmadi)" if ok else "❌ Bajarilmadi"
     return (
         f"{title}\n"
