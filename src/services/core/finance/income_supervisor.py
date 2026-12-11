@@ -31,8 +31,6 @@ logger = logging.getLogger("OishaIncomeSupervisor")
 # Shuning uchun u yerda yoʻq — tegsiz lid sotuvchisi taxmin qilinmaydi, menejerlarning oʻzidan soʻraladi.
 AMOCRM_USER_TO_JAMOA: Dict[int, str] = {
     8128012: "reccXjZIGIcRezKgB",   # Baxtiyorjon Gaziyev
-    13838466: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
-    13841510: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
 }
 
 # Sotuvchi ismi va Telegrami kodda saqlanmaydi — Airtable "Jamoa" jadvalidan
@@ -44,7 +42,6 @@ NAME_TO_JAMOA: Dict[str, str] = {
     "baxtiyor": "reccXjZIGIcRezKgB",
     "ahrorbek": "recp8ClrBsXi6G0Km",
     "ahror": "recp8ClrBsXi6G0Km",
-    "oydin": "recfj3ExodGmnN2VW",
     "hasanboy": "recPi9SROzJNK8SX7",
 }
 

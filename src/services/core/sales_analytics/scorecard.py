@@ -33,14 +33,16 @@ class ManagerScorecardMixin:
         return all_leads
 
     def _get_user_name(self, user_id: int) -> str:
+        from src.services.core.crm.team_roster import find_staff
+
+        staff = find_staff(user_id)  # asosiy jamoa roʻyxati
+        if staff:
+            return staff.name
         try:
             url = f"{self.amo.base_url}/api/v4/users/{user_id}"
             resp = requests.get(url, headers=self.amo._get_headers(), timeout=30)
             if resp.status_code == 200:
-                name = resp.json().get("name", f"User_{user_id}")
-                if "Baxtiyorjon Gaziyev" in name:
-                    return "Oydin (Sales Manager)"
-                return name
+                return resp.json().get("name", f"User_{user_id}")
         except Exception:
             logger.debug("[SALES_ANALYTICS] Failed to fetch user name for user_id=%s", user_id, exc_info=True)
         return f"User_{user_id}"

@@ -30,7 +30,7 @@ class AccessManager:
         "OWNER": "Asoschi (Baxtiyor aka) 👑",
         "CEO": "CEO (Hasan aka) 📈",
         "PM": "Project Manager (Inomjon aka) 📅",
-        "SALES": "Sales (Oisha/Oydin opa) 🚀",
+        "SALES": "Sales (Sotuv boʻlimi) 🚀",
     }
 
     def __init__(self, owner_id: int):

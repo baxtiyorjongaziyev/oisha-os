@@ -11,13 +11,14 @@ from typing import Any, Dict, List, Optional
 CRM_SELLERS: List[Dict[str, Any]] = [
     {"id": 8128012, "slug": "baxtiyorjon", "name": "Baxtiyorjon Gaziyev", "role": "Asoschi / Art-direktor"},
     {"id": 13021974, "slug": "shahnoza", "name": "Shahnoza Abdijabborova", "role": "Sotuv menejeri"},
-    {"id": 13838466, "slug": "oydin", "name": "Oydin Ermuhammadova", "role": "Sotuv menejeri"},
     {"id": 9000001, "slug": "rayxona", "name": "Rayxona", "role": "Sotuv menejeri"},
     {"id": 9000002, "slug": "mumtozmaxal", "name": "Mumtozmaxal", "role": "Sotuvchi"},
 ]
 
 SELLER_ID_TO_NAME: Dict[int, str] = {s["id"]: s["name"] for s in CRM_SELLERS}
-SELLER_ID_TO_NAME[13841510] = "Oydin Ermuhammadova"
+# 13838466 / 13841510 — ishdan ketgan Oydin akkauntlari: tarixiy lidlarda nomi koʻrinsin, sotuvchilar roʻyxatida emas.
+SELLER_ID_TO_NAME[13838466] = "Oydin (ishdan ketgan)"
+SELLER_ID_TO_NAME[13841510] = "Oydin (ishdan ketgan)"
 # 13021974 — "Sotuv boʻlimi" umumiy akkaunti (hamma sotuvchi shu yerda): uni Shahnoza deb koʻrsatmaymiz.
 SELLER_ID_TO_NAME[13021974] = "Sotuv boʻlimi (umumiy akkaunt)"
 
