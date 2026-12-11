@@ -4027,3 +4027,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Masʼul avval amoCRM "Sotuvchi" maydonidan (team_roster.find_staff), keyin tegdan, keyin Ответственный dan olinadi. Lid nomi oxiridagi "|" kabi belgilar tozalanadi.
 - Fayllar: `src/schedulers/speed_to_lead.py`, yangi `src/schedulers/speed_to_lead_touch.py`, `tests/test_speed_to_lead.py`.
 - Ochiq: `seller_metrics` medianasi hali bosqich oʻzgarishini ham sanaydi (oʻzgartirilmadi).
+
+
+
+## 2026-12-11 — Claude (Instagram reklama DM: avval suhbat, keyin raqam)
+- **Bajarilgan ish:** `dm_manager` endi mijoz savoliga avval qisqa javob beradi (egasi talabi: narx raqami aytilmaydi; patentda "narx va davlat bojlari mahsulot va xizmatlaringiz turlari soniga qarab belgilanadi", boshqa xizmatda "narx mahsulot va xizmat turiga qarab belgilanadi"; LLM summa yozsa, oʻsha gap olib tashlanadi), keyin bitta aniqlovchi savol beradi. Mijoz kamida 2 marta javob yozmaguncha (yoki oʻzi raqam/qoʻngʻiroq tilamaguncha) raqam soʻralmaydi: LLM erta soʻrasa, oʻsha gaplar olib tashlanadi. Fallback javob raqam soʻramaydi.
+- **Oʻzgargan fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
+- **Tekshiruv:** lokal yangi sof testlar oʻtdi (qolganlari lokal muhitda paket yoʻqligidan, CI asosiy). Uzbek guard toza.
+- **Qolgan ish/bloker:** skrinshotdagi "Raqamingizni qoldiring, qo'ng'iroq qilib..." matni oisha-os kodida yoʻq; reklama kreativida ham salomlashish shabloni yoʻq. Ehtimol Instagram/Business Suite avtomatik javobi (FAQ). Uni egasi Meta tomonda oʻzgartirishi kerak. Deploy egasining tasdigʻini kutadi (`no-automerge`).

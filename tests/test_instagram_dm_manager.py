@@ -206,3 +206,113 @@ async def test_not_serious_with_phone_still_reaches_amocrm():
     assert outcome == "created"
     assert "jiddiy emas" in sync.await_args.kwargs["source"]
     assert "jiddiy boʻlmagan" in post.call_args.args[0]
+
+
+# --- Avval suhbat, keyin raqam (egasi, 2026-12-11) ---
+
+def test_phone_ask_waits_for_two_client_answers():
+    lead = dm.DMLead()
+    assert dm.phone_ask_allowed([], "Patentlash qancha turadi?", lead) is False
+    one = [{"role": "user", "content": "Patentlash qancha turadi?"}, {"role": "assistant", "content": "..."}]
+    assert dm.phone_ask_allowed(one, "ha, nom tayyor", lead) is False
+    two = one + [{"role": "user", "content": "ha, nom tayyor"}, {"role": "assistant", "content": "..."}]
+    assert dm.phone_ask_allowed(two, "kafe", lead) is True
+
+
+def test_phone_ask_allowed_when_client_offers_contact():
+    lead = dm.DMLead()
+    assert dm.phone_ask_allowed([], "menga qoʻngʻiroq qiling", lead) is True
+    assert dm.phone_ask_allowed([], "90 123 45 67", lead) is True
+
+
+def test_drop_early_phone_ask_keeps_answer_and_tag():
+    reply = _reply("Narx xizmat turiga qarab belgilanadi. Raqamingizni qoldiring, qoʻngʻiroq qilamiz.")
+    cleaned = dm.drop_early_phone_ask(reply)
+    assert "xizmat turiga" in cleaned
+    assert "Raqamingiz" not in cleaned
+    assert dm.parse_lead_data(cleaned) is not None
+
+
+def test_drop_early_phone_ask_falls_back_when_nothing_left():
+    cleaned = dm.drop_early_phone_ask("Raqamingizni qoldiring, qo'ng'iroq qilib tushuntiramiz")
+    assert cleaned == dm.FALLBACK_REPLY
+
+
+def test_prompt_forbids_prices_and_keeps_order():
+    assert "narx raqamini aytma" in dm.SYSTEM_PROMPT
+    assert "davlat bojlari" in dm.SYSTEM_PROMPT
+    assert "mln soʻm" not in dm.SYSTEM_PROMPT
+    assert "AVVAL" in dm.SYSTEM_PROMPT
+    assert "raqam" not in dm.FALLBACK_REPLY.lower()
+
+
+class _FakeRouter:
+    def __init__(self, text):
+        self.text = text
+        self.prompts = []
+
+    async def generate_text(self, prompt, system=None, max_tokens=None, temperature=None):
+        self.prompts.append(prompt)
+
+        class _R:
+            pass
+
+        r = _R()
+        r.text = self.text
+        return r
+
+
+@pytest.mark.asyncio
+async def test_first_reply_never_asks_for_phone():
+    router = _FakeRouter(_reply("Patent 5 mln soʻmdan boshlanadi. Brend nomi tayyormi? Raqamingizni qoldiring."))
+    with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
+        text = await dm.generate_reply("Patentlash qancha turadi?", [], dm.DMLead())
+    assert "5 mln" not in text and "Raqamingiz" not in text
+    assert text.startswith(dm.PATENT_PRICE_REPLY)
+    assert "Brend nomi tayyormi?" in text
+    assert "hali raqam SOʻRAMA" in router.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_later_reply_may_ask_for_phone():
+    history = [
+        {"role": "user", "content": "Patentlash qancha turadi?"},
+        {"role": "assistant", "content": "Narx xizmat turiga qarab. Nom tayyormi?"},
+        {"role": "user", "content": "ha"},
+        {"role": "assistant", "content": "Qaysi sohada?"},
+    ]
+    router = _FakeRouter(_reply("Rahmat! Raqamingizni yozib qoldirasizmi?"))
+    with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
+        text = await dm.generate_reply("kafe", history, dm.DMLead())
+    assert "Raqamingiz" in text
+    assert "raqam yoki qulay vaqtni" in router.prompts[0]
+
+
+def test_price_figures_are_removed():
+    for price in ("5 mln soʻm", "7 000 000 so'm", "400$", "880 ming", "1500 dollar"):
+        reply = _reply(f"Patentlash {price}dan boshlanadi. Brendingiz nomi tayyormi?")
+        cleaned = dm.drop_price_figures(reply)
+        assert price not in cleaned
+        assert "Brendingiz nomi tayyormi?" in cleaned
+        assert cleaned.startswith(dm.PATENT_PRICE_REPLY)
+        assert dm.parse_lead_data(cleaned) is not None
+
+
+def test_price_only_reply_becomes_type_based_answer():
+    assert dm.drop_price_figures("Logo 8 mln soʻm turadi.") == dm.PRICE_REPLY
+
+
+def test_reply_without_price_is_untouched():
+    reply = _reply("Narx xizmat turiga qarab belgilanadi. 2 ta savolim bor: nom tayyormi?")
+    assert dm.drop_price_figures(reply) == reply
+
+
+def test_non_patent_price_uses_type_based_answer():
+    assert dm.drop_price_figures("Logo 8 mln soʻm. Sohangiz qanday?", "logo qancha?") == (
+        f"{dm.PRICE_REPLY} Sohangiz qanday?"
+    )
+
+
+def test_patent_price_mentions_state_fees():
+    assert dm.price_reply_for("Patentlash qancha turadi?") == dm.PATENT_PRICE_REPLY
+    assert "davlat bojlari" in dm.PATENT_PRICE_REPLY
