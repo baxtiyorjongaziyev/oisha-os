@@ -58,6 +58,30 @@ def batch_actions_preview(arguments: dict[str, Any], budget: int = 3000) -> str:
     return "\n".join(lines)
 
 
+_RISK_TITLES = {
+    "destructive": "⚠️ <b>O‘CHIRISH/BLOKLASH AMALI</b>\n",
+    "contact": "📇 <b>KONTAKT QOʻSHISH</b>\n",
+}
+
+
+def build_auto_notice(tool_name: str, arguments: dict[str, Any], requester: str, ok: bool) -> str:
+    """Tasdiqsiz bajarilgan amal haqida egaga xabarnoma (tugmasiz)."""
+    status = "✅ Bajarildi (tasdiq soʻralmadi)" if ok else "❌ Bajarilmadi"
+    if tool_name == "import_contacts":
+        count = len(arguments.get("contacts") or [])
+        detail = f"<b>Kontaktlar soni:</b> {count}\n"
+    else:
+        detail = ""
+    return (
+        "📇 <b>KONTAKT QOʻSHISH</b>\n"
+        f"{status}\n\n"
+        f"<b>Amal:</b> <code>{html.escape(tool_name)}</code>\n"
+        f"<b>Soʻrovchi:</b> {html.escape(requester)}\n"
+        f"{detail}\n"
+        f"<pre>{html.escape(safe_arguments_preview(arguments))}</pre>"
+    )
+
+
 def build_approval_card(operation: PendingOperation) -> tuple[str, dict[str, Any]]:
     if operation.tool_name == BATCH_TOOL:
         count = len(operation.arguments.get("actions") or [])
@@ -68,11 +92,7 @@ def build_approval_card(operation: PendingOperation) -> tuple[str, dict[str, Any
             f"<pre>{html.escape(batch_actions_preview(operation.arguments))}</pre>"
         )
         return body, _approval_keyboard(operation)
-    warning = (
-        "⚠️ <b>O‘CHIRISH/BLOKLASH AMALI</b>\n"
-        if operation.risk == "destructive"
-        else "✍️ <b>Telegram o‘zgarishi tasdiq kutmoqda</b>\n"
-    )
+    warning = _RISK_TITLES.get(operation.risk, "✍️ <b>Telegram o‘zgarishi tasdiq kutmoqda</b>\n")
     text = (
         f"{warning}\n"
         f"<b>Amal:</b> <code>{html.escape(operation.tool_name)}</code>\n"
@@ -108,19 +128,27 @@ class TelegramApprovalNotifier:
         self.owner_id = int(owner_id)
 
     async def notify(self, operation: PendingOperation) -> None:
+        text, keyboard = build_approval_card(operation)
+        await self._send(text, keyboard)
+
+    async def notify_done(
+        self, tool_name: str, arguments: dict[str, Any], requester: str, ok: bool
+    ) -> None:
+        """Tasdiqsiz amal bajarilgach — faqat xabarnoma, tasdiqlash tugmasi yoʻq."""
+        await self._send(build_auto_notice(tool_name, arguments, requester, ok), None)
+
+    async def _send(self, text: str, keyboard: dict[str, Any] | None) -> None:
         import httpx
 
-        text, keyboard = build_approval_card(operation)
+        payload: dict[str, Any] = {
+            "chat_id": self.owner_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }
+        if keyboard is not None:
+            payload["reply_markup"] = keyboard
         url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
         async with httpx.AsyncClient(timeout=15) as client:
-            response = await client.post(
-                url,
-                json={
-                    "chat_id": self.owner_id,
-                    "text": text,
-                    "parse_mode": "HTML",
-                    "reply_markup": keyboard,
-                    "disable_web_page_preview": True,
-                },
-            )
+            response = await client.post(url, json=payload)
             response.raise_for_status()

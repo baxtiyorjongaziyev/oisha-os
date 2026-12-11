@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 # Each entry was reviewed against baxtiyorjongaziyev/telegram-mcp. Annotation
@@ -73,11 +77,37 @@ DESTRUCTIVE_PREFIXES = (
 )
 
 
+# Egasi tasdiqsiz ishlashiga ruxsat bergan oʻzgartiruvchi amallar (kontakt qoʻshish).
+# Bular bajarilgach egaga faqat xabarnoma boradi. Roʻyxatni TELEGRAM_MCP_AUTO_TOOLS
+# bilan toraytirish mumkin, lekin faqat shu toʻplamdagi nomlar qabul qilinadi:
+# yuborish, tahrirlash, oʻchirish, bloklash, guruhga qoʻshilish, admin/maxfiylik
+# sozlamalari va tugma bosish hech qachon tasdiqsiz ishlamaydi.
+AUTO_ELIGIBLE = frozenset({"add_contact", "import_contacts"})
+CONTACT_TOOLS = AUTO_ELIGIBLE
+AUTO_TOOLS_ENV = "TELEGRAM_MCP_AUTO_TOOLS"
+
+
+def parse_auto_tools(value: str | None) -> frozenset[str]:
+    """Config qiymatidan tasdiqsiz amallar roʻyxati; xavfli nomlar tashlab yuboriladi."""
+    if value is None:
+        return AUTO_ELIGIBLE
+    names = {item.strip() for item in value.split(",") if item.strip()}
+    rejected = sorted(names - AUTO_ELIGIBLE)
+    if rejected:
+        logger.warning("%s: tasdiqsiz ishlay olmaydigan amallar eʼtiborsiz: %s", AUTO_TOOLS_ENV, rejected)
+    return frozenset(names & AUTO_ELIGIBLE)
+
+
+def auto_tools() -> frozenset[str]:
+    return parse_auto_tools(os.getenv(AUTO_TOOLS_ENV))
+
+
 @dataclass(frozen=True)
 class ToolDecision:
     automatic: bool
     risk: str
     reason: str
+    notify_owner: bool = False
 
 
 def _annotation_value(annotations: Any, name: str) -> bool:
@@ -92,8 +122,24 @@ def _annotation_value(annotations: Any, name: str) -> bool:
     return getattr(annotations, name, False) is True
 
 
-def classify_tool(name: str, annotations: Any = None) -> ToolDecision:
+def classify_tool(
+    name: str, annotations: Any = None, auto: frozenset[str] | None = None
+) -> ToolDecision:
     normalized = (name or "").strip()
+    allowed_auto = auto_tools() if auto is None else auto
+    if normalized in CONTACT_TOOLS:
+        if normalized in allowed_auto:
+            return ToolDecision(
+                automatic=True,
+                risk="contact",
+                reason="owner-approved automation: contact add runs without approval, owner is notified",
+                notify_owner=True,
+            )
+        return ToolDecision(
+            automatic=False,
+            risk="contact",
+            reason="contact add disabled for automation by config",
+        )
     annotated_read = _annotation_value(annotations, "readOnlyHint")
     if annotated_read and normalized in READ_ALLOWLIST:
         return ToolDecision(
