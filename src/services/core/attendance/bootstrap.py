@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from datetime import date
 
-from src.services.core.attendance import admin, repo
+from src.services.core.attendance import admin, audit, repo
 from src.services.core.attendance.team_schedules import OFFICE, TEAM_SCHEDULES
 
 logger = logging.getLogger(__name__)
@@ -22,6 +22,7 @@ async def run(db, today: date | None = None) -> dict:
         await admin.configure_office(db, actor=ACTOR, **OFFICE)
         report["office"] = "created"
     day = (today or date.today()).isoformat()
+    report["left"] = await mark_former_staff(db)
     for item in TEAM_SCHEDULES:
         rows = await db.execute("SELECT id FROM employees WHERE is_active = 1 AND lower(name) LIKE lower(?)",
                                 [f"%{item['name']}%"])
@@ -36,3 +37,21 @@ async def run(db, today: date | None = None) -> dict:
         report["schedules"].append(item["name"])
     logger.info("[ATTENDANCE] bootstrap: %s", report)
     return report
+
+
+async def mark_former_staff(db) -> list[str]:
+    """Ishdan ketgan xodimni davomat roʻyxatidan chiqaradi (is_active=0, tarix saqlanadi)."""
+    from src.services.core.crm.team_roster import FORMER_STAFF_TG_IDS
+
+    marked: list[str] = []
+    for tg_id, name in FORMER_STAFF_TG_IDS.items():
+        rows = await db.execute("SELECT id FROM employees WHERE telegram_id = ? AND is_active = 1", [tg_id])
+        for row in rows:
+            emp_id = int(row[0])
+            await db.execute("UPDATE employees SET is_active = 0 WHERE id = ?", [emp_id])
+            await audit.log(db, actor=ACTOR, action="employee_left", entity="employee", entity_id=emp_id,
+                            details={"telegram_id": tg_id})
+            marked.append(name)
+    if marked:
+        await db.commit()
+    return marked

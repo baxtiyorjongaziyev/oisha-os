@@ -28,6 +28,15 @@ EXCLUDED_NON_STAFF_SLUGS: Set[str] = {
 }
 
 
+# Ishdan ketgan xodimlarning Telegram ID lari (2026-12-11). Ular jamoa roʻyxatida yoʻq;
+# bu yerda faqat ularning chati mijoz deb CRM ga tushmasligi va davomatda
+# nofaol qilinishi uchun turadi.
+FORMER_STAFF_TG_IDS: Dict[int, str] = {
+    1704424936: "Ahroriy Abdulloh",
+    7005708460: "Beslan",
+}
+
+
 @dataclass(frozen=True)
 class StaffMember:
     slug: str
@@ -134,23 +143,6 @@ CANONICAL_STAFF: Tuple[StaffMember, ...] = (
         tg_user_id=5748052638,
         phone="+998333555900",
         aliases=("ifora",),
-    ),
-    StaffMember(
-        slug="ahroriy",
-        name="Ahroriy Abdulloh",
-        role="marketing",
-        title="Targetolog va marketing mutaxassisi",
-        tg_user_id=1704424936,
-        airtable_record_id="recp8ClrBsXi6G0Km",
-        aliases=("ahroriy", "ahrorbek", "ahror", "abdulloh"),
-    ),
-    StaffMember(
-        slug="beslan",
-        name="Beslan",
-        role="designer",
-        title="Dizayner",
-        tg_user_id=7005708460,
-        aliases=("beslan", "беслан"),
     ),
     StaffMember(
         slug="dilbar",

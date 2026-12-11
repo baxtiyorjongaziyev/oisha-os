@@ -29,8 +29,6 @@ def test_canonical_staff_contains_all_verified_members():
         "mumtozmaxal",
         "hasanboy",
         "ifora",
-        "ahroriy",
-        "beslan",
         "dilbar",
     }
     # Excluded former staff and client names must never appear
@@ -44,8 +42,9 @@ def test_find_staff_resolves_by_slug_alias_tg_id_username_and_email():
     assert find_staff("Rayxon").slug == "rayxona"
     assert find_staff("Mumtozmahal").slug == "mumtozmaxal"
     assert find_staff("Shahnoza Xayrullayevna").slug == "shahnoza"
-    assert find_staff("БЕСЛАН").slug == "beslan"
-    assert find_staff("Ahrorbek").slug == "ahroriy"
+    # Ishdan ketganlar roʻyxatda yoʻq
+    assert find_staff("БЕСЛАН") is None
+    assert find_staff("Ahrorbek") is None
 
     # By Telegram user_id
     assert find_staff(8878762085).slug == "rayxona"

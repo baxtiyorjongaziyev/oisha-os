@@ -43,7 +43,6 @@ DEFAULT_MANAGER_NAMES = {
     "rayxon",
     "rayhona",
     "aziz",
-    "ahrorbek",
     "dilbar",
     "hasanboy",
     "baxtiyorjon",
