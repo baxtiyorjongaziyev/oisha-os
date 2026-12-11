@@ -62,7 +62,9 @@ SYSTEM_PROMPT = (
     "Suhbat tartibi:\n"
     "1. Mijoz savol bersa (narx, muddat, jarayon), AVVAL unga qisqa va foydali javob ber. "
     "Hech qachon narx raqamini aytma (soʻm, dollar, mln va h.k.). Narx soʻralsa: narx "
-    "mahsulot va xizmat turiga qarab belgilanishini ayt va aniqlovchi savolga oʻt.\n"
+    "mahsulot va xizmat turiga qarab belgilanishini ayt. Patent (tovar belgisi) narxi "
+    "soʻralsa: narx va davlat bojlari mahsulot va xizmatlar turlari soniga qarab "
+    "shakllanishini ayt. Keyin aniqlovchi savolga oʻt.\n"
     "2. Javobdan keyin bitta yengil aniqlovchi savol ber: masalan, brend nomi tayyormi, "
     "qaysi sohada ishlaydi, aynan nima kerak.\n"
     "3. Telefon raqamni faqat mijoz bir-ikki savolingga javob bergach soʻra. Raqam bilan "
@@ -86,9 +88,12 @@ FALLBACK_REPLY = (
 
 # Mijozga narx raqami aytilmaydi (egasi, 2026-12-11): pul summasi bor gap olib tashlanadi.
 _PRICE_FIGURE_RE = re.compile(
-    r"\d[\d\s.,]*\s*(?:mln|million|mlrd|ming|so.?m|sum|\$|usd|dollar|млн|сум)", re.IGNORECASE
+    r"\d[\d.,]*(?: \d{3})*\s?(?:mln|million|mlrd|ming|so.?m|sum|\$|usd|dollar|млн|сум)", re.IGNORECASE
 )
 PRICE_REPLY = "Narx mahsulot va xizmat turiga qarab belgilanadi."
+# Patent: davlat bojlari mahsulot/xizmat turlari (klasslar) soniga bogʻliq (egasi, 2026-12-11).
+PATENT_PRICE_REPLY = "Narx va davlat bojlari mahsulot va xizmatlaringiz turlari soniga qarab belgilanadi."
+_PATENT_RE = re.compile(r"patent|tovar belgi|boj", re.IGNORECASE)
 _PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*\s*")
 
@@ -262,13 +267,20 @@ def _filter_sentences(reply: str, bad: "re.Pattern[str]", fallback: str) -> str:
     return f"{text}\n{tag.group(0)}" if tag else text
 
 
-def drop_price_figures(reply: str) -> str:
+def price_reply_for(text: str) -> str:
+    """Narx savoliga raqamsiz javob: patent boʻlsa davlat bojlari ham tilga olinadi."""
+    return PATENT_PRICE_REPLY if _PATENT_RE.search(text or "") else PRICE_REPLY
+
+
+def drop_price_figures(reply: str, user_text: str = "") -> str:
     """Narx raqami bor gaplarni olib tashlaydi (Oisha narx aytmaydi)."""
-    if not _PRICE_FIGURE_RE.search(_LEAD_DATA_RE.sub("", reply or "")):
+    body = _LEAD_DATA_RE.sub("", reply or "")
+    if not _PRICE_FIGURE_RE.search(body):
         return reply
-    cleaned = _filter_sentences(reply, _PRICE_FIGURE_RE, PRICE_REPLY)
-    if "turiga qarab" not in cleaned:
-        cleaned = f"{PRICE_REPLY} {cleaned}"  # olib tashlangan narx oʻrniga javob
+    answer = price_reply_for(f"{user_text} {body}")
+    cleaned = _filter_sentences(reply, _PRICE_FIGURE_RE, answer)
+    if "qarab belgilanadi" not in cleaned:
+        cleaned = f"{answer} {cleaned}"  # olib tashlangan narx oʻrniga javob
     return cleaned
 
 
@@ -304,7 +316,7 @@ async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DM
         )
         text = (result.text or "").strip()
         if text:
-            text = drop_price_figures(text)
+            text = drop_price_figures(text, user_text)
             return text if allowed else drop_early_phone_ask(text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[DM-MANAGER] LLM fallback", error=type(exc).__name__)

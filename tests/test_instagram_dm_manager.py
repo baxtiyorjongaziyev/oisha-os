@@ -240,6 +240,7 @@ def test_drop_early_phone_ask_falls_back_when_nothing_left():
 
 def test_prompt_forbids_prices_and_keeps_order():
     assert "narx raqamini aytma" in dm.SYSTEM_PROMPT
+    assert "davlat bojlari" in dm.SYSTEM_PROMPT
     assert "mln soʻm" not in dm.SYSTEM_PROMPT
     assert "AVVAL" in dm.SYSTEM_PROMPT
     assert "raqam" not in dm.FALLBACK_REPLY.lower()
@@ -267,7 +268,7 @@ async def test_first_reply_never_asks_for_phone():
     with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
         text = await dm.generate_reply("Patentlash qancha turadi?", [], dm.DMLead())
     assert "5 mln" not in text and "Raqamingiz" not in text
-    assert text.startswith(dm.PRICE_REPLY)
+    assert text.startswith(dm.PATENT_PRICE_REPLY)
     assert "Brend nomi tayyormi?" in text
     assert "hali raqam SOʻRAMA" in router.prompts[0]
 
@@ -293,7 +294,7 @@ def test_price_figures_are_removed():
         cleaned = dm.drop_price_figures(reply)
         assert price not in cleaned
         assert "Brendingiz nomi tayyormi?" in cleaned
-        assert cleaned.startswith(dm.PRICE_REPLY)
+        assert cleaned.startswith(dm.PATENT_PRICE_REPLY)
         assert dm.parse_lead_data(cleaned) is not None
 
 
@@ -304,3 +305,14 @@ def test_price_only_reply_becomes_type_based_answer():
 def test_reply_without_price_is_untouched():
     reply = _reply("Narx xizmat turiga qarab belgilanadi. 2 ta savolim bor: nom tayyormi?")
     assert dm.drop_price_figures(reply) == reply
+
+
+def test_non_patent_price_uses_type_based_answer():
+    assert dm.drop_price_figures("Logo 8 mln soʻm. Sohangiz qanday?", "logo qancha?") == (
+        f"{dm.PRICE_REPLY} Sohangiz qanday?"
+    )
+
+
+def test_patent_price_mentions_state_fees():
+    assert dm.price_reply_for("Patentlash qancha turadi?") == dm.PATENT_PRICE_REPLY
+    assert "davlat bojlari" in dm.PATENT_PRICE_REPLY
