@@ -116,7 +116,7 @@ def get_core_team(config_path: Optional[Path] = None) -> Dict[str, TeamMember]:
         "ahrorbek": TeamMember(
             id="ahrorbek",
             name="Ahrorbek",
-            role="Dizayner va texnik ijrochi",
+            role="Dizayner va texnik ijrochi (2026-12-11 dan ishdan ketgan)",
             authority="creative_tech",
             responsibilities=[
                 "Brending vizual elementlari va logotip dizayni",

@@ -4055,3 +4055,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `tests/telegram_mcp/test_team_automation.py`.
 - **Tekshiruv:** test_team_automation lokal oʻtdi.
 - **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
+
+## 2026-12-11 — Claude (thread): ishdan ketgan Ahroriy va Beslan "ketgan" deb belgilandi
+
+- Ish: owner "olib tashlama, faqat endi yoʻqligini bilsin" dedi. Yozuvlar oʻchirilmadi: `team_roster` da `active=False`, `left_on="2026-12-11"`; `get_former_staff()` / `find_former_staff()` qoʻshildi. Kechki sarhisob (18:00) roʻyxatidan ikkalasi teg qilinmaydi. Davomat bootstrap ular Telegram ID boʻyicha `employees.is_active=0` qiladi (audit `employee_left`, yozuv saqlanadi), Ahror grafigi `left_on` bilan oʻtkazib yuboriladi. Onboarding bilimida Ahrorbek "ishdan ketgan" deb yozildi. Moliya tarixidagi aliaslar oʻzgarmadi.
+- Fayllar: src/services/core/crm/team_roster.py, ai_agent_orchestrator.py, attendance/bootstrap.py, attendance/team_schedules.py, onboarding/knowledge_source.py, tests/test_team_roster.py, tests/test_attendance_former_staff.py
+- Tekshiruv: lokal roster/davomat/MCP testlari oʻtdi (test_attendance_bot_flow lokal muhitda mainda ham yiqiladi, CI asosiy dalil).
+- Qolgan: serverga chiqarish owner "Chiqar" deganidan keyin.

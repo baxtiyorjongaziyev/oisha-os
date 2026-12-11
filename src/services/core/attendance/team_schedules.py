@@ -13,7 +13,8 @@ OFFICE = {"name": "U-Enter Innovatsion Center", "latitude": 41.3056580, "longitu
 
 TEAM_SCHEDULES = [
     {"name": "Mumtozmaxal", "weekdays": [1, 2, 4, 5, 6, 7], "note": "Dam olish kunini chorshanbaga ko'chirgan"},
-    {"name": "Ahror", "weekdays": [1, 2, 3, 4, 5, 6, 7], "note": "7 kun ishlaydi"},
+    {"name": "Ahror", "weekdays": [1, 2, 3, 4, 5, 6, 7], "note": "7 kun ishlaydi",
+     "left_on": "2026-12-11"},
     {"name": "Hasanboy", "weekdays": [1, 2, 3, 4, 5, 6], "optional_weekdays": [7], "note": "Yakshanba ixtiyoriy"},
     {"name": "Baxtiyorjon", "weekdays": DEFAULT_WEEKDAYS, "note": "Yakshanba dam"},
     {"name": "Rayxona", "weekdays": DEFAULT_WEEKDAYS, "note": "Yakshanba dam"},
