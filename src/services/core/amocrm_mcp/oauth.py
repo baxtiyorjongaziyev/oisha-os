@@ -1,0 +1,388 @@
+"""OAuth for the amoCRM MCP, approved by the owner in Telegram.
+
+claude.ai adds the connector with the plain URL (no secret in it). When it
+asks for access, Oisha sends the owner a Telegram message with a one-time
+link; the owner opens it and presses "Tasdiqlash". Only then does claude.ai
+get a token. Tokens are stored hashed, expire, and can be revoked with
+``scripts/run_amocrm_mcp.py --revoke-all``.
+
+The old static secret (``AMOCRM_MCP_TOKEN``) keeps working as a bearer token
+and in the ``/k/<secret>/mcp`` path, so existing clients do not break.
+"""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from html import escape
+from typing import Any, Callable, Dict, Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from mcp.server.auth.provider import (
+    AccessToken, AuthorizationCode, AuthorizeError, RefreshToken, RegistrationError, TokenError,
+)
+from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+
+SCOPE = "amocrm"
+ACCESS_TTL = 3600
+REFRESH_TTL = 60 * 86400
+CLIENT_TTL = 86400
+PENDING_TTL = 10 * 60
+MAX_PENDING = 5
+CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
+STATIC_CLIENT = "static-secret"
+
+
+@functools.lru_cache(maxsize=2048)
+def _key(salt: bytes, value: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", value.encode(), salt, 200000).hex()
+
+
+def send_telegram(text: str, button_text: str, url: str) -> bool:
+    """Send the owner a message with one URL button (BOT_TOKEN / OWNER_ID from .env)."""
+    import requests
+
+    token, chat_id = os.environ.get("BOT_TOKEN"), os.environ.get("OWNER_ID")
+    if not token or not chat_id:
+        return False
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "disable_web_page_preview": True,
+                  "reply_markup": {"inline_keyboard": [[{"text": button_text, "url": url}]]}},
+            timeout=10,
+        )
+        return resp.status_code == 200
+    except Exception:  # the exception text can contain the bot token
+        return False
+
+
+class OwnerApprovedOAuth:
+    """OAuth provider for FastMCP: dynamic registration, owner approval, PKCE."""
+
+    def __init__(self, path: str, base_url: str, static_secret: str = "",
+                 notify: Callable[[str, str, str], bool] = send_telegram) -> None:
+        self.path = path
+        self.base = base_url.rstrip("/")          # e.g. https://oisha.jonbranding.uz/amocrm
+        self.resource = self.base + "/mcp"
+        self._static = static_secret.encode()
+        self._notify = notify
+        with self.db() as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS oauth (kind TEXT, key TEXT, value TEXT, "
+                         "expires INTEGER, PRIMARY KEY (kind, key))")
+            conn.execute("CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value BLOB)")
+            conn.execute("INSERT OR IGNORE INTO meta VALUES ('salt', ?)", (secrets.token_bytes(16),))
+            self.salt = bytes(conn.execute("SELECT value FROM meta WHERE name='salt'").fetchone()[0])
+
+    # ---- storage ------------------------------------------------------------
+    @contextmanager
+    def db(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def put(self, kind: str, key: str, value: Any, ttl: int, conn=None) -> None:
+        if conn is None:
+            with self.db() as c:
+                return self.put(kind, key, value, ttl, c)
+        now = int(time.time())
+        conn.execute("DELETE FROM oauth WHERE expires <= ?", (now,))
+        conn.execute("INSERT OR REPLACE INTO oauth VALUES (?, ?, ?, ?)",
+                     (kind, _key(self.salt, key), json.dumps(value), now + ttl))
+
+    def read(self, kind: str, key: str, *, consume: bool = False, conn=None) -> Any:
+        if conn is None:
+            with self.db() as c:
+                return self.read(kind, key, consume=consume, conn=c)
+        args = (kind, _key(self.salt, key), int(time.time()))
+        sql = ("DELETE FROM oauth WHERE kind=? AND key=? AND expires>? RETURNING value" if consume
+               else "SELECT value FROM oauth WHERE kind=? AND key=? AND expires>?")
+        row = conn.execute(sql, args).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def revoke_all(self) -> int:
+        with self.db() as conn:
+            return conn.execute("DELETE FROM oauth WHERE kind IN "
+                                "('grant','refresh','token','code','approved')").rowcount
+
+    # ---- clients --------------------------------------------------------------
+    async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:
+        value = self.read("client", client_id)
+        return OAuthClientInformationFull.model_validate(value) if value else None
+
+    async def register_client(self, client_info: OAuthClientInformationFull) -> None:
+        uris = [str(u) for u in client_info.redirect_uris or []]
+        if not uris or any(u not in CALLBACKS for u in uris):
+            raise RegistrationError("invalid_redirect_uri", "Only claude.ai callbacks are accepted")
+        self.put("client", client_info.client_id, client_info.model_dump(mode="json"), CLIENT_TTL)
+
+    # ---- authorization ----------------------------------------------------------
+    async def authorize(self, client: OAuthClientInformationFull, params: Any) -> str:
+        if str(params.redirect_uri) not in CALLBACKS or params.resource not in (None, self.resource):
+            raise AuthorizeError("invalid_request", "Invalid callback or resource")
+        with self.db() as conn:
+            pending = conn.execute("SELECT COUNT(*) FROM oauth WHERE kind='pending' AND expires>?",
+                                   (int(time.time()),)).fetchone()[0]
+        if pending >= MAX_PENDING:
+            raise AuthorizeError("temporarily_unavailable", "Too many pending requests")
+        request_key, approve_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        data = {"client_id": client.client_id, "client_name": client.client_name or "",
+                **params.model_dump(mode="json")}
+        self.put("pending", request_key, data, PENDING_TTL)
+        self.put("approve", approve_key, {"request": request_key,
+                                          "client_name": client.client_name or ""}, PENDING_TTL)
+        text = ("Claude amoCRM ulagichiga kirish soʻrayapti"
+                f"{' (' + client.client_name + ')' if client.client_name else ''}. "
+                "Agar hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
+                "Havola 10 daqiqa amal qiladi.")
+        if not self._notify(text, "Koʻrish va tasdiqlash", f"{self.base}/oauth/approve?a={approve_key}"):
+            raise AuthorizeError("server_error", "Owner could not be notified")
+        return f"{self.base}/oauth/wait?{urlencode({'request': request_key})}"
+
+    def decide(self, approve_key: str, allow: bool) -> bool:
+        with self.db() as conn:
+            ticket = self.read("approve", approve_key, consume=True, conn=conn)
+            if not ticket:
+                return False
+            pending = self.read("pending", ticket["request"], consume=True, conn=conn)
+            if not pending:
+                return False
+            self.put("approved" if allow else "denied", ticket["request"], pending, 180, conn)
+            return True
+
+    def finish(self, request_key: str) -> Optional[str]:
+        """Redirect URL for claude.ai once the owner decided, else None."""
+        with self.db() as conn:
+            done = self.read("approved", request_key, consume=True, conn=conn)
+            error = None
+            if done is None:
+                done = self.read("denied", request_key, consume=True, conn=conn)
+                if done is None:
+                    return None
+                error = "access_denied"
+            query = []
+            if error is None:
+                code = secrets.token_urlsafe(32)
+                self.put("code", code, {
+                    "scopes": [SCOPE], "expires_at": time.time() + 60,
+                    "client_id": done["client_id"], "redirect_uri": done["redirect_uri"],
+                    "redirect_uri_provided_explicitly": done["redirect_uri_provided_explicitly"],
+                    "code_challenge": done["code_challenge"], "resource": self.resource,
+                }, 60, conn)
+                query.append(("code", code))
+            else:
+                query.append(("error", error))
+        uri = urlsplit(done["redirect_uri"])
+        query = parse_qsl(uri.query, keep_blank_values=True) + query
+        if done.get("state") is not None:
+            query.append(("state", done["state"]))
+        return urlunsplit(uri._replace(query=urlencode(query)))
+
+    # ---- tokens -------------------------------------------------------------
+    async def load_authorization_code(self, client, code: str) -> Optional[AuthorizationCode]:
+        value = self.read("code", code)
+        if value and value["client_id"] == client.client_id:
+            return AuthorizationCode(code=code, **value)
+        return None
+
+    def _token_data(self, client_id: str, subject: str, ttl: int) -> Dict[str, Any]:
+        return {"client_id": client_id, "scopes": [SCOPE], "subject": subject,
+                "expires_at": int(time.time()) + ttl, "resource": self.resource}
+
+    def _issue(self, client_id: str, subject: str, refresh: str, conn) -> OAuthToken:
+        token = secrets.token_urlsafe(32)
+        self.put("token", token, self._token_data(client_id, subject, ACCESS_TTL), ACCESS_TTL, conn)
+        return OAuthToken(access_token=token, expires_in=ACCESS_TTL, refresh_token=refresh, scope=SCOPE)
+
+    def _keep_client(self, client_id: str, conn) -> None:
+        conn.execute("UPDATE oauth SET expires=? WHERE kind='client' AND key=?",
+                     (int(time.time()) + REFRESH_TTL, _key(self.salt, client_id)))
+
+    async def exchange_authorization_code(self, client, code: AuthorizationCode) -> OAuthToken:
+        with self.db() as conn:
+            value = self.read("code", code.code, consume=True, conn=conn)
+            if not value or value["client_id"] != client.client_id:
+                raise TokenError("invalid_grant")
+            refresh, subject = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+            self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
+            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
+                     REFRESH_TTL, conn)
+            self._keep_client(client.client_id, conn)
+            return self._issue(client.client_id, subject, refresh, conn)
+
+    async def load_access_token(self, token: str) -> Optional[AccessToken]:
+        if self._static and hmac.compare_digest(token.encode(), self._static):
+            return AccessToken(token=token, client_id=STATIC_CLIENT, scopes=[SCOPE],
+                               expires_at=None, resource=self.resource)
+        with self.db() as conn:
+            value = self.read("token", token, conn=conn)
+            if value and self.read("grant", value["subject"], conn=conn):
+                return AccessToken(token=token, **value)
+        return None
+
+    async def revoke_token(self, token: Any) -> None:
+        if getattr(token, "subject", None):
+            self.read("grant", token.subject, consume=True)
+
+    async def load_refresh_token(self, client, refresh_token: str) -> Optional[RefreshToken]:
+        with self.db() as conn:
+            value = self.read("refresh", refresh_token, conn=conn)
+            if (value and value["client_id"] == client.client_id
+                    and self.read("grant", value["subject"], conn=conn)):
+                return RefreshToken(token=refresh_token, **value)
+        return None
+
+    async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
+        if scopes and set(scopes) != {SCOPE}:
+            raise TokenError("invalid_scope")
+        with self.db() as conn:
+            value = self.read("refresh", refresh_token.token, consume=True, conn=conn)
+            if (not value or value["client_id"] != client.client_id
+                    or not self.read("grant", value["subject"], conn=conn)):
+                raise TokenError("invalid_grant")
+            subject, new_refresh = value["subject"], secrets.token_urlsafe(32)
+            self.put("refresh", new_refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
+                     REFRESH_TTL, conn)
+            self._keep_client(client.client_id, conn)
+            return self._issue(client.client_id, subject, new_refresh, conn)
+
+
+def auth_settings(auth: OwnerApprovedOAuth) -> Any:
+    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+
+    return AuthSettings(
+        issuer_url=auth.base, resource_server_url=auth.resource, required_scopes=[SCOPE],
+        validate_token_resource=True,
+        client_registration_options=ClientRegistrationOptions(
+            enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]),
+        revocation_options=RevocationOptions(enabled=True),
+    )
+
+
+class BearerAuth:
+    """ASGI guard: ``Authorization: Bearer <secret>`` or ``/k/<secret>/mcp`` path.
+
+    The path form exists for clients that cannot send custom headers
+    (claude.ai custom connectors). nginx must not log those URLs.
+    """
+
+    def __init__(self, app: Any, secret: str) -> None:
+        if len(secret) < 32:
+            raise RuntimeError("AMOCRM_MCP_TOKEN must be at least 32 characters")
+        self.app = app
+        self._secret = secret.encode()
+
+    def _ok(self, candidate: str) -> bool:
+        return hmac.compare_digest(candidate.encode(), self._secret)
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = scope.get("path", "")
+        if path == "/healthz":
+            return await _plain(send, 200, b"ok")
+        authorized = False
+        if path.startswith("/k/"):
+            parts = path.split("/", 3)
+            if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
+                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
+                authorized = True
+        else:
+            headers = dict(scope.get("headers") or [])
+            auth = headers.get(b"authorization", b"").decode("latin-1")
+            if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
+                scope = dict(scope, oisha_auth="header")
+                authorized = True
+        if not authorized:
+            return await _plain(send, 401, b"unauthorized")
+        await self.app(scope, receive, send)
+
+
+class SecretPath:
+    """ASGI wrapper: /healthz, and the legacy /k/<secret>/mcp path as a bearer token."""
+
+    def __init__(self, app: Any, secret: str) -> None:
+        self.app = app
+        self._secret = secret.encode()
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            path = scope.get("path", "")
+            if path == "/healthz":
+                return await _plain(send, 200, b"ok")
+            if path.startswith("/k/"):
+                parts = path.split("/", 3)
+                if not (len(parts) == 4 and parts[3] == "mcp" and len(self._secret) >= 32
+                        and hmac.compare_digest(parts[2].encode(), self._secret)):
+                    return await _plain(send, 401, b"unauthorized")
+                headers = [(k, v) for k, v in scope.get("headers") or [] if k != b"authorization"]
+                headers.append((b"authorization", b"Bearer " + self._secret))
+                scope = dict(scope, path="/mcp", raw_path=b"/mcp", headers=headers,
+                             oisha_auth="path")
+        await self.app(scope, receive, send)
+
+
+async def _plain(send: Any, status: int, body: bytes) -> None:
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"text/plain"), (b"cache-control", b"no-store")]})
+    await send({"type": "http.response.body", "body": body})
+
+
+_HEAD = ('<!doctype html><meta charset="utf-8"><meta name="viewport" '
+         'content="width=device-width,initial-scale=1"><title>Oisha amoCRM</title>'
+         '<body style="font-family:system-ui;max-width:28rem;margin:3rem auto;padding:0 1rem">')
+_NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+             "X-Frame-Options": "DENY"}
+
+
+def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
+    """Approval page (opened from Telegram) and the waiting page claude.ai shows."""
+    from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+
+    @mcp.custom_route("/oauth/wait", methods=["GET"])
+    async def wait(request):
+        key = request.query_params.get("request", "")
+        target = auth.finish(key)
+        if target:
+            return RedirectResponse(target, status_code=303, headers=_NO_STORE)
+        if auth.read("pending", key) is None:
+            return PlainTextResponse("Soʻrov muddati tugagan. Ulagichni qaytadan qoʻshing.",
+                                     status_code=404, headers=_NO_STORE)
+        return HTMLResponse(_HEAD + '<meta http-equiv="refresh" content="4">'
+                            "<h2>Telegramʼda tasdiqlang</h2><p>Oisha sizga Telegramʼda xabar "
+                            "yubordi. Undagi tugmani bosib, kirishni tasdiqlang. Bu sahifa "
+                            "oʻzi yangilanadi.</p>", headers=_NO_STORE)
+
+    @mcp.custom_route("/oauth/approve", methods=["GET", "POST"])
+    async def approve(request):
+        if request.method == "POST":
+            form = await request.form()
+            ok = auth.decide(str(form.get("a", "")), form.get("decision") == "allow")
+            msg = ("Tayyor. claude.ai sahifasiga qayting." if ok
+                   else "Bu havola eskirgan yoki ishlatilgan.")
+            return HTMLResponse(_HEAD + f"<h2>{escape(msg)}</h2>", headers=_NO_STORE)
+        key = request.query_params.get("a", "")
+        ticket = auth.read("approve", key)
+        if not ticket:
+            return HTMLResponse(_HEAD + "<h2>Bu havola eskirgan yoki ishlatilgan.</h2>",
+                                status_code=404, headers=_NO_STORE)
+        who = escape(ticket.get("client_name") or "Claude")
+        button = ('<button name="decision" value="{v}" style="font-size:1.1rem;padding:.7rem '
+                  '1.2rem;margin:.3rem">{t}</button>')
+        return HTMLResponse(
+            _HEAD + f"<h2>{who} amoCRMʼga toʻliq kirish soʻrayapti</h2>"
+            "<p>Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi). "
+            "Faqat hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
+            f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
+            + button.format(v="allow", t="Tasdiqlash") + button.format(v="deny", t="Rad etish")
+            + "</form>", headers=_NO_STORE)
