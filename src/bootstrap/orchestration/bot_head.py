@@ -150,6 +150,12 @@ async def init_aiogram_bot_head(
     from src.services.core.business_reply import register_business_draft_callbacks
 
     register_business_draft_callbacks(dispatcher)
+    from src.handlers.income_seller_reply import register_income_seller_reply_handlers
+
+    # Kirim sotuvchisi savoliga menejer javobi: savol menejerni teglaydi, shuning uchun
+    # boshqa guruh handlerlaridan (check-in, Hamroh) OLDIN ulanadi. Filtri tor:
+    # faqat Oisha soʻragan aniq xabarga qilingan javob.
+    register_income_seller_reply_handlers(dispatcher, is_admin=access_manager.is_admin)
     from src.handlers.airtable_gap_handler import register_airtable_gap_handlers
 
     register_airtable_gap_handlers(dispatcher, db=db)

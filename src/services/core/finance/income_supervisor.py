@@ -9,10 +9,13 @@ records with the identified seller, and alerts the team via Telegram.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
 import os
 import re
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
@@ -25,7 +28,7 @@ logger = logging.getLogger("OishaIncomeSupervisor")
 
 # AmoCRM responsible_user_id -> Airtable 'Jamoa' record ID.
 # 13021974 = "Sotuv boʻlimi" umumiy akkaunti: unda hamma sotuvchi ishlaydi, u bitta odam emas.
-# Shuning uchun u yerda yoʻq — tegsiz lid sotuvchisi taxmin qilinmaydi, egasidan soʻraladi.
+# Shuning uchun u yerda yoʻq — tegsiz lid sotuvchisi taxmin qilinmaydi, menejerlarning oʻzidan soʻraladi.
 AMOCRM_USER_TO_JAMOA: Dict[int, str] = {
     8128012: "reccXjZIGIcRezKgB",   # Baxtiyorjon Gaziyev
     13838466: "recfj3ExodGmnN2VW",  # Oydin Ermuhammadova
@@ -56,6 +59,17 @@ _ALERTED_STATE_PATH = Path(
 _ALERTED_RECORD_IDS: Set[str] = set()
 _ALERTED_LOADED = False
 
+# Menejerlardan soʻrov: Airtable yozuvi -> guruhdagi savol xabari(lar)i.
+# Menejer shu xabarga javob qilsa, javob yozuvga bogʻlanadi (income_seller_reply).
+_ASKS_STATE_PATH = Path(
+    os.getenv("INCOME_SUPERVISOR_ASKS_PATH", "data/income_supervisor_asks.json")
+)
+_ASKS: Dict[str, Dict[str, Any]] = {}
+_ASKS_LOADED = False
+REMIND_AFTER_SECONDS = 24 * 3600
+WORK_HOURS = (10, 19)  # eslatma faqat ofis vaqtida (Toshkent)
+_ASK_EXCLUDED_ROLES = {"Ceo"}  # egasi soʻralmaydi — menejerlarning oʻzidan soʻraladi
+
 
 def _load_alerted_ids() -> Set[str]:
     global _ALERTED_LOADED
@@ -79,6 +93,96 @@ def _save_alerted_ids() -> None:
         tmp.replace(_ALERTED_STATE_PATH)
     except Exception as exc:
         logger.warning("[SUPERVISOR] Failed to save alert state: %s", exc)
+
+
+def _load_asks() -> Dict[str, Dict[str, Any]]:
+    global _ASKS_LOADED
+    if not _ASKS_LOADED:
+        _ASKS_LOADED = True
+        try:
+            data = json.loads(_ASKS_STATE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                _ASKS.update({str(k): v for k, v in data.items() if isinstance(v, dict)})
+        except FileNotFoundError:
+            pass
+        except Exception as exc:
+            logger.warning("[SUPERVISOR] Failed to load ask state: %s", exc)
+    return _ASKS
+
+
+def _save_asks() -> None:
+    try:
+        _ASKS_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        tmp = _ASKS_STATE_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(_ASKS, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(_ASKS_STATE_PATH)
+    except Exception as exc:
+        logger.warning("[SUPERVISOR] Failed to save ask state: %s", exc)
+
+
+def pending_record_for(chat_id: int, message_id: int) -> Optional[str]:
+    """Guruhdagi savol xabariga javob: qaysi Kirim yozuvi haqida soʻralgan edi."""
+    for rec_id, ask in _load_asks().items():
+        if int(ask.get("chat") or 0) == int(chat_id) and int(message_id) in (ask.get("msgs") or []):
+            return rec_id
+    return None
+
+
+def forget_ask(rec_id: str) -> None:
+    if _load_asks().pop(rec_id, None) is not None:
+        _save_asks()
+
+
+def ask_targets(team: Dict[str, Dict[str, str]]) -> List[str]:
+    """Soʻraladigan menejerlar: Jamoa jadvalidagi sotuv roli va haqiqiy Telegrami borlar (egasi emas)."""
+    handles = []
+    for rid in team_directory.sellers(team):
+        info = team[rid]
+        if info.get("role") in _ASK_EXCLUDED_ROLES:
+            continue
+        handle = info.get("handle") or ""
+        if handle and handle not in handles:
+            handles.append(handle)
+    return handles
+
+
+def _sales_chat() -> tuple:
+    sales_group_id = getattr(settings, "CRM_SALES_REPORT_GROUP_ID", None) or -1003854308552
+    sales_topic_id = getattr(settings, "CRM_SALES_REPORT_TOPIC_ID", None) or 115
+    return int(sales_group_id), sales_topic_id
+
+
+def _send_tg_get_id(text: str, chat_id: int, topic_id: Optional[int] = None,
+                    reply_to: Optional[int] = None) -> Optional[int]:
+    """Bot API orqali yuboradi va yuborilgan xabar ID sini qaytaradi (xatoda None)."""
+    bot_token = _secret_text(getattr(settings, "BOT_TOKEN", None)) or os.getenv("BOT_TOKEN", "").strip()
+    if not bot_token or not chat_id:
+        return None
+    payload: Dict[str, Any] = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if topic_id is not None:
+        payload["message_thread_id"] = topic_id
+    if reply_to:
+        payload["reply_parameters"] = {"message_id": int(reply_to), "allow_sending_without_reply": True}
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    try:
+        res = requests.post(url, json=payload, timeout=10)
+        if res.status_code != 200:
+            return None
+        return int(((res.json() or {}).get("result") or {}).get("message_id") or 0) or None
+    except Exception as exc:
+        logger.warning("[SUPERVISOR] Telegram dispatch failed: %s", exc)
+        return None
+
+
+def _dispatch_ask(text: str, reply_to: Optional[int] = None) -> Optional[int]:
+    """Menejerlarga savol: Sotuv guruhining hisobot topigiga, xabar ID si bilan."""
+    chat_id, topic_id = _sales_chat()
+    return _send_tg_get_id(text, chat_id, topic_id, reply_to=reply_to)
 
 
 def _secret_text(value: Any) -> str:
@@ -285,19 +389,34 @@ def _resolved_message(fields: Dict[str, Any], resolution: Dict[str, Any],
     )
 
 
-def _unresolved_message(fields: Dict[str, Any]) -> str:
-    trx_title = fields.get("Tranzaksiya") or "Nomsiz kirim"
-    summa = fields.get("Summa UZS") or fields.get("Summa") or 0
-    valyuta = fields.get("Valyuta") or "UZS"
-    izoh = (fields.get("Izoh") or "").strip()
-    snippet = (izoh[:150] + ("..." if len(izoh) > 150 else "")) if izoh else "Izoh yo'q"
+def _ask_line(team: Optional[Dict[str, Dict[str, str]]]) -> str:
+    handles = ask_targets(team or {})
+    who = " ".join(html.escape(h) for h in handles) if handles else "Sotuv menejerlari"
     return (
-        "⚠️ <b>[OISHA AI NAZORATCHI] Diqqat: Kirim bo'yicha sotuvchi aniqlanmadi!</b>\n\n"
+        f"❓ {who}, bu kirimni kim yopgan? Shu xabarga javob qilib sotuvchi ismini yozing "
+        "(masalan: Rayxona) yoki oʻzingiz boʻlsangiz \"men\" deb yozing. "
+        "Javobni Airtableʼga oʻzim yozib qoʻyaman."
+    )
+
+
+def _unresolved_message(fields: Dict[str, Any], team: Optional[Dict[str, Dict[str, str]]] = None) -> str:
+    trx_title = html.escape(str(fields.get("Tranzaksiya") or "Nomsiz kirim"))
+    summa = fields.get("Summa UZS") or fields.get("Summa") or 0
+    valyuta = html.escape(str(fields.get("Valyuta") or "UZS"))
+    izoh = (fields.get("Izoh") or "").strip()
+    snippet = (izoh[:150] + ("..." if len(izoh) > 150 else "")) if izoh else "Izoh yoʻq"
+    return (
+        "⚠️ <b>[OISHA AI NAZORATCHI] Kirim boʻyicha sotuvchi aniqlanmadi</b>\n\n"
         f"💰 <b>Summa:</b> {summa:,.0f} {valyuta}\n"
         f"📝 <b>Tranzaksiya:</b> {trx_title}\n"
-        f"📋 <b>Izoh:</b> <i>{snippet}</i>\n\n"
-        "❓ <i>Ushbu kirimni qaysi sotuvchi amalga oshirgan? Iltimos, Airtable'da 'Sotuvchi' ustuniga belgilang.</i>"
+        f"📋 <b>Izoh:</b> <i>{html.escape(snippet)}</i>\n\n"
+        f"{_ask_line(team)}"
     )
+
+
+def _reminder_message(fields: Dict[str, Any], team: Optional[Dict[str, Dict[str, str]]] = None) -> str:
+    trx_title = html.escape(str(fields.get("Tranzaksiya") or "Nomsiz kirim"))
+    return f"⏰ <b>Eslatma:</b> \"{trx_title}\" kirimi hali ham sotuvchisiz.\n{_ask_line(team)}"
 
 
 async def _apply_resolution(at_sync: Any, record: Dict[str, Any], resolution: Dict[str, Any], notify: bool,
@@ -322,15 +441,56 @@ async def _apply_resolution(at_sync: Any, record: Dict[str, Any], resolution: Di
     return True
 
 
-def _alert_unresolved_once(record: Dict[str, Any], notify: bool) -> None:
-    """Alert once per record; mark as alerted only after Telegram accepts it."""
+def _alert_unresolved_once(record: Dict[str, Any], notify: bool,
+                           team: Optional[Dict[str, Dict[str, str]]] = None) -> None:
+    """Menejerlardan bir marta soʻraydi; Telegram qabul qilgandagina belgilanadi."""
     rec_id = record.get("id")
     alerted = _load_alerted_ids()
     if not notify or rec_id in alerted:
         return
-    if _dispatch_supervisor_alert(_unresolved_message(record.get("fields", {}) or {})):
+    msg_id = _dispatch_ask(_unresolved_message(record.get("fields", {}) or {}, team))
+    if msg_id:
         alerted.add(rec_id)
         _save_alerted_ids()
+        if isinstance(msg_id, int) and not isinstance(msg_id, bool):
+            chat_id, _ = _sales_chat()
+            _load_asks()[rec_id] = {"chat": chat_id, "msgs": [msg_id], "at": time.time(), "reminded": False}
+            _save_asks()
+
+
+def _in_work_hours(now: Optional[datetime] = None) -> bool:
+    from src.time_utils import get_local_now
+
+    cur = now or get_local_now()
+    return WORK_HOURS[0] <= cur.hour < WORK_HOURS[1]
+
+
+def _remind_once(record: Dict[str, Any], notify: bool, team: Optional[Dict[str, Dict[str, str]]] = None,
+                 now_ts: Optional[float] = None, now: Optional[datetime] = None) -> bool:
+    """24 soatdan keyin javob boʻlmasa — bitta eslatma (ofis vaqtida), keyin jim."""
+    ask = _load_asks().get(record.get("id"))
+    if not notify or not ask or ask.get("reminded") or not ask.get("msgs"):
+        return False
+    if (now_ts or time.time()) - float(ask.get("at") or 0) < REMIND_AFTER_SECONDS or not _in_work_hours(now):
+        return False
+    msg_id = _dispatch_ask(_reminder_message(record.get("fields", {}) or {}, team), reply_to=ask["msgs"][0])
+    if not msg_id:
+        return False
+    ask["reminded"] = True
+    if isinstance(msg_id, int) and not isinstance(msg_id, bool):
+        ask["msgs"].append(msg_id)
+    _save_asks()
+    return True
+
+
+def _drop_settled_asks(unassigned_ids: Set[str]) -> None:
+    """Airtableʼda sotuvchi qoʻyilgan yoki bekor qilingan yozuvlar savoli yopiladi."""
+    asks = _load_asks()
+    stale = [rid for rid in asks if rid not in unassigned_ids]
+    for rid in stale:
+        asks.pop(rid, None)
+    if stale:
+        _save_asks()
 
 
 _TEAM_ALERTED = False
@@ -370,6 +530,7 @@ async def supervise_recent_incomes(
         return {"checked": 0, "resolved": 0, "unresolved": 0}
 
     records = [r for r in raw_records if _is_unassigned_income(r)]
+    _drop_settled_asks({str(r.get("id")) for r in records})
     stats = {"checked": len(records), "resolved": 0, "unresolved": 0}
     team = await _load_team(notify_telegram) if records else {}
     for record in records:
@@ -379,8 +540,25 @@ async def supervise_recent_incomes(
                 stats["resolved"] += 1
         else:
             stats["unresolved"] += 1
-            _alert_unresolved_once(record, notify_telegram)
+            _alert_unresolved_once(record, notify_telegram, team)
+            _remind_once(record, notify_telegram, team)
     return stats
+
+
+async def record_seller_answer(rec_id: str, seller_id: str, airtable_sync: Any = None) -> bool:
+    """Menejer javobidan kelgan sotuvchini Airtable ga yozadi; muvaffaqiyatda savol yopiladi."""
+    if airtable_sync is None:
+        from src.services.core.airtable_sync import AirtableSync
+
+        airtable_sync = AirtableSync(table_name="Tranzaksiyalar")
+    try:
+        ok = await asyncio.to_thread(airtable_sync.update_project_fields, rec_id, {"Sotuvchi": [seller_id]})
+    except Exception as exc:
+        logger.error("[SUPERVISOR] Javobni Airtableʼga yozib boʻlmadi %s: %s", rec_id, exc)
+        return False
+    if ok:
+        forget_ask(rec_id)
+    return bool(ok)
 
 
 async def income_supervisor_loop() -> None:

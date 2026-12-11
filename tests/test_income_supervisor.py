@@ -13,8 +13,17 @@ def _isolate_state(tmp_path, monkeypatch):
     monkeypatch.setattr(sup, "_ALERTED_STATE_PATH", tmp_path / "alerted.json")
     monkeypatch.setattr(sup, "_ALERTED_RECORD_IDS", set())
     monkeypatch.setattr(sup, "_ALERTED_LOADED", False)
+    monkeypatch.setattr(sup, "_ASKS_STATE_PATH", tmp_path / "asks.json")
+    monkeypatch.setattr(sup, "_ASKS", {})
+    monkeypatch.setattr(sup, "_ASKS_LOADED", False)
     sent = []
     monkeypatch.setattr(sup, "_dispatch_supervisor_alert", lambda text: sent.append(text) or True)
+
+    def fake_ask(text, reply_to=None):
+        sent.append(text)
+        return 1000 + len(sent)
+
+    monkeypatch.setattr(sup, "_dispatch_ask", fake_ask)
     monkeypatch.setattr(sup, "_TEAM_ALERTED", False)
 
     async def fake_team(force=False):
@@ -96,7 +105,7 @@ def test_cancelled_income_is_skipped(_isolate_state):
 
 def test_failed_telegram_delivery_retries_next_cycle(_isolate_state, monkeypatch):
     calls = []
-    monkeypatch.setattr(sup, "_dispatch_supervisor_alert", lambda text: calls.append(text) and False)
+    monkeypatch.setattr(sup, "_dispatch_ask", lambda text, reply_to=None: calls.append(text) and None)
     asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
     asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
     assert len(calls) == 2 and "recX" not in sup._ALERTED_RECORD_IDS
@@ -180,3 +189,52 @@ def test_load_team_reads_airtable(monkeypatch):
     team = asyncio.run(REAL_LOAD_TEAM(force=True))
     assert asked["table"] == sup.team_directory.JAMOA_TABLE
     assert sup.team_directory.seller_label(team, "recDbMupPcviBctAd") == "Rayxon Rahimova @RayxonJonbranding"
+
+
+# --- Menejerlarning oʻzidan soʻrash ---
+
+def test_unresolved_asks_managers_not_owner(_isolate_state):
+    sent = _isolate_state
+    asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
+    assert len(sent) == 1
+    msg = sent[0]
+    for handle in ("@jonbranding_assistant", "@MumtozmaxalJonbranding", "@RayxonJonbranding"):
+        assert handle in msg
+    assert "kim yopgan" in msg and "Uztelecom" not in msg
+    assert sup.pending_record_for(-1003854308552, 1001) == "recX"
+
+
+def test_owner_is_not_tagged():
+    team = dict(TEAM)
+    team["reccXjZIGIcRezKgB"] = {"name": "Baxtiyorjon Gaziyev", "handle": "@baxtiyorjongaziyev", "role": "Ceo"}
+    assert "@baxtiyorjongaziyev" not in sup.ask_targets(team)
+
+
+def test_one_reminder_after_a_day_in_work_hours(_isolate_state):
+    from datetime import datetime
+
+    sent = _isolate_state
+    asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
+    ask = sup._ASKS["recX"]
+    day_later = ask["at"] + sup.REMIND_AFTER_SECONDS + 1
+    assert not sup._remind_once(REC, True, TEAM, now_ts=ask["at"] + 60, now=datetime(2026, 12, 11, 11, 0))
+    assert not sup._remind_once(REC, True, TEAM, now_ts=day_later, now=datetime(2026, 12, 11, 22, 0))
+    assert sup._remind_once(REC, True, TEAM, now_ts=day_later, now=datetime(2026, 12, 11, 11, 0))
+    assert "Eslatma" in sent[-1] and len(ask["msgs"]) == 2
+    assert not sup._remind_once(REC, True, TEAM, now_ts=day_later * 2, now=datetime(2026, 12, 12, 11, 0))
+    assert sup.pending_record_for(-1003854308552, ask["msgs"][1]) == "recX"
+
+
+def test_settled_records_close_the_question(_isolate_state):
+    asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
+    assert "recX" in sup._ASKS
+    asyncio.run(sup.supervise_recent_incomes(_at([]), _crm([])))  # Airtableʼda sotuvchi qoʻyildi
+    assert "recX" not in sup._ASKS
+
+
+def test_record_seller_answer_writes_airtable(_isolate_state):
+    asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([])))
+    at = _at([])
+    assert asyncio.run(sup.record_seller_answer("recX", "recDbMupPcviBctAd", at))
+    at.update_project_fields.assert_called_once_with("recX", {"Sotuvchi": ["recDbMupPcviBctAd"]})
+    assert "recX" not in sup._ASKS
