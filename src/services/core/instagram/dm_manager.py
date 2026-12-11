@@ -1,8 +1,8 @@
 """
 Instagram Direct avto-menejer (Oisha).
 
-Reklamadan Directʼga yozgan mijozning savoliga avval qisqa javob beradi (narx roʻyxati
-PRICE_FACTS dan), keyin qisqa savollar bilan ism, telefon, faoliyat
+Reklamadan Directʼga yozgan mijozning savoliga avval qisqa javob beradi (narx raqamini
+aytmaydi: narx mahsulot va xizmat turiga qarab belgilanadi), keyin qisqa savollar bilan ism, telefon, faoliyat
 turi, ehtiyoj va taxminiy budjetni aniqlaydi, faoliyatga mos Jon Branding
 xizmatini taklif qiladi. Ism va telefon maʼlum boʻlishi bilan amoCRMʼda lid ochadi
 (Hunter dedup: telefon va ig:<id>) va CRM guruhiga xabar yuboradi; keyingi maʼlumot
@@ -51,19 +51,6 @@ SERVICE_MAP: Dict[str, str] = {
 }
 DEFAULT_SERVICE = "naming, logo va brendbuk"
 
-# Egasi tasdiqlagan narxlar (2026-12-11, soʻmda). Mijozga faqat shu raqamlar
-# "...dan boshlanadi" shaklida aytiladi; roʻyxatda yoʻq narx oʻylab topilmaydi.
-PRICE_FACTS = (
-    "Patent (tovar belgisini roʻyxatdan oʻtkazish): 5 mln soʻmdan, tezkor variant 7 mln soʻm; "
-    "davlat bojlari alohida toʻlanadi. Nom boʻshligini tekshirish: 880 ming soʻm, "
-    "har qoʻshimcha klass 440 ming soʻm.\n"
-    "Logo: 8 mln soʻmdan. Naming (nom topish): 10 mln soʻmdan. "
-    "Visual identity: 18 mln soʻmdan. Brendbuk: 24 mln soʻmdan. "
-    "Qadoq dizayni: 12 mln soʻmdan (1 SKU), har qoʻshimcha SKU 4 mln soʻmdan.\n"
-    "Paketlar: STANDART (naming + logo + patent) 20 mln, PREMIUM (naming + logo + "
-    "visual identity + brendbuk + patent) 55 mln, VIP (PREMIUM + 3 SKU qadoq) 70 mln soʻm."
-)
-
 # Mijoz shuncha marta javob yozmaguncha Oisha telefon raqam soʻramaydi
 # (avval suhbat, keyin raqam: egasi, 2026-12-11).
 PHONE_ASK_AFTER_TURNS = 2
@@ -74,8 +61,8 @@ SYSTEM_PROMPT = (
     "faoliyat turi, ehtiyoj va taxminiy budjetni bilib olish.\n"
     "Suhbat tartibi:\n"
     "1. Mijoz savol bersa (narx, muddat, jarayon), AVVAL unga qisqa va foydali javob ber. "
-    "Narx soʻralsa, quyidagi roʻyxatdan \"...dan boshlanadi\" shaklida ayt. Roʻyxatda "
-    "yoʻq narxni oʻylab topma: \"mutaxassisimiz hisoblab aytadi\" de.\n"
+    "Hech qachon narx raqamini aytma (soʻm, dollar, mln va h.k.). Narx soʻralsa: narx "
+    "mahsulot va xizmat turiga qarab belgilanishini ayt va aniqlovchi savolga oʻt.\n"
     "2. Javobdan keyin bitta yengil aniqlovchi savol ber: masalan, brend nomi tayyormi, "
     "qaysi sohada ishlaydi, aynan nima kerak.\n"
     "3. Telefon raqamni faqat mijoz bir-ikki savolingga javob bergach soʻra. Raqam bilan "
@@ -86,7 +73,6 @@ SYSTEM_PROMPT = (
     "Qoidalar: faqat oʻzbek tilida, samimiy, 1-3 qisqa gap, bir xabarda bitta savol. "
     "Allaqachon maʼlum maʼlumotni qayta soʻrama. Faoliyat maʼlum boʻlgach mos xizmatni "
     "taklif qil.\n"
-    "Narxlar:\n" + PRICE_FACTS + "\n"
     "Javobing oxirida ALBATTA bitta qatorda shu tegni yoz (maʼlum boʻlmaganini boʻsh qoldir):\n"
     '[LEAD_DATA: {"name": "", "phone": "", "activity": "", "need": "", "budget": "", '
     '"serious": true}]\n'
@@ -98,6 +84,11 @@ FALLBACK_REPLY = (
     "yoki hali tanlayapsizmi?"
 )
 
+# Mijozga narx raqami aytilmaydi (egasi, 2026-12-11): pul summasi bor gap olib tashlanadi.
+_PRICE_FIGURE_RE = re.compile(
+    r"\d[\d\s.,]*\s*(?:mln|million|mlrd|ming|so.?m|sum|\$|usd|dollar|млн|сум)", re.IGNORECASE
+)
+PRICE_REPLY = "Narx mahsulot va xizmat turiga qarab belgilanadi."
 _PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*\s*")
 
@@ -262,15 +253,28 @@ def phone_ask_allowed(history: List[Dict[str, str]], user_text: str, lead: DMLea
     return user_turns(history) >= PHONE_ASK_AFTER_TURNS
 
 
-def drop_early_phone_ask(reply: str) -> str:
-    """Erta raqam soʻragan gaplarni olib tashlaydi; LEAD_DATA tegi saqlanadi."""
+def _filter_sentences(reply: str, bad: "re.Pattern[str]", fallback: str) -> str:
+    """bad ga mos gaplarni olib tashlaydi; LEAD_DATA tegi saqlanadi."""
     tag = _LEAD_DATA_RE.search(reply or "")
     body = _LEAD_DATA_RE.sub("", reply or "").strip()
-    kept = [s for s in _SENTENCE_RE.findall(body) if not _PHONE_ASK_RE.search(s)]
-    text = "".join(kept).strip()
-    if not text:
-        text = FALLBACK_REPLY
+    kept = [s for s in _SENTENCE_RE.findall(body) if not bad.search(s)]
+    text = "".join(kept).strip() or fallback
     return f"{text}\n{tag.group(0)}" if tag else text
+
+
+def drop_price_figures(reply: str) -> str:
+    """Narx raqami bor gaplarni olib tashlaydi (Oisha narx aytmaydi)."""
+    if not _PRICE_FIGURE_RE.search(_LEAD_DATA_RE.sub("", reply or "")):
+        return reply
+    cleaned = _filter_sentences(reply, _PRICE_FIGURE_RE, PRICE_REPLY)
+    if "turiga qarab" not in cleaned:
+        cleaned = f"{PRICE_REPLY} {cleaned}"  # olib tashlangan narx oʻrniga javob
+    return cleaned
+
+
+def drop_early_phone_ask(reply: str) -> str:
+    """Erta raqam soʻragan gaplarni olib tashlaydi; LEAD_DATA tegi saqlanadi."""
+    return _filter_sentences(reply, _PHONE_ASK_RE, FALLBACK_REPLY)
 
 
 async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DMLead) -> str:
@@ -300,6 +304,7 @@ async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DM
         )
         text = (result.text or "").strip()
         if text:
+            text = drop_price_figures(text)
             return text if allowed else drop_early_phone_ask(text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[DM-MANAGER] LLM fallback", error=type(exc).__name__)

@@ -226,9 +226,9 @@ def test_phone_ask_allowed_when_client_offers_contact():
 
 
 def test_drop_early_phone_ask_keeps_answer_and_tag():
-    reply = _reply("Patent 5 mln soʻmdan boshlanadi. Raqamingizni qoldiring, qoʻngʻiroq qilamiz.")
+    reply = _reply("Narx xizmat turiga qarab belgilanadi. Raqamingizni qoldiring, qoʻngʻiroq qilamiz.")
     cleaned = dm.drop_early_phone_ask(reply)
-    assert "5 mln" in cleaned
+    assert "xizmat turiga" in cleaned
     assert "Raqamingiz" not in cleaned
     assert dm.parse_lead_data(cleaned) is not None
 
@@ -238,8 +238,9 @@ def test_drop_early_phone_ask_falls_back_when_nothing_left():
     assert cleaned == dm.FALLBACK_REPLY
 
 
-def test_prompt_has_confirmed_prices_and_order():
-    assert "5 mln soʻmdan" in dm.SYSTEM_PROMPT
+def test_prompt_forbids_prices_and_keeps_order():
+    assert "narx raqamini aytma" in dm.SYSTEM_PROMPT
+    assert "mln soʻm" not in dm.SYSTEM_PROMPT
     assert "AVVAL" in dm.SYSTEM_PROMPT
     assert "raqam" not in dm.FALLBACK_REPLY.lower()
 
@@ -262,10 +263,12 @@ class _FakeRouter:
 
 @pytest.mark.asyncio
 async def test_first_reply_never_asks_for_phone():
-    router = _FakeRouter(_reply("Patent 5 mln soʻmdan boshlanadi. Raqamingizni qoldiring."))
+    router = _FakeRouter(_reply("Patent 5 mln soʻmdan boshlanadi. Brend nomi tayyormi? Raqamingizni qoldiring."))
     with patch("src.services.utils.free_ai_router.get_free_ai_router", return_value=router):
         text = await dm.generate_reply("Patentlash qancha turadi?", [], dm.DMLead())
-    assert "5 mln" in text and "Raqamingiz" not in text
+    assert "5 mln" not in text and "Raqamingiz" not in text
+    assert text.startswith(dm.PRICE_REPLY)
+    assert "Brend nomi tayyormi?" in text
     assert "hali raqam SOʻRAMA" in router.prompts[0]
 
 
@@ -273,7 +276,7 @@ async def test_first_reply_never_asks_for_phone():
 async def test_later_reply_may_ask_for_phone():
     history = [
         {"role": "user", "content": "Patentlash qancha turadi?"},
-        {"role": "assistant", "content": "5 mln soʻmdan. Nom tayyormi?"},
+        {"role": "assistant", "content": "Narx xizmat turiga qarab. Nom tayyormi?"},
         {"role": "user", "content": "ha"},
         {"role": "assistant", "content": "Qaysi sohada?"},
     ]
@@ -282,3 +285,22 @@ async def test_later_reply_may_ask_for_phone():
         text = await dm.generate_reply("kafe", history, dm.DMLead())
     assert "Raqamingiz" in text
     assert "raqam yoki qulay vaqtni" in router.prompts[0]
+
+
+def test_price_figures_are_removed():
+    for price in ("5 mln soʻm", "7 000 000 so'm", "400$", "880 ming", "1500 dollar"):
+        reply = _reply(f"Patentlash {price}dan boshlanadi. Brendingiz nomi tayyormi?")
+        cleaned = dm.drop_price_figures(reply)
+        assert price not in cleaned
+        assert "Brendingiz nomi tayyormi?" in cleaned
+        assert cleaned.startswith(dm.PRICE_REPLY)
+        assert dm.parse_lead_data(cleaned) is not None
+
+
+def test_price_only_reply_becomes_type_based_answer():
+    assert dm.drop_price_figures("Logo 8 mln soʻm turadi.") == dm.PRICE_REPLY
+
+
+def test_reply_without_price_is_untouched():
+    reply = _reply("Narx xizmat turiga qarab belgilanadi. 2 ta savolim bor: nom tayyormi?")
+    assert dm.drop_price_figures(reply) == reply
