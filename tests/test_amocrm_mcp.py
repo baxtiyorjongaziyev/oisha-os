@@ -65,6 +65,8 @@ def _client(responses, **kw):
 def test_allowlist_is_read_paths_only():
     assert path_allowed("/api/v4/leads")
     assert path_allowed("/api/v4/leads/12/notes")
+    assert path_allowed("/api/v4/leads/unsorted")
+    assert not path_allowed("/api/v4/leads/unsorted/abc/accept")
     assert not path_allowed("/api/v4/leads/12/link")
     assert not path_allowed("/oauth2/access_token")
     assert not path_allowed("/api/v4/leads/../account")
@@ -194,7 +196,7 @@ def test_mcp_exposes_only_read_tools():
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert names == {"list_pipelines", "search_leads", "get_lead", "find_contact_by_phone",
                      "get_lead_notes", "get_lead_tasks", "count_leads",
-                     "list_leads_by_seller", "list_users", "list_lead_fields"}
+                     "list_leads_by_seller", "list_users", "list_lead_fields", "list_unsorted"}
 
 
 def test_network_error_is_retried():
@@ -306,3 +308,25 @@ def test_count_leads_cached_and_groups_by_status():
 def test_count_leads_rejects_bad_group_by():
     with pytest.raises(AmoReadError):
         asyncio.run(AmoCRMReadService(FakeReadClient([])).count_leads(group_by="x"))
+
+
+def test_list_unsorted_returns_source_and_filters_category():
+    page = {"_embedded": {"unsorted": [{
+        "uid": "u1", "category": "chats", "source_name": "Instagram", "source_uid": "s1",
+        "created_at": 1765440000,
+        "metadata": {"client": {"name": "Ali"}, "origin": "instagram"},
+        "_embedded": {"leads": [{"id": 5}], "contacts": [{"id": 7}]},
+    }]}}
+    fake = FakeReadClient([page])
+    res = asyncio.run(AmoCRMReadService(fake).list_unsorted("Chats", 500))
+    path, params = fake.calls[0]
+    assert path == "/api/v4/leads/unsorted"
+    assert dict(params)["limit"] == 250 and dict(params)["filter[category][]"] == "chats"
+    assert res == [{"uid": "u1", "category": "chats", "source_name": "Instagram", "source_uid": "s1",
+                    "origin": "instagram", "from": "Ali", "created_at": "2025-12-11 13:00",
+                    "lead_ids": [5], "contact_ids": [7]}]
+
+
+def test_list_unsorted_rejects_unknown_category():
+    with pytest.raises(AmoReadError):
+        asyncio.run(AmoCRMReadService(FakeReadClient([])).list_unsorted("instagram"))
