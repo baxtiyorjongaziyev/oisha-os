@@ -7,7 +7,7 @@ from .policy import classify_tool
 
 BATCH_TOOL = "codemode_batch"
 MAX_ACTIONS = 20
-_BATCHABLE = frozenset({"mutation", "contact"})
+_BATCHABLE = frozenset({"mutation", "contact", "auto"})
 
 
 class BatchPlan:

@@ -64,20 +64,28 @@ _RISK_TITLES = {
 }
 
 
+def _record_count(tool_name: str, arguments: dict[str, Any]) -> int:
+    for key in ("contacts", "message_ids", "ids", "chats"):
+        value = arguments.get(key)
+        if isinstance(value, list):
+            return len(value)
+    return 1
+
+
 def build_auto_notice(tool_name: str, arguments: dict[str, Any], requester: str, ok: bool) -> str:
-    """Tasdiqsiz bajarilgan amal haqida egaga xabarnoma (tugmasiz)."""
+    """Tasdiqsiz bajarilgan amal haqida egaga xabarnoma (tugmasiz): qaysi amal, qachon, nechta yozuv."""
+    from datetime import datetime, timedelta, timezone
+
+    when = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y %H:%M")
+    title = "📇 <b>KONTAKT QOʻSHISH</b>" if tool_name in ("add_contact", "import_contacts") else "⚙️ <b>AVTOMATIK AMAL</b>"
     status = "✅ Bajarildi (tasdiq soʻralmadi)" if ok else "❌ Bajarilmadi"
-    if tool_name == "import_contacts":
-        count = len(arguments.get("contacts") or [])
-        detail = f"<b>Kontaktlar soni:</b> {count}\n"
-    else:
-        detail = ""
     return (
-        "📇 <b>KONTAKT QOʻSHISH</b>\n"
+        f"{title}\n"
         f"{status}\n\n"
         f"<b>Amal:</b> <code>{html.escape(tool_name)}</code>\n"
-        f"<b>Soʻrovchi:</b> {html.escape(requester)}\n"
-        f"{detail}\n"
+        f"<b>Vaqt:</b> {when} (Toshkent)\n"
+        f"<b>Yozuvlar soni:</b> {_record_count(tool_name, arguments)}\n"
+        f"<b>Soʻrovchi:</b> {html.escape(requester)}\n\n"
         f"<pre>{html.escape(safe_arguments_preview(arguments))}</pre>"
     )
 
