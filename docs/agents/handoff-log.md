@@ -4035,3 +4035,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/instagram/dm_manager.py`, `tests/test_instagram_dm_manager.py`.
 - **Tekshiruv:** lokal yangi sof testlar oʻtdi (qolganlari lokal muhitda paket yoʻqligidan, CI asosiy). Uzbek guard toza.
 - **Qolgan ish/bloker:** skrinshotdagi "Raqamingizni qoldiring, qo'ng'iroq qilib..." matni oisha-os kodida yoʻq; reklama kreativida ham salomlashish shabloni yoʻq. Ehtimol Instagram/Business Suite avtomatik javobi (FAQ). Uni egasi Meta tomonda oʻzgartirishi kerak. Deploy egasining tasdigʻini kutadi (`no-automerge`).
+
+## 2026-12-11 — Claude — amoCRM MCP: list_unsorted (Instagram → saralanmagan tekshiruvi)
+- **Ish:** Egasi: Instagram'da yozganlar amoCRM saralanmaganga tushmayapti. Ulagichda saralanmagan yozuvning manbasini ko'rish yo'q edi. Yangi o'qish tool `list_unsorted` (GET `/api/v4/leads/unsorted`): kanal nomi (`source_name`), turi (`chats`/`forms`/`sip`/`mail`), yuboruvchi, vaqt, lid/kontakt id. Yozish yo'q.
+- **Fayllar:** `src/services/core/amocrm_mcp/client.py` (allowlist), `src/services/core/amocrm_mcp/server.py`, `tests/test_amocrm_mcp.py`.
+- **Dalil:** `pytest tests/test_amocrm_mcp.py --noconftest` 21 passed.
+- **Qolgan / bloker:** Deploy egasining tasdig'i bilan (no-automerge). Deploydan keyin `list_unsorted(category="chats")` bilan oxirgi Instagram yozuvi qachon kelgani tekshiriladi. Asosiy gumon amoCRM Instagram integratsiyasi yoki Meta "Маршрутизация переписок" — buni faqat egasi ko'ra oladi.
