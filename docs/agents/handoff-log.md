@@ -4011,6 +4011,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tekshiruv: 25 test lokal (stub `src.settings`, sandboxda structlog/pydantic yoʻq), CI toʻliq. Jamoa guruhiga sinov xabari yuborilmadi.
 - Qolgan: web CRM dagi Shahnoza standart qiymatlari (alohida); Airtable loyiha bosqichlari eskirgan (39 kechikkan) — egasi ruxsati bilan.
 
+## 2026-12-11 — Claude — Telegram MCP: add_contact foydalanuvchi ID si bilan (deploy kutilmoqda)
+- Sabab: ISAEV guruhidagi 7 kishining username va telefoni yoʻq, add_contact ularni qoʻsha olmadi. Egasi "Kengaytir" dedi; deploydan oldin oʻz soʻzi bilan tasdiq kerak.
+- Ish: baxtiyorjongaziyev/telegram-mcp PR #1 (branch feat/add-contact-by-user-id, 6f8ad53): add_contact ga user_id, chat_id, message_id; access hash shu odamning guruhdagi xabaridan olinadi, xabar egasi boshqa boʻlsa hech narsa qoʻshilmaydi. Bu PR faqat oisha-os dagi pinni 6f8ad53 ga oʻtkazadi.
+- Tekshiruv: telegram-mcp da `tests/test_add_contact_user_id.py` (6), CI shu repoda. Lokal sandboxda telethon yoʻq.
+- Qolgan: egasining deploy tasdigʻi; keyin telegram-mcp PR ni merge commit bilan birlashtirish (SHA saqlanishi uchun), shu PR ni merge = deploy.
 ## 2026-12-11 — Claude — Lidga javob xabari faqat haqiqiy javobni sanaydi
 - Ish: speed-to-lead endi "javob berdi" deb faqat sotuvchining mijozga yozgan xabarini (`outgoing_chat_message`, created_by≠0) yoki ulangan qoʻngʻiroqni (lid/kontakt `call_out`/`call_in` yozuvi, `params.duration`>0) sanaydi. Bosqich oʻzgarishi, teg, izoh va ulanmagan qoʻngʻiroq javob emas.
 - 15 daqiqadan kech javob ✅ emas, "⚠️ … kech (meʼyor 15 daqiqa)" boʻlib chiqadi. Vaqt "X kun Y soat Z daqiqa" koʻrinishida (nol birliklar tushib qoladi).

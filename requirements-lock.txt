@@ -398,7 +398,7 @@ starlette==1.10.0
     #   sse-starlette
 structlog==26.1.0
     # via -r requirements.txt
-telegram-mcp @ git+https://github.com/baxtiyorjongaziyev/telegram-mcp.git@f1a2d8e00a7f127bb7702655c58fdfcee7e73a5a
+telegram-mcp @ git+https://github.com/baxtiyorjongaziyev/telegram-mcp.git@6f8ad533fa688f9aa283de8831d8f59de324eee7
     # via -r requirements.txt
 telethon==1.46.0
     # via
