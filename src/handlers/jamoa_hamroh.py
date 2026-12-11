@@ -16,18 +16,21 @@ import logging
 import time
 from typing import Any, Awaitable, Callable, Optional
 
+from src.services.core.jamoa_ritm import facts as hamroh_facts
 from src.services.core.jamoa_ritm.brain import HamrohBrain
 from src.services.core.jamoa_ritm.config import JamoaConfig, load_config
 from src.services.core.jamoa_ritm.guard import ReplyLimiter, extract_question, is_addressed
 from src.services.core.jamoa_ritm.store import ROLE_HAMROH, ROLE_MEMBER, JamoaStore
 from src.services.core.jamoa_ritm.texts import REPLY_HINT as _RITM_PROMPT_MARK
 from src.services.core.team_pulse import collect_team_pulse, finance_group_id, internal_group_ids
+from src.utils.telegram_text import reply_formatted
 
 logger = logging.getLogger(__name__)
 
 CONTEXT_SECONDS = 24 * 3600
 CONTEXT_LIMIT = 60
 EMPTY_MENTION_REPLY = "Ha, shu yerdaman. Nima yordam kerak?"
+ADMINS_TTL_SECONDS = 600
 
 
 def _display_name(user: Any) -> str:
@@ -76,6 +79,8 @@ class HamrohService:
         pulse_fn: Optional[Callable[[JamoaStore], Awaitable[str]]] = None,
         extra_group_ids: Optional[set[int]] = None,
         finance_id: Optional[int] = None,
+        facts_fn: Optional[Callable[..., Awaitable[tuple[str, set[str]]]]] = None,
+        amocrm_getter: Optional[Callable[[], Any]] = None,
     ):
         self.cfg = cfg
         self.store = store
@@ -85,6 +90,9 @@ class HamrohService:
         self.pulse_fn = pulse_fn
         self.group_ids = {cfg.group_id, *(extra_group_ids or ())}
         self.finance_id = finance_id
+        self.facts_fn = facts_fn
+        self.amocrm_getter = amocrm_getter
+        self._admins: dict[int, tuple[float, list[dict]]] = {}
 
     def _from_member(self, message: Any) -> bool:
         chat = getattr(message, "chat", None)
@@ -114,6 +122,67 @@ class HamrohService:
             )
         except Exception:
             logger.error("[HAMROH] Xabar xotiraga yozilmadi.", exc_info=True)
+        try:
+            await self.store.save_member(
+                chat_id=message.chat.id,
+                user_id=message.from_user.id,
+                full_name=_display_name(message.from_user),
+                username=getattr(message.from_user, "username", None) or "",
+            )
+        except Exception:
+            logger.debug("[HAMROH] Aʼzo yozilmadi.", exc_info=True)
+
+    async def _chat_admins(self, message: Any) -> list[dict]:
+        """Guruh adminlari (Bot API) — 10 daqiqa kesh. Xatoda boʻsh roʻyxat."""
+        chat_id = message.chat.id
+        cached = self._admins.get(chat_id)
+        if cached and time.monotonic() - cached[0] < ADMINS_TTL_SECONDS:
+            return cached[1]
+        admins: list[dict] = []
+        try:
+            for member in await message.bot.get_chat_administrators(chat_id):
+                user = getattr(member, "user", None)
+                if user is None or getattr(user, "is_bot", False):
+                    continue
+                admins.append({
+                    "user_id": user.id,
+                    "full_name": _display_name(user),
+                    "username": getattr(user, "username", None) or "",
+                })
+        except Exception:
+            logger.debug("[HAMROH] Adminlar roʻyxati olinmadi.", exc_info=True)
+        self._admins[chat_id] = (time.monotonic(), admins)
+        return admins
+
+    async def _members(self, message: Any) -> list[dict]:
+        people: list[dict] = []
+        for user in (
+            getattr(message, "from_user", None),
+            getattr(getattr(message, "reply_to_message", None), "from_user", None),
+        ):
+            if user is not None and not getattr(user, "is_bot", False):
+                people.append({
+                    "user_id": user.id,
+                    "full_name": _display_name(user),
+                    "username": getattr(user, "username", None) or "",
+                })
+        people.extend(await self._chat_admins(message))
+        try:
+            people.extend(await self.store.members([g for g in self.group_ids if g and g != self.finance_id]))
+        except Exception:
+            logger.debug("[HAMROH] Aʼzolar oʻqilmadi.", exc_info=True)
+        return people
+
+    async def _facts(self, message: Any, question: str) -> tuple[str, Optional[set[str]]]:
+        """Ishonchli manbalar bloki va ruxsat etilgan username'lar (manba yoʻq boʻlsa ``None``)."""
+        if self.facts_fn is None:
+            return "", None
+        try:
+            amocrm = self.amocrm_getter() if self.amocrm_getter else None
+            return await self.facts_fn(question, await self._members(message), amocrm=amocrm)
+        except Exception:
+            logger.error("[HAMROH] Faktlar yigʻilmadi.", exc_info=True)
+            return "", set()
 
     async def is_for_me(self, message: Any) -> bool:
         if not self._from_member(message):
@@ -153,12 +222,23 @@ class HamrohService:
             if replied:
                 question = f"{question}\n(Reply qilingan xabar: {replied[:600]})"
             pulse = await self.pulse_fn(self.store) if self.pulse_fn else ""
+            facts, allowed = await self._facts(message, question)
             answer = await self.brain.answer(
-                question, context, asker=_display_name(message.from_user), team_pulse=pulse
+                question,
+                context,
+                asker=_display_name(message.from_user),
+                team_pulse=pulse,
+                facts=facts,
             )
+            if allowed is not None:
+                answer, removed = hamroh_facts.enforce_known_handles(
+                    answer, allowed | {str(getattr(me, "username", "") or "").lower()}
+                )
+                if removed:
+                    logger.warning("[HAMROH] Toʻqilgan username olib tashlandi: %s", ", ".join(removed))
         else:
             answer = EMPTY_MENTION_REPLY
-        await message.reply(answer, parse_mode=None)
+        await reply_formatted(message, answer)
         if self._is_finance(message):
             return answer
         await self.store.save_message(
@@ -188,6 +268,7 @@ def register_jamoa_hamroh_handlers(
     config_loader: Callable[[], JamoaConfig] = load_config,
     store: Optional[JamoaStore] = None,
     brain: Optional[HamrohBrain] = None,
+    get_amocrm_client: Optional[Callable[[], Any]] = None,
 ) -> Optional[HamrohService]:
     """Legacy catch-all (``AiogramTelethonCompatClient.attach``) dan OLDIN chaqirilishi kerak."""
     cfg = config_loader()
@@ -201,6 +282,8 @@ def register_jamoa_hamroh_handlers(
         pulse_fn=collect_team_pulse,
         extra_group_ids=internal_group_ids(),
         finance_id=finance_group_id(),
+        facts_fn=hamroh_facts.collect_facts,
+        amocrm_getter=get_amocrm_client,
     )
 
     async def _observer(handler: Any, event: Any, data: dict) -> Any:

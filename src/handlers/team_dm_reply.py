@@ -57,7 +57,9 @@ def register_team_dm_handlers(
                 },
             )
             if answer:
-                await message.answer(answer, parse_mode=None)
+                from src.utils.telegram_text import answer_formatted
+
+                await answer_formatted(message, answer)
         except Exception:
             logger.error("[TEAM-DM] Javob berishda xato.", exc_info=True)
 

@@ -177,7 +177,7 @@ async def init_aiogram_bot_head(
         get_amocrm_client=_get_amocrm_client,
     )
     # Hamroh legacy catch-allʼdan oldin ulanadi, aks holda guruh mentionʼlari unga yetmaydi.
-    register_jamoa_hamroh_handlers(dispatcher)
+    register_jamoa_hamroh_handlers(dispatcher, get_amocrm_client=_get_amocrm_client)
 
     legacy_bot_compat.attach()
 

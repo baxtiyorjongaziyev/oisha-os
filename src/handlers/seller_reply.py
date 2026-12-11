@@ -153,7 +153,9 @@ async def _handle_checkin_reply(message: Any) -> None:
                 _, _, context_file = rep_storage(str(rep.get("key") or "rayxon"))
                 save_context({"date": now.strftime("%Y-%m-%d"), "last_reply": reply_text}, path=context_file)
         answer = await coach_reply(name, reply_text, reply_to_text, is_owner=is_owner)
-        await message.reply(answer, parse_mode=None)
+        from src.utils.telegram_text import reply_formatted
+
+        await reply_formatted(message, answer)
     except Exception:
         logger.error("[SELLER-REPLY] Javob berishda xato.", exc_info=True)
 

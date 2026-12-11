@@ -44,6 +44,17 @@ _SCHEMA = (
         PRIMARY KEY (slot, sana)
     )
     """,
+    # Guruhda yozgan aʼzolar: Hamroh username'ni toʻqimasin, shu yerdan olsin.
+    """
+    CREATE TABLE IF NOT EXISTS jamoa_azolar (
+        chat_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        full_name TEXT,
+        username TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_id, user_id)
+    )
+    """,
 )
 
 
@@ -130,6 +141,50 @@ class JamoaStore:
         ]
         items.reverse()
         return items
+
+    async def save_member(
+        self, *, chat_id: int, user_id: int, full_name: str = "", username: str = ""
+    ) -> None:
+        """Guruh aʼzosi (ism + Telegram username). Qayta yozilsa yangilanadi."""
+        if not user_id:
+            return
+        await self.initialize()
+        await self._exec(
+            "INSERT OR REPLACE INTO jamoa_azolar (chat_id, user_id, full_name, username, updated_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (int(chat_id), int(user_id), (full_name or "")[:120], (username or "").lstrip("@")[:64], int(time.time())),
+            write=True,
+        )
+
+    async def members(self, chat_ids: list[int], limit: int = 200) -> list[dict]:
+        """Berilgan guruhlarda yozgan aʼzolar (eng yangilari birinchi)."""
+        ids = [int(c) for c in chat_ids if c]
+        if not ids:
+            return []
+        await self.initialize()
+        rows: list = []
+        for chat_id in ids:
+            rows.extend(await self._exec(
+                "SELECT user_id, full_name, username, updated_at FROM jamoa_azolar "
+                "WHERE chat_id = ? ORDER BY updated_at DESC LIMIT ?",
+                (chat_id, int(limit)),
+            ))
+        rows.sort(key=lambda r: int(_row_get(r, "updated_at", 3) or 0), reverse=True)
+        seen: set[int] = set()
+        out = []
+        for r in rows:
+            uid = int(_row_get(r, "user_id", 0) or 0)
+            if uid in seen:
+                continue
+            seen.add(uid)
+            if len(out) >= limit:
+                break
+            out.append({
+                "user_id": uid,
+                "full_name": _row_get(r, "full_name", 1) or "",
+                "username": _row_get(r, "username", 2) or "",
+            })
+        return out
 
     async def count_by_role(self, chat_id: int, since_ts: int) -> dict[str, int]:
         """Davr uchun to'liq hisob (transkript chegarasidan mustaqil): ``{role: soni}``."""
