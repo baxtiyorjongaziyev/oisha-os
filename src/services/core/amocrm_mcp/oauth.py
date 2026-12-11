@@ -38,6 +38,7 @@ PENDING_TTL = 10 * 60
 MAX_PENDING = 5
 CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
 STATIC_CLIENT = "static-secret"
+AMOCRM_CONSENT = "Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi)."
 
 
 @functools.lru_cache(maxsize=2048)
@@ -68,8 +69,13 @@ class OwnerApprovedOAuth:
     """OAuth provider for FastMCP: dynamic registration, owner approval, PKCE."""
 
     def __init__(self, path: str, base_url: str, static_secret: str = "",
-                 notify: Callable[[str, str, str], bool] = send_telegram) -> None:
+                 notify: Callable[[str, str, str], bool] = send_telegram, *,
+                 scope: str = SCOPE, service: str = "amoCRM",
+                 consent: str = AMOCRM_CONSENT) -> None:
         self.path = path
+        self.scope = scope                       # OAuth scope (one per connector)
+        self.service = service                   # shown in Telegram and on the pages
+        self.consent = consent                   # what approving gives, plain text
         self.base = base_url.rstrip("/")          # e.g. https://oisha.jonbranding.uz/amocrm
         self.resource = self.base + "/mcp"
         self._static = static_secret.encode()
@@ -141,7 +147,7 @@ class OwnerApprovedOAuth:
         self.put("pending", request_key, data, PENDING_TTL)
         self.put("approve", approve_key, {"request": request_key,
                                           "client_name": client.client_name or ""}, PENDING_TTL)
-        text = ("Claude amoCRM ulagichiga kirish soʻrayapti"
+        text = (f"Claude {self.service} ulagichiga kirish soʻrayapti"
                 f"{' (' + client.client_name + ')' if client.client_name else ''}. "
                 "Agar hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
                 "Havola 10 daqiqa amal qiladi.")
@@ -174,7 +180,7 @@ class OwnerApprovedOAuth:
             if error is None:
                 code = secrets.token_urlsafe(32)
                 self.put("code", code, {
-                    "scopes": [SCOPE], "expires_at": time.time() + 60,
+                    "scopes": [self.scope], "expires_at": time.time() + 60,
                     "client_id": done["client_id"], "redirect_uri": done["redirect_uri"],
                     "redirect_uri_provided_explicitly": done["redirect_uri_provided_explicitly"],
                     "code_challenge": done["code_challenge"], "resource": self.resource,
@@ -196,13 +202,14 @@ class OwnerApprovedOAuth:
         return None
 
     def _token_data(self, client_id: str, subject: str, ttl: int) -> Dict[str, Any]:
-        return {"client_id": client_id, "scopes": [SCOPE], "subject": subject,
+        return {"client_id": client_id, "scopes": [self.scope], "subject": subject,
                 "expires_at": int(time.time()) + ttl, "resource": self.resource}
 
     def _issue(self, client_id: str, subject: str, refresh: str, conn) -> OAuthToken:
         token = secrets.token_urlsafe(32)
         self.put("token", token, self._token_data(client_id, subject, ACCESS_TTL), ACCESS_TTL, conn)
-        return OAuthToken(access_token=token, expires_in=ACCESS_TTL, refresh_token=refresh, scope=SCOPE)
+        return OAuthToken(access_token=token, expires_in=ACCESS_TTL, refresh_token=refresh,
+                          scope=self.scope)
 
     def _keep_client(self, client_id: str, conn) -> None:
         conn.execute("UPDATE oauth SET expires=? WHERE kind='client' AND key=?",
@@ -222,7 +229,7 @@ class OwnerApprovedOAuth:
 
     async def load_access_token(self, token: str) -> Optional[AccessToken]:
         if self._static and hmac.compare_digest(token.encode(), self._static):
-            return AccessToken(token=token, client_id=STATIC_CLIENT, scopes=[SCOPE],
+            return AccessToken(token=token, client_id=STATIC_CLIENT, scopes=[self.scope],
                                expires_at=None, resource=self.resource)
         with self.db() as conn:
             value = self.read("token", token, conn=conn)
@@ -243,7 +250,7 @@ class OwnerApprovedOAuth:
         return None
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
-        if scopes and set(scopes) != {SCOPE}:
+        if scopes and set(scopes) != {self.scope}:
             raise TokenError("invalid_scope")
         with self.db() as conn:
             value = self.read("refresh", refresh_token.token, consume=True, conn=conn)
@@ -261,10 +268,10 @@ def auth_settings(auth: OwnerApprovedOAuth) -> Any:
     from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 
     return AuthSettings(
-        issuer_url=auth.base, resource_server_url=auth.resource, required_scopes=[SCOPE],
+        issuer_url=auth.base, resource_server_url=auth.resource, required_scopes=[auth.scope],
         validate_token_resource=True,
         client_registration_options=ClientRegistrationOptions(
-            enabled=True, valid_scopes=[SCOPE], default_scopes=[SCOPE]),
+            enabled=True, valid_scopes=[auth.scope], default_scopes=[auth.scope]),
         revocation_options=RevocationOptions(enabled=True),
     )
 
@@ -338,9 +345,10 @@ async def _plain(send: Any, status: int, body: bytes) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-_HEAD = ('<!doctype html><meta charset="utf-8"><meta name="viewport" '
-         'content="width=device-width,initial-scale=1"><title>Oisha amoCRM</title>'
-         '<body style="font-family:system-ui;max-width:28rem;margin:3rem auto;padding:0 1rem">')
+_HEAD_TPL = ('<!doctype html><meta charset="utf-8"><meta name="viewport" '
+             'content="width=device-width,initial-scale=1"><title>Oisha {}</title>'
+             '<body style="font-family:system-ui;max-width:28rem;margin:3rem auto;padding:0 1rem">')
+_HEAD = _HEAD_TPL.format("amoCRM")
 _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
              "X-Frame-Options": "DENY"}
 
@@ -348,6 +356,8 @@ _NO_STORE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
 def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
     """Approval page (opened from Telegram) and the waiting page claude.ai shows."""
     from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+
+    _HEAD = _HEAD_TPL.format(escape(auth.service))
 
     @mcp.custom_route("/oauth/wait", methods=["GET"])
     async def wait(request):
@@ -380,8 +390,8 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         button = ('<button name="decision" value="{v}" style="font-size:1.1rem;padding:.7rem '
                   '1.2rem;margin:.3rem">{t}</button>')
         return HTMLResponse(
-            _HEAD + f"<h2>{who} amoCRMʼga toʻliq kirish soʻrayapti</h2>"
-            "<p>Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi). "
+            _HEAD + f"<h2>{who} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
+            f"<p>{escape(auth.consent)} "
             "Faqat hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
             f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
             + button.format(v="allow", t="Tasdiqlash") + button.format(v="deny", t="Rad etish")
