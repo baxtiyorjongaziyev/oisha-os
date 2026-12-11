@@ -185,3 +185,12 @@ async def test_daily_summary_not_resent_after_restart(db, monkeypatch):
     await sch.maybe_send_daily_summary(db, day, sender=sent.append)
     assert await sch.maybe_send_daily_summary(db, day, sender=sent.append) is False
     assert len(sent) == 1
+
+
+async def test_link_state_text_skips_name_prompt(db):
+    """/ulanish: ulangan yoki soʻrovi kutilayotgan xodimdan ism qayta soʻralmaydi."""
+    assert await bot_flow.link_state_text(db, 901) is None
+    req = await bot_flow.request_link(db, 901, "Yangi Xodim")
+    assert "kutmoqda" in await bot_flow.link_state_text(db, 901)
+    await bot_flow.decide(db, actor="1", data=f"{bot_flow.CB_APPROVE}{req['id']}")
+    assert "allaqachon" in await bot_flow.link_state_text(db, 901)

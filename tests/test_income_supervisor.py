@@ -13,7 +13,28 @@ def _isolate_state(tmp_path, monkeypatch):
     monkeypatch.setattr(sup, "_ALERTED_LOADED", False)
     sent = []
     monkeypatch.setattr(sup, "_dispatch_supervisor_alert", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(sup, "_TEAM_ALERTED", False)
+
+    async def fake_team(force=False):
+        return TEAM
+
+    monkeypatch.setattr(sup.team_directory, "load_team", fake_team)
     return sent
+
+
+# Sintetik Jamoa jadvali (Airtable "Jamoa" koʻrinishida)
+TEAM = sup.team_directory.parse_team([
+    {"id": "rec8fmSHRpZi5Rx9N", "fields": {"fldpFHnQG26nrlCBu": "Shahnoza Abdijabborova",
+                                           "fldRnEcOqUedLT1X6": "@jonbranding_assistant",
+                                           "fld0MRh74WPPH1pNV": {"name": "Business Assistent"}}},
+    {"id": "recndwD6R8Wk3CNtY", "fields": {"fldpFHnQG26nrlCBu": "Mumtozmaxal Normurodova",
+                                           "fldRnEcOqUedLT1X6": "@MumtozmaxalJonbranding",
+                                           "fld0MRh74WPPH1pNV": {"name": "Sales"}}},
+    {"id": "recDbMupPcviBctAd", "fields": {"fldpFHnQG26nrlCBu": "Rayxon Rahimova",
+                                           "fldRnEcOqUedLT1X6": "@RayxonJonbranding",
+                                           "fld0MRh74WPPH1pNV": {"name": "Sales"}}},
+    {"id": "recUztelecom00001", "fields": {"fldpFHnQG26nrlCBu": "Uztelecom", "fld0MRh74WPPH1pNV": {"name": "Sales"}}},
+])
 
 
 def _at(records, update_ok=True):
@@ -82,3 +103,40 @@ def test_linked_project_seller_is_used(_isolate_state, monkeypatch):
     rec = {"id": "recL", "fields": dict(REC["fields"], Loyiha=["recProj"])}
     res = asyncio.run(sup.resolve_seller_for_income(rec, airtable_sync=MagicMock(), amocrm_sync=None))
     assert res["seller_id"] == "recfj3ExodGmnN2VW" and res["source"] == "Loyiha kartasi"
+
+
+def test_seller_name_comes_from_jamoa_table(_isolate_state):
+    """Yozuv Airtable da qayta nomlangan boʻlsa (Farangiz -> Mumtozmaxal), xabar yangi ismni koʻrsatadi."""
+    msg = sup._resolved_message(REC["fields"], {"seller_id": "recndwD6R8Wk3CNtY", "source": "Loyiha kartasi"}, TEAM)
+    assert "Mumtozmaxal Normurodova @MumtozmaxalJonbranding" in msg and "Farangiz" not in msg
+    assert "topilmadi" in sup._resolved_message(REC["fields"], {"seller_id": "recNone", "source": "x"}, TEAM)
+
+
+def test_lead_tag_beats_shared_account(_isolate_state):
+    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974,
+            "_embedded": {"tags": [{"name": "menejer:Rayxona"}]}}
+    stats = asyncio.run(sup.supervise_recent_incomes(_at([REC]), _crm([lead])))
+    sent = _isolate_state
+    assert stats["resolved"] == 1 and "Rayxon Rahimova" in sent[0] and "AmoCRM teg" in sent[0]
+
+
+def test_izoh_name_from_jamoa_and_no_false_matches():
+    rec = {"id": "recN", "fields": dict(REC["fields"], Izoh="Mumtozmaxal sotdi")}
+    res = asyncio.run(sup.resolve_seller_for_income(rec, team=TEAM))
+    assert res["seller_id"] == "recndwD6R8Wk3CNtY"
+    rec2 = {"id": "recU", "fields": dict(REC["fields"], Izoh="Uztelecom uchun logo")}
+    assert asyncio.run(sup.resolve_seller_for_income(rec2, team=TEAM)) is None  # Telegrami yoʻq yozuv
+    assert sup.team_directory.find_seller(TEAM, "Rayxona") == "recDbMupPcviBctAd"
+    assert sup.team_directory.find_seller(TEAM, "Farangiz") is None
+
+
+def test_team_table_failure_alerts_once(_isolate_state, monkeypatch):
+    async def broken(force=False):
+        raise sup.team_directory.TeamDirectoryError("404")
+
+    monkeypatch.setattr(sup.team_directory, "load_team", broken)
+    lead = {"id": 1, "name": "x", "responsible_user_id": 13021974}
+    asyncio.run(sup.supervise_recent_incomes(_at([REC], update_ok=False), _crm([lead])))
+    asyncio.run(sup.supervise_recent_incomes(_at([REC], update_ok=False), _crm([lead])))
+    sent = _isolate_state
+    assert sum("Jamoa jadvalini" in t for t in sent) == 1
