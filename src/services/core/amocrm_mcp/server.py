@@ -24,6 +24,7 @@ _COUNT_PAGE_SIZE = 250
 _COUNT_MAX_PAGES = 40  # 10 000 leads; stops a runaway scan
 _STALE_SECONDS = 14 * 86400
 _CLOSED_STATUSES = {142, 143}
+_UNSORTED_CATEGORIES = {"sip", "mail", "forms", "chats"}
 
 
 def _ts(value: Any) -> Optional[str]:
@@ -189,6 +190,35 @@ class AmoCRMReadService:
         self._count_cache[key] = (time.monotonic(), result)
         return result
 
+    async def list_unsorted(self, category: str = "", limit: int = 50) -> List[Dict[str, Any]]:
+        """Saralanmagan (Неразобранное) yozuvlari manbasi bilan: qaysi kanal (Instagram,
+        Telegram, forma...) va qachon kelgani. Eng yangisi birinchi."""
+        params: List[tuple] = [("limit", max(1, min(int(limit), 250))),
+                               ("order[created_at]", "desc")]
+        cat = category.strip().lower()
+        if cat:
+            if cat not in _UNSORTED_CATEGORIES:
+                raise AmoReadError("category must be one of: " + ", ".join(sorted(_UNSORTED_CATEGORIES)))
+            params.append(("filter[category][]", cat))
+        data = await self.client.get("/api/v4/leads/unsorted", params)
+        out = []
+        for u in data.get("_embedded", {}).get("unsorted", []) or []:
+            meta = u.get("metadata") or {}
+            client = meta.get("client") or {}
+            emb = u.get("_embedded") or {}
+            out.append({
+                "uid": u.get("uid"),
+                "category": u.get("category"),
+                "source_name": u.get("source_name"),
+                "source_uid": u.get("source_uid"),
+                "origin": meta.get("origin") or meta.get("service") or meta.get("form_name"),
+                "from": client.get("name") or meta.get("from"),
+                "created_at": _ts(u.get("created_at")),
+                "lead_ids": [l.get("id") for l in emb.get("leads", []) or []],
+                "contact_ids": [c.get("id") for c in emb.get("contacts", []) or []],
+            })
+        return out
+
     async def get_lead(self, lead_id: int) -> Dict[str, Any]:
         lead = await self.client.get(f"/api/v4/leads/{int(lead_id)}", {"with": "contacts"})
         summary = await self._lead_summary(lead)
@@ -352,6 +382,13 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
         Returns numbers only, no lead list. Cached for 5 minutes.
         """
         return await _run(service.count_leads(pipeline_id, status_id, query, group_by))
+
+    @mcp.tool()
+    async def list_unsorted(category: str = "", limit: int = 50) -> Any:
+        """Unsorted (Неразобранное) inbox entries with their source: channel name
+        (e.g. Instagram, Telegram), category (chats, forms, sip, mail), sender name,
+        time and linked lead/contact ids. Newest first, max 250. category filters."""
+        return await _run(service.list_unsorted(category, limit))
 
     @mcp.tool()
     async def get_lead(lead_id: int) -> Any:
