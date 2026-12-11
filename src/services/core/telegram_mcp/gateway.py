@@ -99,7 +99,8 @@ class GatewayService:
                     logger.warning("Auto-action notice failed for %s", name, exc_info=True)
 
     async def call_tool(
-        self, name: str, arguments: dict[str, Any] | None, requester: str = "chatgpt"
+        self, name: str, arguments: dict[str, Any] | None, requester: str = "chatgpt",
+        *, force_approval: bool = False
     ) -> Any:
         if name not in self._tools:
             await self.refresh_tools()
@@ -108,9 +109,9 @@ class GatewayService:
             raise ValueError(f"Unknown Telegram MCP tool: {name}")
         payload = dict(arguments or {})
         decision = classify_call(name, getattr(tool, "annotations", None), payload)
-        if decision.automatic and decision.notify_owner:
+        if not force_approval and decision.automatic and decision.notify_owner:
             return await self._run_and_notify(name, payload, requester)
-        if decision.automatic:
+        if not force_approval and decision.automatic:
             return await self.upstream.call_tool(name, payload)
 
         operation = await self.store.create(
@@ -118,7 +119,7 @@ class GatewayService:
             payload,
             requester,
             self.approval_ttl_seconds,
-            risk=decision.risk,
+            risk="mutation" if force_approval else decision.risk,
         )
         try:
             await self.notifier.notify(operation)
