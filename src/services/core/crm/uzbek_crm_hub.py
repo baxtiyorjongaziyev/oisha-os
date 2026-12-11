@@ -101,7 +101,7 @@ class UzbekCrmHub:
         # Sotuvchilar reytingi
         sellers_map: Dict[str, Dict[str, Any]] = {}
         for l in leads:
-            rep = l.get("responsible_name") or "Shahnoza Abdijabborova"
+            rep = l.get("responsible_name") or "Masʼul belgilanmagan"
             entry = sellers_map.setdefault(rep, {"name": rep, "deals": 0, "won": 0, "budget": 0.0, "calls": 0})
             entry["deals"] += 1
             entry["budget"] += float(l.get("price") or 0)
@@ -233,7 +233,7 @@ class UzbekCrmHub:
                     l.get("phone") or "",
                     step,
                     task_type,
-                    l.get("responsible_name") or "Shahnoza Abdijabborova",
+                    l.get("responsible_name") or "Masʼul belgilanmagan",
                     due_str,
                 ),
             )
@@ -350,7 +350,7 @@ class UzbekCrmHub:
                 "telegram_username": cf.get("telegram_username") or "",
                 "channel": channel,
                 "status_slug": l.get("status_slug") or "yangi",
-                "responsible_name": l.get("responsible_name") or "Shahnoza Abdijabborova",
+                "responsible_name": l.get("responsible_name") or "Masʼul belgilanmagan",
                 "preview": str(preview)[:140],
                 "updated_at": l.get("updated_at") or "",
             })

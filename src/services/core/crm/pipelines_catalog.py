@@ -18,6 +18,8 @@ CRM_SELLERS: List[Dict[str, Any]] = [
 
 SELLER_ID_TO_NAME: Dict[int, str] = {s["id"]: s["name"] for s in CRM_SELLERS}
 SELLER_ID_TO_NAME[13841510] = "Oydin Ermuhammadova"
+# 13021974 — "Sotuv boʻlimi" umumiy akkaunti (hamma sotuvchi shu yerda): uni Shahnoza deb koʻrsatmaymiz.
+SELLER_ID_TO_NAME[13021974] = "Sotuv boʻlimi (umumiy akkaunt)"
 
 # 2. Barcha 9 ta voronka va ularning haqiqiy bosqichlari (Sof o'zbekcha amoCRM 1:1)
 PIPELINES_CATALOG: List[Dict[str, Any]] = [

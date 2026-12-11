@@ -452,7 +452,8 @@ async def send_remote_checkin(
         return False
 
     state_file, kv_prefix, context_file = rep_storage(rep_key)
-    emails = rep_emails or DEFAULT_REP_EMAILS
+    # Email berilmagan sotuvchiga Rayxonning qoʻngʻiroqlari yozilmasin.
+    emails = rep_emails or (DEFAULT_REP_EMAILS if rep_key == "rayxon" else [])
     end_ts = int(now.timestamp())
     start_ts = end_ts - 3600
     calls_info = await asyncio.to_thread(fetch_recent_calls_for_rep, emails, start_ts, end_ts)

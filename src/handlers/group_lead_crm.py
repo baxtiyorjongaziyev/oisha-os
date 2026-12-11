@@ -112,8 +112,9 @@ async def select_seller_for_lead(
             return shahnoza, "TN / networking qoidasi"
 
     loads = await _count_open_closer_loads(amocrm)
-    chosen_slug = "rayxona" if loads["Rayxona"] <= loads["Mumtozmaxal"] else "mumtozmaxal"
-    chosen = find_staff(chosen_slug) or find_staff("shahnoza")
+    order = ["rayxona", "mumtozmaxal"] if loads["Rayxona"] <= loads["Mumtozmaxal"] else ["mumtozmaxal", "rayxona"]
+    # Navbatdagi closer faol boʻlmasa — ikkinchi closer; hech biri boʻlmasa, boshqa odam taxmin qilinmaydi.
+    chosen = next((m for m in (find_staff(slug) for slug in order) if m is not None), None)
     if chosen is None:
         raise RuntimeError("Faol sotuv menejeri topilmadi")
     return chosen, f"Closer navbati (aktiv lidlar: Rayxona={loads['Rayxona']}, Mumtozmaxal={loads['Mumtozmaxal']})"

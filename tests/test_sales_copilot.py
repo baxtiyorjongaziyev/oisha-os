@@ -37,3 +37,22 @@ def test_bind_and_welcome_staff_binds_once(tmp_path):
 
 def test_bind_and_welcome_staff_ignores_empty_user():
     assert bind_and_welcome_staff(0, "x", "y") == (False, "")
+
+
+def test_other_staff_is_never_bound_or_found_as_rayxon(tmp_path):
+    """Boshqa xodim Rayxon IDsiga tushib qolmaydi va Rayxon deb yozib qoʻyilmaydi."""
+    from src.services.core.sales_staff_copilot import get_known_staff_user_id
+
+    db = tmp_path / "bot.db"
+    _make_db(db)
+    dialer = tmp_path / "dialer.db"
+    bind_and_welcome_staff(111, "@RayxonJonbranding", "Rayxona", str(db), str(dialer))
+    bind_and_welcome_staff(222, "@MumtozmaxalJonbranding", "Mumtozmaxal", str(db), str(dialer))
+
+    conn = sqlite3.connect(db)
+    kv = dict(conn.execute("SELECT key, value FROM kv_settings").fetchall())
+    conn.close()
+    assert kv["STAFF_USER_ID_RAYXON"] == "111"
+    assert get_known_staff_user_id("@MumtozmaxalJonbranding", db_path=str(db)) == 222
+    assert get_known_staff_user_id("@boshqa_odam", db_path=str(db)) is None
+    assert get_known_staff_user_id("@RayxonJonbranding", db_path=str(db)) == 111

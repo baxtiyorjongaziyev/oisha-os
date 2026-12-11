@@ -72,20 +72,26 @@ def normalize_uz_phone(phone: Optional[str]) -> str:
     return f"+{digits}" if digits else ""
 
 
+class UnknownSellerError(ValueError):
+    """Sotuvchi aniqlanmadi — taxmin qilinmaydi."""
+
+
 class CrmCallService:
     def __init__(self, db_path: str = "data/crm_dialer.db") -> None:
         self.db_path = db_path
         self.store = DialerStore(db_path=db_path)
 
     def _get_seller(self, slug_or_id: Optional[str]) -> Dict[str, Any]:
-        """Sotuvchi ma'lumotlarini aniqlash."""
-        key = str(slug_or_id or "shahnoza").strip().lower()
+        """Sotuvchi maʼlumotlarini aniqlash. Topilmasa — xato (boshqa sotuvchi nomidan qoʻngʻiroq qilinmasin)."""
+        key = str(slug_or_id or "").strip().lower()
+        if not key:
+            raise UnknownSellerError("Sotuvchi koʻrsatilmagan")
         if key in ACTIVE_SELLERS_MAP:
             return ACTIVE_SELLERS_MAP[key]
         for s in ACTIVE_SELLERS_MAP.values():
             if str(s["rep_id"]) == key or s["phone"] == key or s["name"].lower() in key:
                 return s
-        return ACTIVE_SELLERS_MAP["shahnoza"]
+        raise UnknownSellerError(f"Sotuvchi topilmadi: {key}")
 
     def initiate_callback(
         self,
