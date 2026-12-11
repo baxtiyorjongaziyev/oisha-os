@@ -248,3 +248,17 @@ def test_chatgpt_and_gemini_full_oauth_and_origin_flow(
         # Evil origin must still be blocked by DNS rebinding protection.
         evil = {**headers, "origin": "https://evil.example"}
         assert c.post("/mcp", json=INIT, headers=evil).status_code in (403, 421)
+        if req_scope:
+            refresh_data = {
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": tok["refresh_token"],
+                "scope": req_scope,
+            }
+            if reg_data.get("client_secret"):
+                refresh_data["client_secret"] = reg_data["client_secret"]
+            r1 = c.post("/token", data=refresh_data)
+            assert r1.status_code == 200 and "refresh_token" in r1.json()
+            refresh_data["refresh_token"] = r1.json()["refresh_token"]
+            r2 = c.post("/token", data=refresh_data)
+            assert r2.status_code == 200 and r2.json()["refresh_token"] != r1.json()["refresh_token"]
