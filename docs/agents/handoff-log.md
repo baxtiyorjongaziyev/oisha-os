@@ -4048,3 +4048,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Fayllar:** `src/services/core/amocrm_mcp/client.py` (allowlist), `src/services/core/amocrm_mcp/server.py`, `tests/test_amocrm_mcp.py`.
 - **Dalil:** `pytest tests/test_amocrm_mcp.py --noconftest` 21 passed.
 - **Qolgan / bloker:** Deploy egasining tasdig'i bilan (no-automerge). Deploydan keyin `list_unsorted(category="chats")` bilan oxirgi Instagram yozuvi qachon kelgani tekshiriladi. Asosiy gumon amoCRM Instagram integratsiyasi yoki Meta "Маршрутизация переписок" — buni faqat egasi ko'ra oladi.
+
+## 2026-12-11 — Claude (Telegram MCP: ishdan ketgan Ahroriy va Beslan jamoa chatlaridan chiqarildi)
+- **Sabab:** egasi "Ahror bilan Beslanni xaydadik" dedi.
+- **Bajarilgan ish:** `policy.FORMER_STAFF_SLUGS` = ahroriy, beslan: ularning shaxsiy chatiga xabar endi tasdiq bilan ketadi. `team_roster` ga tegilmadi (CRM, davomat va boshqa qismlar alohida koʻriladi).
+- **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `tests/telegram_mcp/test_team_automation.py`.
+- **Tekshiruv:** test_team_automation lokal oʻtdi.
+- **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
