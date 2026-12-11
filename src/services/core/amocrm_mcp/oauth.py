@@ -30,13 +30,19 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
+from src.services.core.amocrm_mcp.clients import (
+    CLAUDE_CALLBACKS as CALLBACKS,
+    callback_platform,
+    valid_callback,
+)
+from src.services.core.amocrm_mcp.oauth_http import BearerAuth, SecretPath  # noqa: F401
+
 SCOPE = "amocrm"
 ACCESS_TTL = 3600
 REFRESH_TTL = 60 * 86400
 CLIENT_TTL = 86400
 PENDING_TTL = 10 * 60
 MAX_PENDING = 5
-CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
 STATIC_CLIENT = "static-secret"
 AMOCRM_CONSENT = "Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi)."
 
@@ -128,13 +134,21 @@ class OwnerApprovedOAuth:
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(u) for u in client_info.redirect_uris or []]
-        if not uris or any(u not in CALLBACKS for u in uris):
-            raise RegistrationError("invalid_redirect_uri", "Only claude.ai callbacks are accepted")
-        self.put("client", client_info.client_id, client_info.model_dump(mode="json"), CLIENT_TTL)
+        if not uris or not all(valid_callback(u) for u in uris):
+            raise RegistrationError("invalid_redirect_uri", "Only Claude, ChatGPT, and Gemini callbacks are accepted")
+        scope_parts = (client_info.scope or self.scope).split()
+        for needed in (self.scope, "offline_access"):
+            if needed not in scope_parts:
+                scope_parts.append(needed)
+        stored = client_info.model_copy(update={"scope": " ".join(scope_parts)})
+        self.put("client", client_info.client_id, stored.model_dump(mode="json"), CLIENT_TTL)
 
     # ---- authorization ----------------------------------------------------------
     async def authorize(self, client: OAuthClientInformationFull, params: Any) -> str:
-        if str(params.redirect_uri) not in CALLBACKS or params.resource not in (None, self.resource):
+        redirect = str(params.redirect_uri)
+        platform = callback_platform(redirect)
+        client_uris = {str(u) for u in client.redirect_uris or []}
+        if not platform or (client_uris and redirect not in client_uris) or params.resource not in (None, self.resource):
             raise AuthorizeError("invalid_request", "Invalid callback or resource")
         with self.db() as conn:
             pending = conn.execute("SELECT COUNT(*) FROM oauth WHERE kind='pending' AND expires>?",
@@ -143,13 +157,13 @@ class OwnerApprovedOAuth:
             raise AuthorizeError("temporarily_unavailable", "Too many pending requests")
         request_key, approve_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         data = {"client_id": client.client_id, "client_name": client.client_name or "",
-                **params.model_dump(mode="json")}
+                "platform": platform, **params.model_dump(mode="json")}
         self.put("pending", request_key, data, PENDING_TTL)
-        self.put("approve", approve_key, {"request": request_key,
+        self.put("approve", approve_key, {"request": request_key, "platform": platform,
                                           "client_name": client.client_name or ""}, PENDING_TTL)
-        text = (f"Claude {self.service} ulagichiga kirish soʻrayapti"
+        text = (f"{platform} {self.service} ulagichiga kirish soʻrayapti"
                 f"{' (' + client.client_name + ')' if client.client_name else ''}. "
-                "Agar hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
+                f"Agar hozir {platform} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
                 "Havola 10 daqiqa amal qiladi.")
         if not self._notify(text, "Koʻrish va tasdiqlash", f"{self.base}/oauth/approve?a={approve_key}"):
             raise AuthorizeError("server_error", "Owner could not be notified")
@@ -250,7 +264,7 @@ class OwnerApprovedOAuth:
         return None
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
-        if scopes and set(scopes) != {self.scope}:
+        if scopes and (self.scope not in scopes or not set(scopes).issubset({self.scope, "offline_access"})):
             raise TokenError("invalid_scope")
         with self.db() as conn:
             value = self.read("refresh", refresh_token.token, consume=True, conn=conn)
@@ -271,78 +285,9 @@ def auth_settings(auth: OwnerApprovedOAuth) -> Any:
         issuer_url=auth.base, resource_server_url=auth.resource, required_scopes=[auth.scope],
         validate_token_resource=True,
         client_registration_options=ClientRegistrationOptions(
-            enabled=True, valid_scopes=[auth.scope], default_scopes=[auth.scope]),
+            enabled=True, valid_scopes=[auth.scope, "offline_access"], default_scopes=[auth.scope]),
         revocation_options=RevocationOptions(enabled=True),
     )
-
-
-class BearerAuth:
-    """ASGI guard: ``Authorization: Bearer <secret>`` or ``/k/<secret>/mcp`` path.
-
-    The path form exists for clients that cannot send custom headers
-    (claude.ai custom connectors). nginx must not log those URLs.
-    """
-
-    def __init__(self, app: Any, secret: str) -> None:
-        if len(secret) < 32:
-            raise RuntimeError("AMOCRM_MCP_TOKEN must be at least 32 characters")
-        self.app = app
-        self._secret = secret.encode()
-
-    def _ok(self, candidate: str) -> bool:
-        return hmac.compare_digest(candidate.encode(), self._secret)
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        path = scope.get("path", "")
-        if path == "/healthz":
-            return await _plain(send, 200, b"ok")
-        authorized = False
-        if path.startswith("/k/"):
-            parts = path.split("/", 3)
-            if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
-                authorized = True
-        else:
-            headers = dict(scope.get("headers") or [])
-            auth = headers.get(b"authorization", b"").decode("latin-1")
-            if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
-                scope = dict(scope, oisha_auth="header")
-                authorized = True
-        if not authorized:
-            return await _plain(send, 401, b"unauthorized")
-        await self.app(scope, receive, send)
-
-
-class SecretPath:
-    """ASGI wrapper: /healthz, and the legacy /k/<secret>/mcp path as a bearer token."""
-
-    def __init__(self, app: Any, secret: str) -> None:
-        self.app = app
-        self._secret = secret.encode()
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] == "http":
-            path = scope.get("path", "")
-            if path == "/healthz":
-                return await _plain(send, 200, b"ok")
-            if path.startswith("/k/"):
-                parts = path.split("/", 3)
-                if not (len(parts) == 4 and parts[3] == "mcp" and len(self._secret) >= 32
-                        and hmac.compare_digest(parts[2].encode(), self._secret)):
-                    return await _plain(send, 401, b"unauthorized")
-                headers = [(k, v) for k, v in scope.get("headers") or [] if k != b"authorization"]
-                headers.append((b"authorization", b"Bearer " + self._secret))
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", headers=headers,
-                             oisha_auth="path")
-        await self.app(scope, receive, send)
-
-
-async def _plain(send: Any, status: int, body: bytes) -> None:
-    await send({"type": "http.response.start", "status": status,
-                "headers": [(b"content-type", b"text/plain"), (b"cache-control", b"no-store")]})
-    await send({"type": "http.response.body", "body": body})
 
 
 _HEAD_TPL = ('<!doctype html><meta charset="utf-8"><meta name="viewport" '
@@ -378,7 +323,7 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         if request.method == "POST":
             form = await request.form()
             ok = auth.decide(str(form.get("a", "")), form.get("decision") == "allow")
-            msg = ("Tayyor. claude.ai sahifasiga qayting." if ok
+            msg = ("Tayyor. Endi ulangan ilovaga qayting." if ok
                    else "Bu havola eskirgan yoki ishlatilgan.")
             return HTMLResponse(_HEAD + f"<h2>{escape(msg)}</h2>", headers=_NO_STORE)
         key = request.query_params.get("a", "")
@@ -386,13 +331,15 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         if not ticket:
             return HTMLResponse(_HEAD + "<h2>Bu havola eskirgan yoki ishlatilgan.</h2>",
                                 status_code=404, headers=_NO_STORE)
-        who = escape(ticket.get("client_name") or "Claude")
+        platform = ticket.get("platform") or "Claude"
+        who = escape(ticket.get("client_name") or platform)
+        label = who if who == platform else f"{who} ({escape(platform)})"
         button = ('<button name="decision" value="{v}" style="font-size:1.1rem;padding:.7rem '
                   '1.2rem;margin:.3rem">{t}</button>')
         return HTMLResponse(
-            _HEAD + f"<h2>{who} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
+            _HEAD + f"<h2>{label} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
             f"<p>{escape(auth.consent)} "
-            "Faqat hozir claude.ai da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
+            f"Faqat hozir {escape(platform)} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
             f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
             + button.format(v="allow", t="Tasdiqlash") + button.format(v="deny", t="Rad etish")
             + "</form>", headers=_NO_STORE)

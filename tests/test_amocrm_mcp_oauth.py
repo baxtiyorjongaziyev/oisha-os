@@ -139,3 +139,112 @@ def test_static_secret_still_works(setup):
     assert c.post("/k/wrong/mcp", json=INIT, headers=H).status_code == 401
     assert c.post("/mcp", json=INIT, headers={**H, "authorization": f"Bearer {SECRET}"}).status_code == 200
     assert c.get("/healthz").text == "ok"
+
+
+@pytest.mark.parametrize("bad_uri", [
+    "https://chatgpt.com/evil",
+    "https://chatgpt.com/connector/oauth/",
+    "https://chatgpt.com/connector/oauth/../secret",
+    "https://chatgpt.com/connector/oauth/abc?next=https://evil.example",
+    "https://oauth-redirect.googleusercontent.com/evil",
+    "https://oauth-redirect.googleusercontent.com/r/",
+    "https://oauth-redirect.googleusercontent.com/r/abc#frag",
+    "http://oauth-redirect.googleusercontent.com/r/abc",
+])
+def test_registration_rejects_spoofed_platform_callbacks(setup, bad_uri):
+    c, _, _ = setup
+    assert _register(c, bad_uri).status_code == 400
+
+
+@pytest.mark.parametrize("platform,redirects,origin,client_secret,req_scope", [
+    (
+        "ChatGPT",
+        ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        "https://chatgpt.com",
+        None,
+        "amocrm offline_access",
+    ),
+    (
+        "ChatGPT",
+        ["https://chatgpt.com/connector/oauth/conn_xyz123"],
+        "https://chatgpt.com",
+        None,
+        None,
+    ),
+    (
+        "Gemini",
+        [
+            "https://oauth-redirect.googleusercontent.com/r/proj_1",
+            "https://oauth-redirect-sandbox.googleusercontent.com/a/proj_1",
+            "https://oauth-redirect-test.googleusercontent.com/r/proj_1",
+        ],
+        "https://gemini.google.com",
+        "gemini_secret_123456",
+        "amocrm",
+    ),
+])
+def test_chatgpt_and_gemini_full_oauth_and_origin_flow(
+    tmp_path, platform, redirects, origin, client_secret, req_scope,
+):
+    sent = []
+    auth = OwnerApprovedOAuth(
+        str(tmp_path / "multi.sqlite"), BASE, static_secret=SECRET,
+        notify=lambda text, button, url: sent.append((text, url)) or True,
+    )
+    app = build_app(SECRET, AmoCRMReadService(FakeClient()), None, oauth=auth)
+    with TestClient(app, base_url="https://oisha.jonbranding.uz") as c:
+        reg_payload = {
+            "redirect_uris": redirects,
+            "client_name": platform,
+            "token_endpoint_auth_method": "client_secret_post" if client_secret else "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+        }
+        if client_secret:
+            reg_payload["client_secret"] = client_secret
+        reg = c.post("/register", json=reg_payload)
+        assert reg.status_code == 201
+        reg_data = reg.json()
+        client_id = reg_data["client_id"]
+        verifier, challenge = _pkce()
+        auth_params = {
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": redirects[0],
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "s1",
+            "resource": BASE + "/mcp",
+        }
+        if req_scope:
+            auth_params["scope"] = req_scope
+        r = c.get("/authorize", params=auth_params, follow_redirects=False)
+        assert r.status_code == 302
+        msg_text, approve_url = sent[-1]
+        assert platform in msg_text
+        key = _approve_key(approve_url)
+        assert platform in c.get("/oauth/approve", params={"a": key}).text
+        c.post("/oauth/approve", data={"a": key, "decision": "allow"})
+        loc = urlsplit(r.headers["location"])
+        w = c.get(loc.path.replace("/amocrm", "", 1) + "?" + loc.query, follow_redirects=False)
+        assert w.status_code == 303 and w.headers["location"].startswith(redirects[0])
+        code = parse_qs(urlsplit(w.headers["location"]).query)["code"][0]
+        tok_data = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirects[0],
+            "client_id": client_id,
+            "code_verifier": verifier,
+            "resource": BASE + "/mcp",
+        }
+        if reg_data.get("client_secret"):
+            tok_data["client_secret"] = reg_data["client_secret"]
+        tok = c.post("/token", data=tok_data).json()
+        assert "access_token" in tok
+        headers = {**H, "authorization": f"Bearer {tok['access_token']}", "origin": origin}
+        assert c.post("/mcp", json=INIT, headers=headers).status_code == 200
+        tools = c.post("/mcp", json=LIST, headers=headers).json()["result"]["tools"]
+        assert any(t["name"] == "search_leads" for t in tools)
+        # Evil origin must still be blocked by DNS rebinding protection.
+        evil = {**headers, "origin": "https://evil.example"}
+        assert c.post("/mcp", json=INIT, headers=evil).status_code in (403, 421)
