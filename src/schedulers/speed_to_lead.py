@@ -4,7 +4,11 @@ Sotuv voronkasidagi yangi lid uchun ish soatlarida sanaladigan taymer:
   * 15 daqiqa ichida sotuvchi harakati (chiquvchi qo'ng'iroq/xabar, status) bo'lmasa —
     Target Leads guruhiga mas'ul sotuvchini teg qilib eslatma;
   * 45 daqiqa ichida ham bo'lmasa — Owner'ga shaxsiy xabar;
-  * javob topilsa — guruhga "✅ N daqiqada javob berildi" (faqat eslatma yuborilgan lidlar uchun).
+  * javob topilsa — guruhga natija (faqat eslatma yuborilgan lidlar uchun); meʼyordan kech
+    boʻlsa ✅ emas, ⚠️ ogohlantirish. Vaqt "3 soat 25 daqiqa" koʻrinishida.
+
+Javob = ulangan qoʻngʻiroq yoki odam yuborgan xabar (speed_to_lead_touch). Bosqich
+oʻzgarishi yoki ulanmagan qoʻngʻiroq javob emas (egasi qoidasi, 2026-12-11).
 
 Vaqt `seller_metrics.business_minutes` bilan (Du–Sha, 09:00–19:00, Toshkent) sanaladi —
 kechasi kelgan lid ertalabgacha "kutmaydi". Xabarlar faqat ish vaqtida yuboriladi.
@@ -27,7 +31,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
-from src.services.core.marketing.seller_metrics import TZ, business_minutes, first_touch_ts
+from src.schedulers import speed_to_lead_touch as touchmod
+from src.services.core.marketing.seller_metrics import TZ, business_minutes
 
 logger = logging.getLogger("SpeedToLead")
 
@@ -91,17 +96,28 @@ def seller_mention(user_id: Optional[int], name: str, seller_map: Dict[int, int]
 
 
 def _lead_title(lead: Dict[str, Any]) -> str:
-    return html.escape(str(lead.get("name") or f"Lid #{lead.get('id')}"))
+    return touchmod.clean_title(lead.get("name"), lead.get("id"))
 
 
 def build_text(action: str, lead: Dict[str, Any], mention: str, minutes: float) -> str:
-    title, mins = _lead_title(lead), int(minutes)
+    title, dur = _lead_title(lead), touchmod.format_duration(minutes)
     if action == "remind":
-        return f"⏰ {mention}, lid <b>{mins} daqiqadan</b> beri javobsiz\n📌 {title}"
+        return f"⏰ {mention}, lid <b>{dur}dan</b> beri javobsiz\n📌 {title}"
     if action == "escalate":
-        return (f"🚨 <b>Lid {mins} daqiqadan beri javobsiz</b>\n📌 {title}\n"
-                f"👤 Mas'ul: {mention}")
-    return f"✅ {mention} lidga <b>{mins} daqiqada</b> javob berdi\n📌 {title}"
+        return (f"🚨 <b>Lid {dur}dan beri javobsiz</b>\n📌 {title}\n"
+                f"👤 Masʼul: {mention}")
+    if minutes > REMIND_AFTER_MIN:
+        return (f"⚠️ {mention} lidga <b>{dur}da</b> javob berdi — kech "
+                f"(meʼyor {REMIND_AFTER_MIN} daqiqa)\n📌 {title}")
+    return f"✅ {mention} lidga <b>{dur}da</b> javob berdi\n📌 {title}"
+
+
+def lead_mention(lead: Dict[str, Any], name: str, seller_map: Dict[int, int]) -> str:
+    """Masʼul: Sotuvchi maydoni / teg (jamoa roʻyxati), boʻlmasa masʼul user."""
+    staff = touchmod.lead_seller(lead)
+    if staff:
+        return touchmod.staff_mention(staff)
+    return seller_mention(lead.get("responsible_user_id"), name, seller_map)
 
 
 # ── Holat (disk) ────────────────────────────────────────────────────────────
@@ -166,13 +182,11 @@ async def _send(action: str, text: str, lead_id: int) -> bool:
 
 async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any],
                         seller_map: Dict[int, int], names: Dict[int, str], now: float) -> None:
-    from src.services.core.marketing.attribution_sync import _fetch_lead_events
-
     lead_id, created = int(lead["id"]), int(lead["created_at"])
     stage = int(entry.get("stage", STAGE_NONE))
     if stage == STAGE_NONE and elapsed_business_min(created, now) < REMIND_AFTER_MIN:
         return  # hali erta — AmoCRM events so'rovini tejaymiz
-    touch = first_touch_ts(created, await _fetch_lead_events(amocrm, lead_id))
+    touch = await touchmod.real_touch_ts(amocrm, lead, created)
     action = decide(stage, created, touch, now)
     if action is None:
         return
@@ -183,7 +197,7 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
     if uid and uid not in names:
         names[uid] = await asyncio.to_thread(amocrm.get_user_name, uid)
     minutes = elapsed_business_min(created, touch or now)
-    text = build_text(action, lead, seller_mention(uid, names.get(uid, ""), seller_map), minutes)
+    text = build_text(action, lead, lead_mention(lead, names.get(uid, ""), seller_map), minutes)
     if await _send(action, text, lead_id):
         entry["stage"] = {"remind": STAGE_REMINDED, "escalate": STAGE_ESCALATED}.get(action, STAGE_DONE)
 
@@ -197,7 +211,7 @@ async def check_once(amocrm: Any, now: Optional[float] = None) -> int:
         return 0
     if not is_work_time(now):
         return 0
-    leads = await amocrm.get_leads(limit=100, **{"filter[pipeline_id][]": SALES_PIPELINE_ID,
+    leads = await amocrm.get_leads(limit=100, with_contacts=True, **{"filter[pipeline_id][]": SALES_PIPELINE_ID,
                                                  "order[created_at]": "desc"})
     seller_map = parse_seller_map(os.getenv("SPEED_TO_LEAD_SELLER_MAP", ""))
     names: Dict[int, str] = {}
