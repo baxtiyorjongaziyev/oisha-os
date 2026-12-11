@@ -4010,3 +4010,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: `src/services/core/finance/income_supervisor.py`, `src/handlers/income_seller_reply.py`, `src/bootstrap/orchestration/bot_head.py` (handler check-in va Hamroh dan oldin), `tests/test_income_supervisor.py`, `tests/test_income_seller_reply.py`.
 - Tekshiruv: 25 test lokal (stub `src.settings`, sandboxda structlog/pydantic yoʻq), CI toʻliq. Jamoa guruhiga sinov xabari yuborilmadi.
 - Qolgan: web CRM dagi Shahnoza standart qiymatlari (alohida); Airtable loyiha bosqichlari eskirgan (39 kechikkan) — egasi ruxsati bilan.
+
+## 2026-12-11 — Claude — Telegram MCP: add_contact foydalanuvchi ID si bilan (deploy kutilmoqda)
+- Sabab: ISAEV guruhidagi 7 kishining username va telefoni yoʻq, add_contact ularni qoʻsha olmadi. Egasi "Kengaytir" dedi; deploydan oldin oʻz soʻzi bilan tasdiq kerak.
+- Ish: baxtiyorjongaziyev/telegram-mcp PR #1 (branch feat/add-contact-by-user-id, 6f8ad53): add_contact ga user_id, chat_id, message_id; access hash shu odamning guruhdagi xabaridan olinadi, xabar egasi boshqa boʻlsa hech narsa qoʻshilmaydi. Bu PR faqat oisha-os dagi pinni 6f8ad53 ga oʻtkazadi.
+- Tekshiruv: telegram-mcp da `tests/test_add_contact_user_id.py` (6), CI shu repoda. Lokal sandboxda telethon yoʻq.
+- Qolgan: egasining deploy tasdigʻi; keyin telegram-mcp PR ni merge commit bilan birlashtirish (SHA saqlanishi uchun), shu PR ni merge = deploy.
