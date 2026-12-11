@@ -194,7 +194,7 @@ class OwnerApprovedOAuth:
             if error is None:
                 code = secrets.token_urlsafe(32)
                 self.put("code", code, {
-                    "scopes": [self.scope], "expires_at": time.time() + 60,
+                    "scopes": self._granted_scopes(done.get("scopes")), "expires_at": time.time() + 60,
                     "client_id": done["client_id"], "redirect_uri": done["redirect_uri"],
                     "redirect_uri_provided_explicitly": done["redirect_uri_provided_explicitly"],
                     "code_challenge": done["code_challenge"], "resource": self.resource,
@@ -215,15 +215,23 @@ class OwnerApprovedOAuth:
             return AuthorizationCode(code=code, **value)
         return None
 
-    def _token_data(self, client_id: str, subject: str, ttl: int) -> Dict[str, Any]:
-        return {"client_id": client_id, "scopes": [self.scope], "subject": subject,
+    def _granted_scopes(self, raw_scopes: Any) -> list[str]:
+        scopes = [self.scope]
+        if "offline_access" in (raw_scopes or ()):
+            scopes.append("offline_access")
+        return scopes
+
+    def _token_data(self, client_id: str, subject: str, ttl: int,
+                    scopes: Optional[list[str]] = None) -> Dict[str, Any]:
+        return {"client_id": client_id, "scopes": self._granted_scopes(scopes), "subject": subject,
                 "expires_at": int(time.time()) + ttl, "resource": self.resource}
 
-    def _issue(self, client_id: str, subject: str, refresh: str, conn) -> OAuthToken:
+    def _issue(self, client_id: str, subject: str, refresh: str, conn,
+               scopes: Optional[list[str]] = None) -> OAuthToken:
         token = secrets.token_urlsafe(32)
         self.put("token", token, self._token_data(client_id, subject, ACCESS_TTL), ACCESS_TTL, conn)
         return OAuthToken(access_token=token, expires_in=ACCESS_TTL, refresh_token=refresh,
-                          scope=self.scope)
+                          scope=" ".join(self._granted_scopes(scopes)))
 
     def _keep_client(self, client_id: str, conn) -> None:
         conn.execute("UPDATE oauth SET expires=? WHERE kind='client' AND key=?",
@@ -234,12 +242,13 @@ class OwnerApprovedOAuth:
             value = self.read("code", code.code, consume=True, conn=conn)
             if not value or value["client_id"] != client.client_id:
                 raise TokenError("invalid_grant")
+            granted = self._granted_scopes(value.get("scopes"))
             refresh, subject = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
             self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
-            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
+            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL, granted),
                      REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
-            return self._issue(client.client_id, subject, refresh, conn)
+            return self._issue(client.client_id, subject, refresh, conn, granted)
 
     async def load_access_token(self, token: str) -> Optional[AccessToken]:
         if self._static and hmac.compare_digest(token.encode(), self._static):
@@ -272,10 +281,12 @@ class OwnerApprovedOAuth:
                     or not self.read("grant", value["subject"], conn=conn)):
                 raise TokenError("invalid_grant")
             subject, new_refresh = value["subject"], secrets.token_urlsafe(32)
-            self.put("refresh", new_refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
+            refresh_scopes = self._granted_scopes(refresh_token.scopes)
+            self.put("refresh", new_refresh,
+                     self._token_data(client.client_id, subject, REFRESH_TTL, refresh_scopes),
                      REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
-            return self._issue(client.client_id, subject, new_refresh, conn)
+            return self._issue(client.client_id, subject, new_refresh, conn, scopes or refresh_scopes)
 
 
 def auth_settings(auth: OwnerApprovedOAuth) -> Any:
