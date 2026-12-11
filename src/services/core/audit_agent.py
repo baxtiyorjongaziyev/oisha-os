@@ -116,7 +116,7 @@ class AuditAgent:
             Vazifangiz:
             1. BOTTLE-NECKS: Qaysi statusda lidlar yig'ilib qolyapti?
             2. AUTOMATION GAPS: Qaysi bosqichda avtomatizatsiya (triggers) yetishmayapti?
-            3. SALES DISCIPLINE: Menejerlar (Oydin) qayerda xato qilyapti?
+            3. SALES DISCIPLINE: Menejerlar qayerda xato qilyapti?
             4. TAKLIFLAR: Digital Pipeline'ni qanday qilib 'Sales Machine'ga aylantirish mumkin?
             
             Hisobot formatini 'Eagle Mode'da (qat'iy, aniq, 'paxtasiz') tayyorlang.
