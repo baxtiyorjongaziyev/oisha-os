@@ -14,6 +14,7 @@ from src.api.rbac import (
     require_permissions,
 )
 from src.api.routes.state import api_state
+from src.services.core.notification_quality import is_demo_task
 
 router = APIRouter(tags=["crm-dashboard"])
 logger = logging.getLogger(__name__)
@@ -169,8 +170,9 @@ async def crm_tasks(
             rows = await r.fetchall() if hasattr(r, "fetchall") else r.fetchall()
             for row in (rows or []):
                 if isinstance(row, dict):
-                    tasks.append(row)
-                else:
+                    if not is_demo_task(row.get("title"), row.get("description")):
+                        tasks.append(row)
+                elif not is_demo_task(row[1], row[2]):
                     tasks.append({
                         "id": row[0],
                         "title": row[1] or "Vazifa",
