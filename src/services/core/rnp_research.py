@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from src.agents.researcher_agent import ResearcherAgent
 from src.services.ai.frog_agent import FrogAgent
+from src.services.core.notification_quality import is_demo_task, notification_is_publishable
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +159,8 @@ async def build_business_research(
         ) as cursor:
             rows = await cursor.fetchall()
         for row in rows:
+            if not notification_is_publishable(row[1]) or is_demo_task(row[1], row[2]):
+                continue
             frog_tasks.append(
                 {
                     "id": row[0],

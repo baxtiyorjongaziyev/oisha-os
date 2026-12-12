@@ -141,6 +141,8 @@ export interface FrogTask {
   priority?: string;
   status: string;
   profit_estimate?: number;
+  currency?: string;
+  source?: string;
   is_frog?: boolean;
   created_at?: string;
 }
@@ -298,59 +300,19 @@ export interface SystemSignalsReport {
 
 export const FALLBACK_SIGNALS_REPORT: SystemSignalsReport = {
   timestamp: new Date().toISOString(),
-  health_score: 100,
-  total_pipelines: 6,
-  healthy_count: 6,
-  has_critical: false,
+  health_score: 0,
+  total_pipelines: 0,
+  healthy_count: 0,
+  has_critical: true,
   has_warning: false,
   signals: [
     {
-      pipeline: 'amocrm_sync',
-      name: "AmoCRM & Lidlar Voronkasi",
-      status: 'healthy',
-      severity: 'info',
-      message: "AmoCRM faol lidlar sinxronlashtirilgan, 500 bitim kvotasi to'liq nazoratda.",
-      action: null,
-    },
-    {
-      pipeline: 'telegram_userbot',
-      name: "Telegram Userbot & @jonairobot",
-      status: 'healthy',
-      severity: 'info',
-      message: "Oracle VM (Telethon) 24/7 faol, @jonairobot Aiogram 3.x orqali ulandi.",
-      action: null,
-    },
-    {
-      pipeline: 'hisobchi_finance',
-      name: "Hisobchi AI & Kassa Tizimi",
-      status: 'healthy',
-      severity: 'info',
-      message: "Google Sheets va Turso DB kassa hisob-kitobi real vaqtda yangilanmoqda.",
-      action: null,
-    },
-    {
-      pipeline: 'frog_tasks',
-      name: "FrogAgent ROI Intizomi",
-      status: 'healthy',
-      severity: 'info',
-      message: "Kunlik eng yuqori daromadli (Frog) vazifalar avtomatik saralangan.",
-      action: null,
-    },
-    {
-      pipeline: 'meta_instagram',
-      name: "Meta Ads & Instagram Agent",
-      status: 'healthy',
-      severity: 'info',
-      message: "Instagram Direct xabarlar va sharhlar webhook orqali avtomatlashtirilgan.",
-      action: null,
-    },
-    {
-      pipeline: 'sales_quality',
-      name: "OishaSell & Audio Intelligence",
-      status: 'healthy',
-      severity: 'info',
-      message: "Muzokaralar tahlili va sifat nazorati faol ishlamoqda.",
-      action: null,
+      pipeline: 'backend_api',
+      name: "Oisha Backend API",
+      status: 'disconnected',
+      severity: 'critical',
+      message: "Backend diagnostika endpointiga ulanib boʻlmadi (/api/system/signals).",
+      action: "Oisha API serveri va NEXT_PUBLIC_API_URL sozlamasini tekshiring.",
     },
   ],
 };

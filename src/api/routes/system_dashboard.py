@@ -123,18 +123,28 @@ async def _check_finance_signal() -> Dict[str, Any]:
 
 
 async def _check_frog_signal() -> Dict[str, Any]:
+    from src.services.core.notification_quality import is_demo_task
+
     task_count = 0
     if api_state.db_instance:
         try:
             conn = await api_state.db_instance.get_connection()
-            r = await conn.execute("SELECT COUNT(*) FROM tasks WHERE status NOT IN ('Done', 'Completed')")
-            row = await r.fetchone() if hasattr(r, "fetchone") else r.fetchone()
-            task_count = row[0] if row else 0
+            r = await conn.execute("SELECT title, description FROM tasks WHERE status NOT IN ('Done', 'Completed')")
+            rows = await r.fetchall() if hasattr(r, "fetchall") else r.fetchall()
+            task_count = sum(
+                1 for row in (rows or [])
+                if not is_demo_task(
+                    row.get("title") if isinstance(row, dict) else row[0],
+                    row.get("description") if isinstance(row, dict) else row[1],
+                )
+            )
         except Exception:
             pass
     if task_count > 0:
-        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": f"Kunlik {task_count} ta operatsion vazifa faol ijroda.", "action": None}
-    return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "warning", "severity": "warning", "message": "Hozirda ijro etilayotgan faol Frog vazifalari mavjud emas.", "action": "Telegramda /frog orqali bugungi 1-raqamli vazifani belgilang."}
+        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": f"Kunlik {task_count} ta real operatsion vazifa faol ijroda.", "action": None}
+    if api_state.amocrm_instance is not None:
+        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": "Kunlik Frog amoCRM jonli bitimlariga ulangan.", "action": None}
+    return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "warning", "severity": "warning", "message": "Hozirda ijro etilayotgan faol vazifalar mavjud emas.", "action": "Telegramda /task orqali vazifa qoʻshing yoki amoCRM integratsiyasini tekshiring."}
 
 
 async def _check_salescoach_signal() -> Dict[str, Any]:
