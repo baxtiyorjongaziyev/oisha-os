@@ -147,3 +147,25 @@ def test_rnp_report_formats_summary_and_frog():
     assert "RNP Research" in report
     assert "Qurbaqa" in report
     assert "1500" in report
+
+
+@pytest.mark.asyncio
+async def test_rnp_research_filters_demo_tasks_from_frog_candidates(monkeypatch):
+    monkeypatch.setattr(rnp_research, "ResearcherAgent", _ResearcherStub)
+    frog_stub = _FrogStub()
+    monkeypatch.setattr(rnp_research, "FrogAgent", lambda: frog_stub)
+
+    result = await rnp_research.build_business_research(
+        client=_Client(),
+        user_id=99,
+        db=_Db(
+            [
+                (3, "Sotuvchilar uchun qo'llanma yozish", "", "Medium", 500),
+                (7, "Atlas brendbook", "Need action", 3, 1500),
+            ]
+        ),
+        channels=["https://t.me/tursunovlar_uz"],
+        limit=3,
+    )
+
+    assert [c["id"] for c in result["frog_candidates"]] == [7]

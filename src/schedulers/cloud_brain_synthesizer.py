@@ -3,11 +3,11 @@ import asyncio
 import hashlib
 import logging
 import os
-import re
 from pathlib import Path
 from typing import Optional
 
 from src.database import get_db
+from src.services.core.notification_quality import DEMO_TASK_PATTERNS, is_demo_task
 from src.services.utils.free_ai_router import INTERNAL_TEXT_PROVIDERS, FreeAIProviderRouter
 from src.settings import settings
 from src.utils.git_sync import push_vault_to_remote
@@ -17,20 +17,7 @@ logger = logging.getLogger(__name__)
 # Bir xil vazifalar ro'yxati uchun digest qayta yuborilmasin (restartdan keyin ham).
 STATE_FILE = Path("data/brain_digest_state.txt")
 
-# Test/demo yozuvlar — real ish emas, tahlilga kirmaydi. Sarlavha + tavsif
-# bo'yicha qisman moslik: bazadagi matn biroz farq qilsa ham ushlanadi.
-DEMO_TASK_PATTERNS = (
-    re.compile(r"\bbuyurtmachi a\b"),
-    re.compile(r"\bdastur xatolarini tuzatish\b"),
-    re.compile(r"\bsotuvchilar uchun qo'llanma\b"),
-)
-_APOSTROPHES = str.maketrans({c: "'" for c in "\u2018\u2019\u02bb\u02bc`"})
-
-
-def _is_demo_task(title: Optional[str], description: Optional[str]) -> bool:
-    text = f"{title or ''} {description or ''}".lower().translate(_APOSTROPHES)
-    text = " ".join(text.split())
-    return any(p.search(text) for p in DEMO_TASK_PATTERNS)
+_is_demo_task = is_demo_task
 
 
 def _digest_enabled() -> bool:
