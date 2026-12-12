@@ -58,7 +58,8 @@ def _parse_balance_line(line: str) -> Optional[tuple[str, float]]:
     rest = norm[len(matched_key):].lstrip(" \t")
     if not rest or rest[0] not in "—–:-":
         return None
-    amount = parse_amount(rest.lstrip("—–:- \t"))
+    sep_chars = "-" if rest[0] == "-" else "—–:"
+    amount = parse_amount(rest.lstrip(sep_chars).lstrip(" \t"))
     return (matched_key, amount) if amount is not None else None
 
 
