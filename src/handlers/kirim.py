@@ -79,7 +79,7 @@ def _looks_like_income_announcement(text: str) -> bool:
     lowered = (text or "").lower().strip()
     if not lowered or lowered.startswith("/"):
         return False
-    # Toʻlov kartasini sales_payment_congrats tabriklaydi; ikki marta yozilmasin.
+    # Toʻlov kartasi faqat tekshiruv soʻrovi; kirim sifatida qabul qilinmasin.
     if parse_payment_card(text):
         return False
     if is_group_open_confirmation(lowered):
