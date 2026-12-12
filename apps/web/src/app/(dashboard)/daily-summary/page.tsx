@@ -52,6 +52,8 @@ interface SalesQualityCall {
 
 interface SalesQualityResponse {
   real_data?: boolean;
+  reason?: string;
+  message?: string;
   overview?: { total_calls: number; average_score: number };
   managers?: SalesQualityManager[];
   calls?: SalesQualityCall[];
@@ -89,15 +91,16 @@ function initials(name: string): string {
 }
 
 function filterCallsByPeriod(
-  calls: SalesQualityCall[] | undefined,
+  calls: SalesQualityCall[] | null | undefined,
   start?: string,
   end?: string,
 ): { matched: SalesQualityCall[]; scoped: boolean } {
-  const list = calls ?? [];
-  if (!start || !end) return { matched: list, scoped: false };
+  if (!Array.isArray(calls) || !start || !end) {
+    return { matched: Array.isArray(calls) ? calls : [], scoped: false };
+  }
   const s = start.slice(0, 10);
   const e = end.slice(0, 10);
-  const matched = list.filter((c) => {
+  const matched = calls.filter((c) => {
     const d = (c.analyzed_at ?? "").slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= s && d <= e;
   });
@@ -147,21 +150,30 @@ export default function DailySummaryPage() {
       : crmReport.period_start
     : new Date().toISOString().slice(0, 10);
 
+  const hasValidSalesQuality = Boolean(
+    salesQuality &&
+      Array.isArray(salesQuality.calls) &&
+      (salesQuality.real_data !== false || (!salesQuality.reason && !salesQuality.message)),
+  );
   const { matched: scopedCalls, scoped: callsScoped } = filterCallsByPeriod(
-    salesQuality?.calls,
+    hasValidSalesQuality ? salesQuality?.calls : null,
     crmReport?.period_start,
     crmReport?.period_end,
   );
-  const sqTotalCalls = callsScoped
-    ? scopedCalls.length
-    : (salesQuality?.overview?.total_calls ?? null);
-  const sqAvgScore = callsScoped
-    ? scopedCalls.length > 0
-      ? Math.round(scopedCalls.reduce((acc, c) => acc + (c.score ?? 0), 0) / scopedCalls.length * 10) / 10
-      : null
-    : salesQuality?.overview && salesQuality.overview.total_calls > 0
-      ? salesQuality.overview.average_score
-      : null;
+  const sqTotalCalls = !hasValidSalesQuality
+    ? null
+    : callsScoped
+      ? scopedCalls.length
+      : (salesQuality?.overview?.total_calls ?? null);
+  const sqAvgScore = !hasValidSalesQuality
+    ? null
+    : callsScoped
+      ? scopedCalls.length > 0
+        ? Math.round((scopedCalls.reduce((acc, c) => acc + (c.score ?? 0), 0) / scopedCalls.length) * 10) / 10
+        : null
+      : salesQuality?.overview && salesQuality.overview.total_calls > 0
+        ? salesQuality.overview.average_score
+        : null;
 
   const sqByName = new Map((salesQuality?.managers ?? []).map((mgr) => [mgr.name.toLowerCase(), mgr]));
   const combinedManagers: CombinedManager[] = (m?.managers ?? []).map((crmMgr) => {
@@ -169,14 +181,16 @@ export default function DailySummaryPage() {
       (c) => (c.manager ?? "").toLowerCase() === crmMgr.name.toLowerCase(),
     );
     const sqMatch = sqByName.get(crmMgr.name.toLowerCase());
-    const callCount = callsScoped ? mgrCalls.length : (sqMatch?.total_calls ?? null);
-    const avgScore = callsScoped
-      ? mgrCalls.length > 0
-        ? Math.round(mgrCalls.reduce((a, c) => a + (c.score ?? 0), 0) / mgrCalls.length)
-        : null
-      : sqMatch
-        ? Math.round(sqMatch.average_score)
-        : null;
+    const callCount = !hasValidSalesQuality ? null : callsScoped ? mgrCalls.length : (sqMatch?.total_calls ?? null);
+    const avgScore = !hasValidSalesQuality
+      ? null
+      : callsScoped
+        ? mgrCalls.length > 0
+          ? Math.round(mgrCalls.reduce((a, c) => a + (c.score ?? 0), 0) / mgrCalls.length)
+          : null
+        : sqMatch
+          ? Math.round(sqMatch.average_score)
+          : null;
     return {
       key: String(crmMgr.user_id),
       name: crmMgr.name,
