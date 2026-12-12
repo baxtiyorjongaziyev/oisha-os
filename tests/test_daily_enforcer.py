@@ -31,3 +31,20 @@ async def test_daily_enforcer_send_to_director():
 
     # Assert
     mock_bot.send_message.assert_called_once_with("999", "Director summary report", parse_mode="html")
+
+
+@pytest.mark.asyncio
+async def test_setup_jon_branding_team_uses_real_team_roster(monkeypatch):
+    from src.context import app_ctx
+    import src.services.core.enforcer.engine as enforcer_engine
+    from src.services.core.crm.team_roster import get_active_staff
+
+    monkeypatch.setattr(enforcer_engine, "_enforcer", None)
+    monkeypatch.setattr(app_ctx, "enforcer", None, raising=False)
+
+    enforcer = await enforcer_engine.setup_jon_branding_team()
+    names = {m["name"] for m in enforcer.team_members.values()}
+    assert not ({"Diyor", "Malika", "Jasur", "Dilshod", "Nilufar"} & names)
+
+    expected_staff = [m for m in get_active_staff() if m.tg_user_id]
+    assert set(enforcer.team_members.keys()) == {m.slug for m in expected_staff}

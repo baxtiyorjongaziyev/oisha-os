@@ -8,7 +8,7 @@ import logging
 import os
 from html import escape
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from src.database import get_db
 from src.services.ai.frog_agent import FrogAgent
@@ -96,6 +96,8 @@ async def _load_publishable_tasks(conn: Any) -> List[Dict[str, Any]]:
             "description": r[2],
             "priority": r[3],
             "profit_estimate": r[4] or 0,
+            "currency": "USD",
+            "source": "db",
         }
         for r in rows
     ]
@@ -106,8 +108,102 @@ async def _load_publishable_tasks(conn: Any) -> List[Dict[str, Any]]:
     ]
 
 
+def _fmt_uzs(amount: int) -> str:
+    return f"{amount:,}".replace(",", " ") + " so\u02bbm"
+
+
+def _describe_amocrm_candidate(item: Dict[str, Any]) -> str:
+    parts = [f"Bosqich: {item.get('stage') or ''}"]
+    price = int(item.get("price") or 0)
+    if price > 0:
+        parts.append(f"Summa: {_fmt_uzs(price)}")
+    idle_days = item.get("idle_days")
+    if isinstance(idle_days, int) and idle_days > 0:
+        parts.append(f"{idle_days} kun harakatsiz")
+    return ", ".join(p for p in parts if p)
+
+
+async def _fetch_live_amocrm_candidates() -> List[Dict[str, Any]]:
+    """Fetch real closing/payment stage deals from amoCRM when DB tasks are empty."""
+    if os.environ.get("SKIP_LIVE") == "1":
+        return []
+    try:
+        from src.services.core.daily_priority.gatherer import (
+            FINANCE_STAGES,
+            SALES_STAGES,
+            _collect,
+            _default_fetch,
+        )
+        import time
+
+        pool = await _collect([*SALES_STAGES, *FINANCE_STAGES], _default_fetch, time.time())
+    except Exception as exc:
+        logger.warning("[FROG] Could not load live amoCRM candidates: %s", exc)
+        return []
+
+    candidates: List[Dict[str, Any]] = []
+    for item in pool:
+        name = str(item.get("name") or "").strip()
+        lead_id = item.get("lead_id")
+        if not lead_id or not notification_is_publishable(name) or is_demo_task(name):
+            continue
+        price = int(item.get("price") or 0)
+        idle_days = item.get("idle_days")
+        stage = str(item.get("stage") or "").strip()
+        candidates.append(
+            {
+                "id": int(lead_id),
+                "title": f"{name} — {stage}" if stage else name,
+                "description": _describe_amocrm_candidate(item),
+                "priority": "High" if price > 0 or (isinstance(idle_days, int) and idle_days >= 3) else "Medium",
+                "profit_estimate": price,
+                "currency": "UZS",
+                "source": "amocrm",
+                "idle_days": idle_days,
+            }
+        )
+    return candidates[:15]
+
+
+def _format_frog_message(selected: Dict[str, Any], profit: int) -> str:
+    if selected.get("source") == "amocrm":
+        meta = (
+            f"Bitim summasi (amoCRM): {_fmt_uzs(profit)}"
+            if profit > 0
+            else "Manba: amoCRM"
+        )
+        idle = selected.get("idle_days")
+        if isinstance(idle, int) and idle > 0:
+            meta += f" · {idle} kun harakatsiz"
+        return (
+            f"🐸 <b>Qurbaqani yeymiz!</b>\n\n{escape(selected['title'])}\n\n"
+            f"<i>{escape(meta)}</i>"
+        )
+    meta = f"Daromad prognozi: ${profit}" if profit > 0 else "Manba: vazifalar bazasi"
+    return (
+        f"🐸 <b>Qurbaqani yeymiz!</b>\n\n{escape(selected['title'])}\n\n"
+        f"<i>{meta}</i>"
+    )
+
+
+async def _select_frog(tasks: List[Dict[str, Any]]) -> Optional[tuple[Dict[str, Any], int]]:
+    frog = await FrogAgent().identify_frog(tasks)
+    if not frog:
+        logger.error("[FROG] Agent failed to identify a frog.")
+        return None
+    selected = next((t for t in tasks if t["id"] == frog.most_important_task_id), None)
+    if selected is None:
+        logger.error(
+            "[FROG] LLM returned unknown task id %s — not in source tasks; aborting.",
+            frog.most_important_task_id,
+        )
+        return None
+    profit = int(selected["profit_estimate"] or 0)
+    return selected, profit
+
+
 async def send_daily_frog_brief(bot_client=None, team_group_id=None, *, force: bool = False):
-    """Fetches tasks, finds the frog, and sends to team group.
+    """Fetches real tasks or live amoCRM deals, finds the frog, and sends to team group.
 
     The brief is delivered by the @jonairobot bot (``bot_client``), never the
     userbot — the morning motivational message must come from the bot account.
@@ -124,60 +220,35 @@ async def send_daily_frog_brief(bot_client=None, team_group_id=None, *, force: b
         return False
 
     logger.info("[FROG] Starting daily frog identification...")
-    db = get_db()
-    conn = await db.get_connection()
-
+    conn = await get_db().get_connection()
     if getattr(settings, "FROG_SOURCE", "db") == "composio":
         await _sync_composio_tasks(conn)
 
-    tasks = await _load_publishable_tasks(conn)
+    tasks = await _load_publishable_tasks(conn) or await _fetch_live_amocrm_candidates()
     if not tasks:
-        logger.warning("[FROG] No publishable non-demo tasks found.")
+        logger.warning("[FROG] No publishable non-demo tasks or amoCRM deals found.")
         return False
 
-    frog = await FrogAgent().identify_frog(tasks)
-    if not frog:
-        logger.error("[FROG] Agent failed to identify a frog.")
+    picked = await _select_frog(tasks)
+    if not picked:
         return False
+    selected, profit = picked
 
-    selected = next(
-        (t for t in tasks if t["id"] == frog.most_important_task_id), None
-    )
-    if selected is None:
-        logger.error(
-            "[FROG] LLM returned unknown task id %s — not in source tasks; aborting.",
-            frog.most_important_task_id,
-        )
-        return False
-    frog.profit_estimate = selected["profit_estimate"] or 0
-    signature = _frog_signature(selected, frog.profit_estimate)
+    signature = _frog_signature(selected, profit)
     if not force and state.get("last_signature") == signature:
-        logger.info(
-            "[FROG] Frog task %s unchanged since last brief; skipping duplicate send.",
-            frog.most_important_task_id,
-        )
+        logger.info("[FROG] Frog task %s unchanged since last brief; skipping duplicate send.", selected["id"])
         return False
 
-    logger.info(
-        "[FROG] Found frog task %s (%s). Real estimate: $%s",
-        frog.most_important_task_id,
-        selected["title"],
-        frog.profit_estimate,
-    )
-
-    await conn.execute("UPDATE tasks SET is_frog=0")
-    await conn.execute("UPDATE tasks SET is_frog=1 WHERE id=?", (frog.most_important_task_id,))
-    await conn.commit()
+    logger.info("[FROG] Found frog %s (%s). Real estimate: %s (%s)", selected["id"], selected["title"], profit, selected.get("currency", "USD"))
+    if selected.get("source") == "db":
+        await conn.execute("UPDATE tasks SET is_frog=0")
+        await conn.execute("UPDATE tasks SET is_frog=1 WHERE id=?", (selected["id"],))
+        await conn.commit()
 
     bot_runtime = _as_bot_runtime(bot_client)
     if bot_runtime and team_group_id:
         try:
-            await bot_runtime.send_message(
-                team_group_id,
-                f"🐸 <b>Qurbaqani yeymiz!</b>\n\n{escape(selected['title'])}\n\n"
-                f"<i>Daromad prognozi: ${frog.profit_estimate}</i>",
-                parse_mode="HTML",
-            )
+            await bot_runtime.send_message(team_group_id, _format_frog_message(selected, profit), parse_mode="HTML")
             _save_state(today_str, signature)
             return True
         except Exception as exc:

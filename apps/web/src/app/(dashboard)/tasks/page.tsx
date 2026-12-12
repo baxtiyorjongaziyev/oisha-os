@@ -60,7 +60,18 @@ export default async function TasksDashboard() {
                   {frogTask.title}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Kutilgan daromad: <strong className="text-[#059669] dark:text-[#34d399]">+${(frogTask.profit_estimate || 0).toLocaleString()}</strong> • Mas&apos;ul: <strong>{frogTask.assigned_to || 'Jamoa'}</strong> • Muddat: <strong>{frogTask.deadline || 'Bugun'}</strong>
+                  {frogTask.profit_estimate ? (
+                    <>
+                      Kutilgan daromad:{' '}
+                      <strong className="text-[#059669] dark:text-[#34d399]">
+                        {frogTask.currency === 'UZS'
+                          ? `${frogTask.profit_estimate.toLocaleString()} soʻm`
+                          : `+$${frogTask.profit_estimate.toLocaleString()}`}
+                      </strong>{' '}
+                      •{' '}
+                    </>
+                  ) : null}
+                  Mas&apos;ul: <strong>{frogTask.assigned_to || 'Jamoa'}</strong> • Muddat: <strong>{frogTask.deadline || 'Bugun'}</strong>
                 </p>
               </div>
             </div>
@@ -95,8 +106,10 @@ export default async function TasksDashboard() {
             {overdueCount}
           </div>
           <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-2.5">
-            <span>Intizom ko&apos;rsatkichi:</span>
-            <strong className="text-[#059669] dark:text-[#34d399]">100% o&apos;z vaqtida</strong>
+            <span>Holat:</span>
+            <strong className={overdueCount > 0 ? "text-[#dc2626] dark:text-[#f87171]" : "text-[#059669] dark:text-[#34d399]"}>
+              {overdueCount > 0 ? `${overdueCount} ta kechikkan` : "Kechikish yoʻq"}
+            </strong>
           </div>
         </div>
 
@@ -121,8 +134,10 @@ export default async function TasksDashboard() {
             {tasks.length}
           </div>
           <div className="mt-3 flex items-center justify-between text-xs text-[var(--text-secondary)] border-t border-[var(--border-subtle)] pt-2.5">
-            <span>Fokus daromadga:</span>
-            <strong className="text-[#d97706] dark:text-[#fbbf24]">Yuqori ROI</strong>
+            <span>Frog vazifalar:</span>
+            <strong className="text-[#d97706] dark:text-[#fbbf24]">
+              {frogTask ? "1 ta faol" : "Aniqlanmagan"}
+            </strong>
           </div>
         </div>
       </div>
@@ -185,10 +200,14 @@ export default async function TasksDashboard() {
                               : 'bg-[var(--accent-primary-light)] text-[var(--accent-primary-on-light)]'
                           }`}
                         >
-                          {task.priority || "O'rta"}
+                          {task.priority || "Oʻrta"}
                         </span>
                         {task.profit_estimate ? (
-                          <span className="font-bold text-[#059669] dark:text-[#34d399]">+${task.profit_estimate.toLocaleString()}</span>
+                          <span className="font-bold text-[#059669] dark:text-[#34d399]">
+                            {task.currency === 'UZS'
+                              ? `${task.profit_estimate.toLocaleString()} soʻm`
+                              : `+$${task.profit_estimate.toLocaleString()}`}
+                          </span>
                         ) : null}
                       </div>
                     </td>

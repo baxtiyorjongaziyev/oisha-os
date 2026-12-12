@@ -366,3 +366,137 @@ async def test_vilgood_and_crm_tasks_skip_demo_tasks(monkeypatch):
     monkeypatch.setattr(crm_dashboard.api_state, "db_instance", _DualDb(dashboard_rows))
     res = await crm_dashboard.crm_tasks(principal=SimpleNamespace())
     assert [t["id"] for t in res["tasks"]] == [9]
+
+
+@pytest.mark.asyncio
+async def test_amocrm_fallback_when_db_only_has_demo_tasks(monkeypatch):
+    import src.services.core.daily_priority.gatherer as gatherer
+
+    db = _Db([(1, "Sotuvchilar uchun qo'llanma yozish", "", "High", 500)])
+    bot = _BotClient()
+
+    async def _fake_collect(stages, fetch_fn, now_ts):
+        return [
+            {
+                "lead_id": 42001,
+                "name": "Navruz Savdo MCHJ",
+                "stage": "Pul o'tkazma / Shartnoma",
+                "price": 15000000,
+                "idle_days": 4,
+            }
+        ]
+
+    monkeypatch.delenv("SKIP_LIVE", raising=False)
+    monkeypatch.setattr(gatherer, "_collect", _fake_collect)
+    monkeypatch.setattr(frog_scheduler, "get_db", lambda: db)
+    monkeypatch.setattr(
+        frog_scheduler,
+        "FrogAgent",
+        lambda: SimpleNamespace(
+            identify_frog=lambda _tasks: _async_value(
+                SimpleNamespace(most_important_task_id=42001)
+            )
+        ),
+    )
+
+    sent = await frog_scheduler.send_daily_frog_brief(bot, -100123)
+    assert sent is True
+    assert len(bot.sent) == 1
+    msg = bot.sent[0][1]
+    assert "Navruz Savdo MCHJ" in msg
+    assert "15 000 000 so\u02bbm" in msg
+    assert "$" not in msg
+    assert "Sotuvchilar uchun" not in msg
+    assert not any("UPDATE tasks SET is_frog" in q for q, _ in db.conn.executed)
+
+
+@pytest.mark.asyncio
+async def test_fetch_live_amocrm_candidates_respects_skip_live(monkeypatch):
+    monkeypatch.setenv("SKIP_LIVE", "1")
+    assert await frog_scheduler._fetch_live_amocrm_candidates() == []
+
+
+@pytest.mark.asyncio
+async def test_crm_dashboard_excludes_demo_tasks_and_fake_500(monkeypatch):
+    import src.api.routes.crm_dashboard as crm_dashboard
+
+    class _SeqCursor:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def __await__(self):
+            async def _self():
+                return self
+
+            return _self().__await__()
+
+        async def fetchall(self):
+            return self._rows
+
+        async def fetchone(self):
+            return self._rows[0] if self._rows else None
+
+    class _SeqConn:
+        def execute(self, query, params=None):
+            if "FROM users" in query:
+                if "COUNT(*)" in query and "WHERE" not in query:
+                    return _SeqCursor([(10,)])
+                return _SeqCursor([(2,)])
+            if "FROM tasks" in query:
+                return _SeqCursor([
+                    ("Sotuvchilar uchun qo'llanma yozish", "", "Pending"),
+                    ("Dastur xatolarini tuzatish", "", "Done"),
+                    ("Atlas shartnoma", "Haqiqiy ish", "Pending"),
+                    ("Titan dizayn", "Haqiqiy ish", "Completed"),
+                ])
+            return _SeqCursor([])
+
+    class _SeqDb:
+        async def get_connection(self):
+            return _SeqConn()
+
+    monkeypatch.setattr(crm_dashboard.api_state, "db_instance", _SeqDb())
+    monkeypatch.setattr(crm_dashboard.api_state, "amocrm_instance", object())
+
+    res = await crm_dashboard.crm_dashboard(principal=SimpleNamespace())
+    assert res["leads"]["total"] == 10
+    assert res["tasks"]["pending"] == 1
+    assert res["tasks"]["completed_today"] == 1
+    assert res["pipeline_stages"][0]["count"] == 10
+    assert res["pipeline_stages"][0]["value"] == 0
+
+
+@pytest.mark.asyncio
+async def test_system_dashboard_frog_signal_ignores_demo_tasks(monkeypatch):
+    import src.api.routes.system_dashboard as system_dashboard
+
+    class _CursorSync:
+        def __init__(self, rows):
+            self._rows = rows
+
+        async def fetchall(self):
+            return self._rows
+
+    class _ConnSync:
+        async def execute(self, query, params=None):
+            return _CursorSync([
+                ("Buyurtmachi A bilan uchrashuv", ""),
+                ("Sotuvchilar uchun qo'llanma yozish", ""),
+            ])
+
+    class _DbSync:
+        async def get_connection(self):
+            return _ConnSync()
+
+    monkeypatch.setattr(system_dashboard.api_state, "db_instance", _DbSync())
+    monkeypatch.setattr(system_dashboard.api_state, "amocrm_instance", None)
+
+    sig_warn = await system_dashboard._check_frog_signal()
+    assert sig_warn["status"] == "warning"
+    assert "/task" in (sig_warn["action"] or "")
+    assert "/frog" not in (sig_warn["action"] or "")
+
+    monkeypatch.setattr(system_dashboard.api_state, "amocrm_instance", object())
+    sig_ok = await system_dashboard._check_frog_signal()
+    assert sig_ok["status"] == "healthy"
+    assert "amoCRM" in sig_ok["message"]

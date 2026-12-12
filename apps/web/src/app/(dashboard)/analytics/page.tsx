@@ -93,8 +93,50 @@ interface TrainingAdviceResponse {
   advice: TrainingAdvice[];
 }
 
+interface SalesQualityCall {
+  id: string;
+  client?: string | null;
+  manager?: string | null;
+  score?: number;
+  duration?: string;
+  category?: string;
+  analyzed_at?: string;
+}
+
+interface SalesQualityManager {
+  name: string;
+  total_calls: number;
+  average_score: number;
+  risk_level: string;
+}
+
+interface SalesQualityPayload {
+  real_data?: boolean;
+  overview?: { total_calls: number; average_score: number };
+  managers?: SalesQualityManager[];
+  calls?: SalesQualityCall[];
+}
+
 function fmtUzs(n: number): string {
   return `${n.toLocaleString("en-US")} so'm`;
+}
+
+function parseDurationSec(raw?: string): number | null {
+  if (!raw) return null;
+  const parts = raw.split(":").map((p) => Number(p));
+  if (parts.some((n) => Number.isNaN(n))) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
+
+function fmtAvgDuration(calls: SalesQualityCall[]): string {
+  const secs = calls.map((c) => parseDurationSec(c.duration)).filter((v): v is number => v !== null && v > 0);
+  if (secs.length === 0) return "—";
+  const avg = Math.round(secs.reduce((a, b) => a + b, 0) / secs.length);
+  const mins = Math.floor(avg / 60);
+  const rem = avg % 60;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
 export default function AnalyticsPage() {
@@ -111,6 +153,8 @@ export default function AnalyticsPage() {
   const [weakStages, setWeakStages] = useState<WeakStage[] | null>(null);
   const [weakStagesLoading, setWeakStagesLoading] = useState(true);
   const [weakStagesError, setWeakStagesError] = useState(false);
+  const [salesQuality, setSalesQuality] = useState<SalesQualityPayload | null>(null);
+  const [salesQualityLoading, setSalesQualityLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -140,7 +184,7 @@ export default function AnalyticsPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab !== "crm-report") return;
+    if (!["crm-report", "customer", "activity", "leads"].includes(activeTab)) return;
     let cancelled = false;
     fetch(`/api/oisha/crm-reports?period=${reportPeriod}`)
       .then((r) => r.json())
@@ -160,6 +204,24 @@ export default function AnalyticsPage() {
       cancelled = true;
     };
   }, [activeTab, reportPeriod]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/oisha/sales-quality")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: SalesQualityPayload | null) => {
+        if (!cancelled) setSalesQuality(data);
+      })
+      .catch(() => {
+        if (!cancelled) setSalesQuality(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSalesQualityLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -351,38 +413,11 @@ export default function AnalyticsPage() {
               ))}
             </div>
 
-            {/* SVG Double-Axis Chart */}
-            <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
-              <h3 className="text-sm font-bold text-text">Konversiya va suhbat sifati trendi</h3>
-              <div className="relative h-56 w-full bg-bg rounded-2xl border border-border overflow-hidden p-4 mt-4">
-                <div className="absolute inset-0 flex items-center justify-center text-xs text-text-muted font-medium">
-                  {/* SVG background grid lines */}
-                  <svg className="h-full w-full opacity-10" viewBox="0 0 600 200" preserveAspectRatio="none">
-                    <line x1="0" y1="50" x2="600" y2="50" stroke="currentColor" strokeWidth="1" />
-                    <line x1="0" y1="100" x2="600" y2="100" stroke="currentColor" strokeWidth="1" />
-                    <line x1="0" y1="150" x2="600" y2="150" stroke="currentColor" strokeWidth="1" />
-                  </svg>
-                </div>
-                
-                {/* SVG trend lines rendering */}
-                <svg className="h-full w-full" viewBox="0 0 600 200" preserveAspectRatio="none">
-                  {/* Conversion line (Blue) */}
-                  <path d="M 0,180 L 120,175 L 240,180 L 360,180 L 480,180 L 600,180" fill="none" stroke="#3b82f6" strokeWidth="3" />
-                  {/* Quality line (Sage / Brand) */}
-                  <path d="M 0,120 L 120,130 L 240,110 L 360,95 L 480,90 L 600,80" fill="none" stroke="var(--brand)" strokeWidth="3" />
-                </svg>
-
-                {/* Legend overlay */}
-                <div className="absolute bottom-3 left-4 flex gap-4 text-[9px] font-bold">
-                  <div className="flex items-center gap-1.5 text-blue-600">
-                    <span className="h-2 w-2 rounded-full bg-blue-500"></span> Lid konversiyasi (%)
-                  </div>
-                  <div className="flex items-center gap-1.5 text-brand">
-                    <span className="h-2 w-2 rounded-full bg-brand"></span> Suhbat sifati (%)
-                  </div>
-                </div>
-              </div>
-            </div>
+            {/* Real Quality Trend Chart (from /api/oisha/sales-quality) */}
+            <RealQualityTrendCard
+              calls={salesQuality?.calls ?? []}
+              loading={salesQualityLoading}
+            />
           </div>
         )}
 
@@ -508,10 +543,10 @@ export default function AnalyticsPage() {
                     1-Prioritet
                   </span>
                   <Link
-                    href="/calls/1"
+                    href={salesQuality?.calls?.[0]?.id ? `/calls/${encodeURIComponent(salesQuality.calls[0].id)}` : "/calls"}
                     className="rounded-xl bg-brand text-white text-xs font-semibold px-4 py-2 hover:bg-brand-hover shadow-md transition-colors"
                   >
-                    Ko&apos;rib chiqish qo&apos;ng&apos;iroqini ochish
+                    Qo&apos;ng&apos;iroqlarni ko&apos;rib chiqish
                   </Link>
                 </div>
               </div>
@@ -521,117 +556,30 @@ export default function AnalyticsPage() {
 
         {/* Tab 4: Customer Analysis */}
         {activeTab === "customer" && (
-          <div className="space-y-6">
-            <div className="grid md:grid-cols-3 gap-4">
-              {[
-                { label: "Jami bitim summasi", value: "0 UZS" },
-                { label: "Bitimlar soni", value: "0 ta" },
-                { label: "O'rtacha bitim qiymati", value: "—" }
-              ].map((c, i) => (
-                <div key={i} className="rounded-3xl border border-border bg-bg-card p-4 text-center">
-                  <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider">{c.label}</div>
-                  <div className="text-base font-bold text-text mt-1.5">{c.value}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Objections chart */}
-            <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
-              <h3 className="text-sm font-bold text-text">Top e&apos;tirozlar tahlili</h3>
-              
-              <div className="mt-4 space-y-3.5">
-                {[
-                  { name: "Narx qimmat", count: 4, pct: 100 },
-                  { name: "Boshqa yechim bor", count: 3, pct: 75 },
-                  { name: "Ishonch yo'q", count: 2, pct: 50 },
-                  { name: "Kerak emas", count: 2, pct: 50 },
-                  { name: "Maslahatlashaman", count: 1, pct: 25 },
-                  { name: "O'ylab ko'raman", count: 1, pct: 25 }
-                ].map((obj, i) => (
-                  <div key={i} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-text">{obj.name}</span>
-                      <span className="text-text-muted">{obj.count} ta suhbatda</span>
-                    </div>
-                    <div className="h-3 w-full bg-bg rounded-full overflow-hidden flex">
-                      <div className="h-full bg-brand rounded-full" style={{ width: `${obj.pct}%` }}></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <CustomerAnalysisTab
+            crmReport={crmReport}
+            overview={overview}
+            weakStages={weakStages ?? []}
+            weakStagesLoading={weakStagesLoading}
+          />
         )}
 
         {/* Tab 5: Activity Analysis */}
         {activeTab === "activity" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-              {[
-                { label: "Jami qo'ng'iroqlar", value: "278" },
-                { label: "Ulangan", value: "172" },
-                { label: "Bog'lana olmagan", value: "106" },
-                { label: "Tahlil qilingan", value: "257" },
-                { label: "Baholangan suhbat", value: "17" },
-                { label: "O'rtacha davomiylik", value: "1:47" }
-              ].map((item, i) => (
-                <div key={i} className="rounded-3xl border border-border bg-bg-card p-3 text-center">
-                  <div className="text-[9px] font-bold text-text-muted uppercase tracking-wider">{item.label}</div>
-                  <div className="text-sm font-bold text-text mt-1">{item.value}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Unreached Call Activity Chart */}
-            <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
-              <h3 className="text-sm font-bold text-text">Bog&apos;lana olmagan — Faollik tendentsiyasi (Daily)</h3>
-              <div className="relative h-48 w-full bg-bg rounded-2xl border border-border overflow-hidden p-4 mt-4">
-                <svg className="h-full w-full" viewBox="0 0 600 200" preserveAspectRatio="none">
-                  {/* Grid Lines */}
-                  <line x1="0" y1="100" x2="600" y2="100" stroke="rgba(0,0,0,0.05)" strokeWidth="1" />
-                  {/* Red trend line */}
-                  <path d="M 0,150 L 100,120 L 200,160 L 300,90 L 400,130 L 500,70 L 600,110" fill="none" stroke="#ef4444" strokeWidth="2.5" />
-                </svg>
-              </div>
-            </div>
-          </div>
+          <ActivityAnalysisTab
+            salesQuality={salesQuality}
+            crmReport={crmReport}
+            loading={salesQualityLoading}
+          />
         )}
 
         {/* Tab 6: Leads Analysis */}
         {activeTab === "leads" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {[
-                { label: "Jami yangi lidlar", value: "89 ta", change: "-65%" },
-                { label: "Yutganlar (Won)", value: "0 ta", change: "-100%" },
-                { label: "Boy berilganlar (Lost)", value: "8 ta", change: "+12%" },
-                { label: "Faol lidlar soni", value: "85 ta", change: "+5%" }
-              ].map((l, i) => (
-                <div key={i} className="rounded-3xl border border-border bg-bg-card p-4 shadow-sm">
-                  <div className="text-[10px] font-bold text-text-muted uppercase">{l.label}</div>
-                  <div className="text-base font-bold text-text mt-1">{l.value}</div>
-                  <div className="text-[9px] font-bold text-rose-500 mt-0.5">{l.change} o&apos;tgan oydan</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Lead quality gradient bar */}
-            <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm space-y-4">
-              <h3 className="text-sm font-bold text-text">Lid sifati taqsimoti</h3>
-              
-              <div className="flex h-5 w-full rounded-full overflow-hidden bg-bg border border-border">
-                <div className="bg-rose-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: "67%" }}>Past (67%)</div>
-                <div className="bg-amber-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: "6%" }}>O&apos;rtacha (6%)</div>
-                <div className="bg-emerald-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: "28%" }}>Yaxshi (28%)</div>
-              </div>
-
-              <div className="grid grid-cols-3 text-center text-[10px] text-text-muted mt-2">
-                <div>Past: 12 ta</div>
-                <div>O&apos;rtacha: 1 ta</div>
-                <div>Yaxshi: 5 ta</div>
-              </div>
-            </div>
-          </div>
+          <LeadsAnalysisTab
+            crmReport={crmReport}
+            crmReportError={crmReportError}
+            salesQuality={salesQuality}
+          />
         )}
 
         {/* Tab 7: CRM Hisobot */}
@@ -792,6 +740,281 @@ function CrmReportView({ report }: { report: CrmReport }) {
           </pre>
         </section>
       )}
+    </div>
+  );
+}
+
+function groupCallsByDate(calls: SalesQualityCall[]) {
+  const byDay = new Map<string, { total: number; scoreSum: number; scored: number }>();
+  for (const call of calls) {
+    const raw = (call.analyzed_at ?? "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) continue;
+    const prev = byDay.get(raw) ?? { total: 0, scoreSum: 0, scored: 0 };
+    prev.total += 1;
+    if (typeof call.score === "number") {
+      prev.scoreSum += call.score;
+      prev.scored += 1;
+    }
+    byDay.set(raw, prev);
+  }
+  return Array.from(byDay.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-10)
+    .map(([date, info]) => ({
+      date,
+      total: info.total,
+      avgScore: info.scored > 0 ? Math.round(info.scoreSum / info.scored) : 0,
+    }));
+}
+
+function RealQualityTrendCard({ calls, loading }: { calls: SalesQualityCall[]; loading: boolean }) {
+  const points = groupCallsByDate(calls);
+  const w = 600;
+  const h = 180;
+  const polyline =
+    points.length >= 2
+      ? points
+          .map((p, idx) => {
+            const x = Math.round((idx / (points.length - 1)) * (w - 40) + 20);
+            const y = Math.round(h - 20 - (Math.min(100, Math.max(0, p.avgScore)) / 100) * (h - 40));
+            return `${x},${y}`;
+          })
+          .join(" ")
+      : "";
+
+  return (
+    <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-bold text-text">Real suhbat sifati dinamikasi</h3>
+        <span className="text-[10px] font-semibold text-text-muted">
+          Manba: call_analyses ({calls.length} ta yozuv)
+        </span>
+      </div>
+      {loading ? (
+        <div className="mt-4 h-44 flex items-center justify-center text-xs text-text-muted">Yuklanmoqda...</div>
+      ) : points.length < 2 ? (
+        <div className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-xs text-text-muted">
+          Trend grafigi uchun kamida 2 ta turli kundagi real tahlil qilingan qo&apos;ng&apos;iroq kerak.
+        </div>
+      ) : (
+        <div className="mt-4 space-y-2">
+          <div className="relative h-48 w-full bg-bg rounded-2xl border border-border overflow-hidden p-4">
+            <svg className="h-full w-full" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none">
+              <line x1="0" y1="45" x2={w} y2="45" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" />
+              <line x1="0" y1="90" x2={w} y2="90" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" />
+              <line x1="0" y1="135" x2={w} y2="135" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1" />
+              <polyline fill="none" stroke="var(--brand)" strokeWidth="3" points={polyline} />
+            </svg>
+          </div>
+          <div className="flex justify-between text-[10px] text-text-muted px-2">
+            {points.map((p) => (
+              <span key={p.date}>
+                {p.date.slice(5)}: <strong>{p.avgScore}%</strong>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomerAnalysisTab({
+  crmReport,
+  overview,
+  weakStages,
+  weakStagesLoading,
+}: {
+  crmReport: CrmReport | null;
+  overview: DashboardOverview | null;
+  weakStages: WeakStage[];
+  weakStagesLoading: boolean;
+}) {
+  const m = crmReport?.available ? crmReport.metrics : undefined;
+  const dealTotal = m ? fmtUzs(m.won_amount) : overview?.pipeline.available ? fmtUzs(overview.pipeline.pipeline_value ?? 0) : "Manba ulanmagan";
+  const dealCount = m ? `${m.won_count} ta yutilgan` : overview?.pipeline.available ? `${overview.pipeline.leads_total ?? 0} ta faol` : "—";
+  const avgDeal = m ? fmtUzs(m.avg_won_deal) : overview?.pipeline.available ? fmtUzs(overview.pipeline.avg_deal_value ?? 0) : "—";
+  const maxStageCount = Math.max(1, ...weakStages.map((s) => s.count));
+
+  return (
+    <div className="space-y-6">
+      <div className="grid md:grid-cols-3 gap-4">
+        {[
+          { label: "Real bitim summasi", value: dealTotal },
+          { label: "Bitimlar soni", value: dealCount },
+          { label: "Oʻrtacha bitim qiymati", value: avgDeal },
+        ].map((c, i) => (
+          <div key={i} className="rounded-3xl border border-border bg-bg-card p-4 text-center">
+            <div className="text-[10px] font-bold text-text-muted uppercase tracking-wider">{c.label}</div>
+            <div className="text-base font-bold text-text mt-1.5">{c.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
+        <h3 className="text-sm font-bold text-text">Real zaif bosqichlar chastotasi (Sales Playbook)</h3>
+        {weakStagesLoading ? (
+          <p className="mt-4 text-xs text-text-muted">Yuklanmoqda...</p>
+        ) : weakStages.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-border p-6 text-center text-xs text-text-muted">
+            Baholangan qo&apos;ng&apos;iroqlardan zaif bosqich ma&apos;lumotlari hali shakllanmagan.
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3.5">
+            {weakStages.map((stage) => {
+              const widthPct = Math.round((stage.count / maxStageCount) * 100);
+              return (
+                <div key={stage.stage_key} className="space-y-1">
+                  <div className="flex justify-between text-xs font-semibold">
+                    <span className="text-text">{stage.label}</span>
+                    <span className="text-text-muted">{stage.count} ta suhbatda ({stage.rate}%)</span>
+                  </div>
+                  <div className="h-3 w-full bg-bg rounded-full overflow-hidden flex">
+                    <div className="h-full bg-brand rounded-full" style={{ width: `${widthPct}%` }}></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ActivityAnalysisTab({
+  salesQuality,
+  crmReport,
+  loading,
+}: {
+  salesQuality: SalesQualityPayload | null;
+  crmReport: CrmReport | null;
+  loading: boolean;
+}) {
+  const calls = salesQuality?.calls ?? [];
+  const daily = groupCallsByDate(calls);
+  const maxDayCalls = Math.max(1, ...daily.map((d) => d.total));
+  const m = crmReport?.available ? crmReport.metrics : undefined;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {[
+          { label: "Tahlil qilingan suhbat", value: loading ? "..." : `${salesQuality?.overview?.total_calls ?? 0}` },
+          { label: "Oʻrtacha sifat balli", value: salesQuality?.overview?.total_calls ? `${salesQuality.overview.average_score}%` : "—" },
+          { label: "Oʻrtacha davomiylik", value: fmtAvgDuration(calls) },
+          { label: "Faol menejerlar", value: loading ? "..." : `${salesQuality?.managers?.length ?? 0}` },
+          { label: "CRM kiruvchi qoʻngʻiroq", value: m ? `${m.incoming_calls}` : "—" },
+        ].map((item, i) => (
+          <div key={i} className="rounded-3xl border border-border bg-bg-card p-3 text-center">
+            <div className="text-[9px] font-bold text-text-muted uppercase tracking-wider">{item.label}</div>
+            <div className="text-sm font-bold text-text mt-1">{item.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm">
+        <h3 className="text-sm font-bold text-text">Kunlik tahlil qilingan qo&apos;ng&apos;iroqlar faolligi</h3>
+        {daily.length === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-xs text-text-muted">
+            Kunlik qo&apos;ng&apos;iroqlar faolligi bo&apos;yicha real yozuvlar topilmadi.
+          </div>
+        ) : (
+          <div className="mt-4 flex items-end gap-3 h-40 rounded-2xl border border-border bg-bg p-4">
+            {daily.map((d) => (
+              <div key={d.date} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                <span className="text-[10px] font-bold text-text">{d.total}</span>
+                <div
+                  className="w-full max-w-10 rounded-t-lg bg-brand transition-all"
+                  style={{ height: `${Math.max(12, Math.round((d.total / maxDayCalls) * 100))}%` }}
+                />
+                <span className="text-[9px] text-text-muted">{d.date.slice(5)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LeadsAnalysisTab({
+  crmReport,
+  crmReportError,
+  salesQuality,
+}: {
+  crmReport: CrmReport | null;
+  crmReportError: boolean;
+  salesQuality: SalesQualityPayload | null;
+}) {
+  const m = crmReport?.available ? crmReport.metrics : undefined;
+  const d = crmReport?.deltas;
+  const calls = salesQuality?.calls ?? [];
+  let poor = 0;
+  let avg = 0;
+  let good = 0;
+  for (const c of calls) {
+    const cat = (c.category ?? "").toLowerCase();
+    if (cat === "excellent" || cat === "good" || (typeof c.score === "number" && c.score >= 80)) {
+      good += 1;
+    } else if (cat === "average" || (typeof c.score === "number" && c.score >= 60)) {
+      avg += 1;
+    } else {
+      poor += 1;
+    }
+  }
+  const totalCalls = calls.length;
+  const pct = (n: number) => (totalCalls > 0 ? Math.round((n / totalCalls) * 100) : 0);
+
+  return (
+    <div className="space-y-6">
+      {!m && (
+        <div className="rounded-3xl border border-dashed border-border p-6 text-center text-xs text-text-muted">
+          {crmReportError ? "AmoCRM hisobotiga ulanib boʻlmadi." : "AmoCRM jonli lidlar statistikasi mavjud emas."}
+        </div>
+      )}
+      {m && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <Stat label="Yangi bitimlar" value={`${m.new_leads} ta`} deltas={d} deltaKey="new_leads" />
+          <Stat label="Yutilgan (Won)" value={`${m.won_count} ta`} deltas={d} deltaKey="won_count" />
+          <Stat label="Yoʻqotilgan (Lost)" value={`${m.lost_count} ta`} deltas={d} deltaKey="lost_count" />
+          <Stat label="Faol bitimlar" value={`${m.active_count} ta`} />
+        </div>
+      )}
+
+      <div className="rounded-3xl border border-border bg-bg-card p-6 shadow-sm space-y-4">
+        <h3 className="text-sm font-bold text-text">Real suhbatlar sifati taqsimoti</h3>
+        {totalCalls === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border p-6 text-center text-xs text-text-muted">
+            Baholangan qo&apos;ng&apos;iroqlar hali mavjud emas.
+          </div>
+        ) : (
+          <>
+            <div className="flex h-5 w-full rounded-full overflow-hidden bg-bg border border-border">
+              {poor > 0 && (
+                <div className="bg-rose-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: `${pct(poor)}%` }}>
+                  Past ({pct(poor)}%)
+                </div>
+              )}
+              {avg > 0 && (
+                <div className="bg-amber-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: `${pct(avg)}%` }}>
+                  O&apos;rtacha ({pct(avg)}%)
+                </div>
+              )}
+              {good > 0 && (
+                <div className="bg-emerald-500 h-full flex items-center justify-center text-[9px] font-bold text-white" style={{ width: `${pct(good)}%` }}>
+                  Yaxshi ({pct(good)}%)
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-3 text-center text-[10px] text-text-muted mt-2">
+              <div>Past: {poor} ta</div>
+              <div>O&apos;rtacha: {avg} ta</div>
+              <div>Yaxshi: {good} ta</div>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -82,23 +82,32 @@ async def crm_dashboard(
             except Exception:
                 pass
 
-            # Real tasks count
+            # Real tasks count (excluding stale demo tasks)
             try:
-                r_pending = await conn.execute("SELECT COUNT(*) FROM tasks WHERE status NOT IN ('Done', 'Completed', 'Closed')")
-                row_pending = await r_pending.fetchone() if hasattr(r_pending, "fetchone") else r_pending.fetchone()
-                result["tasks"]["pending"] = row_pending[0] if row_pending else 0
-
-                r_done = await conn.execute("SELECT COUNT(*) FROM tasks WHERE status IN ('Done', 'Completed', 'Closed')")
-                row_done = await r_done.fetchone() if hasattr(r_done, "fetchone") else r_done.fetchone()
-                result["tasks"]["completed_today"] = row_done[0] if row_done else 0
+                r_tasks = await conn.execute("SELECT title, description, status FROM tasks")
+                task_rows = await r_tasks.fetchall() if hasattr(r_tasks, "fetchall") else r_tasks.fetchall()
+                done_statuses = {"Done", "Completed", "Closed"}
+                pending_count = 0
+                done_count = 0
+                for row in task_rows or []:
+                    t_title = row.get("title") if isinstance(row, dict) else row[0]
+                    t_desc = row.get("description") if isinstance(row, dict) else row[1]
+                    t_status = row.get("status") if isinstance(row, dict) else row[2]
+                    if is_demo_task(t_title, t_desc):
+                        continue
+                    if t_status in done_statuses:
+                        done_count += 1
+                    else:
+                        pending_count += 1
+                result["tasks"]["pending"] = pending_count
+                result["tasks"]["completed_today"] = done_count
             except Exception:
                 pass
 
-            # Stage distribution
+            # Stage distribution (lead counts only; never multiply by fake $500)
             total_l = result["leads"]["total"]
             if total_l > 0:
                 result["pipeline_stages"][0]["count"] = total_l
-                result["pipeline_stages"][0]["value"] = total_l * 500
 
         except Exception as exc:
             logger.debug("[crm-dashboard] db query failed: %s", exc)

@@ -26,7 +26,7 @@ export default async function HomePage() {
   const hotLeads = crmStats?.leads?.hot ?? 0;
   const inNegotiation = crmStats?.deals?.total ?? 0;
   const closedThisMonth = crmStats?.deals?.won ?? 0;
-  const pipelineValue = crmStats?.deals?.value ?? (totalLeads * 500);
+  const pipelineValue = crmStats?.deals?.value ?? 0;
 
   const balance = financeStats?.balance ?? 0;
   const income = financeStats?.monthly_income ?? 0;
