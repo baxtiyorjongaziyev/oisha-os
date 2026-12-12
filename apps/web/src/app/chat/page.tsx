@@ -11,6 +11,21 @@ interface ChatMessage {
   meta?: string;
 }
 
+function formatErrorDetail(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((item) =>
+        item && typeof item === "object" && "msg" in item
+          ? String((item as { msg: unknown }).msg)
+          : String(item),
+      )
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join("; ");
+  }
+  return detail ? JSON.stringify(detail) : "";
+}
+
 export default function ChatPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputVal, setInputVal] = useState("");
@@ -71,14 +86,21 @@ export default function ChatPage() {
     setIsTyping(true);
 
     try {
-      const response = await fetch("/api/oisha/sales-chat", {
+      const requestInit: RequestInit = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: trimmed, history: historyPayload }),
-      });
+      };
+      let response = await fetch("/api/oisha/sales-chat", requestInit);
+      if (response.status === 404) {
+        response = await fetch("/api/dashboard/sales-chat/ask", {
+          ...requestInit,
+          credentials: "include",
+        });
+      }
       const payload = (await response.json().catch(() => null)) as {
         answer?: string;
-        detail?: string;
+        detail?: unknown;
         focus_manager?: string | null;
         window_label?: string;
         real_data?: boolean;
@@ -86,8 +108,8 @@ export default function ChatPage() {
 
       if (!response.ok) {
         const errText =
-          payload?.answer ||
-          payload?.detail ||
+          (typeof payload?.answer === "string" && payload.answer) ||
+          formatErrorDetail(payload?.detail) ||
           `Server xatosi (${response.status}). Real maʼlumotlarga ulanib boʻlmadi.`;
         setMessages((prev) => [
           ...prev,
@@ -164,7 +186,7 @@ export default function ChatPage() {
                 {quickQuestions.map((q) => (
                   <button
                     key={q.id}
-                    onClick={() => handleSend(q.text)}
+                    onClick={() => void handleSend(q.text)}
                     className="rounded-2xl border border-border bg-bg-card p-4 text-left transition-all hover:border-brand hover:shadow-lg hover:shadow-brand/5 hover:translate-y-[-2px] group cursor-pointer focus:outline-none"
                   >
                     <div className="text-xs font-bold text-brand">{q.label}</div>
@@ -229,12 +251,13 @@ export default function ChatPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSend(inputVal);
+                void handleSend(inputVal);
               }}
               className="flex gap-2 bg-bg-card rounded-2xl border border-border p-2 focus-within:border-brand-hover focus-within:ring-2 focus-within:ring-brand/10 transition-all shadow-sm"
             >
               <input
                 type="text"
+                maxLength={1000}
                 placeholder="Xabar yozing..."
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
