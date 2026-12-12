@@ -37,6 +37,24 @@ def test_parse_sample_only_end_of_day_section():
     assert r.balances == {"P2P": 142_068, "Naqd UZS": 0, "Naqd USD": 900, "Bank": 4_384_599.9}
 
 
+def test_parse_negative_balances_preserves_minus_sign():
+    report = (
+        "📊 Kunlik moliya — 24.11.2026\n\n"
+        "Kun oxiri pul:\n"
+        "Bank — -100\n"
+        "P2P: -1 000\n"
+        "Naqd USD — -900$\n"
+        "Naqd UZS - -50\n"
+    )
+    r = dri.parse_daily_report(report)
+    assert r.balances == {
+        "Bank": -100.0,
+        "P2P": -1000.0,
+        "Naqd USD": -900.0,
+        "Naqd UZS": -50.0,
+    }
+
+
 @pytest.mark.parametrize("raw,val", [
     ("142 068", 142_068), ("4 384 599,9", 4_384_599.9),
     ("900$", 900), ("1 500 000 soʻm", 1_500_000), ("abc", None),
