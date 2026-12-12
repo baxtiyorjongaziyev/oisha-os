@@ -47,7 +47,10 @@ ACCOUNT_MAP: dict[str, tuple[str, str]] = {
 
 _SPACES = re.compile(r"[\s    ]+")
 _DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
-_LINE_RE = re.compile(r"^\s*(P2P|Bank|Naqd\s+UZS|Naqd\s+USD)\s*[—–:\-]+\s*(.+?)\s*$", re.IGNORECASE)
+_LINE_RE = re.compile(
+    r"^[ \t]*(P2P|Bank|Naqd[ \t]+UZS|Naqd[ \t]+USD)[ \t]*[—–:\-]+[ \t]*(\S.*)$",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -59,7 +62,7 @@ class DailyReport:
 # Sarlavha xabar boshida boʻlishi shart: "📊 Kunlik moliya — DD.MM.YYYY".
 # Qoida/pin xabarlarida ibora matn ichida uchraydi — ular eʼtiborsiz qoladi.
 _HEADER_RE = re.compile(
-    r"^\W*kunlik\s+moliya\s*[—–:\-]*\s*\d{1,2}\.\d{1,2}\.\d{4}",
+    r"^[^\w\r\n]{0,16}kunlik[ \t]+moliya[ \t—–:\-]{0,16}\d{1,2}\.\d{1,2}\.\d{4}",
     re.IGNORECASE,
 )
 

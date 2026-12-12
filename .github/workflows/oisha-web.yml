@@ -19,6 +19,7 @@ on:
       - "apps/web/**"
       - "deploy/oisha-web.service"
       - "deploy/Caddyfile"
+      - "deploy/nginx-oisha-web.conf"
       - "deploy/install_web.sh"
       - ".github/workflows/oisha-web.yml"
 

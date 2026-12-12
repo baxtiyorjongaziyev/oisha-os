@@ -20,6 +20,58 @@ router = APIRouter(tags=["crm-dashboard"])
 logger = logging.getLogger(__name__)
 
 
+async def _fetch_scalar_count(conn, sql: str) -> int:
+    r = await conn.execute(sql)
+    row = await r.fetchone() if hasattr(r, "fetchone") else r.fetchone()
+    if not row:
+        return 0
+    return row[0] if isinstance(row, (tuple, list)) else row.get("cnt", 0)
+
+
+async def _count_crm_tasks(conn) -> tuple[int, int]:
+    r_tasks = await conn.execute("SELECT title, description, status FROM tasks")
+    task_rows = await r_tasks.fetchall() if hasattr(r_tasks, "fetchall") else r_tasks.fetchall()
+    done_statuses = {"Done", "Completed", "Closed"}
+    pending_count = 0
+    done_count = 0
+    for row in task_rows or []:
+        t_title = row.get("title") if isinstance(row, dict) else row[0]
+        t_desc = row.get("description") if isinstance(row, dict) else row[1]
+        t_status = row.get("status") if isinstance(row, dict) else row[2]
+        if is_demo_task(t_title, t_desc):
+            continue
+        if t_status in done_statuses:
+            done_count += 1
+        else:
+            pending_count += 1
+    return pending_count, done_count
+
+
+async def _populate_crm_db_stats(conn, result: dict) -> None:
+    result["leads"]["total"] = await _fetch_scalar_count(conn, "SELECT COUNT(*) as cnt FROM users")
+    try:
+        result["leads"]["hot"] = await _fetch_scalar_count(
+            conn, "SELECT COUNT(*) FROM users WHERE LOWER(intent) IN ('hot', 'kiruvchi', 'urgent')"
+        )
+    except Exception:
+        pass
+    try:
+        result["contacts"]["new_today"] = await _fetch_scalar_count(
+            conn, "SELECT COUNT(*) FROM users WHERE date(created_at) = date('now')"
+        )
+    except Exception:
+        pass
+    try:
+        pending, done = await _count_crm_tasks(conn)
+        result["tasks"]["pending"] = pending
+        result["tasks"]["completed_today"] = done
+    except Exception:
+        pass
+    total_l = result["leads"]["total"]
+    if total_l > 0:
+        result["pipeline_stages"][0]["count"] = total_l
+
+
 @router.get("/api/crm/dashboard")
 async def crm_dashboard(
     principal: Principal = require_permissions(Permission.DASHBOARD_READ),
@@ -40,75 +92,21 @@ async def crm_dashboard(
         ],
     }
 
-    # 1. AmoCRM status
     try:
-        amocrm = None
-        if api_state.amocrm_instance:
-            amocrm = api_state.amocrm_instance
-        elif api_state.db_instance:
+        amocrm = api_state.amocrm_instance
+        if amocrm is None and api_state.db_instance:
             from src.api.routes.amocrm_integration import _get_amocrm_instance
-            amocrm = _get_amocrm_instance()
 
+            amocrm = _get_amocrm_instance()
         if amocrm:
-            subdomain = getattr(amocrm, "subdomain", "jonbranding")
-            result["amocrm"] = {"status": "connected", "subdomain": subdomain}
+            result["amocrm"] = {"status": "connected", "subdomain": getattr(amocrm, "subdomain", "jonbranding")}
     except Exception as exc:
         logger.debug("[crm-dashboard] amocrm status check failed: %s", exc)
 
-    # 2. Turso/SQLite DB-based stats
     if api_state.db_instance:
         try:
             conn = await api_state.db_instance.get_connection()
-
-            # Total leads
-            r = await conn.execute("SELECT COUNT(*) as cnt FROM users")
-            row = await r.fetchone() if hasattr(r, "fetchone") else r.fetchone()
-            if row:
-                result["leads"]["total"] = row[0] if isinstance(row, (tuple, list)) else row.get("cnt", 0)
-
-            # Hot / Warm / Cold breakdown
-            try:
-                r_hot = await conn.execute("SELECT COUNT(*) FROM users WHERE LOWER(intent) IN ('hot', 'kiruvchi', 'urgent')")
-                row_hot = await r_hot.fetchone() if hasattr(r_hot, "fetchone") else r_hot.fetchone()
-                result["leads"]["hot"] = row_hot[0] if row_hot else 0
-            except Exception:
-                pass
-
-            # Contacts today
-            try:
-                r_today = await conn.execute("SELECT COUNT(*) FROM users WHERE date(created_at) = date('now')")
-                row_today = await r_today.fetchone() if hasattr(r_today, "fetchone") else r_today.fetchone()
-                result["contacts"]["new_today"] = row_today[0] if row_today else 0
-            except Exception:
-                pass
-
-            # Real tasks count (excluding stale demo tasks)
-            try:
-                r_tasks = await conn.execute("SELECT title, description, status FROM tasks")
-                task_rows = await r_tasks.fetchall() if hasattr(r_tasks, "fetchall") else r_tasks.fetchall()
-                done_statuses = {"Done", "Completed", "Closed"}
-                pending_count = 0
-                done_count = 0
-                for row in task_rows or []:
-                    t_title = row.get("title") if isinstance(row, dict) else row[0]
-                    t_desc = row.get("description") if isinstance(row, dict) else row[1]
-                    t_status = row.get("status") if isinstance(row, dict) else row[2]
-                    if is_demo_task(t_title, t_desc):
-                        continue
-                    if t_status in done_statuses:
-                        done_count += 1
-                    else:
-                        pending_count += 1
-                result["tasks"]["pending"] = pending_count
-                result["tasks"]["completed_today"] = done_count
-            except Exception:
-                pass
-
-            # Stage distribution (lead counts only; never multiply by fake $500)
-            total_l = result["leads"]["total"]
-            if total_l > 0:
-                result["pipeline_stages"][0]["count"] = total_l
-
+            await _populate_crm_db_stats(conn, result)
         except Exception as exc:
             logger.debug("[crm-dashboard] db query failed: %s", exc)
 

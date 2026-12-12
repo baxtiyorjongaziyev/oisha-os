@@ -200,13 +200,11 @@ def _get_legacy_runtime_inventory() -> List[Dict[str, Any]]:
     return list(api_state.legacy_runtime_inventory_cache)
 
 
-async def build_health_snapshot(
-    include_inventory: bool = False, include_traces: bool = False
-) -> Dict[str, Any]:
-    """Helper to build health snapshot for dashboard."""
-    from src.services.core.agent_runtime import get_runtime_context, get_storage_health
+async def _load_storage_snapshot_data(
+    runtime: Dict[str, Any], include_traces: bool
+) -> tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    from src.services.core.agent_runtime import get_storage_health
 
-    runtime = get_runtime_context()
     db_path = runtime.get("state_db_path") or getattr(api_state.db_instance, "db_path", None)
     recent_job_runs: List[Dict[str, Any]] = []
     recent_agent_actions: List[Dict[str, Any]] = []
@@ -223,18 +221,14 @@ async def build_health_snapshot(
                 }
 
             api_state._health_db_snapshot_cache = await asyncio.wait_for(
-                load_storage_snapshot(),
-                timeout=api_state._HEALTH_DB_TIMEOUT_SECONDS,
+                load_storage_snapshot(), timeout=api_state._HEALTH_DB_TIMEOUT_SECONDS
             )
             recent_job_runs = list(api_state._health_db_snapshot_cache["recent_job_runs"])
             storage_counts = dict(api_state._health_db_snapshot_cache["storage_counts"])
-        except asyncio.TimeoutError:
+        except (asyncio.TimeoutError, Exception) as exc:
             storage_cache_used = True
-        except Exception as exc:
-            storage_cache_used = True
-            logger.warning("[API] Could not fetch storage health: %s", exc)
-
-        if storage_cache_used:
+            if not isinstance(exc, asyncio.TimeoutError):
+                logger.warning("[API] Could not fetch storage health: %s", exc)
             recent_job_runs = list(api_state._health_db_snapshot_cache.get("recent_job_runs", []))
             storage_counts = dict(api_state._health_db_snapshot_cache.get("storage_counts", {}))
 
@@ -255,7 +249,17 @@ async def build_health_snapshot(
     )
     storage_health["cached"] = storage_cache_used
     storage_health["cache_updated_at"] = api_state._health_db_snapshot_cache.get("updated_at")
+    return storage_health, recent_agent_actions
 
+
+async def build_health_snapshot(
+    include_inventory: bool = False, include_traces: bool = False
+) -> Dict[str, Any]:
+    """Helper to build health snapshot for dashboard."""
+    from src.services.core.agent_runtime import get_runtime_context
+
+    runtime = get_runtime_context()
+    storage_health, recent_agent_actions = await _load_storage_snapshot_data(runtime, include_traces)
     signals_res = await get_system_signals()
     snapshot = {
         "timestamp": get_local_now().isoformat(),
