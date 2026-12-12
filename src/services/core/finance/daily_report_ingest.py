@@ -47,10 +47,19 @@ ACCOUNT_MAP: dict[str, tuple[str, str]] = {
 
 _SPACES = re.compile(r"[\s    ]+")
 _DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
-_LINE_RE = re.compile(
-    r"^[ \t]*(P2P|Bank|Naqd[ \t]+UZS|Naqd[ \t]+USD)[ \t]*[—–:\-]+[ \t]*(\S.*)$",
-    re.IGNORECASE,
-)
+
+
+def _parse_balance_line(line: str) -> Optional[tuple[str, float]]:
+    norm = _SPACES.sub(" ", line or "").strip()
+    low = norm.lower()
+    matched_key = next((key for key in ACCOUNT_MAP if low.startswith(key.lower())), None)
+    if not matched_key:
+        return None
+    rest = norm[len(matched_key):].lstrip(" \t")
+    if not rest or rest[0] not in "—–:-":
+        return None
+    amount = parse_amount(rest.lstrip("—–:- \t"))
+    return (matched_key, amount) if amount is not None else None
 
 
 @dataclass
@@ -86,14 +95,6 @@ def parse_amount(raw: str) -> Optional[float]:
         return None
 
 
-def _canon(name: str) -> str:
-    n = _SPACES.sub(" ", name).strip().lower()
-    for key in ACCOUNT_MAP:
-        if key.lower() == n:
-            return key
-    return name
-
-
 def parse_daily_report(text: str) -> DailyReport:
     """Faqat "Kun oxiri pul" boʻlimidan qoldiqlarni oladi."""
     report_date: Optional[date] = None
@@ -118,12 +119,10 @@ def parse_daily_report(text: str) -> DailyReport:
             continue
         if low.startswith("nazorat"):
             break
-        lm = _LINE_RE.match(line)
-        if not lm:
-            continue
-        amount = parse_amount(lm.group(2))
-        if amount is not None:
-            balances[_canon(lm.group(1))] = amount
+        parsed = _parse_balance_line(line)
+        if parsed is not None:
+            key, amount = parsed
+            balances[key] = amount
     return DailyReport(report_date=report_date, balances=balances)
 
 

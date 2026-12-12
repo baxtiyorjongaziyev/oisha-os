@@ -37,8 +37,8 @@ if systemctl is-active --quiet caddy; then
   sudo systemctl reload caddy
 elif systemctl is-active --quiet nginx; then
   NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
-  [ -f "$NGX_SITE" ] || NGX_SITE=/etc/nginx/sites-enabled/oisha
-  if [ -f "$NGX_SITE" ]; then
+  [[ -f "$NGX_SITE" ]] || NGX_SITE=/etc/nginx/sites-enabled/oisha
+  if [[ -f "$NGX_SITE" ]]; then
     sudo install -m 0644 "${SCRIPT_DIR}/nginx-oisha-web.conf" /etc/nginx/snippets/oisha-web.conf
     NGX_BAK="$(mktemp /tmp/oisha-web-nginx.XXXXXX)"
     sudo cp "$NGX_SITE" "$NGX_BAK"
