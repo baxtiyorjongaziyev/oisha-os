@@ -55,9 +55,9 @@ async function openDealDrawer(leadIdOrObj) {
     const res = await fetch(`/api/crm/dialer/lead/${leadId}`, { headers: getAuthHeaders() });
     if (res.ok) {
       const data = await res.json();
-      if (data?.lead && activeDrawerLead && _posInt(activeDrawerLead.id) === leadId) {
-        activeDrawerLead = { ...activeDrawerLead, ...data.lead, id: leadId };
-        renderDrawer(activeDrawerLead);
+      if (data?.lead && globalThis.activeDrawerLead && _posInt(globalThis.activeDrawerLead.id) === leadId) {
+        globalThis.activeDrawerLead = { ...globalThis.activeDrawerLead, ...data.lead, id: leadId };
+        renderDrawer(globalThis.activeDrawerLead);
         if (typeof loadLeadCallHistory === "function") loadLeadCallHistory(leadId);
       }
     }
@@ -371,7 +371,7 @@ async function submitDrawerChat() {
     body: JSON.stringify({ lead_id: targetId, text, channel: chan, sender_name: "Shahnoza Abdijabborova" }),
   });
   const data = await res.json();
-  if (data?.lead && _posInt(activeDrawerLead?.id) === targetId) { activeDrawerLead = data.lead; renderDrawerTimeline(activeDrawerLead); }
+  if (data?.lead && _posInt(globalThis.activeDrawerLead?.id) === targetId) { globalThis.activeDrawerLead = data.lead; renderDrawerTimeline(globalThis.activeDrawerLead); }
   if (typeof showToast === "function") showToast(chan === "Telegram" ? "Xabar mijozning Telegramiga yuborildi!" : chan === "Instagram Direct" ? "Xabar mijozning Instagramiga yuborildi!" : "Ichki izoh lentaga qoʻshildi");
 }
 
@@ -386,9 +386,9 @@ function startDrawerAutoRefresh(leadId) {
     try {
       const res = await fetch(`/api/crm/dialer/lead/${safeId}`, { headers: getAuthHeaders() });
       const data = await res.json();
-      if (data?.lead && (data.lead.notes || []).length !== (activeDrawerLead.notes || []).length) {
-        activeDrawerLead = data.lead;
-        renderDrawerTimeline(activeDrawerLead);
+      if (data?.lead && (data.lead.notes || []).length !== (globalThis.activeDrawerLead.notes || []).length) {
+        globalThis.activeDrawerLead = data.lead;
+        renderDrawerTimeline(globalThis.activeDrawerLead);
       }
     } catch (_) {}
   }, 4000);
