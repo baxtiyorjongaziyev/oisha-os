@@ -48,3 +48,30 @@ async def test_setup_jon_branding_team_uses_real_team_roster(monkeypatch):
 
     expected_staff = [m for m in get_active_staff() if m.tg_user_id]
     assert set(enforcer.team_members.keys()) == {m.slug for m in expected_staff}
+
+
+@pytest.mark.asyncio
+async def test_crm_guard_resolves_real_staff_names(monkeypatch):
+    from types import SimpleNamespace
+    from src.services.core.crm.crm_guard import CRMGuard
+
+    recorded = []
+
+    class _Nagger:
+        async def nag_about_stagnation(self, m_id, m_name, problem_leads):
+            recorded.append((m_id, m_name, len(problem_leads)))
+
+    guard = CRMGuard(amo=SimpleNamespace(base_url="https://example.invalid", _get_headers=lambda: {}), db=None, nagger=_Nagger())
+
+    async def _leads(_pid):
+        return [{"id": 101, "responsible_user_id": 8128012}, {"id": 102, "responsible_user_id": 99999999}]
+
+    async def _tasks():
+        return []
+
+    monkeypatch.setattr(guard, "_get_active_leads", _leads)
+    monkeypatch.setattr(guard, "_get_all_active_tasks", _tasks)
+
+    await guard.check_discipline(12345)
+    assert (8128012, "Baxtiyorjon Gaziyev", 1) in recorded
+    assert (99999999, "Menejer #99999999", 1) in recorded

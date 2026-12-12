@@ -4,6 +4,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const baseUrl =
+    process.env.INTERNAL_API_URL ??
     process.env.OISHA_API_URL ??
     process.env.NEXT_PUBLIC_OISHA_API_URL ??
     "http://127.0.0.1:8080";

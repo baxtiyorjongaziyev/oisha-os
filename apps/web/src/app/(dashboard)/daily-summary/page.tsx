@@ -43,17 +43,18 @@ interface SalesQualityManager {
   risk_level: string;
 }
 
+interface SalesQualityCall {
+  id: string;
+  manager?: string | null;
+  score?: number;
+  analyzed_at?: string;
+}
+
 interface SalesQualityResponse {
   real_data?: boolean;
   overview?: { total_calls: number; average_score: number };
   managers?: SalesQualityManager[];
-}
-
-interface WeakStage {
-  stage_key: string;
-  label: string;
-  rate: number;
-  count: number;
+  calls?: SalesQualityCall[];
 }
 
 interface TrainingAdvice {
@@ -63,14 +64,44 @@ interface TrainingAdvice {
   generated_at: string;
 }
 
+interface CombinedManager {
+  key: string;
+  name: string;
+  wonCount: number | null;
+  wonAmount: number | null;
+  openTasks: number | null;
+  overdueTasks: number | null;
+  totalCalls: number | null;
+  avgScore: number | null;
+  advice?: string;
+}
+
 function initials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("") || "?";
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase() ?? "")
+      .join("") || "?"
+  );
+}
+
+function filterCallsByPeriod(
+  calls: SalesQualityCall[] | undefined,
+  start?: string,
+  end?: string,
+): { matched: SalesQualityCall[]; scoped: boolean } {
+  const list = calls ?? [];
+  if (!start || !end) return { matched: list, scoped: false };
+  const s = start.slice(0, 10);
+  const e = end.slice(0, 10);
+  const matched = list.filter((c) => {
+    const d = (c.analyzed_at ?? "").slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= s && d <= e;
+  });
+  return { matched, scoped: true };
 }
 
 export default function DailySummaryPage() {
@@ -84,28 +115,31 @@ export default function DailySummaryPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
+    void Promise.all([
       fetch(`/api/oisha/crm-reports?period=${period}`).then((r) => r.json()).catch(() => ({ available: false, period })),
       fetch("/api/oisha/sales-quality").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/oisha/weak-stages").then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch("/api/oisha/training-advice").then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    ]).then(([crm, sq, ws, adv]) => {
-      if (cancelled) return;
-      setCrmReport(crm);
-      setSalesQuality(sq);
-      setWeakStagesCount(ws?.available && Array.isArray(ws.stages) ? ws.stages.length : null);
-      setAdviceList(adv?.available && Array.isArray(adv.advice) ? adv.advice : []);
-      const firstMgr = crm?.metrics?.managers?.[0]?.name ?? sq?.managers?.[0]?.name ?? null;
-      setExpandedManager((prev) => prev ?? firstMgr);
-      setLoading(false);
-    });
+    ])
+      .then(([crm, sq, ws, adv]) => {
+        if (cancelled) return;
+        setCrmReport(crm);
+        setSalesQuality(sq);
+        setWeakStagesCount(ws?.available && Array.isArray(ws.stages) ? ws.stages.length : null);
+        setAdviceList(adv?.available && Array.isArray(adv.advice) ? adv.advice : []);
+        const firstMgr = crm?.metrics?.managers?.[0]?.name ?? sq?.managers?.[0]?.name ?? null;
+        setExpandedManager((prev) => prev ?? firstMgr);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
   }, [period]);
 
   const m = crmReport?.available ? crmReport.metrics : undefined;
-  const sqOverview = salesQuality?.overview;
   const periodLabel = period === "daily" ? "Kunlik" : period === "weekly" ? "Haftalik" : "Oylik";
   const dateLabel = crmReport?.period_start
     ? crmReport.period_end && crmReport.period_end !== crmReport.period_start
@@ -113,9 +147,36 @@ export default function DailySummaryPage() {
       : crmReport.period_start
     : new Date().toISOString().slice(0, 10);
 
+  const { matched: scopedCalls, scoped: callsScoped } = filterCallsByPeriod(
+    salesQuality?.calls,
+    crmReport?.period_start,
+    crmReport?.period_end,
+  );
+  const sqTotalCalls = callsScoped
+    ? scopedCalls.length
+    : (salesQuality?.overview?.total_calls ?? null);
+  const sqAvgScore = callsScoped
+    ? scopedCalls.length > 0
+      ? Math.round(scopedCalls.reduce((acc, c) => acc + (c.score ?? 0), 0) / scopedCalls.length * 10) / 10
+      : null
+    : salesQuality?.overview && salesQuality.overview.total_calls > 0
+      ? salesQuality.overview.average_score
+      : null;
+
   const sqByName = new Map((salesQuality?.managers ?? []).map((mgr) => [mgr.name.toLowerCase(), mgr]));
-  const combinedManagers = (m?.managers ?? []).map((crmMgr) => {
+  const combinedManagers: CombinedManager[] = (m?.managers ?? []).map((crmMgr) => {
+    const mgrCalls = scopedCalls.filter(
+      (c) => (c.manager ?? "").toLowerCase() === crmMgr.name.toLowerCase(),
+    );
     const sqMatch = sqByName.get(crmMgr.name.toLowerCase());
+    const callCount = callsScoped ? mgrCalls.length : (sqMatch?.total_calls ?? null);
+    const avgScore = callsScoped
+      ? mgrCalls.length > 0
+        ? Math.round(mgrCalls.reduce((a, c) => a + (c.score ?? 0), 0) / mgrCalls.length)
+        : null
+      : sqMatch
+        ? Math.round(sqMatch.average_score)
+        : null;
     return {
       key: String(crmMgr.user_id),
       name: crmMgr.name,
@@ -123,8 +184,8 @@ export default function DailySummaryPage() {
       wonAmount: crmMgr.won_amount,
       openTasks: crmMgr.open_tasks,
       overdueTasks: crmMgr.overdue_tasks,
-      totalCalls: sqMatch?.total_calls ?? null,
-      avgScore: sqMatch ? Math.round(sqMatch.average_score) : null,
+      totalCalls: callCount,
+      avgScore,
       advice: adviceList.find((a) => a.manager_id === crmMgr.user_id || a.manager_name === crmMgr.name)?.advice_text,
     };
   });
@@ -134,10 +195,10 @@ export default function DailySummaryPage() {
       combinedManagers.push({
         key: sqMgr.name,
         name: sqMgr.name,
-        wonCount: 0,
-        wonAmount: 0,
-        openTasks: 0,
-        overdueTasks: 0,
+        wonCount: null,
+        wonAmount: null,
+        openTasks: null,
+        overdueTasks: null,
         totalCalls: sqMgr.total_calls,
         avgScore: Math.round(sqMgr.average_score),
         advice: adviceList.find((a) => a.manager_name === sqMgr.name)?.advice_text,
@@ -160,6 +221,7 @@ export default function DailySummaryPage() {
             <button
               key={p}
               onClick={() => {
+                if (p === period) return;
                 setLoading(true);
                 setPeriod(p);
               }}
@@ -190,18 +252,23 @@ export default function DailySummaryPage() {
         ) : (
           <div className="grid md:grid-cols-3 gap-6">
             <div className="space-y-3">
-              <h3 className="text-xs font-bold text-brand uppercase tracking-wider">Qo&apos;ng&apos;iroqlar sifati</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-brand uppercase tracking-wider">Qo&apos;ng&apos;iroqlar sifati</h3>
+                {!callsScoped && sqTotalCalls !== null ? (
+                  <span className="text-[10px] text-text-muted">Umumiy oyna</span>
+                ) : null}
+              </div>
               <div className="space-y-2 text-xs text-text-muted">
                 <div className="flex justify-between">
                   <span>Tahlil qilingan (Scored):</span>
-                  <span className="font-bold text-text">{sqOverview ? `${sqOverview.total_calls} ta` : "—"}</span>
+                  <span className="font-bold text-text">{sqTotalCalls !== null ? `${sqTotalCalls} ta` : "—"}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>O&apos;rtacha ball:</span>
-                  <span className="font-bold text-text">{sqOverview && sqOverview.total_calls > 0 ? `${sqOverview.average_score}%` : "—"}</span>
+                  <span className="font-bold text-text">{sqAvgScore !== null ? `${sqAvgScore}%` : "—"}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Zaif bosqichlar:</span>
+                  <span>Zaif bosqichlar (umumiy):</span>
                   <span className="font-bold text-text">{weakStagesCount !== null ? `${weakStagesCount} ta` : "—"}</span>
                 </div>
                 <div className="flex justify-between">
@@ -276,11 +343,13 @@ export default function DailySummaryPage() {
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
                         <div className="rounded-xl border border-border p-2">
                           <div className="text-[9px] text-text-muted font-bold uppercase">Yutilgan bitim</div>
-                          <div className="text-sm font-bold text-text mt-1">{mgr.wonCount} ta</div>
+                          <div className="text-sm font-bold text-text mt-1">{mgr.wonCount !== null ? `${mgr.wonCount} ta` : "—"}</div>
                         </div>
                         <div className="rounded-xl border border-border p-2">
                           <div className="text-[9px] text-text-muted font-bold uppercase">Ochiq / Kechikkan</div>
-                          <div className="text-sm font-bold text-text mt-1">{mgr.openTasks} / {mgr.overdueTasks}</div>
+                          <div className="text-sm font-bold text-text mt-1">
+                            {mgr.openTasks !== null && mgr.overdueTasks !== null ? `${mgr.openTasks} / ${mgr.overdueTasks}` : "—"}
+                          </div>
                         </div>
                         <div className="rounded-xl border border-border p-2">
                           <div className="text-[9px] text-text-muted font-bold uppercase">Tahlil qilingan</div>
