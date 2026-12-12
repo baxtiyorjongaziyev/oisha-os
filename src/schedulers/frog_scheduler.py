@@ -202,6 +202,45 @@ async def _select_frog(tasks: List[Dict[str, Any]]) -> Optional[tuple[Dict[str, 
     return selected, profit
 
 
+async def archive_demo_tasks(conn: Any = None) -> int:
+    """Archive legacy demo rows in `tasks` so they no longer clutter queries."""
+    if conn is None:
+        conn = await get_db().get_connection()
+    cursor = await conn.execute(
+        "SELECT id, title, description FROM tasks WHERE COALESCE(status, '') != 'Archived'"
+    )
+    rows = await cursor.fetchall()
+    demo_ids = [r[0] for r in (rows or []) if is_demo_task(r[1], r[2])]
+    for tid in demo_ids:
+        await conn.execute("UPDATE tasks SET status='Archived', is_frog=0 WHERE id=?", (tid,))
+    if demo_ids:
+        await conn.commit()
+    return len(demo_ids)
+
+
+async def _pick_frog_for_brief(conn: Any, sync_composio: bool = True) -> Optional[tuple[Dict[str, Any], int]]:
+    from src.settings import settings
+
+    if sync_composio and getattr(settings, "FROG_SOURCE", "db") == "composio":
+        await _sync_composio_tasks(conn)
+
+    tasks = await _load_publishable_tasks(conn) or await _fetch_live_amocrm_candidates()
+    if not tasks:
+        logger.warning("[FROG] No publishable non-demo tasks or amoCRM deals found.")
+        return None
+    return await _select_frog(tasks)
+
+
+async def preview_daily_frog_brief() -> tuple[Optional[str], Optional[Dict[str, Any]]]:
+    """Build today's real Frog brief preview without persisting state or sending Telegram."""
+    conn = await get_db().get_connection()
+    picked = await _pick_frog_for_brief(conn, sync_composio=False)
+    if not picked:
+        return None, None
+    selected, profit = picked
+    return _format_frog_message(selected, profit), selected
+
+
 async def send_daily_frog_brief(bot_client=None, team_group_id=None, *, force: bool = False):
     """Fetches real tasks or live amoCRM deals, finds the frog, and sends to team group.
 
@@ -210,7 +249,6 @@ async def send_daily_frog_brief(bot_client=None, team_group_id=None, *, force: b
     """
     if os.environ.get("DISABLE_UNSOLICITED_REPORTS") == "1":
         return False
-    from src.settings import settings
     from src.time_utils import get_local_now
 
     today_str = get_local_now().strftime("%Y-%m-%d")
@@ -221,15 +259,7 @@ async def send_daily_frog_brief(bot_client=None, team_group_id=None, *, force: b
 
     logger.info("[FROG] Starting daily frog identification...")
     conn = await get_db().get_connection()
-    if getattr(settings, "FROG_SOURCE", "db") == "composio":
-        await _sync_composio_tasks(conn)
-
-    tasks = await _load_publishable_tasks(conn) or await _fetch_live_amocrm_candidates()
-    if not tasks:
-        logger.warning("[FROG] No publishable non-demo tasks or amoCRM deals found.")
-        return False
-
-    picked = await _select_frog(tasks)
+    picked = await _pick_frog_for_brief(conn, sync_composio=True)
     if not picked:
         return False
     selected, profit = picked

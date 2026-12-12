@@ -500,3 +500,54 @@ async def test_system_dashboard_frog_signal_ignores_demo_tasks(monkeypatch):
     sig_ok = await system_dashboard._check_frog_signal()
     assert sig_ok["status"] == "healthy"
     assert "amoCRM" in sig_ok["message"]
+
+
+@pytest.mark.asyncio
+async def test_archive_demo_tasks_and_preview_brief(monkeypatch):
+    class _CleanConn:
+        def __init__(self):
+            self.rows = [
+                (1, "Sotuvchilar uchun qo'llanma yozish", "", "High", 500),
+                (2, "Buyurtmachi A bilan uchrashuv", "", "High", 1500),
+                (3, "Atlas brendbook tasdiqlash", "Haqiqiy loyiha", "High", 900),
+            ]
+            self.updates = []
+            self.committed = False
+
+        async def execute(self, query, params=None):
+            if "FROM tasks WHERE COALESCE" in query:
+                return _Cursor([(r[0], r[1], r[2]) for r in self.rows])
+            if "FROM tasks WHERE status='Pending'" in query:
+                archived = {p[0] for q, p in self.updates if "Archived" in q and p}
+                return _Cursor([r for r in self.rows if r[0] not in archived])
+            self.updates.append((query, params))
+            return _Cursor([])
+
+        async def commit(self):
+            self.committed = True
+
+    conn = _CleanConn()
+    archived_count = await frog_scheduler.archive_demo_tasks(conn)
+    assert archived_count == 2
+    assert conn.committed is True
+    assert {p[0] for _, p in conn.updates} == {1, 2}
+
+    monkeypatch.setattr(
+        frog_scheduler,
+        "get_db",
+        lambda: SimpleNamespace(get_connection=lambda: _async_value(conn)),
+    )
+    monkeypatch.setattr(
+        frog_scheduler,
+        "FrogAgent",
+        lambda: SimpleNamespace(
+            identify_frog=lambda _tasks: _async_value(
+                SimpleNamespace(most_important_task_id=3)
+            )
+        ),
+    )
+
+    msg, selected = await frog_scheduler.preview_daily_frog_brief()
+    assert selected is not None and selected["id"] == 3
+    assert msg is not None and "Atlas brendbook tasdiqlash" in msg
+    assert "$900" in msg

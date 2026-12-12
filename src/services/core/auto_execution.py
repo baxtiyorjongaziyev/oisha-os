@@ -44,17 +44,17 @@ class AutonomousExecutor:
         return pdf_path
 
     async def create_airtable_project_map(self, project_name: str, manager_handle: str) -> Optional[str]:
-        """
-        Automatically sets up a project board in Airtable using the Airtable sync wrapper.
-        """
-        logger.info(f"[AUTONOMOUS] Creating Airtable project map for {project_name} (PM: {manager_handle})...")
+        """Set up a real Airtable project record via AirtableSync; fail closed if unimplemented."""
+        logger.info("[AUTONOMOUS] Creating Airtable project map for %s (PM: %s)...", project_name, manager_handle)
+        create_fn = getattr(self.airtable, "create_project_record", None)
+        if not callable(create_fn):
+            logger.warning("[AUTONOMOUS] AirtableSync.create_project_record mavjud emas — fake ID yaratilmadi.")
+            return None
         try:
-            # Stub Airtable API call to insert a new project record
-            record_id = "rec_mock_" + project_name[:10].replace(" ", "_")
-            logger.info(f"✅ [AUTONOMOUS] Airtable project record created with ID: {record_id}")
-            return record_id
+            record_id = await create_fn(project_name=project_name, manager_handle=manager_handle)
+            return str(record_id) if record_id else None
         except Exception as e:
-            logger.error(f"[AUTONOMOUS ERROR] Failed to create Airtable project: {e}")
+            logger.error("[AUTONOMOUS ERROR] Failed to create Airtable project: %s", e)
             return None
 
     async def send_invoice_draft(self, client_chat_id: int, amount: float) -> bool:

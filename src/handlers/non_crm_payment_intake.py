@@ -16,7 +16,10 @@ logger = structlog.get_logger()
 STATUS_WON_ID = 142
 _PHONE_RE = re.compile(r"(?:\+?998[ \t\-()]*)?(?:\d[ \t\-()]*){9,12}")
 _DIGITS_RE = re.compile(r"\d+")
-_NAME_LINE_RE = re.compile(r"^(?:1\s*[\.\)]\s*)?(?:mijoz(?:\s+ismi)?|ism|f\.?i\.?sh\.?)\s*[:\-]\s*(.+)$", re.IGNORECASE)
+_NAME_LINE_RE = re.compile(
+    r"^(?:1[ \t]{0,4}[\.\)][ \t]{0,4})?(?:mijoz(?:[ \t]+ismi)?|ism|f\.?i\.?sh\.?)[ \t]{0,4}[:\-][ \t]*(\S.*)$",
+    re.IGNORECASE,
+)
 
 
 def pending_intake_key(chat_id: int, message_id: int) -> str:

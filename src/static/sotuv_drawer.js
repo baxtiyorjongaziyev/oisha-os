@@ -46,7 +46,7 @@ async function openDealDrawer(leadIdOrObj) {
   const leadId = _posInt(isObj ? leadIdOrObj.id : leadIdOrObj);
   if (!leadId) return;
   document.getElementById("dealDrawer")?.classList.remove("hidden");
-  activeDrawerLead = isObj ? { ...leadIdOrObj, id: leadId } : { id: leadId };
+  globalThis.activeDrawerLead = isObj ? { ...leadIdOrObj, id: leadId } : { id: leadId };
   if (isObj) {
     try { renderDrawer(activeDrawerLead); } catch (e) { console.warn("Drawer render warning:", e); }
   }
@@ -396,5 +396,5 @@ function startDrawerAutoRefresh(leadId) {
 function stopDrawerAutoRefresh() { if (drawerRefreshTimer) { clearInterval(drawerRefreshTimer); drawerRefreshTimer = null; } }
 function copyDrawerPhone() {
   const p = document.getElementById("drawerContactPhone")?.value;
-  if (p) { navigator.clipboard.writeText(p); if (typeof showToast === "function") showToast("Raqam nusxalandi!"); }
+  if (p) { void navigator.clipboard?.writeText(p).catch(() => {}); if (typeof showToast === "function") showToast("Raqam nusxalandi!"); }
 }

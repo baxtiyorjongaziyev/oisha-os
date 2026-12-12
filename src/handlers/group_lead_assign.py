@@ -33,7 +33,7 @@ _ASSIGN_TRIGGER_RE = re.compile(
     r")"
 )
 _LEADING_OTHER_BOT_RE = re.compile(
-    r"^\s*@?(?:amin[aа]|амин[aа]|amina_binti_sabot|mr\.?\s?jon|mrjon|jon_clawbot)\b",
+    r"^\s*@?(?:amin[aа]|амин[aа]|amina_binti_sabot|mr\.?\s?jon|jon_clawbot)\b",
     re.IGNORECASE,
 )
 _SELF_CALL_RE = re.compile(r"(?i)(?<![\w@])(?:@?jonairobot|oisha|oyisha|оиша)\b")
