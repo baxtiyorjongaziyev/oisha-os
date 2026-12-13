@@ -285,6 +285,7 @@ class OwnerApprovedOAuth:
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
         with self.db() as conn:
+            conn.execute("BEGIN IMMEDIATE")  # hold the write lock so --revoke-all cannot interleave
             value = self.read("refresh", refresh_token.token, conn=conn)
             grant = value and self.read("grant", value["subject"], conn=conn)
             presented = _key(self.salt, refresh_token.token)
@@ -302,8 +303,8 @@ class OwnerApprovedOAuth:
                                                               self._refresh_scopes()), REFRESH_TTL, conn)
             chain = [presented, *keep_newer, _key(self.salt, new_refresh)]
             self.put("grant", subject, {**grant, "chain": chain}, REFRESH_TTL, conn)
-            conn.execute("UPDATE oauth SET expires=? WHERE kind='refresh' AND key=?",
-                         (int(time.time()) + REFRESH_TTL, presented))
+            self.put("refresh", refresh_token.token,
+                     {**value, "expires_at": int(time.time()) + REFRESH_TTL}, REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
             return self._issue(client.client_id, subject, new_refresh, conn,
                                list(scopes or ()) + ["offline_access"])

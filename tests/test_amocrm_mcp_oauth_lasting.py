@@ -146,3 +146,48 @@ def test_revoke_all_still_ends_everything(connected):
     assert not _works(c, r["access_token"])
     assert _refresh(c, client_id, r["refresh_token"]).status_code == 400
     assert _refresh(c, client_id, tok["refresh_token"]).status_code == 400
+
+
+def test_kept_refresh_token_gets_its_own_expiry_renewed(connected):
+    c, auth, client_id, tok = connected
+    key = _key(auth.salt, tok["refresh_token"])
+    with auth.db() as conn:  # an old token close to its embedded deadline
+        value = json.loads(conn.execute("SELECT value FROM oauth WHERE kind='refresh' AND key=?",
+                                        (key,)).fetchone()[0])
+        value["expires_at"] = int(time.time()) + 60
+        conn.execute("UPDATE oauth SET value=? WHERE kind='refresh' AND key=?", (json.dumps(value), key))
+    assert _refresh(c, client_id, tok["refresh_token"]).status_code == 200
+    with auth.db() as conn:
+        row = conn.execute("SELECT value, expires FROM oauth WHERE kind='refresh' AND key=?",
+                           (_key(auth.salt, tok["refresh_token"]),)).fetchone()
+    year = int(time.time()) + 300 * 86400
+    # The SDK checks the embedded expires_at, so it must slide with the row.
+    assert json.loads(row[0])["expires_at"] > year and row[1] > year
+
+
+def test_refresh_holds_the_write_lock_against_revoke(connected, monkeypatch):
+    import sqlite3
+
+    c, auth, client_id, tok = connected
+    blocked, grant_reads = [], []
+    real_read = auth.read
+
+    def read(kind, key, **kw):
+        if kind == "grant":
+            grant_reads.append(key)
+        # 1st grant read: load_refresh_token (no lock needed); 2nd: inside the exchange.
+        if kind == "grant" and len(grant_reads) == 2:
+            other = sqlite3.connect(auth.path, timeout=0.1)
+            try:
+                other.execute("DELETE FROM oauth WHERE kind='grant'")
+                other.commit()
+                blocked.append(False)
+            except sqlite3.OperationalError:
+                blocked.append(True)
+            finally:
+                other.close()
+        return real_read(kind, key, **kw)
+
+    monkeypatch.setattr(auth, "read", read)
+    assert _refresh(c, client_id, tok["refresh_token"]).status_code == 200
+    assert blocked == [True]
