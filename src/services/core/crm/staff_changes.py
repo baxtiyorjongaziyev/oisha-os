@@ -18,6 +18,10 @@ from typing import Any, Dict, Iterable, Optional
 
 logger = logging.getLogger(__name__)
 
+class StaffChangesUnavailable(RuntimeError):
+    """Xodimlar oʻzgarishi jadvali mavjud, lekin oʻqib boʻlmadi."""
+
+
 HIRED = "hired"
 LEFT = "left"
 
@@ -57,9 +61,14 @@ def read_changes(db_path: str) -> Dict[str, Dict[str, Any]]:
             rows = conn.execute("SELECT * FROM team_staff_changes").fetchall()
         finally:
             conn.close()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return {}
+        # Baza bor, lekin oʻqib boʻlmadi: ketganlar faol boʻlib qolmasligi uchun xato koʻtariladi
+        # (masalan, telegram_mcp.policy bunda jamoa chatlarini tasdiqsiz qilmaydi).
+        raise StaffChangesUnavailable(str(exc)) from exc
     except sqlite3.Error as exc:
-        logger.debug("[STAFF] team_staff_changes oʻqilmadi: %s", exc)
-        return {}
+        raise StaffChangesUnavailable(str(exc)) from exc
     result: Dict[str, Dict[str, Any]] = {}
     for row in rows:
         item = dict(row)

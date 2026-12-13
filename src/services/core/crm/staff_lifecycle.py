@@ -47,11 +47,14 @@ _PHONE_RE = re.compile(r"\+?998[\s-]?\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}")
 _TG_ID_RE = re.compile(r"\b(?:id\s*[:=]?\s*)?(\d{6,12})\b", re.I)
 _TITLE_RE = re.compile(r"(?i)lavozim(?:i)?\s*[:\-–]?\s*([^,@\n]+)")
 
+# Tartib muhim: aniq boʻlim soʻzlari "menejer" dan oldin tekshiriladi
+# ("Loyiha menejeri", "SMM menejer", "Moliya menejeri" sotuvchi emas).
 _ROLE_WORDS = (
-    ("seller", ("sotuv", "menejer", "sales", "closer", "setter", "operator")),
+    ("specialist", ("loyiha", "project", "pm", "patent", "huquq", "yurist")),
     ("designer", ("dizayn", "design")),
     ("marketing", ("target", "marketing", "smm", "kontent", "content", "mobilograf")),
     ("finance", ("hisobchi", "moliya", "buxgalter", "finans")),
+    ("seller", ("sotuv", "sales", "closer", "setter", "operator", "menejer", "manager")),
 )
 
 
@@ -110,9 +113,9 @@ def parse_staff_command(text: str) -> Optional[StaffCommand]:
 
 
 def role_from_title(title: str) -> str:
-    low = (title or "").lower()
+    tokens = re.findall(r"[a-z]+", (title or "").lower())
     for role, words in _ROLE_WORDS:
-        if any(w in low for w in words):
+        if any(tok.startswith(w) for tok in tokens for w in words):
             return role
     return "specialist"
 
@@ -144,12 +147,25 @@ def _name_matches(name: str, db_path: str) -> List[StaffMember]:
     return hits
 
 
+def _exact_identity(name: str, db_path: str) -> Optional[StaffMember]:
+    """Faqat aniq slug, Telegram ID yoki @username boʻyicha (ism boʻlagi emas)."""
+    raw = name.strip()
+    if not (raw.startswith("@") or raw.isdigit() or " " not in raw):
+        return None
+    member = find_staff(raw, db_path=db_path)
+    if member is None:
+        return None
+    clean = raw.lstrip("@").lower()
+    exact = {member.slug, str(member.tg_user_id or ""), member.tg_username.lstrip("@").lower()}
+    return member if clean in exact else None
+
+
 def resolve_for_fire(name: str, db_path: str = DEFAULT_DB_PATH) -> StaffResult:
     hits = _name_matches(name, db_path)
     if len(hits) > 1:
         names = ", ".join(h.name for h in hits)
         return StaffResult(False, [f"«{name}» bir nechta xodimga mos: {names}. Toʻliq ismini yozing."])
-    member = hits[0] if hits else find_staff(name, db_path=db_path)
+    member = hits[0] if hits else _exact_identity(name, db_path)
     if member is None:
         return StaffResult(False, [f"«{name}» ismli faol xodim topilmadi. Roʻyxatda bormi, tekshiring."])
     if member.role == "admin":
@@ -191,25 +207,36 @@ def _close_seller_login(slug: str, db_path: str) -> Optional[bool]:
         conn.close()
 
 
-async def _attendance_set_active(tg_user_id: Optional[int], *, active: bool, actor: str, db: Any = None) -> str:
-    if not tg_user_id:
-        return "skip"
+async def _find_attendance_employees(db: Any, member: StaffMember, active: bool) -> list:
+    """Telegram ID boʻyicha; ID yoʻq boʻlsa faqat aniq ism boʻyicha va faqat bitta mos kelsa."""
+    want = 0 if active else 1
+    if member.tg_user_id:
+        return list(await db.execute("SELECT id, telegram_id FROM employees WHERE telegram_id = ? AND is_active = ?",
+                                     [member.tg_user_id, want]) or [])
+    rows = list(await db.execute("SELECT id, telegram_id FROM employees WHERE lower(name) = lower(?) AND is_active = ?",
+                                 [member.name, want]) or [])
+    return rows if len(rows) == 1 else []
+
+
+async def _attendance_set_active(member: StaffMember, *, active: bool, actor: str,
+                                 db: Any = None) -> tuple[str, Optional[int]]:
+    """Natija va davomatdagi Telegram ID (roʻyxatda ID boʻlmasa, shu yerdan olinadi)."""
     if db is None:
         from src.database_pool import db_pool as db
     from src.services.core.attendance import audit
 
-    rows = await db.execute("SELECT id FROM employees WHERE telegram_id = ? AND is_active = ?",
-                            [tg_user_id, 0 if active else 1])
-    changed = 0
-    for row in rows or []:
+    rows = await _find_attendance_employees(db, member, active)
+    found_tg: Optional[int] = None
+    for row in rows:
         emp_id = int(row[0])
+        found_tg = int(row[1]) if row[1] else found_tg
         await db.execute("UPDATE employees SET is_active = ? WHERE id = ?", [1 if active else 0, emp_id])
         await audit.log(db, actor=actor, action="employee_rehired" if active else "employee_left",
-                        entity="employee", entity_id=emp_id, details={"telegram_id": tg_user_id})
-        changed += 1
-    if changed:
+                        entity="employee", entity_id=emp_id, details={"telegram_id": found_tg})
+    if rows:
         await db.commit()
-    return "done" if changed else "none"
+        return "done", found_tg
+    return ("none" if member.tg_user_id else "skip"), None
 
 
 def edit_standup_prompt(prompt: str, *, add: Optional[StaffMember] = None, remove: Optional[StaffMember] = None) -> str:
@@ -269,19 +296,21 @@ _STANDUP_TEXT = {
 
 async def apply_fire(member: StaffMember, *, actor: str, db_path: str = DEFAULT_DB_PATH,
                      jobs_path: Optional[str] = None, attendance_db: Any = None) -> StaffResult:
-    staff_changes.record_leave(
-        db_path, slug=member.slug, name=member.name, role=member.role, title=member.title,
-        tg_user_id=member.tg_user_id, tg_username=member.tg_username, changed_by=actor,
-    )
     lines = [f"🚪 {member.name} ishdan ketgan deb belgilandi.",
              "✅ Jamoa roʻyxati, jamoa chatlari, CRM va teg roʻyxatlari, kunlik ustuvorlik"]
+    tg_user_id = member.tg_user_id
     try:
-        att = await _attendance_set_active(member.tg_user_id, active=False, actor=actor, db=attendance_db)
+        att, linked_tg = await _attendance_set_active(member, active=False, actor=actor, db=attendance_db)
+        tg_user_id = tg_user_id or linked_tg
         lines.append({"done": "✅ Davomatda nofaol qilindi", "none": "ℹ️ Davomatda faol yozuvi yoʻq edi",
-                      "skip": "ℹ️ Telegram ID yoʻq: davomatga tegilmadi"}[att])
+                      "skip": "⚠️ Davomatda topilmadi: HR panelda tekshiring"}[att])
     except Exception:
         logger.warning("[STAFF] davomat yangilanmadi", exc_info=True)
         lines.append("⚠️ Davomat yangilanmadi (xato, jurnalda bor)")
+    staff_changes.record_leave(
+        db_path, slug=member.slug, name=member.name, role=member.role, title=member.title,
+        tg_user_id=tg_user_id, tg_username=member.tg_username, changed_by=actor,
+    )
     try:
         closed = _close_seller_login(member.slug, db_path)
         if closed:
@@ -293,10 +322,24 @@ async def apply_fire(member: StaffMember, *, actor: str, db_path: str = DEFAULT_
     return StaffResult(True, lines, member)
 
 
+def _already_active(cmd: StaffCommand, db_path: str) -> Optional[StaffMember]:
+    """Toʻliq ismi, Telegram ID yoki @username bir xil faol xodim."""
+    handle = cmd.tg_username.lstrip("@").lower()
+    for m in get_active_staff(include_owner=True, db_path=db_path):
+        if m.name.lower() == cmd.name.lower():
+            return m
+        if cmd.tg_user_id and m.tg_user_id == cmd.tg_user_id:
+            return m
+        if handle and m.tg_username.lstrip("@").lower() == handle:
+            return m
+    return None
+
+
 async def apply_hire(cmd: StaffCommand, *, actor: str, db_path: str = DEFAULT_DB_PATH,
                      jobs_path: Optional[str] = None, attendance_db: Any = None) -> StaffResult:
-    if _name_matches(cmd.name, db_path) and len(cmd.name.split()) > 1:
-        return StaffResult(False, [f"{cmd.name} allaqachon jamoada."])
+    same = _already_active(cmd, db_path)
+    if same is not None:
+        return StaffResult(False, [f"{same.name} allaqachon jamoada."])
     changes = staff_changes.read_changes(db_path)
     rehire = next((slug for slug, row in changes.items() if row.get("action") == "left"
                    and str(row.get("name") or "").lower() == cmd.name.lower()), None)
@@ -324,7 +367,7 @@ async def apply_hire(cmd: StaffCommand, *, actor: str, db_path: str = DEFAULT_DB
         lines.append("⚠️ Telegram ID boʻlmagani uchun kunlik ustuvorlik roʻyxatiga qoʻshilmadi")
     if rehire:
         try:
-            await _attendance_set_active(member.tg_user_id, active=True, actor=actor, db=attendance_db)
+            await _attendance_set_active(member, active=True, actor=actor, db=attendance_db)
         except Exception:
             logger.warning("[STAFF] davomat qayta faollashmadi", exc_info=True)
     lines.append("ℹ️ Davomat: xodim @jonairobot ga /ulanish yuboradi, siz HR panelda tasdiqlaysiz")

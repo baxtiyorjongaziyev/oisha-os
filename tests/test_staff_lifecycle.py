@@ -212,3 +212,86 @@ async def test_fire_needs_confirmation_then_applies(monkeypatch):
     cb = FakeCallback(f"staff:yes:{token}", msg)
     await hs.handle_staff_decision(cb)
     assert applied == ["hasanboy"] and "muddati" in cb.alerts[-1]
+
+
+@pytest.mark.parametrize("title,role", [
+    ("Loyiha menejeri (PM)", "specialist"), ("SMM menejer", "marketing"), ("Moliya menejeri", "finance"),
+    ("sotuv menejeri", "seller"), ("grafik dizayner", "designer"), ("", "specialist"),
+])
+def test_role_prefers_department_over_manager(title, role):
+    assert lc.role_from_title(title) == role
+
+
+async def test_rehire_of_canonical_applies_new_details(paths):
+    db, jobs = paths
+    member = lc.resolve_for_fire("Hasanboy", db_path=db).member
+    await lc.apply_fire(member, actor="tg:1", db_path=db, jobs_path=jobs, attendance_db=FakeDB())
+    cmd = lc.parse_staff_command("Hasanboy Gaziyev ishga kirdi, lavozimi sotuv menejeri, @hasan_new, id 777000111")
+    await lc.apply_hire(cmd, actor="tg:1", db_path=db, jobs_path=jobs, attendance_db=FakeDB())
+    staff = {m.slug: m for m in get_active_staff(db_path=db)}
+    assert staff["hasanboy"].role == "seller" and staff["hasanboy"].tg_user_id == 777000111
+    assert staff["hasanboy"].tg_username == "@hasan_new"
+
+
+async def test_single_word_existing_name_is_not_duplicated(paths):
+    db, jobs = paths
+    result = await lc.apply_hire(lc.parse_staff_command("Ifora ishga kirdi"), actor="tg:1", db_path=db,
+                                 jobs_path=jobs, attendance_db=FakeDB())
+    assert result.ok is False and "allaqachon" in result.lines[0]
+    assert [m.slug for m in get_active_staff(db_path=db)].count("ifora") == 1
+    assert not [m for m in get_active_staff(db_path=db) if m.slug.startswith("ifora") and m.slug != "ifora"]
+
+
+def test_unmatched_full_name_is_not_resolved_by_first_name(paths):
+    db, _ = paths
+    assert lc.resolve_for_fire("Rayxona Boshqafamiliya", db_path=db).ok is False
+    assert lc.resolve_for_fire("@RayxonJonbranding", db_path=db).member.slug == "rayxona"
+
+
+async def test_departed_seller_login_stays_closed_after_reseed(paths):
+    db, jobs = paths
+    from src.services.core.crm import seller_auth_support as sas
+
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    sas.create_seller_schema(conn)
+    sas.seed_or_refresh_sellers(conn)
+    conn.commit()
+    assert conn.execute("SELECT 1 FROM crm_seller_accounts WHERE slug = 'hasanboy'").fetchone()
+    conn.close()
+    member = lc.resolve_for_fire("Hasanboy", db_path=db).member
+    await lc.apply_fire(member, actor="tg:1", db_path=db, jobs_path=jobs, attendance_db=FakeDB())
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    sas.seed_or_refresh_sellers(conn)
+    conn.commit()
+    assert conn.execute("SELECT 1 FROM crm_seller_accounts WHERE slug = 'hasanboy'").fetchone() is None
+    conn.close()
+
+
+async def test_fire_without_tg_id_finds_linked_attendance_by_exact_name(paths):
+    db, jobs = paths
+    att = FakeDB()
+    await att.execute("INSERT INTO employees (telegram_id, name) VALUES (?, ?)", [909090909, "Olim Karimov"])
+    await lc.apply_hire(lc.parse_staff_command("Olim Karimov ishga kirdi, @olim_jb"), actor="tg:1",
+                        db_path=db, jobs_path=jobs, attendance_db=att)
+    member = lc.resolve_for_fire("Olim Karimov", db_path=db).member
+    result = await lc.apply_fire(member, actor="tg:1", db_path=db, jobs_path=jobs, attendance_db=att)
+    assert "✅ Davomatda nofaol qilindi" in result.lines
+    assert (await att.execute("SELECT is_active FROM employees"))[0][0] == 0
+    assert 909090909 in former_staff_tg_ids(db_path=db)
+
+
+def test_unreadable_changes_fail_closed(paths, monkeypatch):
+    db, _ = paths
+    staff_changes.record_leave(db, slug="rayxona", name="Rayxona Rahimova", tg_user_id=8878762085)
+    locker = sqlite3.connect(db)
+    locker.execute("BEGIN EXCLUSIVE")
+    try:
+        with pytest.raises(staff_changes.StaffChangesUnavailable):
+            staff_changes.read_changes(db)
+        with pytest.raises(staff_changes.StaffChangesUnavailable):
+            get_active_staff(db_path=db)
+    finally:
+        locker.rollback()
+        locker.close()

@@ -50,7 +50,9 @@ def get_team() -> List[Dict[str, Any]]:
         hired = hired_rows(DEFAULT_DB_PATH)
     except Exception:
         logger.warning("[DAILY] xodimlar oʻzgarishi oʻqilmadi", exc_info=True)
-        return team
+        from src.services.core.crm.team_roster import FORMER_STAFF_TG_IDS
+
+        return [m for m in team if int(m.get("user_id") or 0) not in FORMER_STAFF_TG_IDS]
     team = [m for m in team if int(m.get("user_id") or 0) not in gone]
     known = {int(m.get("user_id") or 0) for m in team}
     for row in hired:

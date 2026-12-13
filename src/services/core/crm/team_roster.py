@@ -8,7 +8,7 @@ former employees (e.g., Farangiz, Oydin) from being treated as active staff.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 import os
 import re
@@ -174,6 +174,7 @@ def get_active_staff(
     for m in (*CANONICAL_STAFF, *_hired_members(changes)):
         if not m.active or (changes.get(m.slug) or {}).get("action") == "left":
             continue
+        m = _apply_rehire(m, changes.get(m.slug))
         if not include_owner and m.role == "admin":
             continue
         if role_filter and m.role.lower() not in role_filter:
@@ -221,6 +222,20 @@ def _hired_members(changes: Dict[str, Dict[str, Any]]) -> List[StaffMember]:
             aliases=tuple(row.get("aliases") or ()) or (slug,),
         ))
     return hired
+
+
+def _apply_rehire(m: StaffMember, row: Optional[Dict[str, Any]]) -> StaffMember:
+    """Qayta ishga olingan koddagi xodim: yangi lavozim, rol va Telegram maʼlumoti ustun."""
+    if not row or row.get("action") != "hired" or m.slug not in _BY_SLUG:
+        return m
+    return replace(
+        m,
+        role=str(row.get("role") or m.role),
+        title=str(row.get("title") or m.title),
+        tg_user_id=int(row["tg_user_id"]) if row.get("tg_user_id") else m.tg_user_id,
+        tg_username=str(row.get("tg_username") or m.tg_username),
+        phone=str(row.get("phone") or m.phone),
+    )
 
 
 def all_known_staff(db_path: str = DEFAULT_DB_PATH) -> List[StaffMember]:
