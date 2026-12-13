@@ -87,3 +87,41 @@ def test_owner_claim_is_one_time_atomic(monkeypatch):
     assert first["note_id"] == 9 and second is None
     assert "status = 'pending'" in db.execute.call_args_list[0].args[0]
     assert db.commit.await_count == 2
+
+
+def test_lead_ids_from_folders_only_takes_lead_folders():
+    folders = [{"name": "amoCRM_Lead_42"}, {"name": "amoCRM_Lead_7"},
+               {"name": "amoCRM_Lead_42"}, {"name": "random"}, {"name": "amoCRM_Lead_x"}]
+    assert approvals.lead_ids_from_folders(folders) == [7, 42]
+
+
+def test_non_owner_cannot_claim_batch(monkeypatch):
+    monkeypatch.setattr(approvals.settings, "OWNER_ID", 321)
+    with pytest.raises(PermissionError):
+        asyncio.run(approvals.claim_batch("batch", actor=222, approve=True))
+
+
+def test_batch_claim_is_one_time(monkeypatch):
+    monkeypatch.setattr(approvals.settings, "OWNER_ID", 321)
+    monkeypatch.setattr(approvals, "_batch_schema", AsyncMock())
+    db = Mock()
+    db.execute = AsyncMock(side_effect=[[{"request_ids": '["a", "b"]'}], []])
+    db.commit = AsyncMock()
+    monkeypatch.setattr(approvals, "db_pool", db)
+    assert asyncio.run(approvals.claim_batch("batch", actor=321, approve=True)) == ["a", "b"]
+    assert asyncio.run(approvals.claim_batch("batch", actor=321, approve=True)) is None
+    sql = db.execute.await_args_list[0].args[0]
+    assert "status = 'pending'" in sql and "expires_at >" in sql
+
+
+def test_request_batch_refuses_empty():
+    with pytest.raises(ValueError):
+        asyncio.run(approvals.request_batch([]))
+
+
+def test_delete_one_skips_unclaimed_request(monkeypatch):
+    monkeypatch.setattr(approvals, "claim", AsyncMock(return_value=None))
+    finish = AsyncMock()
+    monkeypatch.setattr(approvals, "finish", finish)
+    assert asyncio.run(approvals.delete_one("rid", 321)) == (False, 0)
+    finish.assert_not_awaited()

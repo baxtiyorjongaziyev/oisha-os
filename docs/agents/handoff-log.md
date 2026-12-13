@@ -4055,3 +4055,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `tests/telegram_mcp/test_team_automation.py`.
 - **Tekshiruv:** test_team_automation lokal oʻtdi.
 - **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
+
+## 2026-12-13 — Claude — amoCRM fayllari: bitta tugma bilan ommaviy tasdiq (Drive nusxasi bor fayllar)
+- **Ish:** amoCRM disk limiti (291/200 MB). Drive'da tekshirilgan nusxasi bor 84 fayl (34 bitim, 135 MB) originalini o'chirish uchun har fayl alohida bosilardi. Yangi `/crm_drive_review_all` (faqat egasining shaxsiy chati): offload papkadagi `amoCRM_Lead_<id>` papkalardan bitimlarni topadi, tasdiqlangan nusxalarni sanaydi, bitta "✅ N ta faylni o'chirish" tugmasi. Tugma bir martalik, 12 soat, faqat egasi. Har fayl o'z qatori bilan mavjud `delete_approved_original` orqali (Drive qayta yuklab tekshiriladi) o'chiriladi.
+- **Fayllar:** `src/services/core/crm/drive_delete_approvals.py`, `tests/test_crm_drive_backfill_and_approval.py`.
+- **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 25 passed; bandit toza.
+- **Qolgan / bloker:** egasi 11-dek "O'chir" dedi, lekin ish 2 kun to'xtadi; deploy va o'chirish egasining yangi tasdig'ini kutadi (no-automerge).
