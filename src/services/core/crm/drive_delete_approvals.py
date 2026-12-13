@@ -210,11 +210,8 @@ async def claim_batch(batch_id: str, *, actor: int, approve: bool) -> list[str] 
     return json.loads(rows[0]["request_ids"]) if len(rows) == 1 else None
 
 
-async def delete_one(request_id: str, owner_id: int) -> tuple[bool, int]:
-    """Claim one file request and delete its CRM original after re-verification."""
-    row = await claim(request_id, actor=int(owner_id), approve=True)
-    if not row:
-        return False, 0
+async def _delete_claimed(row: dict, request_id: str, owner_id: int) -> tuple[bool, int]:
+    """Delete the CRM original of an already-claimed request after re-verification."""
     record = CopyRecord(
         lead_id=int(row["lead_id"]), note_id=int(row["note_id"]),
         file_id="", drive_id=str(row["drive_id"]),
@@ -234,6 +231,14 @@ async def delete_one(request_id: str, owner_id: int) -> tuple[bool, int]:
         success = False
     await finish(request_id, status="deleted" if success else "failed")
     return success, record.size if success else 0
+
+
+async def delete_one(request_id: str, owner_id: int) -> tuple[bool, int]:
+    """Claim one file request and delete its CRM original after re-verification."""
+    row = await claim(request_id, actor=int(owner_id), approve=True)
+    if not row:
+        return False, 0
+    return await _delete_claimed(row, request_id, owner_id)
 
 
 def register_crm_drive_approval_handlers(dp: Any, *, owner_id: int) -> None:
@@ -332,16 +337,22 @@ def register_crm_drive_approval_handlers(dp: Any, *, owner_id: int) -> None:
             LOG.exception("CRM Drive bulk review failed")
             await message.answer("Tekshiruv xatosi. Fayllar oʼchirilmadi.")
 
-    @dp.callback_query(F.data.startswith("crmoffall:"))
-    async def decide_all(callback: Any) -> None:
+    async def parse_decision(callback: Any) -> tuple[str, str] | None:
         if not is_owner_private_chat(callback):
             await callback.answer("Faqat rahbar tasdiqlaydi.", show_alert=True)
-            return
+            return None
         pieces = str(callback.data or "").split(":")
         if len(pieces) != 3 or pieces[1] not in {"yes", "no"}:
             await callback.answer("Notoʼgʼri soʼrov", show_alert=True)
+            return None
+        return pieces[1], pieces[2]
+
+    @dp.callback_query(F.data.startswith("crmoffall:"))
+    async def decide_all(callback: Any) -> None:
+        parsed = await parse_decision(callback)
+        if parsed is None:
             return
-        action, batch_id = pieces[1], pieces[2]
+        action, batch_id = parsed
         try:
             request_ids = await claim_batch(batch_id, actor=int(owner_id), approve=(action == "yes"))
             if request_ids is None:
@@ -368,14 +379,10 @@ def register_crm_drive_approval_handlers(dp: Any, *, owner_id: int) -> None:
 
     @dp.callback_query(F.data.startswith("crmoff:"))
     async def decide(callback: Any) -> None:
-        if not is_owner_private_chat(callback):
-            await callback.answer("Faqat rahbar tasdiqlaydi.", show_alert=True)
+        parsed = await parse_decision(callback)
+        if parsed is None:
             return
-        pieces = str(callback.data or "").split(":")
-        if len(pieces) != 3 or pieces[1] not in {"yes", "no"}:
-            await callback.answer("Notoʼgʼri soʼrov", show_alert=True)
-            return
-        action, request_id = pieces[1], pieces[2]
+        action, request_id = parsed
         try:
             row = await claim(request_id, actor=int(owner_id), approve=(action == "yes"))
             if not row:
@@ -385,25 +392,7 @@ def register_crm_drive_approval_handlers(dp: Any, *, owner_id: int) -> None:
                 await callback.message.edit_text("❌ Rad etildi. CRM fayli saqlanib qoldi.")
                 await callback.answer()
                 return
-            record = CopyRecord(
-                lead_id=int(row["lead_id"]), note_id=int(row["note_id"]),
-                file_id="", drive_id=str(row["drive_id"]),
-                drive_url=f"https://drive.google.com/file/d/{row['drive_id']}/view",
-                sha256=str(row["sha256"]), size=int(row["size"]),
-            )
-            try:
-                service = SafeCRMDriveAutomation(
-                    AmoCRMSync(), GoogleDriveSync(settings.GSHEET_CREDS_FILE),
-                    settings.GDRIVE_OFFLOAD_FOLDER_ID or "",
-                )
-                success = await service.delete_approved_original(
-                    record, approval_id=request_id, acting_owner_id=int(owner_id),
-                )
-                await finish(request_id, status="deleted" if success else "failed")
-            except Exception:
-                LOG.exception("Approved CRM note deletion failed")
-                await finish(request_id, status="failed")
-                success = False
+            success, _ = await _delete_claimed(row, request_id, int(owner_id))
             await callback.message.edit_text(
                 ("✅ Owner tasdigʼi bilan CRM original note oʼchirildi. "
                  "Drive nusxasi saqlandi.") if success else
