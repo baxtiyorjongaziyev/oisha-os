@@ -44,6 +44,18 @@ async def test_auto_executor_send_invoice_draft():
 
 
 @pytest.mark.asyncio
+async def test_auto_executor_create_airtable_project_map_fails_closed():
+    from types import SimpleNamespace
+
+    mock_db = MagicMock()
+    mock_airtable = SimpleNamespace()
+    executor = AutonomousExecutor(db=mock_db, airtable=mock_airtable)
+
+    result = await executor.create_airtable_project_map("Atlas", "@pm")
+    assert result is None
+
+
+@pytest.mark.asyncio
 async def test_voice_processor_convert_voice_to_task_success():
     # Arrange
     processor = VoiceProcessor(api_key="mock_key")

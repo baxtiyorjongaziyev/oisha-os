@@ -131,7 +131,8 @@ def clean_flow(raw: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _flow_row(row: sqlite3.Row) -> Dict[str, Any]:
-    return {"id": row["id"], **json.loads(row["data"]), "updated_at": row["updated_at"]}
+    data = dict(row)
+    return {"id": data["id"], **json.loads(data["data"]), "updated_at": data["updated_at"]}
 
 
 def list_flows(active_only: bool = False) -> List[Dict[str, Any]]:
@@ -168,16 +169,22 @@ def save_flow(raw: Dict[str, Any], flow_id: Optional[int] = None) -> Dict[str, A
     data = json.dumps(flow, ensure_ascii=False)
     expected = raw.get("updated_at")
     with _conn() as conn:
-        if flow_id is not None and expected is not None:
-            row = conn.execute("SELECT updated_at FROM ig_flows WHERE id=?", (flow_id,)).fetchone()
-            if row and abs(row["updated_at"] - float(expected)) > 1e-6:
-                raise ConflictError("Oqim boshqa oynada oʻzgartirilgan. Sahifani yangilang.")
+        prev_updated: Optional[float] = None
+        if flow_id is not None:
+            prev_row = conn.execute("SELECT updated_at FROM ig_flows WHERE id=?", (flow_id,)).fetchone()
+            if prev_row is not None:
+                prev_updated = float(prev_row[0])
+                if expected is not None and abs(prev_updated - float(expected)) > 1e-6:
+                    raise ConflictError("Oqim boshqa oynada oʻzgartirilgan. Sahifani yangilang.")
+        now_ts = time.time()
+        if prev_updated is not None and now_ts <= prev_updated:
+            now_ts = prev_updated + 0.001
         if flow_id is None:
             flow_id = conn.execute(
-                "INSERT INTO ig_flows (data, updated_at) VALUES (?, ?)", (data, time.time())
+                "INSERT INTO ig_flows (data, updated_at) VALUES (?, ?)", (data, now_ts)
             ).lastrowid
         elif not conn.execute(
-            "UPDATE ig_flows SET data=?, updated_at=? WHERE id=?", (data, time.time(), flow_id)
+            "UPDATE ig_flows SET data=?, updated_at=? WHERE id=?", (data, now_ts, flow_id)
         ).rowcount:
             raise LookupError("Oqim topilmadi")
     return get_flow(int(flow_id)) or {}

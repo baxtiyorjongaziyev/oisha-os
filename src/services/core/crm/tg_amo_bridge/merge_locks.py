@@ -34,6 +34,17 @@ def _try_lock(fd: int) -> bool:
         return False
 
 
+def _open_lock_fd(path: Path) -> int:
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"0")
+    except Exception:
+        os.close(fd)
+        raise
+    return fd
+
+
 @asynccontextmanager
 async def lead_locks(*lead_ids: int, directory: Path | None = None):
     """Hold ordered stripe locks through the entire read/modify/write sequence.
@@ -48,10 +59,8 @@ async def lead_locks(*lead_ids: int, directory: Path | None = None):
     descriptors = []
     try:
         for stripe in sorted({int(lead_id) % _STRIPES for lead_id in lead_ids}):
-            fd = os.open(directory / f"{stripe}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+            fd = await asyncio.to_thread(_open_lock_fd, directory / f"{stripe}.lock")
             descriptors.append(fd)
-            if os.fstat(fd).st_size == 0:
-                os.write(fd, b"0")
             while not _try_lock(fd):
                 await asyncio.sleep(0.05)
         yield

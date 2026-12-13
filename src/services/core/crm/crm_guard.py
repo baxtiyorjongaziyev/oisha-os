@@ -54,10 +54,16 @@ class CRMGuard:
 
         # Notify managers who have leads without tasks or stagnant leads
         if self.nagger:
+            from src.services.core.crm.team_roster import get_active_staff
+
+            staff_by_amo_id = {
+                m.amocrm_user_id: m.name
+                for m in get_active_staff(include_owner=True)
+                if m.amocrm_user_id is not None
+            }
             for m_id, problem_leads in manager_map.items():
                 if problem_leads:
-                    # Get manager info (simplified for demo)
-                    m_name = f"Menejer_{m_id}"
+                    m_name = staff_by_amo_id.get(m_id) or f"Menejer #{m_id}"
                     await self.nagger.nag_about_stagnation(m_id, m_name, problem_leads)
 
     async def _get_active_leads(self, pipeline_id: int) -> List[Dict]:

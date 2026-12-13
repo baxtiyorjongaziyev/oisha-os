@@ -9,6 +9,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from src.agents.researcher_agent import ResearcherAgent
 from src.services.ai.frog_agent import FrogAgent
+from src.services.core.notification_quality import is_demo_task, notification_is_publishable
 
 logger = logging.getLogger(__name__)
 
@@ -104,41 +105,7 @@ def _format_posts_for_prompt(posts: List[ChannelPost], max_posts: int = 40) -> s
     return "\n\n".join(chunks)
 
 
-async def build_business_research(
-    client: Any,
-    user_id: int,
-    db: Any = None,
-    channels: Iterable[str] | None = None,
-    limit: int = 20,
-    context: Optional[str] = None,
-) -> Dict[str, Any]:
-    """Analyze public channel posts and return an RNP brief."""
-    posts = await collect_channel_posts(client, channels=channels, limit=limit)
-    prompt = (
-        "Siz RNP (Ruka Na Pulse) biznes research agentisiz. "
-        "Quyidagi Telegram kanal postlarini o'qing va biznes signallarni toping. "
-        "Natija o'zbekcha, qisqa va amaliy bo'lsin.\n\n"
-        "Kerakli natija:\n"
-        "1) Qaysi mavzular takrorlanmoqda.\n"
-        "2) Qaysi mavzular sotuv/biznes uchun foydali.\n"
-        "3) Qaysi mavzular bizning Oisha uchun signal bo'la oladi.\n"
-        "4) Bugun uchun eng katta foyda beradigan 'qurbaqa' nomzodi.\n"
-        "5) Mana shu ma'lumotlar asosida 3 ta eng muhim keyingi qadam.\n\n"
-    )
-    if context:
-        prompt += f"[CONTEXT]\n{context}\n\n"
-    prompt += "[CHANNEL POSTS]\n" + (_format_posts_for_prompt(posts) or "No posts collected.")
-
-    agent = ResearcherAgent(
-        "rnp_researcher",
-        "Siz rahbar uchun dalilga tayangan, pragmatik biznes tahlilchisiz.",
-        {
-            "gemini": os.environ.get("GEMINI_API_KEY", ""),
-            "groq": os.environ.get("GROQ_API_KEY", ""),
-        },
-    )
-    summary = await agent.process_task(user_id, prompt)
-
+async def _load_rnp_frog(db: Any, summary: str) -> tuple[Any, List[Dict[str, Any]]]:
     frog = None
     frog_tasks: List[Dict[str, Any]] = []
     try:
@@ -158,6 +125,8 @@ async def build_business_research(
         ) as cursor:
             rows = await cursor.fetchall()
         for row in rows:
+            if not notification_is_publishable(row[1]) or is_demo_task(row[1], row[2]):
+                continue
             frog_tasks.append(
                 {
                     "id": row[0],
@@ -168,18 +137,53 @@ async def build_business_research(
                 }
             )
         if frog_tasks:
-            frog_agent = FrogAgent()
-            frog = await frog_agent.identify_frog(frog_tasks, context=summary)
+            frog = await FrogAgent().identify_frog(frog_tasks, context=summary)
     except Exception as exc:
         logger.warning("[RNP] Frog selection skipped: %s", exc)
+    return frog, frog_tasks
 
-    result = {
+
+async def build_business_research(
+    client: Any,
+    user_id: int,
+    db: Any = None,
+    channels: Iterable[str] | None = None,
+    limit: int = 20,
+    context: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Analyze public channel posts and return an RNP brief."""
+    posts = await collect_channel_posts(client, channels=channels, limit=limit)
+    prompt = (
+        "Siz RNP (Ruka Na Pulse) biznes research agentisiz. "
+        "Quyidagi Telegram kanal postlarini oʻqing va biznes signallarni toping. "
+        "Natija oʻzbekcha, qisqa va amaliy boʻlsin.\n\n"
+        "Kerakli natija:\n"
+        "1) Qaysi mavzular takrorlanmoqda.\n"
+        "2) Qaysi mavzular sotuv/biznes uchun foydali.\n"
+        "3) Qaysi mavzular bizning Oisha uchun signal boʻla oladi.\n"
+        "4) Bugun uchun eng katta foyda beradigan ʻqurbaqaʻ nomzodi.\n"
+        "5) Mana shu maʼlumotlar asosida 3 ta eng muhim keyingi qadam.\n\n"
+    )
+    if context:
+        prompt += f"[CONTEXT]\n{context}\n\n"
+    prompt += "[CHANNEL POSTS]\n" + (_format_posts_for_prompt(posts) or "No posts collected.")
+
+    agent = ResearcherAgent(
+        "rnp_researcher",
+        "Siz rahbar uchun dalilga tayangan, pragmatik biznes tahlilchisiz.",
+        {
+            "gemini": os.environ.get("GEMINI_API_KEY", ""),
+            "groq": os.environ.get("GROQ_API_KEY", ""),
+        },
+    )
+    summary = await agent.process_task(user_id, prompt)
+    frog, frog_tasks = await _load_rnp_frog(db, summary)
+    return {
         "channels": [asdict(post) for post in posts],
         "summary": summary,
         "frog": _serialize_frog(frog),
         "frog_candidates": frog_tasks,
     }
-    return result
 
 
 def format_rnp_report(result: Dict[str, Any]) -> str:
