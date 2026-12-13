@@ -168,10 +168,11 @@ def get_active_staff(
     """Return active staff members merged with any dynamic updates in `crm_seller_accounts`."""
     role_filter = {r.lower() for r in roles} if roles else None
     db_overrides = _read_db_overrides(db_path)
+    changes = _read_staff_changes(db_path)
 
     members: List[StaffMember] = []
-    for m in CANONICAL_STAFF:
-        if not m.active:
+    for m in (*CANONICAL_STAFF, *_hired_members(changes)):
+        if not m.active or (changes.get(m.slug) or {}).get("action") == "left":
             continue
         if not include_owner and m.role == "admin":
             continue
@@ -195,6 +196,51 @@ def get_active_staff(
             )
         members.append(m)
     return members
+
+
+def _read_staff_changes(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, Any]]:
+    from src.services.core.crm.staff_changes import read_changes
+
+    return read_changes(db_path)
+
+
+def _hired_members(changes: Dict[str, Dict[str, Any]]) -> List[StaffMember]:
+    """Oisha orqali ishga olingan (kodda yoʻq) xodimlar."""
+    hired: List[StaffMember] = []
+    for slug, row in changes.items():
+        if row.get("action") != "hired" or slug in _BY_SLUG or slug in EXCLUDED_NON_STAFF_SLUGS:
+            continue
+        hired.append(StaffMember(
+            slug=slug,
+            name=str(row.get("name") or slug),
+            role=str(row.get("role") or "specialist"),
+            title=str(row.get("title") or ""),
+            tg_user_id=int(row["tg_user_id"]) if row.get("tg_user_id") else None,
+            tg_username=str(row.get("tg_username") or ""),
+            phone=str(row.get("phone") or ""),
+            aliases=tuple(row.get("aliases") or ()) or (slug,),
+        ))
+    return hired
+
+
+def all_known_staff(db_path: str = DEFAULT_DB_PATH) -> List[StaffMember]:
+    """Koddagi va Oisha orqali ishga olingan barcha xodimlar (ketganlar ham)."""
+    return [*CANONICAL_STAFF, *_hired_members(_read_staff_changes(db_path))]
+
+
+def former_staff_tg_ids(db_path: str = DEFAULT_DB_PATH) -> Dict[int, str]:
+    """Ishdan ketganlar: koddagi roʻyxat + Oisha orqali boʻshatilganlar."""
+    changes = _read_staff_changes(db_path)
+    result = dict(FORMER_STAFF_TG_IDS)
+    for row in changes.values():
+        uid = int(row["tg_user_id"]) if row.get("tg_user_id") else None
+        if uid is None:
+            continue
+        if row.get("action") == "left":
+            result[uid] = str(row.get("name") or "")
+        else:  # qayta ishga olingan
+            result.pop(uid, None)
+    return result
 
 
 def _read_db_overrides(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, Any]]:

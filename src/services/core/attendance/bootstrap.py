@@ -41,10 +41,10 @@ async def run(db, today: date | None = None) -> dict:
 
 async def mark_former_staff(db) -> list[str]:
     """Ishdan ketgan xodimni davomat roʻyxatidan chiqaradi (is_active=0, tarix saqlanadi)."""
-    from src.services.core.crm.team_roster import FORMER_STAFF_TG_IDS
+    from src.services.core.crm.team_roster import former_staff_tg_ids
 
     marked: list[str] = []
-    for tg_id, name in FORMER_STAFF_TG_IDS.items():
+    for tg_id, name in former_staff_tg_ids().items():
         rows = await db.execute("SELECT id FROM employees WHERE telegram_id = ? AND is_active = 1", [tg_id])
         for row in rows:
             emp_id = int(row[0])

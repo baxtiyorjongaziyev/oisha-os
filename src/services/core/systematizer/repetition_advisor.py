@@ -231,9 +231,9 @@ class ProposalStore:
 
 
 def _staff_ids() -> set[int]:
-    from src.services.core.crm.team_roster import CANONICAL_STAFF, FORMER_STAFF_TG_IDS
+    from src.services.core.crm.team_roster import all_known_staff, former_staff_tg_ids
 
-    return {s.tg_user_id for s in CANONICAL_STAFF if s.tg_user_id} | set(FORMER_STAFF_TG_IDS)
+    return {s.tg_user_id for s in all_known_staff() if s.tg_user_id} | set(former_staff_tg_ids())
 
 
 def _group_id() -> int:
