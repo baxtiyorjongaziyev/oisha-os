@@ -4144,3 +4144,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: crm/staff_changes.py (yangi), crm/staff_lifecycle.py (yangi), dispatcher/handlers_staff.py (yangi), dispatcher/builder.py, crm/team_roster.py, daily_priority/team.py, attendance/bootstrap.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, tests/test_staff_lifecycle.py.
 - Tekshiruv: lokal (tashqi paketlar stub bilan) test_staff_lifecycle 17 passed, roster/davomat/tg_amo testlari oʻtdi; `check_uzbek_text.py --staged` toza. CI asosiy dalil.
 - Qolgan: #1382 ustiga qurilgan (stacked). Deploy faqat owner "Chiqar" deganidan keyin. Yangi xodim davomati uchun /ulanish, web-CRM PIN alohida.
+
+## 2026-12-13 — Claude (thread): Oisha ulagichlari (amoCRM, Telegram) qayta-qayta uzilmasin
+
+- Sabab: `OwnerApprovedOAuth.exchange_refresh_token` refresh tokenni bir martalik qilardi (eski token darhol oʻchardi). claude.ai bir vaqtda ikki marta yangilasa yoki javob deploy qayta ishga tushishida yoʻqolsa, keyingi soʻrov `invalid_grant` olardi va ulagich "Needs attention" ga tushardi. Yana: authorize `scope` siz boʻlsa, refresh tokenda `offline_access` yoʻq edi va `scope="amocrm offline_access"` bilan yangilash `invalid_scope` berardi. Grant 60 kunda, yangilansa ham, tugardi.
+- Ish: grant ichida refresh tokenlar zanjiri (`chain`, eng koʻpi `REFRESH_KEEP=4`): taqdim etilgan tokendan eskilari oʻchadi, yangilari qoladi. Grant, klient va refresh tokenlar har yangilashda 365 kunga suriladi (sliding). Refresh token har doim `[scope, offline_access]`. Access token 24 soat (grant oʻchsa baribir rad etiladi). SQLite `timeout=30`. Eski formatdagi grantlar ham ishlaydi. `--revoke-all` oʻzgarmadi.
+- Fayllar: src/services/core/amocrm_mcp/oauth.py, tests/test_amocrm_mcp_oauth_lasting.py (yangi).
+- Tekshiruv: yangi testlar eski kodda 6/7 yiqiladi, yangisida oʻtadi; amoCRM MCP + telegram_mcp remote testlari 93 passed (lokal, --noconftest). CI asosiy dalil.
+- Qolgan: deploy faqat owner "Chiqar" deganidan keyin. Hozir uzilgan ikkala ulagichni owner bir marta "Переподключить" qilishi kerak (claude.ai uzilgan ulagichni oʻzi tiklamaydi).

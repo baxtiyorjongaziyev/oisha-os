@@ -3,8 +3,13 @@
 claude.ai adds the connector with the plain URL (no secret in it). When it
 asks for access, Oisha sends the owner a Telegram message with a one-time
 link; the owner opens it and presses "Tasdiqlash". Only then does claude.ai
-get a token. Tokens are stored hashed, expire, and can be revoked with
+get a token. Tokens are stored hashed and can be revoked with
 ``scripts/run_amocrm_mcp.py --revoke-all``.
+
+One approval is meant to last: the grant and its refresh tokens slide forward
+on every refresh, so a connector in use never expires. A rotated refresh
+token stays valid until the client shows it holds a newer one, so two
+refreshes at once, or a reply lost in a restart, no longer disconnect it.
 
 The old static secret (``AMOCRM_MCP_TOKEN``) keeps working as a bearer token
 and in the ``/k/<secret>/mcp`` path, so existing clients do not break.
@@ -38,8 +43,9 @@ from src.services.core.amocrm_mcp.clients import (
 from src.services.core.amocrm_mcp.oauth_http import BearerAuth, SecretPath  # noqa: F401
 
 SCOPE = "amocrm"
-ACCESS_TTL = 3600
-REFRESH_TTL = 60 * 86400
+ACCESS_TTL = 86400
+REFRESH_TTL = 365 * 86400  # sliding: renewed on every refresh
+REFRESH_KEEP = 4           # refresh tokens of one grant that stay valid at once
 CLIENT_TTL = 86400
 PENDING_TTL = 10 * 60
 MAX_PENDING = 5
@@ -96,7 +102,7 @@ class OwnerApprovedOAuth:
     # ---- storage ------------------------------------------------------------
     @contextmanager
     def db(self):
-        conn = sqlite3.connect(self.path)
+        conn = sqlite3.connect(self.path, timeout=30)
         try:
             with conn:
                 yield conn
@@ -215,6 +221,9 @@ class OwnerApprovedOAuth:
             return AuthorizationCode(code=code, **value)
         return None
 
+    def _refresh_scopes(self) -> list[str]:
+        return [self.scope, "offline_access"]
+
     def _granted_scopes(self, raw_scopes: Any) -> list[str]:
         scopes = [self.scope]
         if "offline_access" in (raw_scopes or ()):
@@ -244,9 +253,10 @@ class OwnerApprovedOAuth:
                 raise TokenError("invalid_grant")
             granted = self._granted_scopes(value.get("scopes"))
             refresh, subject = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-            self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
-            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL, granted),
-                     REFRESH_TTL, conn)
+            self.put("grant", subject, {"client_id": client.client_id,
+                                        "chain": [_key(self.salt, refresh)]}, REFRESH_TTL, conn)
+            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL,
+                                                          self._refresh_scopes()), REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
             return self._issue(client.client_id, subject, refresh, conn, granted)
 
@@ -269,25 +279,34 @@ class OwnerApprovedOAuth:
             value = self.read("refresh", refresh_token, conn=conn)
             if (value and value["client_id"] == client.client_id
                     and self.read("grant", value["subject"], conn=conn)):
-                return RefreshToken(token=refresh_token, **value)
+                # Any subset of these may be asked for on refresh (MCP SDK check).
+                return RefreshToken(token=refresh_token, **{**value, "scopes": self._refresh_scopes()})
         return None
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
-        if scopes and (self.scope not in scopes or not set(scopes).issubset({self.scope, "offline_access"})):
-            raise TokenError("invalid_scope")
         with self.db() as conn:
-            value = self.read("refresh", refresh_token.token, consume=True, conn=conn)
-            if (not value or value["client_id"] != client.client_id
-                    or not self.read("grant", value["subject"], conn=conn)):
+            value = self.read("refresh", refresh_token.token, conn=conn)
+            grant = value and self.read("grant", value["subject"], conn=conn)
+            presented = _key(self.salt, refresh_token.token)
+            chain = (grant or {}).get("chain") or [presented]  # grants made before chains
+            if not value or value["client_id"] != client.client_id or not grant or presented not in chain:
                 raise TokenError("invalid_grant")
             subject, new_refresh = value["subject"], secrets.token_urlsafe(32)
-            refresh_scopes = self._granted_scopes(refresh_token.scopes)
-            self.put("refresh", new_refresh,
-                     self._token_data(client.client_id, subject, REFRESH_TTL, refresh_scopes),
-                     REFRESH_TTL, conn)
+            # The client holds the presented token, so older ones are done; newer ones
+            # (answers to parallel refreshes it may still be holding) stay valid.
+            older, newer = chain[:chain.index(presented)], chain[chain.index(presented) + 1:]
+            keep_newer = newer[max(0, len(newer) - (REFRESH_KEEP - 2)):]
+            dropped = older + newer[:len(newer) - len(keep_newer)]
+            conn.executemany("DELETE FROM oauth WHERE kind='refresh' AND key=?", [(k,) for k in dropped])
+            self.put("refresh", new_refresh, self._token_data(client.client_id, subject, REFRESH_TTL,
+                                                              self._refresh_scopes()), REFRESH_TTL, conn)
+            chain = [presented, *keep_newer, _key(self.salt, new_refresh)]
+            self.put("grant", subject, {**grant, "chain": chain}, REFRESH_TTL, conn)
+            conn.execute("UPDATE oauth SET expires=? WHERE kind='refresh' AND key=?",
+                         (int(time.time()) + REFRESH_TTL, presented))
             self._keep_client(client.client_id, conn)
-            return self._issue(client.client_id, subject, new_refresh, conn, scopes or refresh_scopes)
-
+            return self._issue(client.client_id, subject, new_refresh, conn,
+                               list(scopes or ()) + ["offline_access"])
 
 def auth_settings(auth: OwnerApprovedOAuth) -> Any:
     from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
