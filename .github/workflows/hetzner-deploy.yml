@@ -474,17 +474,35 @@ jobs:
               printf 'MRJON_BUSINESS_MODE=%s\n' "$MRJON_BUSINESS_MODE" >> "$OAUTH_ENV_FILE"
             fi
 
-            # Sync nginx config only when an existing oisha site is enabled
-            if [ -e /etc/nginx/sites-enabled/oisha ]; then
-              sudo cp deploy/nginx-oisha.conf /etc/nginx/sites-available/oisha
-              if systemctl is-active --quiet caddy; then
-                echo "[WEB] Caddy is active, reloading Caddyfile"
-                sudo systemctl reload caddy || true
-              elif sudo nginx -t 2>/dev/null; then
-                sudo systemctl reload-or-restart nginx || echo "Nginx reload skipped"
+            # Sync web proxy snippet without overwriting SSL/MCP site config
+            if systemctl is-active --quiet caddy; then
+              echo "[WEB] Caddy is active, updating Caddyfile"
+              sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+              sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy || true
+            elif systemctl is-active --quiet nginx; then
+              NGX_WEB_SITE=/etc/nginx/sites-enabled/oisha.conf
+              [ -f "$NGX_WEB_SITE" ] || NGX_WEB_SITE=/etc/nginx/sites-enabled/oisha
+              if [ -f "$NGX_WEB_SITE" ]; then
+                sudo install -m 0644 deploy/nginx-oisha-web.conf /etc/nginx/snippets/oisha-web.conf
+                NGX_WEB_BAK="$(mktemp /tmp/oisha-web-nginx.XXXXXX)"
+                sudo cp "$NGX_WEB_SITE" "$NGX_WEB_BAK"
+                if ! sudo grep -q 'snippets/oisha-web.conf' "$NGX_WEB_SITE"; then
+                  if sudo grep -q 'include /etc/nginx/snippets/oisha-gemini-telegram.conf;' "$NGX_WEB_SITE"; then
+                    sudo sed -i '0,/include \/etc\/nginx\/snippets\/oisha-gemini-telegram.conf;/s//&\n    include \/etc\/nginx\/snippets\/oisha-web.conf;/' "$NGX_WEB_SITE"
+                  else
+                    sudo sed -i '0,/location \/ {/s//include \/etc\/nginx\/snippets\/oisha-web.conf;\n    location \/ {/' "$NGX_WEB_SITE"
+                  fi
+                fi
+                if sudo nginx -t; then
+                  sudo systemctl reload nginx
+                else
+                  echo "[WEB] nginx -t failed, restoring site config"
+                  sudo cp "$NGX_WEB_BAK" "$NGX_WEB_SITE"
+                fi
+                rm -f "$NGX_WEB_BAK"
+              else
+                echo "[WEB] /etc/nginx/sites-enabled/oisha(.conf) topilmadi — nginx sync o'tkazib yuborildi."
               fi
-            else
-              echo "[WEB] /etc/nginx/sites-enabled/oisha topilmadi — nginx sync o'tkazib yuborildi."
             fi
 
             if [ -f "/etc/systemd/system/${SERVICE_NAME}.service" ]; then
@@ -717,6 +735,9 @@ jobs:
               echo "SUCCESS: Oisha Hetzner production sog'lom."
             fi
             cat /tmp/oisha-health.json
+
+            # Archive stale demo tasks and verify live 09:00 Frog brief dry-run (no Telegram send)
+            ./venv/bin/python scripts/verify_frog_prod.py || echo "[FROG-VERIFY] Preview warning (check logs)"
 
       - name: Notify Telegram
         if: always() && !cancelled()

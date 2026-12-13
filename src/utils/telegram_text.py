@@ -27,16 +27,19 @@ _BOLD_STAR_RE = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", re.DOTALL)
 _BOLD_UNDER_RE = re.compile(r"(?<![\w@])__(?=\S)(.+?)(?<=\S)__(?!\w)")
 _ITALIC_STAR_RE = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])")
 _STRIKE_RE = re.compile(r"~~(?=\S)(.+?)(?<=\S)~~")
-_HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$", re.MULTILINE)
+_HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+)$", re.MULTILINE)
 _BULLET_RE = re.compile(r"^([ \t]*)[*+][ \t]+", re.MULTILINE)
 _HR_RE = re.compile(r"^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$", re.MULTILINE)
-_TRAILING_SPACES_RE = re.compile(r"[ \t]+$", re.MULTILINE)
 _BLANK_RUN_RE = re.compile(r"\n{3,}")
+
+
+def _strip_heading_hashes(match: re.Match) -> str:
+    return match.group(1).rstrip("# \t")
 
 
 def _tidy(text: str) -> str:
     text = _HR_RE.sub("", text)
-    text = _TRAILING_SPACES_RE.sub("", text)
+    text = "\n".join(line.rstrip(" \t") for line in text.splitlines())
     return _BLANK_RUN_RE.sub("\n\n", text).strip()
 
 
@@ -44,7 +47,7 @@ def strip_markdown(text: str) -> str:
     """Markdown belgilarini olib tashlaydi, matnni oʻzgartirmaydi."""
     out = text or ""
     out = _CODE_RE.sub(r"\1", out)
-    out = _HEADING_RE.sub(r"\1", out)
+    out = _HEADING_RE.sub(_strip_heading_hashes, out)
     out = _BULLET_RE.sub(r"\1• ", out)
     out = _BOLD_STAR_RE.sub(r"\1", out)
     out = _BOLD_UNDER_RE.sub(r"\1", out)

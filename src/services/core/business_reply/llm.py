@@ -83,6 +83,22 @@ def user_prompt(context_block: str, client_text: str) -> str:
     return f"{context_block}\n\n## Mijozning yangi xabari\n{client_text}\n\nShu xabarga javobni yoz."
 
 
+def _replace_spaced_em_dash(text: str) -> str:
+    if "—" not in text:
+        return text
+    parts = text.split("—")
+    out: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx == 0:
+            out.append(part)
+        elif out[-1][-1:].isspace() and part[:1].isspace():
+            out[-1] = out[-1].rstrip()
+            out.append(", " + part.lstrip())
+        else:
+            out.append("—" + part)
+    return "".join(out)
+
+
 def _humanize_text(text: str) -> str:
     cleaned = text.strip().strip("`").strip()
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "«"):
@@ -90,7 +106,7 @@ def _humanize_text(text: str) -> str:
     cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", cleaned)
     cleaned = re.sub(r"__([^_]+)__", r"\1", cleaned)
     cleaned = re.sub(r"^#{1,4}\s+", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"\s+—\s+", ", ", cleaned)
+    cleaned = _replace_spaced_em_dash(cleaned)
     return cleaned.strip()
 
 

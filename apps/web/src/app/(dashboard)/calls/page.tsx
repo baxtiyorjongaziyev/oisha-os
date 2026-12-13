@@ -35,14 +35,14 @@ export default function CallsPage() {
         const rows = Array.isArray(payload.calls) ? payload.calls : [];
         setCalls(rows.map((call: Record<string, unknown>) => ({
           id: String(call.id ?? ""),
-          date: String(call.analyzed_at ?? call.created_at ?? "Yaqinda"),
-          manager: String(call.manager ?? call.manager_name ?? "Baxtiyorjon"),
+          date: String(call.analyzed_at ?? call.created_at ?? "—"),
+          manager: String(call.manager ?? call.manager_name ?? "—"),
           direction: "Kiruvchi" as const,
-          duration: String(call.duration ?? "03:42"),
-          status: String(call.result ?? "Tahlil qilindi"),
-          score: call.score === undefined ? "88%" : `${call.score}%`,
-          family: String(call.category ?? "Brending & Naming"),
-          service: String(call.client ?? call.client_name ?? "Mijoz")
+          duration: call.duration ? String(call.duration) : "—",
+          status: call.result ? String(call.result) : "Tahlil qilindi",
+          score: typeof call.score === "number" ? `${call.score}%` : "—",
+          family: call.category ? String(call.category) : "—",
+          service: String(call.client ?? call.client_name ?? "—")
         })));
         setLoading(false);
       })

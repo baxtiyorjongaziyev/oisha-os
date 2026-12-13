@@ -107,6 +107,8 @@ def build_remote_mcp(remote: RemoteTelegram, oauth: Optional[Any] = None) -> Any
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
 
+    from src.services.core.amocrm_mcp.clients import allowed_origins
+
     auth_kwargs: dict[str, Any] = {}
     if oauth is not None:
         from src.services.core.amocrm_mcp.oauth import auth_settings
@@ -131,8 +133,7 @@ def build_remote_mcp(remote: RemoteTelegram, oauth: Optional[Any] = None) -> Any
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=[PUBLIC_HOST, "127.0.0.1:*", "localhost:*"],
-            allowed_origins=[f"https://{PUBLIC_HOST}", "https://claude.ai", "https://claude.com",
-                             "http://127.0.0.1:*"],
+            allowed_origins=allowed_origins(PUBLIC_HOST),
         ),
         **auth_kwargs,
     )

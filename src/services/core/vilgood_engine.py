@@ -3,6 +3,8 @@ import structlog
 import datetime
 from typing import Dict, Any, Optional
 
+from src.services.core.notification_quality import is_demo_task
+
 logger = structlog.get_logger()
 
 class VilgoodEngine:
@@ -90,12 +92,16 @@ class VilgoodDispatcher:
                 CASE priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END ASC,
                 profit_estimate DESC,
                 deadline ASC
-            LIMIT 1
+            LIMIT 10
             """,
             (user_id,)
         ) as cursor:
-            row = await cursor.fetchone()
-            
+            rows = await cursor.fetchall()
+
+        row = next(
+            (r for r in (rows or []) if not is_demo_task(r[1], r[2])),
+            None,
+        )
         if not row:
             return None
             
