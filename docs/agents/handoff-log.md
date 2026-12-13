@@ -4130,3 +4130,17 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `deploy/install_web.sh`, `src/services/core/finance/daily_report_ingest.py`, `src/static/sotuv_drawer.js`, `docs/agents/handoff-log.md`.
 - **Tekshiruv:** `check_uzbek_text.py --all --baseline` (`1937 fayl` toza), `ruff`, `node --check src/static/sotuv_drawer.js`, `pytest tests/test_daily_report_ingest.py` (`16 passed`), hamda jonli prod endpointlar (`/readyz`, `/`, `/chat`, `/analytics`, `/daily-summary`, `/tasks`, `/calls`) tekshirildi.
 - **Qolgan ish / bloker:** Follow-up PR ochiladi va SonarCloud `0` yangi topilma hamda deploy holati tasdiqlanadi.
+
+## 2026-12-11 — Claude (thread): ishdan ketgan Ahroriy va Beslan tizimdan butunlay olib tashlandi
+
+- Ish: owner "Butunlay olib tashla" dedi. `team_roster.CANONICAL_STAFF`, kechki sarhisob (18:00) roʻyxati, davomat grafigi, onboarding bilimi, unowned_lead_alert va Telegram MCP dagi `FORMER_STAFF_SLUGS` dan olib tashlandi. Faqat `FORMER_STAFF_TG_IDS` qoldi: ularning chati mijoz deb CRM ga tushmasligi (analyzer, repetition_advisor) va davomat bootstrap ularni `employees.is_active=0` qilishi uchun (audit `employee_left`, yozuv oʻchirilmaydi). Moliya `income_supervisor` dagi eski tushum aliaslari tarix uchun qoldirildi.
+- Fayllar: team_roster.py, ai_agent_orchestrator.py, attendance/bootstrap.py, attendance/team_schedules.py, onboarding/knowledge_source.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, schedulers/unowned_lead_alert.py, telegram_mcp/policy.py, testlar.
+- Tekshiruv: lokal roster/davomat/MCP/repetition testlari oʻtdi; CI asosiy dalil.
+- Qolgan: serverga chiqarish owner "Chiqar" deganidan keyin. Owner "ishga olish va boʻshatish funksiyasi" ni ham soʻradi, alohida vazifa.
+
+## 2026-12-13 — Claude (thread): Oisha orqali xodimni ishga olish va boʻshatish
+
+- Ish: owner soʻrovi (2026-12-11). @jonairobot da faqat rahbar, shaxsiy chatda: "X ishga kirdi, lavozimi Y, @username" darhol qoʻshadi; "X ishdan ketdi" avval nima oʻzgarishini koʻrsatib ✅/❌ tasdiq soʻraydi (owner: "Avval tasdiq soʻrasin"), 30 daqiqa amal qiladi. Oʻzgarish `data/crm_dialer.db` dagi yangi `team_staff_changes` jadvaliga yoziladi (oʻchirilmaydi); `team_roster.get_active_staff` uni oʻqiydi, shu sabab jamoa chatlari (MCP tasdiqsiz yozish), CRM/teg roʻyxatlari, kunlik ustuvorlik roʻyxati bir yoʻla yangilanadi. Boʻshatishda yana: davomat `employees.is_active=0` (audit), web-CRM sotuvchi akkaunti va sessiyalari oʻchiriladi, Hermes `kechki-sarhisob-18-00` prompti roʻyxatidan chiqariladi. `FORMER_STAFF_TG_IDS` iste'molchilari `former_staff_tg_ids()` ga oʻtdi. Rahbarni boʻshatib boʻlmaydi; ism bir nechta xodimga mos kelsa yoki topilmasa taxmin qilinmaydi.
+- Fayllar: crm/staff_changes.py (yangi), crm/staff_lifecycle.py (yangi), dispatcher/handlers_staff.py (yangi), dispatcher/builder.py, crm/team_roster.py, daily_priority/team.py, attendance/bootstrap.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, tests/test_staff_lifecycle.py.
+- Tekshiruv: lokal (tashqi paketlar stub bilan) test_staff_lifecycle 17 passed, roster/davomat/tg_amo testlari oʻtdi; `check_uzbek_text.py --staged` toza. CI asosiy dalil.
+- Qolgan: #1382 ustiga qurilgan (stacked). Deploy faqat owner "Chiqar" deganidan keyin. Yangi xodim davomati uchun /ulanish, web-CRM PIN alohida.

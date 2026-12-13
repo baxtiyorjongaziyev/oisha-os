@@ -49,10 +49,8 @@ _EVENING_STANDUP_PROMPT = (
     "3. Mumtozmaxal Normurodova @MumtozmaxalJonbranding\n"
     "4. Hasanboy Gaziyev @hasan_yahyo\n"
     "5. Ifora @MenejerIfora\n"
-    "6. Ahroriy Abdulloh @AhroriyAbdulloh\n"
-    "7. Beslan\n"
-    "8. Dilbar @jonbranding_finansist\n"
-    "9. Baxtiyorjon Gaziyev @baxtiyorjongaziyev"
+    "6. Dilbar @jonbranding_finansist\n"
+    "7. Baxtiyorjon Gaziyev @baxtiyorjongaziyev"
 )
 
 CANONICAL_AGENT_BLUEPRINTS: tuple[AgentBlueprint, ...] = (

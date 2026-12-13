@@ -228,6 +228,11 @@ def build_admin_aiogram_dispatcher(
         dp, is_admin=is_admin, get_amocrm_client=get_amocrm_client, db=db
     )
 
+    from src.services.core.dispatcher.handlers_staff import register_staff_handlers
+
+    # Telefon-qidiruvdan oldin: "... ishga kirdi, +998..." xodim buyrugʻiga tushsin.
+    register_staff_handlers(dp, owner_id=owner_id)
+
     if perform_global_lookup is not None:
         register_inline_search_handlers(
             dp,
