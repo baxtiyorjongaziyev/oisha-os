@@ -4164,3 +4164,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Manba: vault `30-Resources/Farosat va mumtoz ilmlar.md`.
 - Tekshiruv: `tests/test_business_reply.py` + dispatch 79 passed, uzbek guard toza.
 - **Qoʻshimcha (koʻnikma sikli, egasi slaydi "Bilim → Malaka → Koʻnikma"):** yangi `business_reply/lessons.py`. Har qoralama = sinab koʻrish (`remember_draft`); egasi 12 soat ichida oʻzi javob yozsa solishtiriladi (`on_owner_reply`, difflib ≥0.85 = hit, aks holda "xato" `mrjon_reply_lessons` jadvaliga dars). Oʻxshash yangi xabarda 3 ta dars promptga "Oldingi xatolarim" boʻlimi boʻlib qaytadi; `STYLE_RULES` 7-band farqdan oʻrganishni buyuradi. `stats` (tries/hits/misses) xotirada. Testlar: `tests/test_business_reply_lessons.py` + business_reply/dispatch 83 passed.
+
+## 2026-12-14 — Claude (thread): xodim oʻzgarishini Oisha odamdek aniqlaydi
+
+- Ish: owner "Automation odamga oʻxshab aniqlab olsin", keyin "Ikkalasi ham". (1) @jonairobot shaxsiy chatida rahbarning erkin gapi (`crm/staff_intent.py`: kalit-soʻz filtri + `free_ai_router` JSON) ishga olish/boʻshatishni tushunadi va har doim "Tushundim: ..." deb ✅/❌ tasdiq soʻraydi; LLM bergan ism matnda boʻlmasa rad etiladi. (2) Jamoa guruhlarida (`telegram_mcp.policy` jamoa guruhlari) `new_chat_members` kelsa, roʻyxatda yoʻq odam uchun rahbarga lavozim tugmalari (Sotuvchi/Dizayner/Marketing/Boshqa/Xodim emas) yuboriladi; `left_chat_member` faol xodim boʻlsa "ishdan ketdimi?" tasdiq bilan. Bir odam 24 soatda bir marta soʻraladi. Xodim aniq Telegram ID/slug boʻyicha topiladi.
+- Fayllar: crm/staff_intent.py (yangi), dispatcher/handlers_staff.py, tests/test_staff_smart.py.
+- Tekshiruv: lokal (stub) test_staff_smart + test_staff_lifecycle 40 passed; CI asosiy dalil.
+- Qolgan: bot har bir jamoa guruhida boʻlishi va kirish/chiqish xabarlari yashirilmagan boʻlishi kerak (tekshirilmagan). Deploy owner "Chiqar" deganidan keyin.
