@@ -40,6 +40,7 @@ class ClientContext:
     crm: List[str] = field(default_factory=list)
     calls: List[str] = field(default_factory=list)
     style: List[str] = field(default_factory=list)
+    lessons: List[str] = field(default_factory=list)
     owner_replied_last: bool = False
     newer_incoming: bool = False
     history_verified: bool = False
@@ -56,6 +57,7 @@ class ClientContext:
             ("Umumiy Telegram guruhlar va u yerda oxirgi deyilgan gaplar", self.groups),
             ("Shu chatdagi yozishmalar tarixi (eskidan yangiga; Men = Baxtiyorjon)", self.history),
             ("Baxtiyorjonning oʻxshash holatlardagi haqiqiy javoblari (faqat uslub, mazmunini koʻchirma)", self.style),
+            ("Oldingi xatolarim: mening taklifim va Baxtiyorjonning aslida yozgani (farqdan oʻrgan)", self.lessons),
         ):
             parts.append(f"\n## {title}\n" + ("\n".join(rows) if rows else "maʼlumot yoʻq"))
         return "\n".join(parts)

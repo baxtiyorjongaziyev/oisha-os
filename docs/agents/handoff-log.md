@@ -4157,3 +4157,30 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: src/services/core/amocrm_mcp/oauth.py, tests/test_amocrm_mcp_oauth_lasting.py (yangi).
 - Tekshiruv: yangi testlar (9 ta) eski kodda yiqiladi, yangisida oʻtadi; Codex topgan ikki holat (saqlangan tokenning ichki muddati, `--revoke-all` bilan poyga — `BEGIN IMMEDIATE`) ham test bilan yopildi. amoCRM MCP + telegram_mcp remote testlari 75 passed (lokal, --noconftest). CI asosiy dalil.
 - Qolgan: deploy faqat owner "Chiqar" deganidan keyin. Hozir uzilgan ikkala ulagichni owner bir marta "Переподключить" qilishi kerak (claude.ai uzilgan ulagichni oʻzi tiklamaydi).
+
+## 2026-12-14 — feat/task-digest-reply-followup
+- Muammo: sotuvchi "Eng muhim vazifalaringiz" xabariga javob yozardi, javob amoCRM'ga yetmasdi; vazifalar muddati o'tgan holda qolardi.
+- Yechim: digest xabar ID -> vazifalar ro'yxati `amocrm_seller_digest_msg:{chat}:{mid}` state'da saqlanadi. Reply `src/handlers/task_digest_reply.py` da ushlanadi, `task_notifier/reply_followup.py` LLM bilan qatorlarni lidga moslaydi: izoh yoziladi, vazifa suriladi (koʻtarmadi +1, jarayonda +2, keyinroq aytilgan sana yoki +7) yoki yopiladi (rad/bajarildi). Lid bosqichi avtomatik oʻzgarmaydi. Moslanmagan va javobsiz lidlar menejerga qaytariladi.
+- Yangi: `AmoCRM.update_task_async`. Test: `tests/test_task_digest_reply.py`.
+- Qolgan: rad etgan lidni "Yoʻqotilgan"ga oʻtkazish tugmasi; javob kelmasa eslatma.
+
+## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
+- Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
+- amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).
+## 2026-12-14 — Claude Code — Mijoz javob promptiga balogʻat va adab (`feat/reply-prompt-balogat-adab`)
+- `src/services/core/business_reply/llm.py` `STYLE_RULES`: farosatga 6-band (aytilmagan ehtiyojni sezish), yangi "BALOGʻAT" (muqtazoyi hol, muhim gap birinchi, sodda soʻz, bitta fikr) va "ADAB" (hurmat, bahslashmaslik, shaxsiy/din/siyosatdan chetlanish, hazil chegarasi, vaʼda bermaslik) boʻlimlari.
+- Manba: vault `30-Resources/Farosat va mumtoz ilmlar.md`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch 79 passed, uzbek guard toza.
+- **Qoʻshimcha (koʻnikma sikli, egasi slaydi "Bilim → Malaka → Koʻnikma"):** yangi `business_reply/lessons.py`. Har qoralama = sinab koʻrish (`remember_draft`); egasi 12 soat ichida oʻzi javob yozsa solishtiriladi (`on_owner_reply`, difflib ≥0.85 = hit, aks holda "xato" `mrjon_reply_lessons` jadvaliga dars). Oʻxshash yangi xabarda 3 ta dars promptga "Oldingi xatolarim" boʻlimi boʻlib qaytadi; `STYLE_RULES` 7-band farqdan oʻrganishni buyuradi. `stats` (tries/hits/misses) xotirada. Testlar: `tests/test_business_reply_lessons.py` + business_reply/dispatch 83 passed.
+
+## 2026-12-14 — Claude (thread): xodim oʻzgarishini Oisha odamdek aniqlaydi
+
+- Ish: owner "Automation odamga oʻxshab aniqlab olsin", keyin "Ikkalasi ham". (1) @jonairobot shaxsiy chatida rahbarning erkin gapi (`crm/staff_intent.py`: kalit-soʻz filtri + `free_ai_router` JSON) ishga olish/boʻshatishni tushunadi va har doim "Tushundim: ..." deb ✅/❌ tasdiq soʻraydi; LLM bergan ism matnda boʻlmasa rad etiladi. (2) Jamoa guruhlarida (`telegram_mcp.policy` jamoa guruhlari) `new_chat_members` kelsa, roʻyxatda yoʻq odam uchun rahbarga lavozim tugmalari (Sotuvchi/Dizayner/Marketing/Boshqa/Xodim emas) yuboriladi; `left_chat_member` faol xodim boʻlsa "ishdan ketdimi?" tasdiq bilan. Bir odam 24 soatda bir marta soʻraladi. Xodim aniq Telegram ID/slug boʻyicha topiladi.
+- Fayllar: crm/staff_intent.py (yangi), dispatcher/handlers_staff.py, tests/test_staff_smart.py.
+- Tekshiruv: lokal (stub) test_staff_smart + test_staff_lifecycle 40 passed; CI asosiy dalil.
+- Qolgan: bot har bir jamoa guruhida boʻlishi va kirish/chiqish xabarlari yashirilmagan boʻlishi kerak (tekshirilmagan). Deploy owner "Chiqar" deganidan keyin.
+
+## 2026-12-14 — CRM → Drive toʻliq avtomatik offload
+- **Muammo:** amoCRM disk 301/200 MB. Kechki `--all-existing` skan 8-sahifada `HTTP 429` bilan toʻxtardi; asl fayllar faqat `/crm_drive_review_all` tugmasi bilan oʻchardi.
+- **Ish:** `fetch_all_leads` 429 da 5s→60s backoff bilan 6 marta qayta urinadi. Yangi `--auto-delete-verified`: Drive nusxasi qayta yuklab olinib SHA-256 kvitansiyaga mos kelsa, amoCRM asli avtomatik oʻchiriladi (`SafeCRMDriveAutomation.delete_verified_original`). Daily va 5 daqiqalik poll servislariga qoʻshildi. Egasi koʻrsatmasi: "buyruqlar orqali emas hamma narsa automation boʻlsin".
+- **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 28 passed; bandit toza.

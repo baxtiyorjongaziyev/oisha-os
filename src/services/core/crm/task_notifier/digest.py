@@ -300,12 +300,16 @@ def _seller_slug(lead: Optional[Dict[str, Any]]) -> Optional[str]:
     return slug if slug in SELLER_TOPICS else None
 
 
-def build_seller_digests(
+def build_seller_digests(overdue, today, now_local: datetime, subdomain: str = DEFAULT_SUBDOMAIN) -> Dict[str, str]:
+    return {slug: text for slug, (text, _pairs) in build_seller_digest_items(overdue, today, now_local, subdomain).items()}
+
+
+def build_seller_digest_items(
     overdue: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]],
     today: List[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]],
     now_local: datetime,
     subdomain: str = DEFAULT_SUBDOMAIN,
-) -> Dict[str, str]:
+) -> Dict[str, Tuple[str, list]]:
     """Bitim tegi boʻyicha sotuvchiga tegishli eng muhim vazifalar: slug -> HTML matn.
 
     Muhimlik: bugungi va yaqinda (SELLER_OVERDUE_DAYS) kechikkan vazifalar, bitim summasi
@@ -321,7 +325,7 @@ def build_seller_digests(
             if slug:
                 groups.setdefault(slug, {"overdue": [], "today": []})[kind].append(pair)
 
-    out: Dict[str, str] = {}
+    out: Dict[str, Tuple[str, list]] = {}
     for slug, g in groups.items():
         ranked = sorted(
             [("overdue", p) for p in g["overdue"]] + [("today", p) for p in g["today"]],
@@ -331,7 +335,7 @@ def build_seller_digests(
         od = sorted((p for k, p in ranked if k == "overdue"), key=lambda p: float(p[0]["complete_till"]), reverse=True)
         td = sorted((p for k, p in ranked if k == "today"), key=lambda p: float(p[0]["complete_till"]))
         text = format_task_digest(od, td, now_local, subdomain)
-        out[slug] = text.replace("📋 <b>Bugungi vazifalar", "🎯 <b>Eng muhim vazifalaringiz", 1)
+        out[slug] = (text.replace("📋 <b>Bugungi vazifalar", "🎯 <b>Eng muhim vazifalaringiz", 1), od + td)
     return out
 
 
