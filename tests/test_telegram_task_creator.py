@@ -1,9 +1,19 @@
-import pytest
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
 from src.services.core.telegram.telegram_task_creator import TelegramTaskCreator
 from src.services.utils.gemini_fallback import model_candidates
+
+
+@pytest.fixture(autouse=True)
+def _no_saved_contact(monkeypatch):
+    from src.services.core.telegram import temp_contacts as _tc
+
+    monkeypatch.setattr(_tc, "_find_saved_contact", AsyncMock(return_value=None))
+
 
 
 @pytest.fixture(autouse=True)

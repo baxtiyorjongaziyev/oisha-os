@@ -10,6 +10,14 @@ from src.services.core.telegram.temp_contacts import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_saved_contact(monkeypatch):
+    from src.services.core.telegram import temp_contacts as _tc
+
+    monkeypatch.setattr(_tc, "_find_saved_contact", AsyncMock(return_value=None))
+
+
+
 def _names(client):
     return [call.args[0].__class__.__name__ for call in client.await_args_list]
 
@@ -157,3 +165,14 @@ async def test_omnichannel_hub_send_deletes_temp_contact_even_on_send_error(monk
     ok = await hub._send_telegram_direct_message("+998901112233", "Salom")
     assert ok is False
     assert _names(client) == ["ImportContactsRequest", "DeleteContactsRequest"]
+
+
+_REAL_FIND = temp_contacts._find_saved_contact
+
+
+@pytest.mark.asyncio
+async def test_find_saved_contact_matches_phone():
+    book = SimpleNamespace(users=[SimpleNamespace(id=1, phone="998901112233")])
+    client = AsyncMock(return_value=book)
+    assert (await _REAL_FIND(client, "+998901112233")).id == 1
+    assert await _REAL_FIND(client, "998900000000") is None
