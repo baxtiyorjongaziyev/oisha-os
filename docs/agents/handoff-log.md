@@ -4193,3 +4193,19 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Himoya:** `phone_lookup/store.py` — topilgan raqam 30 kun, topilmagan 3 kun keshda; kunlik limit (Toshkent kuni). `SCOUT_SESSION_STRING` boʻlsa qidiruv alohida akkauntda (limit 150), yoʻq boʻlsa prod userbot `resolvePhone` orqali (limit 20). Env: `SCOUT_LOOKUP_DAILY_LIMIT`, `PROD_LOOKUP_DAILY_LIMIT`.
 - **Dalil:** `tests/test_sales_phone_lookup.py` 14 passed; toʻliq suite lokal 6055 passed, 13 failed + 1 collection error — barchasi aloqasiz modullar (auto-merge, drive oauth, gemini mcp, metasell, add_contact_by_id), CI asosiy dalil.
 - **Qolgan:** owner skaut raqam ochib `SCOUT_SESSION_STRING` ni Hetzner `.env` ga qoʻyishi kerak. Kontakt kartasidagi "Xabar yozish" tugmasi Telegram serverining raqamni userga bogʻlashiga bogʻliq — jonli tekshirilmagan.
+
+2026-12-12 / Codex. Kechki savdo va moliya nazorati. CRM va Telegram o‘qish chegaralari Obsidian qaydiga yozildi. Yangi aniq to‘lov va’dasi topilmadi. Kod o‘zgarmadi. Task 555 tarixi va bank ko‘chirmasi ochiq.
+2026-12-12 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 13 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-12 Codex finance heartbeat: Telegram DM first page restored; older coverage pending. Liquidity error documented in Obsidian; bank reconciliation pending.
+2026-12-13 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 11 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. Kechki savdo va moliya nazorati. CRMda 24 izoh va 11 vazifa, Telegram va Airtable yozuvlari tekshirildi. Obsidian qaydi yangilandi. Task 555 tarixi va bank dalili ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:16 savdo nazorati. CRM, Sotuv, Finans va Airtable tekshirildi. CRM chegarasi Obsidian notasida yangilandi. Yangi to'lov dalili topilmadi. Bank va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:18 reaktivatsiya nazorati. CRM vazifa chegarasi reyestrda yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-13 Codex Dilbar heartbeat: DM page 2 metadata read; next page 3. Liquidity gap unchanged, bank confirmation pending. Obsidian evidence recorded.
+2026-12-14 / Codex. Savdo va tushum nazorati. Obsidian yangilandi. Oil City kirimida 22 000 som farq, Master Stroy kirimi mos. Bank dalili va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-14 / Codex. Reaktivatsiya kvotasi tekshirildi. CRMda 53 karta va 12 vazifa, Telegramda Task 555 mavzu holati tekshirildi. Reyestr yangilandi. Bugungi paket tasdiqlanmadi. Kod tahrirlanmadi.
+2026-12-14 / Codex. 13:04 savdo nazorati. Oil City CRM holati va Brandbook kartasi Obsidian qaydiga yozildi. Airtable va Finans tafovuti ochiq. Kod tahrirlanmadi.
+- 2026-12-14 | Codex | Oil City logo refund reported by owner. Finance Telegram and Airtable searches found original receipt only. Refund amount and evidence unverified. Owner update appended to Obsidian prospect monitoring note. No CRM or Airtable changes.
+- 2026-12-14 | Codex | Recalculated 14 Dec receipts after owner confirmed full Oil City refund. Finance messages 4011, 4016, 4017 support 880,000 UZS service revenue after refund and duty exclusion. Finance reply 4018 sent and read back. Refund receipt, date and 22,000 UZS discrepancy pending. Obsidian monitor updated.
+
+- 2026-12-14 | Claude | Lokal main'dagi commit qilinmagan fayllar tekshirildi: 3 ta hujjat/skript origin/main bilan bir xil (lokal nusxa olib tashlandi), Codex heartbeat qatorlari shu yerga ko'chirildi. `src/handlers/team_companion.py` va `tests/test_attendance_handlers.py` eskirgan WIP: main'da yo'q `collect_jonbranding_pulse` (#1194 da olib tashlangan) va `ensure_attendance_tables` ga tayanadi; commit qilinmadi, untracked qoldirildi.
