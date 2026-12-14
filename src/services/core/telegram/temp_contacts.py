@@ -36,6 +36,18 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
         if "flood" in text or "wait of" in text:
             raise
 
+    # get_entity can miss a saved contact (empty entity cache after restart).
+    # Check the real address book so an existing name is never overwritten.
+    digits = phone.replace("+", "")
+    try:
+        book = await client(functions.contacts.GetContactsRequest(hash=0))
+        for user in getattr(book, "users", None) or []:
+            if (getattr(user, "phone", "") or "").replace("+", "") == digits:
+                return user, False
+    except Exception as exc:
+        logger.warning("[TEMP_CONTACT] Address book check failed: %s", exc)
+        return None, False
+
     contact = types.InputPhoneContact(
         client_id=random.randrange(-(2**63), 2**63),
         phone=phone.replace("+", ""),
