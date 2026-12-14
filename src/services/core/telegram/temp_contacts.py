@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
 
 
 async def delete_temp_contact(
-    client: Any, user_id: Optional[int], *, attempts: int = 3, delay: float = 1.0
+    client: Any, user_id: int | None, *, attempts: int = 3, delay: float = 1.0
 ) -> bool:
     """Delete a temporary contact, retrying transient failures."""
     if not user_id:
