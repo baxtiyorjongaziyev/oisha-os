@@ -4150,6 +4150,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 25 passed; bandit toza.
 - **Qolgan / bloker:** egasi 11-dek "O'chir" dedi, lekin ish 2 kun to'xtadi; deploy va o'chirish egasining yangi tasdig'ini kutadi (no-automerge).
 
+## 2026-12-13 — Claude (thread): Oisha ulagichlari (amoCRM, Telegram) qayta-qayta uzilmasin
+
+- Sabab: `OwnerApprovedOAuth.exchange_refresh_token` refresh tokenni bir martalik qilardi (eski token darhol oʻchardi). claude.ai bir vaqtda ikki marta yangilasa yoki javob deploy qayta ishga tushishida yoʻqolsa, keyingi soʻrov `invalid_grant` olardi va ulagich "Needs attention" ga tushardi. Yana: authorize `scope` siz boʻlsa, refresh tokenda `offline_access` yoʻq edi va `scope="amocrm offline_access"` bilan yangilash `invalid_scope` berardi. Grant 60 kunda, yangilansa ham, tugardi.
+- Ish: grant ichida refresh tokenlar zanjiri (`chain`, eng koʻpi `REFRESH_KEEP=4`): taqdim etilgan tokendan eskilari oʻchadi, yangilari qoladi. Grant, klient va refresh tokenlar har yangilashda 365 kunga suriladi (sliding). Refresh token har doim `[scope, offline_access]`. Access token 24 soat (grant oʻchsa baribir rad etiladi). SQLite `timeout=30`. Eski formatdagi grantlar ham ishlaydi. `--revoke-all` oʻzgarmadi.
+- Fayllar: src/services/core/amocrm_mcp/oauth.py, tests/test_amocrm_mcp_oauth_lasting.py (yangi).
+- Tekshiruv: yangi testlar (9 ta) eski kodda yiqiladi, yangisida oʻtadi; Codex topgan ikki holat (saqlangan tokenning ichki muddati, `--revoke-all` bilan poyga — `BEGIN IMMEDIATE`) ham test bilan yopildi. amoCRM MCP + telegram_mcp remote testlari 75 passed (lokal, --noconftest). CI asosiy dalil.
+- Qolgan: deploy faqat owner "Chiqar" deganidan keyin. Hozir uzilgan ikkala ulagichni owner bir marta "Переподключить" qilishi kerak (claude.ai uzilgan ulagichni oʻzi tiklamaydi).
+
 ## 2026-12-14 — feat/task-digest-reply-followup
 - Muammo: sotuvchi "Eng muhim vazifalaringiz" xabariga javob yozardi, javob amoCRM'ga yetmasdi; vazifalar muddati o'tgan holda qolardi.
 - Yechim: digest xabar ID -> vazifalar ro'yxati `amocrm_seller_digest_msg:{chat}:{mid}` state'da saqlanadi. Reply `src/handlers/task_digest_reply.py` da ushlanadi, `task_notifier/reply_followup.py` LLM bilan qatorlarni lidga moslaydi: izoh yoziladi, vazifa suriladi (koʻtarmadi +1, jarayonda +2, keyinroq aytilgan sana yoki +7) yoki yopiladi (rad/bajarildi). Lid bosqichi avtomatik oʻzgarmaydi. Moslanmagan va javobsiz lidlar menejerga qaytariladi.
