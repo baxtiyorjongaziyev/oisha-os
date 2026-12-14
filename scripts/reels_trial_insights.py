@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Instagram Trial reels insights: 24h/72h snapshot + A/B/C g'olib tavsiyasi.
+"""Instagram Trial reels insights: 24h/72h snapshot + A/B/C gʻolib tavsiyasi.
 
 Har kuni systemd timer (oisha-reels-insights.timer) ishga tushiradi.
-1. /{ig_user}/media dan reels ro'yxati.
+1. /{ig_user}/media dan reels roʻyxati.
 2. 24 va 72 soatdan oshgan reelsga bir martalik snapshot:
    views, reach, saved, shares, total_interactions,
    ig_reels_avg_watch_time, ig_reels_video_view_total_time.
 3. Bir rubrikaning variantlari (caption birinchi qatori bir xil, yoki
-   data/reels_groups.json dagi shortcode ro'yxati) guruhlanadi:
-   - avg watch time bo'yicha;
-   - farq <10% bo'lsa reach bo'yicha;
-   - g'olib reach <300 bo'lsa - shovqin, g'olib yo'q.
-4. Owner'ga Telegram hisobot (BOT_TOKEN -> OWNER_ID).
+   data/reels_groups.json dagi shortcode roʻyxati) guruhlanadi:
+   - avg watch time boʻyicha;
+   - farq <10% boʻlsa reach boʻyicha;
+   - gʻolib reach <300 boʻlsa - shovqin, gʻolib yoʻq.
+4. Ownerʼga Telegram hisobot (BOT_TOKEN -> OWNER_ID).
 
 Saqlash: data/reels_insights.json. Token hech qayerga yozilmaydi.
 Env: META_PAGE_ACCESS_TOKEN, META_INSTAGRAM_USER_ID, META_GRAPH_API_VERSION,
      BOT_TOKEN, OWNER_ID (yoki REELS_REPORT_CHAT_ID).
-Flag: --dry-run (Telegram'ga yubormaydi), --all (yangi snapshot bo'lmasa ham hisobot).
+Flag: --dry-run (Telegramʼga yubormaydi), --all (yangi snapshot boʻlmasa ham hisobot).
 """
 from __future__ import annotations
 
@@ -127,15 +127,15 @@ def pick_winner(members: list[dict]) -> tuple[str | None, str]:
     """members: [{label, avg_s, reach, ...}] -> (winner_label|None, sabab)."""
     rated = [m for m in members if m["snap"]]
     if len(rated) < 2:
-        return None, "kamida 2 variantda 24 soatlik ma'lumot yo'q"
+        return None, "kamida 2 variantda 24 soatlik maʼlumot yoʻq"
     rated.sort(key=lambda m: m["avg_s"], reverse=True)
     top, second = rated[0], rated[1]
     if top["avg_s"] > 0 and (top["avg_s"] - second["avg_s"]) / top["avg_s"] < CLOSE_RATIO:
         close = [m for m in rated if top["avg_s"] > 0 and (top["avg_s"] - m["avg_s"]) / top["avg_s"] < CLOSE_RATIO]
         top = max(close, key=lambda m: m["reach"])
-        reason = "o'rtacha ko'rish farqi &lt;10%, reach bo'yicha"
+        reason = "oʻrtacha koʻrish farqi &lt;10%, reach boʻyicha"
     else:
-        reason = "o'rtacha ko'rish vaqti bo'yicha"
+        reason = "oʻrtacha koʻrish vaqti boʻyicha"
     if top["reach"] < NOISE_REACH:
         return None, f"shovqin: yetakchi reach {top['reach']} &lt; {NOISE_REACH}"
     return top["label"], reason
@@ -180,10 +180,10 @@ def fmt_group(g: dict, media: dict) -> str:
         mark = " ✅" if m["label"] == winner else ""
         if m["snap"]:
             lines.append(f"• {html.escape(m['label'])} ({m['snap']}): views {m['views']}, reach {m['reach']}, "
-                         f"o'rt. {m['avg_s']:.1f}s, saqlash {m['saved']}, ulashish {m['shares']}{mark}")
+                         f"oʻrt. {m['avg_s']:.1f}s, saqlash {m['saved']}, ulashish {m['shares']}{mark}")
         else:
-            lines.append(f"• {html.escape(m['label'])}: hali 24 soat bo'lmadi ({m['age_h']:.0f} soat)")
-    lines.append(f"→ G'olib: {html.escape(winner)} ({reason})" if winner else f"→ G'olib yo'q: {reason}")
+            lines.append(f"• {html.escape(m['label'])}: hali 24 soat boʻlmadi ({m['age_h']:.0f} soat)")
+    lines.append(f"→ Gʻolib: {html.escape(winner)} ({reason})" if winner else f"→ Gʻolib yoʻq: {reason}")
     return "\n".join(lines)
 
 
@@ -215,7 +215,7 @@ def main() -> int:
         rec["age_h"] = round(m["age_h"], 1)
         reached = [w for w in WINDOWS if m["age_h"] >= w]
         if reached and str(reached[-1]) not in rec["snapshots"]:
-            w = reached[-1]  # eng katta o'tilgan oyna; o'tkazib yuborilgan kichigi qayta tiklanmaydi
+            w = reached[-1]  # eng katta oʻtilgan oyna; oʻtkazib yuborilgan kichigi qayta tiklanmaydi
             vals = fetch_insights(m["id"])
             vals["fetched_at"] = now_iso
             rec["snapshots"][str(w)] = vals
@@ -226,10 +226,10 @@ def main() -> int:
     groups = [g for g in build_groups(store)
               if args.all or touched.intersection(g["ids"])]
     if not groups:
-        log.info("yangi snapshot yo'q, hisobot yuborilmaydi")
+        log.info("yangi snapshot yoʻq, hisobot yuborilmaydi")
         return 0
     text = "<b>Trial reels hisobot</b>\n\n" + "\n\n".join(fmt_group(g, media) for g in groups)
-    text += "\n\n" + html.escape(f"Qoida: o'rt. ko'rish vaqti; farq <10% bo'lsa reach; reach <{NOISE_REACH} - shovqin.")
+    text += "\n\n" + html.escape(f"Qoida: oʻrt. koʻrish vaqti; farq <10% boʻlsa reach; reach <{NOISE_REACH} - shovqin.")
     if args.dry_run:
         print(text)
     else:
