@@ -105,7 +105,7 @@ def _warm_seller_name(name: str) -> str:
     if "rayxon" in lowered:
         return "Rayxonaxon"
     if "shahnoz" in lowered:
-        return "Shahnozaxon"
+        return "Shaxnozabonu"
     if "mumtoz" in lowered:
         return "Mumtozaxon"
     if "hasan" in lowered:

@@ -4156,6 +4156,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yangi: `AmoCRM.update_task_async`. Test: `tests/test_task_digest_reply.py`.
 - Qolgan: rad etgan lidni "Yoʻqotilgan"ga oʻtkazish tugmasi; javob kelmasa eslatma.
 
+## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
+- Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
+- amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).
 ## 2026-12-14 — Claude Code — Mijoz javob promptiga balogʻat va adab (`feat/reply-prompt-balogat-adab`)
 - `src/services/core/business_reply/llm.py` `STYLE_RULES`: farosatga 6-band (aytilmagan ehtiyojni sezish), yangi "BALOGʻAT" (muqtazoyi hol, muhim gap birinchi, sodda soʻz, bitta fikr) va "ADAB" (hurmat, bahslashmaslik, shaxsiy/din/siyosatdan chetlanish, hazil chegarasi, vaʼda bermaslik) boʻlimlari.
 - Manba: vault `30-Resources/Farosat va mumtoz ilmlar.md`.
