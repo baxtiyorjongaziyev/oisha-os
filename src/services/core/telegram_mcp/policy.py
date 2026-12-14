@@ -204,6 +204,7 @@ DEFAULT_TEAM_GROUPS = frozenset(
         -1003114662117,  # Loyihalar | Jon.Branding
         -1003608624065,  # Jon Branding | Marketing
         -1003967389019,  # Moliya - Jon (Kirim Chiqim)
+        -1004293342842,  # Jon.Branding Academy (ichki oʻquv kanali)
     }
 )
 TEAM_CHATS_ENV = "TELEGRAM_MCP_TEAM_CHATS"

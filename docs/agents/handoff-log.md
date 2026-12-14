@@ -4184,3 +4184,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Muammo:** amoCRM disk 301/200 MB. Kechki `--all-existing` skan 8-sahifada `HTTP 429` bilan toʻxtardi; asl fayllar faqat `/crm_drive_review_all` tugmasi bilan oʻchardi.
 - **Ish:** `fetch_all_leads` 429 da 5s→60s backoff bilan 6 marta qayta urinadi. Yangi `--auto-delete-verified`: Drive nusxasi qayta yuklab olinib SHA-256 kvitansiyaga mos kelsa, amoCRM asli avtomatik oʻchiriladi (`SafeCRMDriveAutomation.delete_verified_original`). Daily va 5 daqiqalik poll servislariga qoʻshildi. Egasi koʻrsatmasi: "buyruqlar orqali emas hamma narsa automation boʻlsin".
 - **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 28 passed; bandit toza.
+
+## 2026-12-14 — Academy kanali tasdiqsiz
+- `telegram_mcp/policy.py`: Jon.Branding Academy kanali (-1004293342842) `DEFAULT_TEAM_GROUPS` ga qoʻshildi — matnli postlar egasi tasdigʻisiz (notice bilan) chiqadi. Egasi tasdiqdan charchagani uchun.
