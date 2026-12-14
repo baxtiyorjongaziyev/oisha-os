@@ -7,6 +7,14 @@ from src.services.utils.gemini_fallback import model_candidates
 
 
 @pytest.fixture(autouse=True)
+def _no_saved_contact(monkeypatch):
+    from src.services.core.telegram import temp_contacts as _tc
+
+    monkeypatch.setattr(_tc, "_find_saved_contact", AsyncMock(return_value=None))
+
+
+
+@pytest.fixture(autouse=True)
 def reset_task_creator_cooldowns():
     TelegramTaskCreator._gemini_blocked_until = 0.0
     TelegramTaskCreator._telegram_blocked_until = 0.0
