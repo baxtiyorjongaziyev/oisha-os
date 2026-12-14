@@ -4159,3 +4159,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
 - Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
 - amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).
+## 2026-12-14 — Claude Code — Mijoz javob promptiga balogʻat va adab (`feat/reply-prompt-balogat-adab`)
+- `src/services/core/business_reply/llm.py` `STYLE_RULES`: farosatga 6-band (aytilmagan ehtiyojni sezish), yangi "BALOGʻAT" (muqtazoyi hol, muhim gap birinchi, sodda soʻz, bitta fikr) va "ADAB" (hurmat, bahslashmaslik, shaxsiy/din/siyosatdan chetlanish, hazil chegarasi, vaʼda bermaslik) boʻlimlari.
+- Manba: vault `30-Resources/Farosat va mumtoz ilmlar.md`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch 79 passed, uzbek guard toza.
+- **Qoʻshimcha (koʻnikma sikli, egasi slaydi "Bilim → Malaka → Koʻnikma"):** yangi `business_reply/lessons.py`. Har qoralama = sinab koʻrish (`remember_draft`); egasi 12 soat ichida oʻzi javob yozsa solishtiriladi (`on_owner_reply`, difflib ≥0.85 = hit, aks holda "xato" `mrjon_reply_lessons` jadvaliga dars). Oʻxshash yangi xabarda 3 ta dars promptga "Oldingi xatolarim" boʻlimi boʻlib qaytadi; `STYLE_RULES` 7-band farqdan oʻrganishni buyuradi. `stats` (tries/hits/misses) xotirada. Testlar: `tests/test_business_reply_lessons.py` + business_reply/dispatch 83 passed.

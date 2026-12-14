@@ -15,7 +15,7 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import drafts, filters, llm
+from src.services.core.business_reply import drafts, filters, lessons, llm, style_memory
 
 logger = logging.getLogger(__name__)
 
@@ -120,8 +120,6 @@ def record_business_message(message: Dict[str, Any], *, owner: bool) -> None:
 
 
 def _learn_from_owner(chat_id: int, reply: str, ts: Any = None) -> None:
-    from src.services.core.business_reply import style_memory
-
     rows = ctx_mod._memory_rows(chat_id)
     client_lines = []
     for _, who, text in reversed(rows):
@@ -132,6 +130,7 @@ def _learn_from_owner(chat_id: int, reply: str, ts: Any = None) -> None:
         return
     try:
         style_memory.spawn(style_memory.learn(chat_id, " ".join(client_lines), reply, ts))
+        style_memory.spawn(lessons.on_owner_reply(chat_id, reply))
     except RuntimeError:
         pass
 
@@ -285,8 +284,6 @@ async def execute_draft_action(
 
 
 async def _style_examples(text: str):
-    from src.services.core.business_reply import style_memory
-
     try:
         return await asyncio.wait_for(style_memory.examples(text), 10)
     except Exception:
@@ -323,12 +320,14 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         return {"status": "skipped", "reason": "newer_message_pending"}
 
     ctx.style = await _style_examples(text)
+    ctx.lessons = await lessons.relevant(text)
     draft = await llm.generate(ctx.to_prompt(), text)
     if draft is None:
         await _notify_owner(client, owner_id, drafts.draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
         return {"status": "silent", "reason": "all_models_failed"}
     if draft.silent:
         return {"status": "silent", "reason": "no_reply_needed", "provider": draft.provider}
+    lessons.remember_draft(chat_id, text, draft.text)
 
     if not await ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=msg_id, expected_text=text[:1000]):
         return {"status": "skipped", "reason": "conversation_moved_on"}
