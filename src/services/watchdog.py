@@ -70,6 +70,13 @@ def check_extra_services() -> None:
         return
     for name in EXTRA_SERVICES:
         try:
+            # Ixtiyoriy unit oʼrnatilmagan boʼlsa (masalan Telegram MCP sozlanmagan) — oʼtkazib yuboramiz.
+            present = subprocess.run(
+                ["systemctl", "list-unit-files", "--no-legend", f"{name}.service"],
+                capture_output=True, text=True, timeout=10,
+            )
+            if name not in present.stdout:
+                continue
             res = subprocess.run(
                 ["systemctl", "is-active", name],
                 capture_output=True, text=True, timeout=10,
