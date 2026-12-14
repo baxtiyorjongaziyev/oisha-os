@@ -597,8 +597,8 @@ jobs:
                   deploy/systemd/oisha-telegram-mcp-gateway.service /etc/systemd/system/
                 sudo systemctl daemon-reload
                 sudo systemctl enable telegram-mcp-upstream.service oisha-telegram-remote-mcp.service oisha-telegram-mcp-gateway.service
-                sudo systemctl restart oisha-telegram-mcp-gateway.service || echo "telegram gateway restart failed"
                 sudo systemctl restart telegram-mcp-upstream.service || echo "telegram upstream restart failed"
+                sudo systemctl restart oisha-telegram-mcp-gateway.service || echo "telegram gateway restart failed"
                 sudo systemctl restart oisha-telegram-remote-mcp.service || echo "telegram remote mcp restart failed"
                 sudo install -m 0644 deploy/nginx-telegram-mcp.conf /etc/nginx/snippets/oisha-telegram-mcp.conf
                 NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
