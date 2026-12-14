@@ -351,13 +351,15 @@ class AmoCrmTaskNotifier:
 
         stats.setdefault("seller_digests_sent", 0)
         try:
-            per_seller = _digest.build_seller_digests(overdue, today, now_local, subdomain)
+            per_seller = _digest.build_seller_digest_items(overdue, today, now_local, subdomain)
         except Exception as e:
             logger.error(f"[TASK_DIGEST] seller digests build failed: {e}")
             return
-        for slug, text in per_seller.items():
+        from src.services.core.crm.task_notifier import reply_followup
+
+        for slug, (text, pairs) in per_seller.items():
             try:
-                await self.bot_runtime.send_message(
+                sent = await self.bot_runtime.send_message(
                     chat_id=SALES_GROUP_ID,
                     text=text,
                     message_thread_id=_digest.SELLER_TOPICS[slug],
@@ -365,6 +367,11 @@ class AmoCrmTaskNotifier:
                     disable_web_page_preview=True,
                 )
                 stats["seller_digests_sent"] += 1
+                # Menejer javobi shu xabarga reply boʻladi: roʻyxatni xabar ID bilan saqlaymiz.
+                await reply_followup.remember_digest(
+                    self.db, SALES_GROUP_ID, int(getattr(sent, "message_id", 0) or 0), slug,
+                    reply_followup.digest_items(pairs),
+                )
             except Exception as e:
                 logger.error(f"[TASK_DIGEST] seller digest {slug} failed: {e}")
 

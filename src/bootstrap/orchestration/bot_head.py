@@ -167,6 +167,12 @@ async def init_aiogram_bot_head(
     from src.handlers.ready_lead_claim import register_ready_lead_handlers
 
     register_ready_lead_handlers(dispatcher, is_admin=access_manager.is_admin)
+    from src.handlers.task_digest_reply import register_task_digest_reply_handlers
+
+    # Sotuvchi "Eng muhim vazifalaringiz" xabariga reply: filtr faqat saqlangan digest xabari.
+    register_task_digest_reply_handlers(
+        dispatcher, get_amocrm_client=_get_amocrm_client, is_admin=access_manager.is_admin, db=db
+    )
     register_missing_phone_reply_handlers(
         dispatcher,
         get_amocrm_client=_get_amocrm_client,
