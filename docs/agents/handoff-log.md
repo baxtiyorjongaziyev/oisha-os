@@ -4155,3 +4155,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yechim: digest xabar ID -> vazifalar ro'yxati `amocrm_seller_digest_msg:{chat}:{mid}` state'da saqlanadi. Reply `src/handlers/task_digest_reply.py` da ushlanadi, `task_notifier/reply_followup.py` LLM bilan qatorlarni lidga moslaydi: izoh yoziladi, vazifa suriladi (koʻtarmadi +1, jarayonda +2, keyinroq aytilgan sana yoki +7) yoki yopiladi (rad/bajarildi). Lid bosqichi avtomatik oʻzgarmaydi. Moslanmagan va javobsiz lidlar menejerga qaytariladi.
 - Yangi: `AmoCRM.update_task_async`. Test: `tests/test_task_digest_reply.py`.
 - Qolgan: rad etgan lidni "Yoʻqotilgan"ga oʻtkazish tugmasi; javob kelmasa eslatma.
+
+## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
+- Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
+- amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).

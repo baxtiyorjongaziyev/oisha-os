@@ -181,7 +181,7 @@ def test_oisha_falls_back_to_userbot_when_bot_client_fails():
 
 def test_warm_seller_name_formatting():
     assert spc._warm_seller_name("@RayxonJonbranding") == "Rayxonaxon"
-    assert spc._warm_seller_name("Shahnoza") == "Shahnozaxon"
+    assert spc._warm_seller_name("Shahnoza") == "Shaxnozabonu"
     assert spc._warm_seller_name("Hasanboy") == "Hasanboy"
 
 
