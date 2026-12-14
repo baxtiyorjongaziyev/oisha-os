@@ -181,3 +181,30 @@ def test_file_deleted_in_crm_is_skipped_not_an_error(monkeypatch):
     amo.download_file = _downloader().download_file
     assert asyncio.run(automation.stage_lead(42)) == {"copied": 0, "skipped": 0, "missing": 1, "errors": 0}
     drive.create_folder.assert_not_called()
+
+
+def test_auto_delete_refuses_without_copy_receipt():
+    automation, amo, _ = _service()
+    record = CopyRecord(42, 7, "uuid", "drive-id", "https://example", "hash", 2)
+    with pytest.raises(PermissionError, match="receipt"):
+        asyncio.run(automation.delete_verified_original(record))
+    amo.delete_note.assert_not_called()
+
+
+def test_auto_delete_refuses_on_drive_hash_mismatch(monkeypatch):
+    automation, amo, drive = _service()
+    record = CopyRecord(42, 7, "uuid", "drive-id", "https://example", "0" * 64, 2)
+    amo.get_lead_notes.return_value = [{"params": {
+        "text": "[OISHA_DRIVE_COPY] lead=42 note=7 drive=drive-id"}}]
+    drive.service.files.return_value.get.return_value.execute.return_value = {"size": "2"}
+
+    class Downloader:
+        def __init__(self, buf, _request):
+            buf.write(b"xy")
+
+        def next_chunk(self):
+            return None, True
+    monkeypatch.setattr("googleapiclient.http.MediaIoBaseDownload", Downloader)
+    with pytest.raises(RuntimeError, match="hash mismatch"):
+        asyncio.run(automation.delete_verified_original(record))
+    amo.delete_note.assert_not_called()

@@ -61,6 +61,9 @@ def build_staff_intro_message(rep_name: str, user_id: int) -> str:
     )
 
 
+RAYXON_USERNAME = "rayxonjonbranding"
+
+
 def get_known_staff_user_id(
     username: str = "RayxonJonbranding",
     db_path: str = "data/bot.db",
@@ -79,6 +82,10 @@ def get_known_staff_user_id(
             conn.close()
             return int(row[0])
 
+        if clean_uname != RAYXON_USERNAME:
+            # Boshqa xodim uchun Rayxonning ID siga tushib qolmaslik kerak (notoʻgʻri odam belgilanadi).
+            conn.close()
+            return None
         c.execute("SELECT value FROM kv_settings WHERE key = 'STAFF_USER_ID_RAYXON' LIMIT 1")
         row = c.fetchone()
         conn.close()
@@ -101,7 +108,8 @@ def bind_and_welcome_staff(
         return False, ""
 
     clean_uname = (username or "").lstrip("@")
-    clean_first = first_name or "Rayxon"
+    clean_first = first_name or clean_uname or ""
+    is_rayxon = clean_uname.lower() == RAYXON_USERNAME
     now_iso = datetime.datetime.now().isoformat()
     is_new_intro = False
 
@@ -121,13 +129,14 @@ def bind_and_welcome_staff(
             (user_id, clean_uname, clean_first, now_iso),
         )
 
-        c.execute(
-            """
-            INSERT OR REPLACE INTO kv_settings (key, value, updated_at)
-            VALUES ('STAFF_USER_ID_RAYXON', ?, ?)
-            """,
-            (str(user_id), now_iso),
-        )
+        if is_rayxon:  # boshqa xodim Rayxon deb yozib qoʻyilmasin
+            c.execute(
+                """
+                INSERT OR REPLACE INTO kv_settings (key, value, updated_at)
+                VALUES ('STAFF_USER_ID_RAYXON', ?, ?)
+                """,
+                (str(user_id), now_iso),
+            )
 
         intro_key = f"STAFF_INTRO_SENT_{user_id}"
         c.execute("SELECT value FROM kv_settings WHERE key = ? LIMIT 1", (intro_key,))
@@ -145,6 +154,11 @@ def bind_and_welcome_staff(
     except Exception as exc:
         logger.warning("[COPILOT] Error binding staff user_id: %s", exc)
 
+    if not is_rayxon:
+        if is_new_intro:
+            return True, build_staff_intro_message(clean_first, user_id)
+        return False, ""
+
     try:
         conn_d = sqlite3.connect(dialer_db_path, timeout=5.0)
         c_d = conn_d.cursor()
@@ -154,7 +168,7 @@ def bind_and_welcome_staff(
             SET tg = ?
             WHERE slug = 'rayxona' OR lower(tg) LIKE '%rayxon%'
             """,
-            (f"@{clean_uname}" if clean_uname else "@RayxonJonbranding",),
+            (f"@{clean_uname}",),
         )
         conn_d.commit()
         conn_d.close()
@@ -182,7 +196,7 @@ async def auto_resolve_staff_id(
             entity = await client.get_entity(f"@{clean_uname}")
             if entity and getattr(entity, "id", None):
                 uid = int(entity.id)
-                fname = getattr(entity, "first_name", "Rayxon")
+                fname = getattr(entity, "first_name", "") or ""
                 bind_and_welcome_staff(uid, clean_uname, fname, db_path=db_path)
                 logger.info("[COPILOT] Auto-resolved entity for @%s -> user_id=%s", clean_uname, uid)
                 return uid

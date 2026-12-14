@@ -3,7 +3,7 @@
 ## Security boundary
 
 - Pull-request code runs only on isolated GitHub-hosted runners.
-- `[self-hosted, oracle]` is reserved for trusted `main` deployment/tests and a
+- `[self-hosted, hetzner]` is reserved for trusted `main` deployment/tests and a
   manual diagnostic dispatched from `main`.
 - Diagnostic workflows do not receive repository or environment secrets.
 - Never move PR jobs to Oracle to bypass GitHub-hosted runner failures.
@@ -81,5 +81,5 @@ tokens, or configured Git remote URLs into logs.
 - GitHub-hosted probe reaches and completes `Reach step one`.
 - Python and TypeScript PR jobs complete on `ubuntu-latest`.
 - Oracle manual probe completes from `main` only.
-- No pull-request job targets `[self-hosted, oracle]`.
+- No pull-request job targets `[self-hosted, hetzner]`.
 - Infrastructure failures remain separate from application test failures.

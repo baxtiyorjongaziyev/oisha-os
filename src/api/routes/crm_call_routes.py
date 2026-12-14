@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 import requests
 
-from src.services.core.crm.callback_service import CrmCallService, ACTIVE_SELLERS_MAP
+from src.services.core.crm.callback_service import CrmCallService, ACTIVE_SELLERS_MAP, UnknownSellerError
 from src.services.core.crm.call_intel_service import call_intel_service
 from src.services.core.crm.seller_auth import get_current_crm_seller
 
@@ -59,13 +59,22 @@ class CallRecordModel(BaseModel):
     ai_analysis: Optional[Dict[str, Any]] = None
 
 
+def _require_seller(slug: Optional[str]) -> Dict[str, Any]:
+    """Sotuvchi aniqlanmasa 400: boshqa sotuvchi nomidan qoʻngʻiroq yoki yozuv qilinmaydi."""
+    try:
+        return call_service._get_seller(slug)
+    except UnknownSellerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/callback")
 async def initiate_callback_endpoint(
     payload: CallbackPayload,
     current_seller: Optional[Dict[str, Any]] = Depends(get_current_crm_seller),
 ) -> Dict[str, Any]:
     """1-Click Callback: MoiZvonki yoki smart tel ko'prigi orqali mijozga bog'lanish."""
-    seller_slug = payload.seller_slug or (current_seller.get("slug") if current_seller else "shahnoza")
+    seller_slug = payload.seller_slug or (current_seller.get("slug") if current_seller else None)
+    _require_seller(seller_slug)
     res = call_service.initiate_callback(
         lead_id=payload.lead_id,
         seller_slug=seller_slug,
@@ -97,8 +106,8 @@ async def log_manual_call_endpoint(
     current_seller: Optional[Dict[str, Any]] = Depends(get_current_crm_seller),
 ) -> Dict[str, Any]:
     """Menejer o'z telefoni orqali gaplashganda natijani qo'lda qayd etish."""
-    seller_slug = payload.seller_slug or (current_seller.get("slug") if current_seller else "shahnoza")
-    seller = call_service._get_seller(seller_slug)
+    seller_slug = payload.seller_slug or (current_seller.get("slug") if current_seller else None)
+    seller = _require_seller(seller_slug)
 
     dur_min = payload.duration_seconds // 60
     dur_sec = payload.duration_seconds % 60
@@ -180,7 +189,7 @@ async def get_rep_call_stats(
     current_seller: Optional[Dict[str, Any]] = Depends(get_current_crm_seller),
 ) -> Dict[str, Any]:
     """Sotuvchining joriy sessiya / bugungi kun bo'yicha qo'ng'iroq statistikasi."""
-    seller = call_service._get_seller(rep_slug)
+    seller = _require_seller(rep_slug)
     with call_service.store._get_conn() as conn:
         row = conn.execute(
             """

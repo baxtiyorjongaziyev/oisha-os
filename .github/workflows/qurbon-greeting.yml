@@ -1,11 +1,11 @@
 # Oisha-OS: Qurbon Hayit tabrigi.
 #
 # MUHIM: bu workflow ILGARI ubuntu-latest da prod USERBOT_SESSION_STRING bilan
-# Telethon ga ulanardi. Runner ning IP si Oracle VM dan boshqa bo'lgani uchun
+# Telethon ga ulanardi. Runner ning IP si Hetzner VPS dan boshqa bo'lgani uchun
 # Telegram auth key ni "two different IP addresses simultaneously" deb butunlay
 # bekor qilardi (AuthKeyDuplicatedError) va prod userbot o'lardi.
 #
-# Endi juma-greeting.yml bilan bir xil: skript session EGASI bo'lgan Oracle VM
+# Endi juma-greeting.yml bilan bir xil: skript session EGASI bo'lgan Hetzner VPS
 # da, VM ning o'z .env i bilan ishlaydi.
 name: Qurbon Hayit Tabrigi — Tez Natija guruhlar
 
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   send-greetings:
     name: Tez Natija Qurbon Hayit Tabrigi (Hetzner VPS)
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 120
 
     steps:

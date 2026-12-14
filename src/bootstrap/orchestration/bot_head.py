@@ -150,22 +150,46 @@ async def init_aiogram_bot_head(
     from src.services.core.business_reply import register_business_draft_callbacks
 
     register_business_draft_callbacks(dispatcher)
+    from src.handlers.income_seller_reply import register_income_seller_reply_handlers
+
+    # Kirim sotuvchisi savoliga menejer javobi: savol menejerni teglaydi, shuning uchun
+    # boshqa guruh handlerlaridan (check-in, Hamroh) OLDIN ulanadi. Filtri tor:
+    # faqat Oisha soʻragan aniq xabarga qilingan javob.
+    register_income_seller_reply_handlers(dispatcher, is_admin=access_manager.is_admin)
     from src.handlers.airtable_gap_handler import register_airtable_gap_handlers
 
     register_airtable_gap_handlers(dispatcher, db=db)
     from src.handlers.missing_phone_reply import register_missing_phone_reply_handlers
 
-    # Check-in reply'lari Hamroh'dan oldin: aks holda Hamroh ularni oddiy savol deb oladi.
+    # Check-in replyʼlari Hamrohʼdan oldin: aks holda Hamroh ularni oddiy savol deb oladi.
     # Kunlik "eng muhim ish" suhbati: faqat shaxsiy chat va bugun savol ketgan aʼzo.
     register_daily_priority_handlers(dispatcher)
     from src.handlers.ready_lead_claim import register_ready_lead_handlers
 
     register_ready_lead_handlers(dispatcher, is_admin=access_manager.is_admin)
+    from src.handlers.task_digest_reply import register_task_digest_reply_handlers
+
+    # Sotuvchi "Eng muhim vazifalaringiz" xabariga reply: filtr faqat saqlangan digest xabari.
+    register_task_digest_reply_handlers(
+        dispatcher, get_amocrm_client=_get_amocrm_client, is_admin=access_manager.is_admin, db=db
+    )
     register_missing_phone_reply_handlers(
         dispatcher,
         get_amocrm_client=_get_amocrm_client,
         is_admin=access_manager.is_admin,
         db=db,
+    )
+    from src.database_pool import db_pool as _lookup_db_pool
+    from src.handlers.sales_phone_lookup import register_sales_phone_lookup_handlers
+    from src.services.core.telegram.phone_lookup import PhoneLookupService
+
+    # Sotuv guruhida yalangʻoch raqam -> Telegram kontakt kartasi (GetLid oʻrnida).
+    # Replyʼlar missing-phone handleriga qoladi; bu faqat mustaqil raqam xabari.
+    register_sales_phone_lookup_handlers(
+        dispatcher,
+        service=PhoneLookupService(_lookup_db_pool, prod_lookup=_perform_global_lookup),
+        is_admin=access_manager.is_admin,
+        get_amocrm_client=_get_amocrm_client,
     )
     register_seller_reply_handlers(dispatcher)
     register_team_dm_handlers(
@@ -177,7 +201,7 @@ async def init_aiogram_bot_head(
         get_amocrm_client=_get_amocrm_client,
     )
     # Hamroh legacy catch-allʼdan oldin ulanadi, aks holda guruh mentionʼlari unga yetmaydi.
-    register_jamoa_hamroh_handlers(dispatcher)
+    register_jamoa_hamroh_handlers(dispatcher, get_amocrm_client=_get_amocrm_client)
 
     legacy_bot_compat.attach()
 

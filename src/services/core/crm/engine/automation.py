@@ -78,7 +78,7 @@ class CrmAutomationEngine:
                 deal_id=deal.id,
                 title=rule["title"],
                 task_type=rule["task_type"],
-                responsible_name=deal.responsible_name or "Shahnoza Abdijabborova",
+                responsible_name=deal.responsible_name or "Masʼul belgilanmagan",
                 due_at=due_str,
             )
         )

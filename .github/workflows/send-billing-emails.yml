@@ -14,7 +14,7 @@ concurrency:
 jobs:
   send:
     name: Send waiver requests to Google Cloud Support
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v7

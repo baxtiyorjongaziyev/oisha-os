@@ -69,7 +69,7 @@ Keyin: `sudo systemctl restart oisha-os`
 
 ## CI/CD (keyingi bosqich)
 
-`oracle-deploy.yml` workflow `main`'ga push'da eski serverga deploy qiladi.
+`hetzner-deploy.yml` workflow `main`'ga push'da eski serverga deploy qiladi.
 Yangi serverga o'tkazish uchun GitHub repo Settings → Secrets:
 
 - `ORACLE_HOST` → `163.192.10.104`

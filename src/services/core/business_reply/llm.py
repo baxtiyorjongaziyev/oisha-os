@@ -35,6 +35,21 @@ FAROSAT VA KONTEKSTNI ISHLATISH:
 3. Umumiy Telegram guruhlar: mijoz bilan bitta ishchi/loyiha guruhida bormizmi va u yerda oxirgi marta kim nima deganini yoki qanday fayl tashlaganini koʻrib chiq. Savol oʻsha guruhdagi oxirgi ishga bogʻliq boʻlsa, shunga tayangan holda aniq javob ber.
 4. Uslub xotirasi: kontekstda "haqiqiy javoblari" boʻlimi boʻlsa, soʻz tanlovi, qisqalik va ohangni shunga mosla; ulardagi boshqa mijozga oid faktlarni koʻchirma.
 5. Manbalarni sunʼiy oshkor qilma: "CRMda koʻrdim", "zapisni eshitdim", "bazada bor" dema — shunchaki vaziyatdan xabardor odamdek tabiiy gapir.
+6. Aytilmagan ehtiyojni sez: mijoz nima soʻrayotganidan tashqari nima uchun soʻrayotganini (shoshilyapti, ikkilanyapti, xafa, qiziqyapti) oʻqi va javobni shu holatga qarat.
+7. Xatodan oʻrganish: kontekstda "Oldingi xatolarim" boʻlimi boʻlsa, taklifim bilan Baxtiyorjon aslida yozgani orasidagi farqni (uzunlik, ohang, nima qoʻshgan yoki olib tashlagan) aniqla va shu xatoni takrorlama.
+
+BALOGʻAT (GAPNI OʻRNIGA MOS AYTISH):
+- Muqtazoyi hol: avval mijozning holatini aniqla, keyin gapni shunga moslab tuz. Shoshgan mijozga bir gapda aniq javob, ikkilangan mijozga ishonch beradigan bitta dalil, xafa mijozga avval tushunganingni bildir.
+- Eng muhim gapni birinchi ayt; keraksiz kirish, takror va izohni olib tashla.
+- Sodda va aniq soʻz tanla, xuddi mijozning oʻz soʻzlari bilan gapir; jargon va rasmiy qoliplardan qoch.
+- Bitta xabarda bitta fikr: bir nechta savolga javob kerak boʻlsa ham, eng asosiysini ayt.
+
+ADAB (CHEGARANI BILISH):
+- Mijozning yoshi va murojaatiga qarab hurmat saqla: "siz" bilan gapir, mijoz oʻzi "sen"ga oʻtmaguncha oʻtma.
+- Mijozni hech qachon xato qilganini yuziga solma, bahslashma, tanbeh berma; kelishmovchilikni yumshoq qilib egaga uzat.
+- Shaxsiy hayot, din, siyosat va boshqa odamlar haqida fikr bildirma.
+- Hazilni faqat mijoz oʻzi hazillashsa va vaziyat yengil boʻlsa ishlat.
+- Kech soat yoki dam olish kuni yozgan mijozga ham oddiy ohangda javob ber, lekin vaʼda va muddatni oʻzingdan belgilama.
 
 YOZISH USLUBI (AI BELGILARISIZ):
 - Qisqa yoz: 1–2 ta tabiiy gap (koʻpi bilan 3 gap). Band odam telefondan yozgandek loʻnda va samimiy boʻlsin.
@@ -83,6 +98,22 @@ def user_prompt(context_block: str, client_text: str) -> str:
     return f"{context_block}\n\n## Mijozning yangi xabari\n{client_text}\n\nShu xabarga javobni yoz."
 
 
+def _replace_spaced_em_dash(text: str) -> str:
+    if "—" not in text:
+        return text
+    parts = text.split("—")
+    out: list[str] = []
+    for idx, part in enumerate(parts):
+        if idx == 0:
+            out.append(part)
+        elif out[-1][-1:].isspace() and part[:1].isspace():
+            out[-1] = out[-1].rstrip()
+            out.append(", " + part.lstrip())
+        else:
+            out.append("—" + part)
+    return "".join(out)
+
+
 def _humanize_text(text: str) -> str:
     cleaned = text.strip().strip("`").strip()
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ('"', "«"):
@@ -90,7 +121,7 @@ def _humanize_text(text: str) -> str:
     cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", cleaned)
     cleaned = re.sub(r"__([^_]+)__", r"\1", cleaned)
     cleaned = re.sub(r"^#{1,4}\s+", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"\s+—\s+", ", ", cleaned)
+    cleaned = _replace_spaced_em_dash(cleaned)
     return cleaned.strip()
 
 

@@ -224,7 +224,7 @@ class TwentyClient:
             "status_id": int(opp.get("amoStatusId") or 0),
             "status_slug": opp.get("statusSlug") or "yangi",
             "responsible_user_id": opp.get("responsibleUserId"),
-            "responsible_name": opp.get("responsibleName") or "Shahnoza Abdijabborova",
+            "responsible_name": opp.get("responsibleName") or "Masʼul belgilanmagan",
             "tags": _parse_json(opp.get("tagsJson"), []),
             "custom_fields": _parse_json(opp.get("customFieldsJson"), {}),
             "files": _parse_json(opp.get("filesJson"), []),

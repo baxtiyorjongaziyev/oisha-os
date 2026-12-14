@@ -6,6 +6,14 @@ from src.services.core.crm.crm_file_offloader import CRMFileOffloader
 from src.settings import settings
 from src import config
 
+
+def _seller_mentions() -> str:
+    """Faol sotuvchilar teglari — asosiy jamoa roʻyxatidan (ishdan ketganlar chiqmaydi)."""
+    from src.services.core.crm.team_roster import get_active_staff
+
+    tags = [m.tg_username for m in get_active_staff(include_owner=False, roles=("seller",)) if m.tg_username]
+    return ", ".join(t if t.startswith("@") else f"@{t}" for t in tags) or "Sotuv boʼlimi,"
+
 logger = logging.getLogger(__name__)
 
 
@@ -29,7 +37,7 @@ class ProactiveWorker:
             for lead in stagnated_leads[:5]:
                 msg += f"- **{lead.get('name')}** uchun draft:\n   `Assalomu alaykum, {lead.get('name')}. Loyihangiz boʼyicha qandaydir savollar bormi?`\n"
 
-            msg += "\n@Oydin_JonBranding, @Inomjon_JonBranding va @jonbranding_pm, ushbu xabarlarni koʼrib chiqing va mijozga yuboring."
+            msg += f"\n{_seller_mentions()} ushbu xabarlarni koʼrib chiqing va mijozga yuboring."
             await self.bot.send_message(config.CRM_GROUP_ID, msg, parse_mode="Markdown")
 
     async def _send_daily_sales_report(self):

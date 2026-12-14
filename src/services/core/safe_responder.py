@@ -14,6 +14,47 @@ PER_CHAT_LIMIT_SECS = int(os.environ.get("AUTO_REPLY_PER_CHAT_SECS", "30"))
 GLOBAL_HOURLY_LIMIT = int(os.environ.get("AUTO_REPLY_GLOBAL_HOURLY", "30"))
 
 
+# Asosiy jamoa roʻyxatida (team_roster) yoʻq, lekin egasi tasdiqlagan qoʻshimcha akkauntlar.
+# Ishdan ketgan xodim bu yerga qoʻshilmaydi.
+_EXTRA_TEAM_ACCOUNTS = (
+    1774538344630,  # Baxtiyor aka (Owner)
+    "@baxtiyorgaziyev",  # Baxtiyor aka (username)
+    "@YahyoNamer",  # Hasan aka (Yahyo Namer)
+    "@JonBranding_PM",  # Inomjon aka (JonBranding PM)
+)
+
+
+def build_team_whitelist() -> set:
+    """Faol xodimlarning Telegram ID va @username lari (kichik harfda) + qoʻshimcha akkauntlar."""
+    from src.services.core.crm.team_roster import get_active_staff
+
+    allowed: set = set()
+    for item in _EXTRA_TEAM_ACCOUNTS:
+        allowed.add(item if isinstance(item, int) else item.lower())
+    try:
+        staff = get_active_staff(include_owner=True)
+    except Exception as exc:  # noqa: BLE001 — roʻyxat oʻqilmasa faqat qoʻshimchalar qoladi
+        logger.error("[SAFE] Jamoa roʻyxati oʻqilmadi: %s", exc)
+        staff = []
+    for m in staff:
+        if m.tg_user_id:
+            allowed.add(int(m.tg_user_id))
+        if m.tg_username:
+            allowed.add("@" + m.tg_username.lstrip("@").lower())
+    return allowed
+
+
+def _in_whitelist(allowed: set, user_id, username) -> bool:
+    try:
+        if user_id is not None and int(user_id) in allowed:
+            return True
+    except (TypeError, ValueError):
+        pass
+    if username:
+        return "@" + str(username).lstrip("@").lower() in allowed
+    return False
+
+
 class SafeResponder:
     """
     Userbot xavfsizligini ta'minlovchi xizmat.
@@ -37,29 +78,13 @@ class SafeResponder:
         self._global_response_times: deque = deque(
             maxlen=max(GLOBAL_HOURLY_LIMIT * 2, 60)
         )
-        # Jamoa a'zolari (Whitelist)
-        self.team_whitelist = [
-            1774538344630,  # Baxtiyor aka (Owner)
-            8802892610,  # Shahnoza Abdijabborova
-            "@E_Oydinn",  # Oydin opa
-            "@Oydin_JonBranding",  # Oydin opa (alt)
-            "@baxtiyorgaziyev",  # Baxtiyor aka (username)
-            "@baxtiyorjongaziyev",  # Baxtiyor aka (eski username)
-            "@YahyoNamer",  # Hasan aka (Yahyo Namer)
-            "@JonBranding_PM",  # Inomjon aka (JonBranding PM)
-            "@jonbranding_assistant",  # Shahnoza Abdijabborova
-        ]
+        # Jamoa aʼzolari (Whitelist) — asosiy jamoa roʻyxatidan (team_roster) quriladi.
+        # Ishdan ketgan xodim roʻyxatdan chiqarilsa, Oisha bilan yozisha olmaydi.
+        self.team_whitelist = build_team_whitelist()
 
     async def is_team_member(self, user_id: int, username: str = None) -> bool:
         """Foydalanuvchi jamoa a'zosi ekanligini tekshirish."""
-        if user_id in self.team_whitelist:
-            return True
-        if username:
-            if not username.startswith("@"):
-                username = f"@{username}"
-            if username in self.team_whitelist:
-                return True
-        return False
+        return _in_whitelist(self.team_whitelist, user_id, username)
 
     async def update_me_id(self, me_id: int):
         self.me_id = me_id
@@ -85,9 +110,7 @@ class SafeResponder:
             sender_username = f"@{sender_username}"
 
         # 2. Whitelist tekshiruvi (Jamoa a'zosi bo'lsa muloqot qilamiz)
-        is_team_member = (
-            sender_id in self.team_whitelist or sender_username in self.team_whitelist
-        )
+        is_team_member = _in_whitelist(self.team_whitelist, sender_id, sender_username)
 
         if not is_team_member:
             # Mijoz yoki notanish odam bo'lsa, javob bermaymiz

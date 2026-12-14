@@ -71,7 +71,7 @@ Ekranda QR kod chiqadi (kerak boʻlsa `--png /tmp/qr.png` bilan rasm ham; login 
 
 ## Deploy
 
-1. PR merge → odatiy deploy (`oracle-deploy.yml` / serverda `git pull`).
+1. PR merge → odatiy deploy (`hetzner-deploy.yml` / serverda `git pull`).
 2. `oisha.service` ga ikkala env faylni ulash (bir marta):
    ```bash
    sudo mkdir -p /etc/systemd/system/oisha.service.d

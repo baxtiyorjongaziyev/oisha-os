@@ -6,13 +6,17 @@ HunterWriter for dedup, every write is audit-logged, nothing deletes.
 
 from __future__ import annotations
 
-import hmac
 import time
 from typing import Any, Dict, List, Optional
 
 from mcp.server.fastmcp import Context  # module level: FastMCP evaluates tool annotations
 
 from src.services.core.amocrm_mcp.client import AmoReadError, ReadOnlyAmoClient
+from src.services.core.amocrm_mcp.clients import allowed_origins
+from src.services.core.amocrm_mcp import sellers
+from src.services.core.amocrm_mcp.sellers import seller_resolver
+from src.services.core.amocrm_mcp.oauth import BearerAuth  # noqa: F401  (re-export)
+from src.services.core.amocrm_mcp.tools import register_read_tools, register_write_tools
 from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
 
 PUBLIC_HOST = "oisha.jonbranding.uz"
@@ -22,8 +26,7 @@ _COUNT_PAGE_SIZE = 250
 _COUNT_MAX_PAGES = 40  # 10 000 leads; stops a runaway scan
 _STALE_SECONDS = 14 * 86400
 _CLOSED_STATUSES = {142, 143}
-SELLER_FIELD = "Sotuvchi"
-UNASSIGNED = "belgilanmagan"
+_UNSORTED_CATEGORIES = {"sip", "mail", "forms", "chats"}
 
 
 def _ts(value: Any) -> Optional[str]:
@@ -121,6 +124,27 @@ class AmoCRMReadService:
             return owners[0]
         return pipeline_id
 
+    async def scan_leads(self, pipeline_id: Optional[int] = None, status_id: Optional[int] = None,
+                         query: str = "") -> tuple:
+        """All matching leads with tags, 250 per page, sequential. Returns (leads, truncated)."""
+        pipeline_id = await self._resolve_pipeline(status_id, pipeline_id)
+        base: List[tuple] = [("limit", _COUNT_PAGE_SIZE), ("with", "tags")]
+        if query:
+            base.append(("query", query))
+        if status_id and pipeline_id:
+            base += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
+                     ("filter[statuses][0][status_id]", int(status_id))]
+        elif pipeline_id:
+            base.append(("filter[pipeline_id]", int(pipeline_id)))
+        leads: List[Dict[str, Any]] = []
+        for page in range(1, _COUNT_MAX_PAGES + 1):  # sequential, through the shared limiter
+            data = await self.client.get("/api/v4/leads", base + [("page", page)])
+            batch = data.get("_embedded", {}).get("leads", []) if data else []
+            leads.extend(batch)
+            if len(batch) < _COUNT_PAGE_SIZE:
+                return leads, False
+        return leads, True
+
     async def count_leads(self, pipeline_id: Optional[int] = None, status_id: Optional[int] = None,
                           query: str = "", group_by: Optional[str] = None) -> Dict[str, Any]:
         if group_by not in (None, "", "status", "seller"):
@@ -132,45 +156,10 @@ class AmoCRMReadService:
         if hit and time.monotonic() - hit[0] < _COUNT_TTL:
             return hit[1]
 
-        base: List[tuple] = [("limit", _COUNT_PAGE_SIZE), ("with", "tags")]
-        if query:
-            base.append(("query", query))
-        if status_id and pipeline_id:
-            base += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
-                     ("filter[statuses][0][status_id]", int(status_id))]
-        elif pipeline_id:
-            base.append(("filter[pipeline_id]", int(pipeline_id)))
-
-        leads: List[Dict[str, Any]] = []
-        truncated = False
-        for page in range(1, _COUNT_MAX_PAGES + 1):  # sequential, through the shared limiter
-            data = await self.client.get("/api/v4/leads", base + [("page", page)])
-            batch = data.get("_embedded", {}).get("leads", []) if data else []
-            leads.extend(batch)
-            if len(batch) < _COUNT_PAGE_SIZE:
-                break
-        else:
-            truncated = True
-
+        leads, truncated = await self.scan_leads(pipeline_id, status_id, query)
         pipes = await self.pipelines() if group_by == "status" else {}
-        sellers = {
-            str(v).strip()
-            for l in leads
-            for v in [_custom_fields(l).get(SELLER_FIELD)]
-            if isinstance(v, str) and v.strip()
-        }
-        by_lower = {s.lower(): s for s in sellers}
+        seller_of = seller_resolver(leads)
         now = time.time()
-
-        def seller_of(lead: Dict[str, Any]) -> str:
-            v = _custom_fields(lead).get(SELLER_FIELD)
-            if isinstance(v, str) and v.strip():
-                return v.strip()
-            for tag in lead.get("_embedded", {}).get("tags", []) or []:
-                name = str(tag.get("name") or "").strip().lower()
-                if name in by_lower:
-                    return by_lower[name]
-            return UNASSIGNED
 
         def status_of(lead: Dict[str, Any]) -> str:
             sid = int(lead.get("status_id") or 0)
@@ -202,6 +191,35 @@ class AmoCRMReadService:
             result["groups"] = dict(sorted(groups.items(), key=lambda kv: -kv[1]["count"]))
         self._count_cache[key] = (time.monotonic(), result)
         return result
+
+    async def list_unsorted(self, category: str = "", limit: int = 50) -> List[Dict[str, Any]]:
+        """Saralanmagan (Неразобранное) yozuvlari manbasi bilan: qaysi kanal (Instagram,
+        Telegram, forma...) va qachon kelgani. Eng yangisi birinchi."""
+        params: List[tuple] = [("limit", max(1, min(int(limit), 250))),
+                               ("order[created_at]", "desc")]
+        cat = category.strip().lower()
+        if cat:
+            if cat not in _UNSORTED_CATEGORIES:
+                raise AmoReadError("category must be one of: " + ", ".join(sorted(_UNSORTED_CATEGORIES)))
+            params.append(("filter[category][]", cat))
+        data = await self.client.get("/api/v4/leads/unsorted", params)
+        out = []
+        for u in data.get("_embedded", {}).get("unsorted", []) or []:
+            meta = u.get("metadata") or {}
+            client = meta.get("client") or {}
+            emb = u.get("_embedded") or {}
+            out.append({
+                "uid": u.get("uid"),
+                "category": u.get("category"),
+                "source_name": u.get("source_name"),
+                "source_uid": u.get("source_uid"),
+                "origin": meta.get("origin") or meta.get("service") or meta.get("form_name"),
+                "from": client.get("name") or meta.get("from"),
+                "created_at": _ts(u.get("created_at")),
+                "lead_ids": [l.get("id") for l in emb.get("leads", []) or []],
+                "contact_ids": [c.get("id") for c in emb.get("contacts", []) or []],
+            })
+        return out
 
     async def get_lead(self, lead_id: int) -> Dict[str, Any]:
         lead = await self.client.get(f"/api/v4/leads/{int(lead_id)}", {"with": "contacts"})
@@ -285,6 +303,9 @@ def _actor(ctx: Any) -> Dict[str, Any]:
         request = ctx.request_context.request
         headers = request.headers
         actor["auth"] = request.scope.get("oisha_auth")
+        token = getattr(request.scope.get("user"), "access_token", None)
+        if token is not None:
+            actor["oauth_client"] = token.client_id
         actor["ip"] = (headers.get("x-forwarded-for") or "").split(",")[0].strip() or None
         actor["user_agent"] = (headers.get("user-agent") or "")[:120] or None
     except Exception:
@@ -297,16 +318,25 @@ def _actor(ctx: Any) -> Dict[str, Any]:
     return actor
 
 
-def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
+def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None,
+              oauth: Optional[Any] = None) -> Any:
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
+
+    auth_kwargs: Dict[str, Any] = {}
+    if oauth is not None:
+        from src.services.core.amocrm_mcp.oauth import auth_settings
+
+        auth_kwargs = {"auth_server_provider": oauth, "auth": auth_settings(oauth)}
 
     mcp = FastMCP(
         "oisha-amocrm",
         instructions=(
             "Access to the Jon Branding amoCRM (jonbranding): read leads, contacts, "
             "notes and tasks, and write them (create/update leads and contacts, add "
-            "notes, add/complete tasks). Write tools change real CRM data: confirm the "
+            "notes, add/complete tasks, give a lead to a seller). A lead's seller is the "
+            "\"Sotuvchi\" field or a tag with the seller's name (Shahnoza, Rayxona, "
+            "Mumtozmaxal). Write tools change real CRM data: confirm the "
             "exact change with the user before calling one. There is no delete tool. "
             "New leads are deduplicated by phone/Telegram username. Every write is "
             "audit-logged. Times are Asia/Tashkent."
@@ -317,9 +347,14 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=[PUBLIC_HOST, "127.0.0.1:*", "localhost:*"],
-            allowed_origins=[f"https://{PUBLIC_HOST}", "https://claude.ai", "http://127.0.0.1:*"],
+            allowed_origins=allowed_origins(PUBLIC_HOST),
         ),
+        **auth_kwargs,
     )
+    if oauth is not None:
+        from src.services.core.amocrm_mcp.oauth import register_routes
+
+        register_routes(mcp, oauth)
 
     async def _run(coro):
         try:
@@ -327,49 +362,8 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
         except AmoReadError as exc:
             return {"error": str(exc)}
 
-    @mcp.tool()
-    async def list_pipelines() -> Any:
-        """List amoCRM pipelines (voronkalar) with their status ids and names."""
-        return await _run(service.list_pipelines())
-
-    @mcp.tool()
-    async def search_leads(query: str = "", status_id: Optional[int] = None,
-                           pipeline_id: Optional[int] = None, limit: int = 20) -> Any:
-        """Search leads by free text (name, phone, email) and/or pipeline/status. Newest first, max 50."""
-        return await _run(service.search_leads(query, status_id, pipeline_id, limit))
-
-    @mcp.tool()
-    async def count_leads(pipeline_id: Optional[int] = None, status_id: Optional[int] = None,
-                          query: str = "", group_by: Optional[str] = None) -> Any:
-        """Count ALL matching leads (no 50 cap): totals plus optional groups.
-
-        group_by: "status" or "seller" (seller = "Sotuvchi" field, else a tag equal
-        to a known seller name, else "belgilanmagan"). Each bucket has count, open
-        (not won/lost), price_sum and stale_14d (open, not updated for 14+ days).
-        Returns numbers only, no lead list. Cached for 5 minutes.
-        """
-        return await _run(service.count_leads(pipeline_id, status_id, query, group_by))
-
-    @mcp.tool()
-    async def get_lead(lead_id: int) -> Any:
-        """Get one lead with pipeline, status, custom fields, tags and contact ids."""
-        return await _run(service.get_lead(lead_id))
-
-    @mcp.tool()
-    async def find_contact_by_phone(phone: str) -> Any:
-        """Find contacts by phone number (matched on the last 9 digits) with their lead ids."""
-        return await _run(service.find_contact_by_phone(phone))
-
-    @mcp.tool()
-    async def get_lead_notes(lead_id: int, limit: int = 20) -> Any:
-        """Latest notes on a lead (text notes, call notes, system notes). Max 50."""
-        return await _run(service.get_lead_notes(lead_id, limit))
-
-    @mcp.tool()
-    async def get_lead_tasks(lead_id: int, include_completed: bool = False) -> Any:
-        """Tasks on a lead; open tasks only unless include_completed is true."""
-        return await _run(service.get_lead_tasks(lead_id, include_completed))
-
+    register_read_tools(mcp, service, _run)
+    sellers.register(mcp, service, writer, _run, _actor)
     if writer is None:
         return mcp
 
@@ -379,122 +373,26 @@ def build_mcp(service: AmoCRMReadService, writer: Optional[Any] = None) -> Any:
         except AmoReadError as exc:
             return {"error": str(exc)}
 
-    @mcp.tool()
-    async def create_lead(ctx: Context, name: str, phone: Optional[str] = None,
-                          telegram_username: Optional[str] = None, note: str = "",
-                          custom_fields: Optional[Dict[str, Any]] = None) -> Any:
-        """WRITE. Create a lead in Sotuv / Yangi via HunterWriter (dedup).
-
-        Needs phone or telegram_username. If an active lead for that person exists,
-        no new lead is opened: the note is added to the existing lead (state
-        "duplicate"). custom_fields: {field_id: value}.
-        """
-        return await _w(writer.create_lead(_actor(ctx), name, phone, telegram_username,
-                                           note, custom_fields))
-
-    @mcp.tool()
-    async def update_lead(ctx: Context, lead_id: int, name: Optional[str] = None,
-                          status_id: Optional[int] = None, pipeline_id: Optional[int] = None,
-                          responsible_user_id: Optional[int] = None, price: Optional[int] = None,
-                          custom_fields: Optional[Dict[str, Any]] = None,
-                          add_tags: Optional[List[str]] = None) -> Any:
-        """WRITE. Update a lead: name, status/pipeline, responsible user, price (UZS),
-        custom fields ({field_id: value}) and tags to add. Only given fields change."""
-        return await _w(writer.update_lead(
-            _actor(ctx), lead_id, name=name, status_id=status_id, pipeline_id=pipeline_id,
-            responsible_user_id=responsible_user_id, price=price,
-            custom_fields=custom_fields, add_tags=add_tags))
-
-    @mcp.tool()
-    async def create_contact(ctx: Context, name: str, phone: Optional[str] = None,
-                             custom_fields: Optional[Dict[str, Any]] = None,
-                             responsible_user_id: Optional[int] = None) -> Any:
-        """WRITE. Create a contact. If a contact with this phone exists, returns it instead."""
-        return await _w(writer.create_contact(_actor(ctx), name, phone, custom_fields,
-                                              responsible_user_id))
-
-    @mcp.tool()
-    async def update_contact(ctx: Context, contact_id: int, name: Optional[str] = None,
-                             phone: Optional[str] = None,
-                             custom_fields: Optional[Dict[str, Any]] = None,
-                             responsible_user_id: Optional[int] = None) -> Any:
-        """WRITE. Update a contact. Note: passing phone replaces the contact's phone list."""
-        return await _w(writer.update_contact(
-            _actor(ctx), contact_id, name=name, phone=phone, custom_fields=custom_fields,
-            responsible_user_id=responsible_user_id))
-
-    @mcp.tool()
-    async def add_note(ctx: Context, entity_id: int, text: str,
-                       entity_type: str = "leads") -> Any:
-        """WRITE. Add a text note to a lead (entity_type "leads") or contact ("contacts")."""
-        return await _w(writer.add_note(_actor(ctx), entity_type, entity_id, text))
-
-    @mcp.tool()
-    async def add_task(ctx: Context, lead_id: int, text: str, complete_till: int,
-                       responsible_user_id: Optional[int] = None) -> Any:
-        """WRITE. Add a follow-up task to a lead. complete_till: unix timestamp (future)."""
-        return await _w(writer.add_task(_actor(ctx), lead_id, text, complete_till,
-                                        responsible_user_id))
-
-    @mcp.tool()
-    async def complete_task(ctx: Context, task_id: int, result_text: str = "") -> Any:
-        """WRITE. Mark a task as done, with an optional result text."""
-        return await _w(writer.complete_task(_actor(ctx), task_id, result_text))
-
+    register_write_tools(mcp, writer, _w, _actor)
     return mcp
 
 
-class BearerAuth:
-    """ASGI guard: ``Authorization: Bearer <secret>`` or ``/k/<secret>/mcp`` path.
-
-    The path form exists for clients that cannot send custom headers
-    (claude.ai custom connectors). nginx must not log those URLs.
-    """
-
-    def __init__(self, app: Any, secret: str) -> None:
-        if len(secret) < 32:
-            raise RuntimeError("AMOCRM_MCP_TOKEN must be at least 32 characters")
-        self.app = app
-        self._secret = secret.encode()
-
-    def _ok(self, candidate: str) -> bool:
-        return hmac.compare_digest(candidate.encode(), self._secret)
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        path = scope.get("path", "")
-        if path == "/healthz":
-            return await _plain(send, 200, b"ok")
-        authorized = False
-        if path.startswith("/k/"):
-            parts = path.split("/", 3)
-            if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
-                authorized = True
-        else:
-            headers = dict(scope.get("headers") or [])
-            auth = headers.get(b"authorization", b"").decode("latin-1")
-            if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
-                scope = dict(scope, oisha_auth="header")
-                authorized = True
-        if not authorized:
-            return await _plain(send, 401, b"unauthorized")
-        await self.app(scope, receive, send)
-
-
-async def _plain(send: Any, status: int, body: bytes) -> None:
-    await send({"type": "http.response.start", "status": status,
-                "headers": [(b"content-type", b"text/plain"), (b"cache-control", b"no-store")]})
-    await send({"type": "http.response.body", "body": body})
-
-
 def build_app(secret: str, service: Optional[AmoCRMReadService] = None,
-              writer: Optional[Any] = None) -> Any:
+              writer: Optional[Any] = None, oauth: Optional[Any] = None) -> Any:
+    """Without ``oauth`` only the static secret opens the server (BearerAuth).
+
+    With ``oauth`` the MCP SDK enforces OAuth on /mcp; the static secret is
+    accepted as a bearer token by the provider and via the /k/<secret>/mcp path.
+    """
     if service is None:
         from src.services.core.amocrm_mcp.writes import AmoCRMWriteService
 
         client = ReadOnlyAmoClient()
         service = AmoCRMReadService(client)
         writer = writer or AmoCRMWriteService(client)
-    return BearerAuth(build_mcp(service, writer).streamable_http_app(), secret)
+    app = build_mcp(service, writer, oauth).streamable_http_app()
+    if oauth is None:
+        return BearerAuth(app, secret)
+    from src.services.core.amocrm_mcp.oauth import SecretPath
+
+    return SecretPath(app, secret)

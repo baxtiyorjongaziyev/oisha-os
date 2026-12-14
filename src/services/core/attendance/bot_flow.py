@@ -33,6 +33,16 @@ def error_text(exc: AttendanceError) -> str:
     return _ERRORS.get(exc.code, f"Xatolik: {exc.code}")
 
 
+async def link_state_text(db, telegram_id: int) -> str | None:
+    """Ulangan yoki soʻrovi kutilayotgan xodimga javob matni; yangi odam uchun None."""
+    await init_attendance_tables(db)
+    if await repo.employee_by_telegram(db, str(telegram_id)) is not None:
+        return _ERRORS["already_linked"]
+    if await linking.status(db, telegram_id) == "pending":
+        return "⏳ Soʻrovingiz yuborilgan, rahbar tasdigʻini kutmoqda. Qayta yuborish shart emas."
+    return None
+
+
 async def request_link(db, telegram_id: int, full_name: str) -> dict:
     await init_attendance_tables(db)
     return await linking.request(db, telegram_id=telegram_id, full_name=full_name)

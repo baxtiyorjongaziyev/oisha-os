@@ -19,6 +19,7 @@ on:
       - "apps/web/**"
       - "deploy/oisha-web.service"
       - "deploy/Caddyfile"
+      - "deploy/nginx-oisha-web.conf"
       - "deploy/install_web.sh"
       - ".github/workflows/oisha-web.yml"
 
@@ -32,7 +33,7 @@ concurrency:
 jobs:
   diagnose:
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'diagnose'
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 10
     steps:
       - name: Server diagnostics (read-only)
@@ -94,7 +95,7 @@ jobs:
   deploy:
     needs: build
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy')
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

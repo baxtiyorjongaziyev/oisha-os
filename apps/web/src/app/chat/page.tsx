@@ -7,6 +7,23 @@ interface ChatMessage {
   id: string;
   sender: "user" | "ai";
   text: string;
+  focusManager?: string | null;
+  meta?: string;
+}
+
+function formatErrorDetail(detail: unknown): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((item) =>
+        item && typeof item === "object" && "msg" in item
+          ? String((item as { msg: unknown }).msg)
+          : String(item),
+      )
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join("; ");
+  }
+  return detail ? JSON.stringify(detail) : "";
 }
 
 export default function ChatPage() {
@@ -48,44 +65,83 @@ export default function ChatPage() {
     }
   ];
 
-  const handleSend = (text: string) => {
-    if (!text.trim()) return;
+  const handleSend = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed || isTyping) return;
+
+    const historyPayload = messages.slice(-8).map((m) => ({
+      role: m.sender === "user" ? "user" : "assistant",
+      content: m.text,
+      ...(m.focusManager ? { focus_manager: m.focusManager } : {}),
+    }));
 
     const userMsg: ChatMessage = {
       id: makeMessageId("u"),
       sender: "user",
-      text
+      text: trimmed
     };
 
     setMessages((prev) => [...prev, userMsg]);
     setInputVal("");
     setIsTyping(true);
 
-    // AI Simulated responses based on keyword/questions matched
-    let responseText = "Kechirasiz, ushbu mavzu bo'yicha menda batafsil ma'lumot yo'q. Iltimos, sotuv ko'rsatkichlari, menejerlar faolligi yoki oxirgi qo'ng'iroqlar haqida so'rang.";
+    try {
+      const requestInit: RequestInit = {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: trimmed, history: historyPayload }),
+      };
+      let response = await fetch("/api/oisha/sales-chat", requestInit);
+      if (response.status === 404) {
+        response = await fetch("/api/dashboard/sales-chat/ask", {
+          ...requestInit,
+          credentials: "include",
+        });
+      }
+      const payload = (await response.json().catch(() => null)) as {
+        answer?: string;
+        detail?: unknown;
+        focus_manager?: string | null;
+        window_label?: string;
+        real_data?: boolean;
+      } | null;
 
-    const query = text.toLowerCase();
-    if (query.includes("ko'rsatkich") || query.includes("korsatkich") || query.includes("bugungi")) {
-      responseText = "Bugungi faoliyat bo'yicha scored (baholangan) qo'ng'iroqlar yo'q (obuna holati muzlatilgan). Ammo oxirgi faol kunda jami 12 ta qo'ng'iroq yozib olingan, shundan 8 tasi muvaffaqiyatli bog'langan, umumiy suhbat vaqti 24 daqiqa.";
-    } else if (query.includes("menejer") || query.includes("yaxshi")) {
-      responseText = "Shu haftada eng yaxshi natija ko'rsatgan menejer - Baxtiyorjon Gaziyev. Uning o'rtacha suhbat sifati 68% ballni tashkil qiladi, ammo e'tirozlar bilan ishlash (B1-B3) bosqichida zaifliklar bor.";
-    } else if (query.includes("tahlili") || query.includes("zaiflik")) {
-      responseText = "Oxirgi tahlil qilingan qo'ng'iroqlardan 'Avtokontakt MCHJ' suhbatida suhbat sifati 78% (yaxshi) baholandi, ammo 'Logotip ishlab chiqish' loyihasi bo'yicha chiquvchi muzokarada sifat ko'rsatkichi 45% gacha tushib ketgan.";
-    } else if (query.includes("pipeline") || query.includes("bosqichda")) {
-      responseText = "Hozirgi pipeline holatida jami 85 ta faol bitim mavjud. Ulardan 12 tasi 'Yopilishga yaqin leadlar' bosqichida, qolgan 73 tasi esa 'Yangi so'rov' va 'Brifing' bosqichlarida joylashgan.";
-    }
+      if (!response.ok) {
+        const errText =
+          (typeof payload?.answer === "string" && payload.answer) ||
+          formatErrorDetail(payload?.detail) ||
+          `Server xatosi (${response.status}). Real maʼlumotlarga ulanib boʻlmadi.`;
+        setMessages((prev) => [
+          ...prev,
+          { id: makeMessageId("ai"), sender: "ai", text: errText },
+        ]);
+        return;
+      }
 
-    setTimeout(() => {
-      setIsTyping(false);
       setMessages((prev) => [
         ...prev,
         {
           id: makeMessageId("ai"),
           sender: "ai",
-          text: responseText
-        }
+          text: payload?.answer || "Soʻrov boʻyicha real maʼlumot topilmadi.",
+          focusManager: payload?.focus_manager ?? null,
+          meta: payload?.window_label ? `Manba: real call_analyses (${payload.window_label})` : undefined,
+        },
       ]);
-    }, 1200);
+    } catch (error) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeMessageId("ai"),
+          sender: "ai",
+          text: `Backend API bilan aloqa uzildi: ${
+            error instanceof Error ? error.message : "nomaʻlum xato"
+          }`,
+        },
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   return (
@@ -130,7 +186,7 @@ export default function ChatPage() {
                 {quickQuestions.map((q) => (
                   <button
                     key={q.id}
-                    onClick={() => handleSend(q.text)}
+                    onClick={() => void handleSend(q.text)}
                     className="rounded-2xl border border-border bg-bg-card p-4 text-left transition-all hover:border-brand hover:shadow-lg hover:shadow-brand/5 hover:translate-y-[-2px] group cursor-pointer focus:outline-none"
                   >
                     <div className="text-xs font-bold text-brand">{q.label}</div>
@@ -166,6 +222,11 @@ export default function ChatPage() {
                     }`}
                   >
                     {m.text}
+                    {m.meta ? (
+                      <div className="mt-2 border-t border-border/60 pt-1.5 text-[10px] text-text-muted">
+                        {m.meta}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}
@@ -190,12 +251,13 @@ export default function ChatPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                handleSend(inputVal);
+                void handleSend(inputVal);
               }}
               className="flex gap-2 bg-bg-card rounded-2xl border border-border p-2 focus-within:border-brand-hover focus-within:ring-2 focus-within:ring-brand/10 transition-all shadow-sm"
             >
               <input
                 type="text"
+                maxLength={1000}
                 placeholder="Xabar yozing..."
                 value={inputVal}
                 onChange={(e) => setInputVal(e.target.value)}
@@ -203,7 +265,7 @@ export default function ChatPage() {
               />
               <button
                 type="submit"
-                disabled={!inputVal.trim()}
+                disabled={!inputVal.trim() || isTyping}
                 className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-50 transition-colors shadow-md shadow-brand/10 cursor-pointer"
               >
                 Yuborish

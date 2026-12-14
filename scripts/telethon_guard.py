@@ -67,7 +67,7 @@ _RECOVERY_STEPS = (
     "Tiklash tartibi:\n"
     "1. Prod kalitini ishlatayotgan HAMMA jarayonni to'xtating "
     "(Oracle: sudo systemctl stop oisha-os).\n"
-    "2. Yangi session generatsiya qiling: oracle-userbot-auth.yml workflow "
+    "2. Yangi session generatsiya qiling: hetzner-userbot-auth.yml workflow "
     "yoki scripts/prod/auth_userbot_on_oracle.py.\n"
     "3. Yangi stringni USERBOT_SESSION_STRING secret'iga va Oracle .env ga yozing.\n"
     "4. Servisni qayta ishga tushiring: sudo systemctl start oisha-os.\n"
@@ -234,7 +234,7 @@ def assert_owner_host(
             "Prod userbot session (%s) GitHub-hosted runner da ochilmaydi.\n"
             "Runner ning IP si Oracle VM dan boshqa — Telegram kalitni "
             "AuthKeyDuplicated qilib butunlay bekor qiladi va prod userbot o'ladi.\n"
-            "Ishni Oracle VM da bajaring (ssh-action yoki [self-hosted, oracle] "
+            "Ishni Oracle VM da bajaring (ssh-action yoki [self-hosted, hetzner] "
             "runner), yoki %s ga ALOHIDA session qo'ying."
             % (source.origin, GENERIC_DEDICATED_ENV)
         )

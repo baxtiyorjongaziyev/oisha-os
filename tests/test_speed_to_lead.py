@@ -78,13 +78,22 @@ def harness(tmp_path, monkeypatch):
     return sent
 
 
-def _run(amo, events, monkeypatch, now=NOW):
+def _run(amo, events, monkeypatch, now=NOW, notes=None):
     async def fake_events(_amo, lead_id):
         return events.get(lead_id, [])
 
+    async def fake_notes(_amo, lead):
+        return (notes or {}).get(lead["id"], [])
+
+    import src.schedulers.speed_to_lead_touch as touchmod
     import src.services.core.marketing.attribution_sync as sync
     monkeypatch.setattr(sync, "_fetch_lead_events", fake_events)
+    monkeypatch.setattr(touchmod, "fetch_call_notes", fake_notes)
     return asyncio.run(stl.check_once(amo, now=now))
+
+
+def _call(at, duration):
+    return {"note_type": "call_out", "created_at": int(at), "params": {"duration": duration}}
 
 
 def test_first_run_sets_baseline_without_alerts(harness, monkeypatch):
@@ -104,16 +113,53 @@ def test_full_ladder_then_answered(harness, monkeypatch):
     assert harness == [("remind", 1)]
     _run(amo, {}, monkeypatch, now=NOW + 30 * 60)
     assert harness[-1] == ("escalate", 1)
-    touch = [{"type": "outgoing_call", "created_by": 7, "created_at": int(NOW + 35 * 60)}]
-    _run(amo, {1: touch}, monkeypatch, now=NOW + 40 * 60)
+    # ulanmagan qoʻngʻiroq va bosqich oʻzgarishi — javob emas
+    missed = {1: [_call(NOW + 33 * 60, 0)]}
+    moved = {1: [{"type": "lead_status_changed", "created_by": 7, "created_at": int(NOW + 34 * 60)}]}
+    _run(amo, moved, monkeypatch, now=NOW + 36 * 60, notes=missed)
+    assert harness[-1] == ("escalate", 1)
+    _run(amo, {}, monkeypatch, now=NOW + 40 * 60, notes={1: [_call(NOW + 35 * 60, 42)]})
     assert harness[-1] == ("answered", 1)
     assert stl.load_state()["leads"]["1"]["stage"] == stl.STAGE_DONE
 
 
 def test_answered_on_time_is_silent(harness, monkeypatch):
     stl.save_state({"since": _ago(600), "leads": {}}, NOW)
-    touch = [{"type": "outgoing_call", "created_by": 7, "created_at": _ago(25)}]
+    chat = [{"type": "outgoing_chat_message", "created_by": 7, "created_at": _ago(25)}]
     amo = _FakeAmo([{"id": 1, "created_at": _ago(30), "status_id": 1, "responsible_user_id": 7}], {})
-    _run(amo, {1: touch}, monkeypatch)
+    _run(amo, {1: chat}, monkeypatch)
     assert harness == []
     assert stl.load_state()["leads"]["1"]["stage"] == stl.STAGE_DONE
+
+
+def test_duration_title_and_late_warning():
+    from src.schedulers import speed_to_lead_touch as t
+
+    assert t.format_duration(205) == "3 soat 25 daqiqa"
+    assert t.format_duration(1505) == "1 kun 1 soat 5 daqiqa"
+    assert t.format_duration(60) == "1 soat" and t.format_duration(0.4) == "1 daqiqadan kam"
+    assert t.clean_title("Одил |", 5) == "Одил" and t.clean_title("", 5) == "Lid #5"
+    late = stl.build_text("answered", {"id": 1, "name": "Одил |"}, "<b>Rayxon</b>", 205)
+    assert late.startswith("⚠️") and "3 soat 25 daqiqada" in late and "|" not in late
+    assert stl.build_text("answered", {"id": 1, "name": "X"}, "m", 10).startswith("✅")
+
+
+def test_bot_rules_for_touch():
+    from src.schedulers import speed_to_lead_touch as t
+
+    created = 1000
+    assert t.connected_call_ts([_call(1100, 0), _call(1200, 31)], created) == 1200
+    assert t.connected_call_ts([_call(900, 50)], created) is None  # liddan oldin
+    assert t.human_chat_ts([{"type": "outgoing_chat_message", "created_by": 0, "created_at": 1100}], created) is None
+
+
+def test_mention_uses_seller_field(monkeypatch):
+    from src.schedulers import speed_to_lead_touch as t
+    from src.services.core.crm import seller_field
+
+    lead = {"id": 1, "responsible_user_id": stl.BOT_RESPONSIBLE_USER_ID,
+            "custom_fields_values": [{"field_id": seller_field.SELLER_FIELD_ID, "values": [{"value": "Rayxon"}]}]}
+    mention = stl.lead_mention(lead, "Sotuv boʻlimi", {})
+    assert "Rayxona" in mention and "belgilanmagan" not in mention
+    assert "belgilanmagan" in stl.lead_mention({"id": 2, "responsible_user_id": stl.BOT_RESPONSIBLE_USER_ID}, "", {})
+    assert t.lead_seller({"id": 3}) is None

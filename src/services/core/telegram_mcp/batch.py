@@ -7,6 +7,7 @@ from .policy import classify_tool
 
 BATCH_TOOL = "codemode_batch"
 MAX_ACTIONS = 20
+_BATCHABLE = frozenset({"mutation", "contact", "auto"})
 
 
 class BatchPlan:
@@ -20,7 +21,7 @@ class BatchPlan:
             raise ValueError(f"{qname}: not queueable")
         decision = classify_tool(tool, getattr(self._tools[tool], "annotations", None))
         if decision.automatic:
-            raise ValueError(f"{qname}: read tools run directly")
+            raise ValueError(f"{qname}: runs directly without approval")
         if decision.risk == "destructive":
             raise ValueError(f"{qname}: destructive actions need individual approval")
         if len(self.actions) >= MAX_ACTIONS:
@@ -64,7 +65,7 @@ class BatchUpstream:
         tools = {t.name: t for t in await self.real.list_tools()}
         for a in actions:  # re-validate at execution time, policy may have changed
             t = tools.get(a["tool"])
-            if t is None or classify_tool(a["tool"], getattr(t, "annotations", None)).risk != "mutation":
+            if t is None or classify_tool(a["tool"], getattr(t, "annotations", None)).risk not in _BATCHABLE:
                 raise ValueError("batch contains a disallowed action")
         results = []
         for a in actions:  # sequential, stop at first failure

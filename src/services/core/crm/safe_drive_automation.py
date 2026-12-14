@@ -1,7 +1,7 @@
 """Safe amoCRM -> Google Drive orchestration.
 
-Never deletes CRM content automatically. The destructive operation requires a
-separate approval call AND a verified persisted copy.
+A CRM original is deleted only after its Drive copy is re-downloaded and its
+SHA-256 matches the receipt written at copy time.
 """
 from __future__ import annotations
 
@@ -190,6 +190,10 @@ class SafeCRMDriveAutomation:
                 int(grant["size"]) != record.size or
                 str(grant["sha256"]) != record.sha256):
             raise PermissionError("Approval does not match verified file")
+        return await self.delete_verified_original(record)
+
+    async def delete_verified_original(self, record: CopyRecord) -> bool:
+        """Delete the CRM original only if its Drive copy is byte-identical."""
         notes = await self.amo.get_lead_notes(record.lead_id)
         if getattr(self.amo, "last_error", None):
             raise RuntimeError("CRM notes unavailable; refusing deletion")

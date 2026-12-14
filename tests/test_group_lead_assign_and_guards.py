@@ -299,3 +299,18 @@ async def test_auditor_and_enricher_wiring_persists_classification(tmp_path):
 def test_roster_resolves_live_rayxonmenejer_and_dilbar_handles():
     assert find_staff("@RayxonMenejer").slug == "rayxona"
     assert find_staff("@jonbranding_finansist").slug == "dilbar"
+
+
+@pytest.mark.asyncio
+async def test_missing_closer_falls_to_other_closer_not_shahnoza(monkeypatch):
+    """Navbatdagi closer faol boʻlmasa, ikkinchi closer olinadi; Shahnoza taxmin qilinmaydi."""
+    import src.handlers.group_lead_crm as glc
+
+    real = glc.find_staff
+    monkeypatch.setattr(glc, "find_staff", lambda slug, *a, **k: None if slug == "rayxona" else real(slug, *a, **k))
+    seller, _ = await select_seller_for_lead("lid", contact_context="", amocrm=FakeAmoCRM())
+    assert seller.slug == "mumtozmaxal"
+
+    monkeypatch.setattr(glc, "find_staff", lambda slug, *a, **k: None if slug in {"rayxona", "mumtozmaxal"} else real(slug, *a, **k))
+    with pytest.raises(RuntimeError):
+        await select_seller_for_lead("lid", contact_context="", amocrm=FakeAmoCRM())

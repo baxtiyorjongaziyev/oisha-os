@@ -1,27 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { proxyOishaBackend } from "@/lib/oishaProxy";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<NextResponse> {
-  const baseUrl =
-    process.env.OISHA_API_URL ??
-    process.env.NEXT_PUBLIC_OISHA_API_URL ??
-    "http://127.0.0.1:8080";
-
-  try {
-    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/api/sales-quality/overview`, {
-      cache: "no-store"
-    });
-    const payload = await response.json();
-    return NextResponse.json(payload, { status: response.status });
-  } catch (error) {
-    return NextResponse.json(
-      {
-        real_data: false,
-        calls: [],
-        message: `Oisha API unavailable: ${error instanceof Error ? error.message : "unknown error"}`
-      },
-      { status: 503 }
-    );
-  }
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  return proxyOishaBackend(request, "/api/sales-quality/overview", {
+    real_data: false,
+    calls: [],
+  });
 }

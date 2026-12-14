@@ -61,3 +61,6 @@ Katta bitim, shikoyat, OAV yoki huquqiy savol.
 - Telegram: mijozlar bilan aloqa
 - Tahlil: bozor va raqobatchilarni oʻrganish
 - `oisha-crm`: lid yaratish va holatini tekshirish
+
+## Ismlar
+- Shahnoza (Shahnoza Abdijabborova, `@jonbranding_assistant`)ga har doim "Shaxnozabonu" deb murojaat qil. CRM teg/maydon qiymati "Shahnoza" boʻlib qoladi.

@@ -125,44 +125,25 @@ def get_daily_enforcer() -> DailyEnforcer:
     return _enforcer
 
 
-# Demo uchun team setup
 async def setup_jon_branding_team():
-    """Jon.Branding jamoasini sozlash"""
+    """Jon Branding haqiqiy faol jamoasini canonical rosterdan yuklash."""
+    from src.services.core.crm.team_roster import get_active_staff
+
     enforcer = get_daily_enforcer()
-
-    # Hunter
-    enforcer.register_team_member(
-        user_id="hunter_001", name="Diyor", role=Role.HUNTER, telegram_id="123456789"
-    )
-
-    # Setter
-    enforcer.register_team_member(
-        user_id="setter_001", name="Malika", role=Role.SETTER, telegram_id="987654321"
-    )
-
-    # Closer
-    enforcer.register_team_member(
-        user_id="closer_001", name="Jasur", role=Role.CLOSER, telegram_id="111222333"
-    )
-
-    # PM
-    enforcer.register_team_member(
-        user_id="pm_001",
-        name="Dilshod",
-        role=Role.PROJECT_MANAGER,
-        telegram_id="444555666",
-    )
-
-    # Designer
-    enforcer.register_team_member(
-        user_id="designer_001",
-        name="Nilufar",
-        role=Role.DESIGNER,
-        telegram_id="777888999",
-    )
-
-    print("✅ Jon.Branding team registered:")
-    for uid, member in enforcer.team_members.items():
-        print(f"   - {member['name']} ({member['role'].value})")
-
+    role_map = {
+        "admin": Role.PROJECT_MANAGER,
+        "seller": Role.CLOSER,
+        "finance": Role.PROJECT_MANAGER,
+        "designer": Role.DESIGNER,
+        "marketing": Role.HUNTER,
+    }
+    for member in get_active_staff():
+        if not member.tg_user_id:
+            continue
+        enforcer.register_team_member(
+            user_id=member.slug,
+            name=member.name,
+            role=role_map.get(member.role, Role.CLOSER),
+            telegram_id=str(member.tg_user_id),
+        )
     return enforcer

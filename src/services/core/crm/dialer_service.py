@@ -385,7 +385,7 @@ class DialerService:
                 "status_id": status_id,
                 "status_slug": st_info["slug"],
                 "responsible_user_id": rep_id,
-                "responsible_name": SELLER_ID_TO_NAME.get(rep_id, "Shahnoza Abdijabborova"),
+                "responsible_name": SELLER_ID_TO_NAME.get(rep_id, "Masʼul belgilanmagan"),
                 "source": str(cf_dict.get("lead_source") or (tags[0] if tags else "amoCRM")),
                 "tags": tags,
                 "custom_fields": cf_dict,

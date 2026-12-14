@@ -19,7 +19,7 @@ concurrency:
 jobs:
   normalize:
     name: Normalize deal contact phones on Hetzner
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 15
     steps:
       - name: Run phone normalization

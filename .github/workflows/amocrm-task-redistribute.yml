@@ -6,7 +6,7 @@ on:
 jobs:
   redistribute:
     name: Redistribute overdue + today tasks (25/day)
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 10
     steps:
       - name: Run redistribution on Hetzner VPS

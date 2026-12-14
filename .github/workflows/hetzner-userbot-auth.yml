@@ -1,4 +1,4 @@
-# Userbot session'ni Oracle VM da tiklash.
+# Userbot session'ni Hetzner VPS da tiklash.
 #
 # Nega aynan VM da: session EGASI — Oracle dagi oisha-os.service. Kalitni
 # o'sha mashinada yaratsak, u hech qachon boshqa IP dan ochilmaydi va
@@ -6,12 +6,12 @@
 # docs/operations/telethon-session-ownership.md).
 #
 # Xavfsizlik afzalliklari:
-#   - GitHub runner da emas, to'g'ridan-to'g'ri Oracle VM da ishlaydi
+#   - GitHub runner da emas, to'g'ridan-to'g'ri Hetzner VPS da ishlaydi
 #   - TELEGRAM_PHONE / TELEGRAM_PASSWORD ni VM ning .env idan oladi,
 #     ya'ni GitHub secret shart emas
 #   - session stringni hech qayerda chop etmaydi: to'g'ridan-to'g'ri
 #     data/userbot_session_string.txt ga va .env ga yozadi
-name: Userbot Auth (Oracle VM)
+name: Userbot Auth (Hetzner VPS)
 
 on:
   workflow_dispatch:
@@ -33,7 +33,7 @@ permissions:
 jobs:
   auth:
     name: Userbot auth on Hetzner VPS
-    runs-on: [self-hosted, oracle]
+    runs-on: [self-hosted, hetzner]
     timeout-minutes: 15
     steps:
       - name: Run auth step on Hetzner VPS

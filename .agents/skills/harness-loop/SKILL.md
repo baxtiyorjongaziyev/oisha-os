@@ -62,7 +62,7 @@ python scripts/check_uzbek_text.py --base origin/main
 - Merge dan oldin branchga push davom etmayotganiga ishonch hosil qiling (agent hali ishlayotgan boʻlsa — kuting).
 
 ### 8. Post-merge
-- `main` dagi CI va deploy (`oracle-deploy.yml`, `/readyz`) natijasini tekshiring.
+- `main` dagi CI va deploy (`hetzner-deploy.yml`, `/readyz`) natijasini tekshiring.
 - Merge boʻlgan branchga keyin commit tushsa, `.github/workflows/followup-pr.yml` avtomatik
   `followup/<branch>-<sha>` PR ochadi (konflikt boʻlsa eski PR ga izoh qoldiradi). Uni koʻrib chiqing.
 - **Gate:** ish `main` da va prod da (yoki "deploy qilinmagan" deb ochiq yozilgan).
@@ -76,9 +76,9 @@ python scripts/check_uzbek_text.py --base origin/main
 | Nima | Qayerda |
 |---|---|
 | Merge dan keyingi commitlar uchun follow-up PR | `.github/workflows/followup-pr.yml` → `scripts/followup_pr.py` |
-| Oʻzbekcha matn guard | `oracle-deploy.yml` (PR), `uzbek-text-guard.yml` |
+| Oʻzbekcha matn guard | `hetzner-deploy.yml` (PR), `uzbek-text-guard.yml` |
 | CI testlar, bandit | `test.yml` |
-| Deploy + `/readyz` | `oracle-deploy.yml` |
+| Deploy + `/readyz` | `hetzner-deploy.yml` |
 
 **Eslatma:** `GITHUB_TOKEN` bilan ochilgan PR CI ni ishga tushirmaydi. Follow-up PR larda CI ham
 ishlashi uchun repo secretlariga `AUTOMATION_PAT` (fine-grained, faqat shu repo: contents +

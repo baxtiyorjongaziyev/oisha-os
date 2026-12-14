@@ -97,8 +97,9 @@ class TestAPISecurity:
     def test_oracle_is_the_only_oisha_production_deploy_workflow(self):
         workflow_dir = os.path.join(os.path.dirname(__file__), '..', '.github', 'workflows')
         cloud_run_workflow = os.path.join(workflow_dir, 'deploy.yml')
-        oracle_workflow = os.path.join(workflow_dir, 'oracle-deploy.yml')
+        oracle_workflow = os.path.join(workflow_dir, 'hetzner-deploy.yml')
         assert not os.path.exists(cloud_run_workflow)
+        assert not os.path.exists(os.path.join(workflow_dir, 'oracle-deploy.yml'))
         with open(oracle_workflow, 'r', encoding='utf-8') as f:
             content = f.read()
         assert "CLOUD_RUN_CONTROL_PLANE_ONLY=false" in content
@@ -124,7 +125,7 @@ class TestAPISecurity:
         kafolat endi shu: ilova kodi (`src/**`) o'zgarsa, deploy albatta
         ishga tushishi kerak — bu haqiqiy xavfsizlik invarianti."""
         workflow_file = os.path.join(
-            os.path.dirname(__file__), '..', '.github', 'workflows', 'oracle-deploy.yml'
+            os.path.dirname(__file__), '..', '.github', 'workflows', 'hetzner-deploy.yml'
         )
         with open(workflow_file, 'r', encoding='utf-8') as f:
             content = f.read()

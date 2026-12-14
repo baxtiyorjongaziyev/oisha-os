@@ -414,3 +414,49 @@ async def test_reply_to_ritm_prompt_is_report_not_question():
     assert not await service.is_for_me(make_message("Bugun uchrashuv oʻtdi", reply_to=ritm)[0])
     assert await service.is_for_me(make_message("@jonairobot yordam kerak", reply_to=ritm)[0])
     assert await service.is_for_me(make_message("Nega?", reply_to=answer)[0])
+
+
+async def test_hamroh_uses_real_sources_and_drops_invented_usernames():
+    """2026-12-11: Oisha "@dilbar_fin", "@hasanboy_proj" ni toʻqidi va ** xom chiqdi."""
+    calls: list = []
+    seen_members: list = []
+
+    async def fake_facts(question, members, *, amocrm=None):
+        seen_members.extend(members)
+        return (
+            "[JAMOA ROʻYXATI — manba: Airtable \"Jamoa\" jadvali va shu guruhda yozgan aʼzolar]\n"
+            "- Hasanboy Gaziyev, mutaxassisligi: PM, Telegram: @hasan_yahyo [guruh aʼzolari]",
+            {"hasan_yahyo"},
+        )
+
+    store = JamoaStore(FakeDB())
+    service = HamrohService(
+        make_cfg(), store,
+        make_brain("**Masʼullar**: Dilbar @dilbar_fin, Hasanboy @hasan_yahyo", calls),
+        quiet_check=lambda: False, facts_fn=fake_facts,
+    )
+    member, _ = make_message("Salom")
+    member.from_user = SimpleNamespace(id=7, is_bot=False, full_name="Hasanboy Gaziyev", username="hasan_yahyo")
+    await service.observe(member)
+
+    question, replies = make_message("@jonairobot masʼullarni username bilan belgilab yoz")
+    answer = await service.respond(question)
+
+    assert answer == "**Masʼullar**: Dilbar (username topilmadi), Hasanboy @hasan_yahyo"
+    assert replies == ["<b>Masʼullar</b>: Dilbar (username topilmadi), Hasanboy @hasan_yahyo"]
+    assert "[JAMOA ROʻYXATI" in calls[0] and "topa olmadim" in calls[0]
+    assert {"user_id": 7, "full_name": "Hasanboy Gaziyev", "username": "hasan_yahyo"} in seen_members
+
+
+async def test_hamroh_without_facts_keeps_answer_but_formats_it():
+    service = HamrohService(make_cfg(), JamoaStore(FakeDB()), make_brain("**Tayyor**"), quiet_check=lambda: False)
+    question, replies = make_message("@jonairobot holat?")
+    assert await service.respond(question) == "**Tayyor**"
+    assert replies == ["<b>Tayyor</b>"]
+
+
+def test_hamroh_system_prompt_requires_sources():
+    from src.services.core.jamoa_ritm.texts import HAMROH_SYSTEM
+
+    for rule in ("topa olmadim", "@username faqat [JAMOA ROʻYXATI]", "Muddat, sana, masʼul shaxs"):
+        assert rule in HAMROH_SYSTEM

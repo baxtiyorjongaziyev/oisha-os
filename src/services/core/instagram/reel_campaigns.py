@@ -84,6 +84,22 @@ SJ03 = ReelCampaign(
 # Roʻyxatda yoʻq har qanday reel: faqat kalit soʻz, qolgan izohlar oddiy oqimda.
 DEFAULT_CAMPAIGN = replace(SJ01, code="REELS", facts="")
 
+BT02 = ReelCampaign(
+    code="BT-02",
+    first_words=frozenset({"brand", "бранд"}),
+    exact_words=frozenset({"brend", "бренд"}),
+    dm_text="Assalomu alaykum! Izohingizni koʻrdim. Qaysi davlatga chiqmoqchisiz va brendingiz nomi nima?",
+    public_ack="Rahmat! Directʼga yozdim.",
+    facts=(
+        "Video faktlari: har davlatda tovar belgisi alohida himoya qilinadi. "
+        "PREMIER misolida Qozogʻistondagi sotuvchi nomni oʻz nomiga roʻyxatdan oʻtkazib, "
+        "bojxona reyestriga kiritgan; 262 ta kir yuvish mashinasi bojxonada toʻxtagan. "
+        "2025-yil sentabrda sud daʼvoni rad etgan, 2026-yil fevralda ikkala roʻyxat bekor "
+        "qilingan. Chet elga chiqishdan oldin nomni oʻsha davlatda ham roʻyxatdan oʻtkazish "
+        "kerak. Faktlarda yoʻq huquqiy savolga taxmin bilan javob berma."
+    ),
+)
+
 REEL_CAMPAIGNS: Dict[str, ReelCampaign] = {
     "DgYJeqgtWXb": SJ01,
     # Trial reellar, 2026-12-04 (T01-T10)
@@ -97,6 +113,10 @@ REEL_CAMPAIGNS: Dict[str, ReelCampaign] = {
     "DgiaZpIs5Ur": SJ03,  # T08
     "DgiXpZ7MCDw": SJ03,  # T09
     "DgibEzhsjnP": SJ03,  # T10
+    # BT-02 Trial reellar, 2026-12-13 (A/B/C)
+    "Dg5DqrtNVan": BT02,  # A
+    "Dg5EwOJtPtW": BT02,  # B
+    "Dg5GFKQOsk3": BT02,  # C
 }
 
 
