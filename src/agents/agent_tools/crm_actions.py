@@ -1,6 +1,6 @@
 import logging
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional, Dict
 
 logger = logging.getLogger(__name__)
@@ -238,15 +238,25 @@ class CrmActionsMixin(CrmLeadQualifyMixin):
         deadline_hours = max(1, due_in_hours or 24)
         if due_at:
             try:
-                due_dt = datetime.datetime.fromisoformat(due_at)
+                due_dt = datetime.fromisoformat(due_at)
             except ValueError:
                 return {"success": False, "error": f"Noto'g'ri due_at format: {due_at}"}
+            if due_dt.tzinfo is None:
+                due_dt = due_dt.replace(tzinfo=timezone(timedelta(hours=5)))
+            now = datetime.now(timezone.utc)
+            if due_dt <= now:
+                return {
+                    "success": False,
+                    "error": (
+                        f"due_at oʻtib ketgan: {due_at}. Hozir "
+                        f"{now.astimezone(timezone(timedelta(hours=5))):%Y-%m-%d %H:%M} "
+                        "(Toshkent). Kelajakdagi sanani bering."
+                    ),
+                }
         else:
             # Ish vaqtini hisobga olgan holda deadline
             complete_till_ts = task_deadline(due_in_hours=deadline_hours)
-            due_dt = datetime.datetime.fromtimestamp(
-                complete_till_ts, tz=datetime.timezone.utc
-            )
+            due_dt = datetime.fromtimestamp(complete_till_ts, tz=timezone.utc)
 
         complete_till = int(due_dt.timestamp())
         task_text = title.strip()
