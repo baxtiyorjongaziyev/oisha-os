@@ -4187,3 +4187,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ## 2026-12-14 — Academy kanali tasdiqsiz
 - `telegram_mcp/policy.py`: Jon.Branding Academy kanali (-1004293342842) `DEFAULT_TEAM_GROUPS` ga qoʻshildi — matnli postlar egasi tasdigʻisiz (notice bilan) chiqadi. Egasi tasdiqdan charchagani uchun.
+
+## 2026-12-14 — Sotuv guruhida raqam → Telegram kontakt (GetLid oʻrnida)
+- **Ish:** owner getlid.uz ni koʻrsatdi, "kengaytir" dedi. Sotuv guruhida xodim faqat raqam (+ ism) yozsa (`src/handlers/sales_phone_lookup.py`), Oisha shu topicʼga Telegram kontakt kartasini (`send_contact`) qaytaradi; topilmasa sababini yozadi. Topilgani ochiq amoCRM sdelkasiga eslatma boʻladi. Replyʼlar missing-phone handleriga qoladi, "kimning lidi" tegmaydi.
+- **Himoya:** `phone_lookup/store.py` — topilgan raqam 30 kun, topilmagan 3 kun keshda; kunlik limit (Toshkent kuni). `SCOUT_SESSION_STRING` boʻlsa qidiruv alohida akkauntda (limit 150), yoʻq boʻlsa prod userbot `resolvePhone` orqali (limit 20). Env: `SCOUT_LOOKUP_DAILY_LIMIT`, `PROD_LOOKUP_DAILY_LIMIT`.
+- **Dalil:** `tests/test_sales_phone_lookup.py` 14 passed; toʻliq suite lokal 6055 passed, 13 failed + 1 collection error — barchasi aloqasiz modullar (auto-merge, drive oauth, gemini mcp, metasell, add_contact_by_id), CI asosiy dalil.
+- **Qolgan:** owner skaut raqam ochib `SCOUT_SESSION_STRING` ni Hetzner `.env` ga qoʻyishi kerak. Kontakt kartasidagi "Xabar yozish" tugmasi Telegram serverining raqamni userga bogʻlashiga bogʻliq — jonli tekshirilmagan.
