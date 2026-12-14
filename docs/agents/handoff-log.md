@@ -4187,3 +4187,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ## 2026-12-14 — Academy kanali tasdiqsiz
 - `telegram_mcp/policy.py`: Jon.Branding Academy kanali (-1004293342842) `DEFAULT_TEAM_GROUPS` ga qoʻshildi — matnli postlar egasi tasdigʻisiz (notice bilan) chiqadi. Egasi tasdiqdan charchagani uchun.
+
+## 2026-12-14 — Claude (Opus): amoCRM dan chiqish — nusxa ishchisi API ga ulandi (2-qism)
+- Ish: `src/services/api_server/core.py` lifespan endi `crm/parallel/runtime.lifespan` ni ishga tushiradi: `worker()` har 60 soniyada `run_once()`. Faqat `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa sinxron qiladi; amoCRM ga yozish `OISHA_CRM_PARALLEL_WRITEBACK=1` siz oʻchiq, tinch soatlarda yuborilmaydi. Bir nechta jarayon `parallel_crm_lease` bilan navbatlanadi.
+- Fayllar: src/services/api_server/core.py, tests/test_parallel_crm_reconcile.py, docs/crm/amocrm-dan-chiqish.md
+- Dalil: `pytest tests/test_parallel_crm_reconcile.py tests/test_parallel_crm.py` 39 passed; bandit toza; uzbek guard toza.
+- Qolgan: prodda flag holati va birinchi farq hisoboti (egasining SSH ruxsati kerak).

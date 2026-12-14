@@ -54,7 +54,12 @@ async def lifespan(app: FastAPI):
     attendance_task = asyncio.create_task(_prepare_attendance(), name="attendance_startup_init")
     mark_heartbeat("api")
     add_activity("api_started", "ok", {"event": "lifespan_start"})
-    yield
+    # amoCRM nusxasi (parallel CRM): har daqiqada sinxron. Faqat
+    # OISHA_CRM_PARALLEL_ENABLED=1 boʻlsa ishlaydi, aks holda kutib turadi.
+    from src.services.core.crm.parallel import runtime as parallel_crm
+
+    async with parallel_crm.lifespan(app):
+        yield
     attendance_task.cancel()
     await asyncio.gather(attendance_task, return_exceptions=True)
     add_activity("api_stopped", "ok", {"event": "lifespan_shutdown"})

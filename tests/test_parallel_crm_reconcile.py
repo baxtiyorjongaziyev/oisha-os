@@ -149,3 +149,31 @@ def test_format_uz_summary():
     assert "Bitimlar: amoCRM 2, Oisha 2" in text
     assert text.splitlines()[-1] == "Natija: farq yoʻq ✅"
     assert "hali bir marta ham" in text
+
+
+@pytest.mark.asyncio
+async def test_api_lifespan_starts_and_stops_parallel_worker(monkeypatch):
+    """Nusxa ishchisi API bilan birga ishga tushadi va toʻxtaydi."""
+    from src.services.core.crm.parallel import runtime
+
+    started, stopped = asyncio.Event(), asyncio.Event()
+
+    async def fake_worker():
+        started.set()
+        try:
+            await asyncio.sleep(3600)
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(runtime, "worker", fake_worker)
+    async with runtime.lifespan(None):
+        await asyncio.wait_for(started.wait(), 1)
+    assert stopped.is_set()
+
+
+def test_api_lifespan_wires_parallel_worker():
+    from pathlib import Path
+
+    source = Path("src/services/api_server/core.py").read_text(encoding="utf-8")
+    body = source.split("async def lifespan(app: FastAPI):", 1)[1]
+    assert "async with parallel_crm.lifespan(app):" in body
