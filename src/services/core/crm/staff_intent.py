@@ -15,7 +15,7 @@ import logging
 import re
 from typing import Any, Awaitable, Callable, Optional
 
-from src.services.core.crm.staff_lifecycle import StaffCommand, _HANDLE_RE, _PHONE_RE, _TG_ID_RE
+from src.services.core.crm.staff_lifecycle import StaffCommand, _HANDLE_RE, _PHONE_RE
 
 logger = logging.getLogger(__name__)
 
@@ -61,10 +61,18 @@ def _parse_json(raw: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_][\wʻʼ'’`-]*", text.lower())
+
+
 def _name_in_text(name: str, text: str) -> bool:
-    low = text.lower()
-    words = [w for w in re.split(r"\s+", name.lower()) if w]
-    return bool(words) and all(w.strip(".,") in low for w in words)
+    """Ismning har bir soʻzi matnda toʻliq soʻz sifatida boʻlishi shart ("Hasanboy" ≠ "Hasanboybek")."""
+    words = _words(name)
+    present = set(_words(text))
+    return bool(words) and all(w in present for w in words)
+
+
+_EXPLICIT_ID_RE = re.compile(r"(?i)\b(?:tg\s*)?id\s*[:=]?\s*(\d{6,12})\b")
 
 
 async def extract_staff_intent(text: str, llm: Optional[LLMFn] = None) -> Optional[StaffCommand]:
@@ -85,7 +93,7 @@ async def extract_staff_intent(text: str, llm: Optional[LLMFn] = None) -> Option
         return StaffCommand("fire", name)
     handle = _HANDLE_RE.search(text)
     phone = _PHONE_RE.search(text)
-    tg_id = _TG_ID_RE.search(_PHONE_RE.sub(" ", text))
+    tg_id = _EXPLICIT_ID_RE.search(text)  # oylik yoki boshqa son ID deb olinmasin
     title = " ".join(str(data.get("title") or "").split())[:80]
     return StaffCommand(
         "hire", name, title=title,

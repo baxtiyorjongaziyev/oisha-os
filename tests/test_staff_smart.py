@@ -167,3 +167,34 @@ async def test_intent_filter_returns_command_for_aiogram():
     result = await hs.staff_intent_filter(Msg("Hasanboy endi bizda ishlamaydi"), llm=llm)
     assert result["staff_cmd"].name == "Hasanboy"
     assert await hs.staff_intent_filter(Msg("salom"), llm=llm) is False
+
+
+async def test_name_must_match_whole_words():
+    llm = _llm({"action": "fire", "name": "Hasanboy"})
+    assert await si.extract_staff_intent("Hasanboybek endi bizda ishlamaydi", llm=llm) is None
+
+
+async def test_salary_number_is_not_taken_as_telegram_id():
+    llm = _llm({"action": "hire", "name": "Aziza Karimova", "title": "dizayner"})
+    cmd = await si.extract_staff_intent("Aziza Karimova bugundan bizda ishlaydi, oyligi 5000000 soʻm", llm=llm)
+    assert cmd.tg_user_id is None
+    cmd = await si.extract_staff_intent("Aziza Karimova bugundan bizda ishlaydi, id 555000111", llm=llm)
+    assert cmd.tg_user_id == 555000111
+
+
+async def test_failed_owner_notification_is_retried_on_next_event():
+    hs._asked.clear()
+    user = SimpleNamespace(id=444000111, is_bot=False, full_name="Olim", username=None)
+    msg = Msg(chat_id=-100, joined=[user])
+    attempts: list[int] = []
+
+    async def broken_send(chat_id, text, **kw):
+        attempts.append(chat_id)
+        raise RuntimeError("tarmoq")
+
+    msg.bot = SimpleNamespace(send_message=broken_send)
+    with pytest.raises(RuntimeError):
+        await hs.handle_member_joined(msg, owner_id=150074828, role_buttons=lambda t: t)
+    msg.bot = SimpleNamespace(send_message=msg._bot_send)
+    await hs.handle_member_joined(msg, owner_id=150074828, role_buttons=lambda t: t)
+    assert len(attempts) == 1 and len(msg.sent) == 1

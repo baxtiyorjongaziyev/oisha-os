@@ -114,11 +114,12 @@ def _active_by(*, slug: str = "", uid: int = 0) -> Optional[Any]:
 
 
 def _seen_recently(kind: str, uid: int) -> bool:
-    now = time.time()
-    if now - _asked.get((kind, uid), 0) < ASK_AGAIN_SEC:
-        return True
-    _asked[(kind, uid)] = now
-    return False
+    return time.time() - _asked.get((kind, uid), 0) < ASK_AGAIN_SEC
+
+
+def _mark_asked(kind: str, uid: int) -> None:
+    """Faqat xabar rahbarga yetib borgandan keyin: yuborish xato boʻlsa keyingi hodisada qayta soʻraladi."""
+    _asked[(kind, uid)] = time.time()
 
 
 async def handle_member_joined(message: Any, *, owner_id: int, role_buttons: Callable[[str], Any]) -> None:
@@ -136,6 +137,7 @@ async def handle_member_joined(message: Any, *, owner_id: int, role_buttons: Cal
         who = f"«{name}» {handle}".strip()
         text = f"{who} «{title}» guruhiga qoʻshildi.\nUni jamoaga ishga oldikmi? Lavozimini tanlang:"
         await message.bot.send_message(int(owner_id), text, reply_markup=role_buttons(token))
+        _mark_asked("join", uid)
 
 
 async def handle_member_left(message: Any, *, owner_id: int, answer_buttons: Callable[[str], Any]) -> None:
@@ -149,6 +151,7 @@ async def handle_member_left(message: Any, *, owner_id: int, answer_buttons: Cal
     text = (f"{member.name} «{title}» guruhidan chiqdi. Ishdan ketdimi?\n\n"
             + "\n".join(lifecycle.fire_preview(member)) + "\n\nTasdiqlaysizmi? (30 daqiqa amal qiladi)")
     await message.bot.send_message(int(owner_id), text, reply_markup=answer_buttons(token))
+    _mark_asked("left", uid)
 
 
 async def _apply(item: Dict[str, Any], callback: Any, role: str = "") -> str:
