@@ -4171,3 +4171,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Fayllar: crm/staff_intent.py (yangi), dispatcher/handlers_staff.py, tests/test_staff_smart.py.
 - Tekshiruv: lokal (stub) test_staff_smart + test_staff_lifecycle 40 passed; CI asosiy dalil.
 - Qolgan: bot har bir jamoa guruhida boʻlishi va kirish/chiqish xabarlari yashirilmagan boʻlishi kerak (tekshirilmagan). Deploy owner "Chiqar" deganidan keyin.
+
+## 2026-12-14 — CRM → Drive toʻliq avtomatik offload
+- **Muammo:** amoCRM disk 301/200 MB. Kechki `--all-existing` skan 8-sahifada `HTTP 429` bilan toʻxtardi; asl fayllar faqat `/crm_drive_review_all` tugmasi bilan oʻchardi.
+- **Ish:** `fetch_all_leads` 429 da 5s→60s backoff bilan 6 marta qayta urinadi. Yangi `--auto-delete-verified`: Drive nusxasi qayta yuklab olinib SHA-256 kvitansiyaga mos kelsa, amoCRM asli avtomatik oʻchiriladi (`SafeCRMDriveAutomation.delete_verified_original`). Daily va 5 daqiqalik poll servislariga qoʻshildi. Egasi koʻrsatmasi: "buyruqlar orqali emas hamma narsa automation boʻlsin".
+- **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 28 passed; bandit toza.

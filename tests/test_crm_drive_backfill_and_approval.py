@@ -125,3 +125,15 @@ def test_delete_one_skips_unclaimed_request(monkeypatch):
     monkeypatch.setattr(approvals, "finish", finish)
     assert asyncio.run(approvals.delete_one("rid", 321)) == (False, 0)
     finish.assert_not_awaited()
+
+
+def test_backfill_retries_rate_limit_instead_of_aborting(monkeypatch):
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    amo = Mock()
+    amo.base_url = "https://example.amocrm.ru"
+    amo._request_with_auth = AsyncMock(side_effect=[
+        Response(429), Response(429), Response(200, [{"id": 1}]),
+    ])
+    async def run():
+        return [r async for r in fetch_all_leads(amo, page_size=2)]
+    assert [r["id"] for r in asyncio.run(run())] == [1]
