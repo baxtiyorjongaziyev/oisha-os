@@ -123,22 +123,44 @@ def latest(rec: dict) -> tuple[str, dict] | None:
     return None
 
 
-def pick_winner(members: list[dict]) -> tuple[str | None, str]:
-    """members: [{label, avg_s, reach, ...}] -> (winner_label|None, sabab)."""
+def pick_winner(members: list[dict]) -> tuple[str | None, str, dict | None]:
+    """members: [{label, avg_s, reach, ...}] -> (winner_label|None, sabab kodi, yetakchi).
+
+    Sabab kodi: "watch" | "reach" | "noise" | "early". Matnga plain_verdict() aylantiradi.
+    """
     rated = [m for m in members if m["snap"]]
     if len(rated) < 2:
-        return None, "kamida 2 variantda 24 soatlik maʼlumot yoʻq"
+        return None, "early", None
     rated.sort(key=lambda m: m["avg_s"], reverse=True)
     top, second = rated[0], rated[1]
     if top["avg_s"] > 0 and (top["avg_s"] - second["avg_s"]) / top["avg_s"] < CLOSE_RATIO:
         close = [m for m in rated if top["avg_s"] > 0 and (top["avg_s"] - m["avg_s"]) / top["avg_s"] < CLOSE_RATIO]
         top = max(close, key=lambda m: m["reach"])
-        reason = "oʻrtacha koʻrish farqi &lt;10%, reach boʻyicha"
+        reason = "reach"
     else:
-        reason = "oʻrtacha koʻrish vaqti boʻyicha"
+        reason = "watch"
     if top["reach"] < NOISE_REACH:
-        return None, f"shovqin: yetakchi reach {top['reach']} &lt; {NOISE_REACH}"
-    return top["label"], reason
+        return None, "noise", top
+    return top["label"], reason, top
+
+
+def secs(value: float) -> str:
+    """4.4 -> "4", 10.7 -> "11" (soniya, butun)."""
+    return str(max(0, int(value + 0.5)))
+
+
+def plain_verdict(winner: str | None, reason: str, top: dict | None) -> str:
+    """Bitta oddiy gap: kim yutdi va nima uchun (yoki nega hali erta)."""
+    if reason == "early" or top is None:
+        return "⏳ Hali erta: kamida 2 ta video 1 kundan oshishi kerak. Keyingi hisobotda aytaman."
+    if reason == "noise":
+        return (f"⏳ Hali erta: eng uzoq tomosha qilingan {top['label']}-videoni atigi {top['reach']} kishi koʻrdi. "
+                f"{NOISE_REACH} kishidan oshgach, qaysi biri yaxshi ekanini aytaman.")
+    if reason == "reach":
+        return (f"🏆 {winner} yutdi: tomosha vaqti deyarli bir xil, lekin uni koʻproq odam koʻrdi "
+                f"({top['reach']} kishi).")
+    return (f"🏆 {winner} yutdi: odamlar uni oʻrtacha {secs(top['avg_s'])} soniya koʻrdi, "
+            "qolganlaridan uzoqroq.")
 
 
 def build_groups(store: dict) -> list[dict]:
@@ -160,31 +182,109 @@ def build_groups(store: dict) -> list[dict]:
     return groups
 
 
-def fmt_group(g: dict, media: dict) -> str:
+CODE_PREFIX = re.compile(r"^\s*[A-Za-z]{1,4}[-_]?\d{1,4}\b[\s.:\-\u2013\u2014]*")
+WINDOW_TEXT = {"24h": "1 kun", "72h": "3 kun"}
+
+
+def clean_title(name: str, limit: int = 70) -> str:
+    """Ichki kodni olib tashlaydi ("SJ-05 Logo patenti" -> "Logo patenti") va soʻz chegarasida qisqartiradi."""
+    title = CODE_PREFIX.sub("", (name or "").strip()) or (name or "").strip()
+    if len(title) <= limit:
+        return title
+    cut = title[:limit].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+    return (cut or title[:limit]) + "…"
+
+
+def reel_url(rec: dict) -> str:
+    return rec.get("permalink") or f"https://www.instagram.com/reel/{rec['shortcode']}/"
+
+
+def member_line(m: dict, winner: str | None, mixed: bool) -> str:
+    link = f'<a href="{html.escape(m["url"], quote=True)}">{html.escape(m["label"])}-video</a>'
+    if not m["snap"]:
+        return f"• {link}: hali 1 kun boʻlmadi ({m['age_h']:.0f} soat oʻtdi)"
+    parts = [f"{m['reach']} kishi koʻrdi", f"oʻrtacha {secs(m['avg_s'])} soniya tomosha qilishdi"]
+    if m["saved"]:
+        parts.append(f"{m['saved']} kishi saqladi")
+    if m["shares"]:
+        parts.append(f"{m['shares']} kishi ulashdi")
+    when = f" ({WINDOW_TEXT.get(m['snap'], m['snap'])} oʻtgach)" if mixed else ""
+    mark = " 🏆" if m["label"] == winner else ""
+    return f"• {link}{mark}: " + ", ".join(parts) + when
+
+
+def group_members(g: dict, media: dict) -> list[dict]:
     members = []
-    for mid in sorted(g["ids"], key=lambda i: media[i]["timestamp"]):
+    ordered = sorted(g["ids"], key=lambda i: media[i]["timestamp"])
+    taken = {g["labels"][media[i]["shortcode"]] for i in ordered if g["labels"].get(media[i]["shortcode"])}
+    spare = (f"{chr(ord('A') + k % 26)}{k // 26 or ''}" for k in range(10_000))
+    for mid in ordered:
         r = media[mid]
-        lab = g["labels"].get(r["shortcode"], r["shortcode"])
+        lab = g["labels"].get(r["shortcode"])
+        if not lab:
+            lab = next(x for x in spare if x not in taken)
+            taken.add(lab)
+        base = {"label": lab, "url": reel_url(r), "snap": None, "avg_s": 0, "reach": 0, "views": 0,
+                "saved": 0, "shares": 0, "age_h": r.get("age_h", 0)}
         snap = latest(r)
         if snap:
             w, s = snap
-            avg_s = (s.get("ig_reels_avg_watch_time") or 0) / 1000
-            members.append({"label": lab, "snap": w, "avg_s": avg_s, "reach": s.get("reach", 0), "views": s.get("views", 0),
-                            "saved": s.get("saved", 0), "shares": s.get("shares", 0)})
-        else:
-            members.append({"label": lab, "snap": None, "avg_s": 0, "reach": 0, "views": 0, "saved": 0, "shares": 0,
-                            "age_h": r.get("age_h", 0)})
-    winner, reason = pick_winner(members)
-    lines = [f"<b>{html.escape(g['name'][:80])}</b>"]
-    for m in members:
-        mark = " ✅" if m["label"] == winner else ""
-        if m["snap"]:
-            lines.append(f"• {html.escape(m['label'])} ({m['snap']}): views {m['views']}, reach {m['reach']}, "
-                         f"oʻrt. {m['avg_s']:.1f}s, saqlash {m['saved']}, ulashish {m['shares']}{mark}")
-        else:
-            lines.append(f"• {html.escape(m['label'])}: hali 24 soat boʻlmadi ({m['age_h']:.0f} soat)")
-    lines.append(f"→ Gʻolib: {html.escape(winner)} ({reason})" if winner else f"→ Gʻolib yoʻq: {reason}")
+            base.update(snap=w, avg_s=(s.get("ig_reels_avg_watch_time") or 0) / 1000, reach=s.get("reach", 0),
+                        views=s.get("views", 0), saved=s.get("saved", 0), shares=s.get("shares", 0))
+        members.append(base)
+    return members
+
+
+def fmt_group(g: dict, media: dict, num: int = 1) -> str:
+    members = group_members(g, media)
+    winner, reason, top = pick_winner(members)
+    windows = {m["snap"] for m in members if m["snap"]}
+    mixed = len(windows) > 1
+    head = f"<b>{num}. {html.escape(clean_title(g['name']), quote=False)}</b>"
+    if len(windows) == 1:
+        head += f" — {WINDOW_TEXT.get(next(iter(windows)), '')} oʻtgandagi natija"
+    lines = [head, html.escape(plain_verdict(winner, reason, top), quote=False)]
+    lines += [member_line(m, winner, mixed) for m in members]
     return "\n".join(lines)
+
+
+FOOTER = ("Qanday tanlayman: qaysi videoni odamlar uzoqroq tomosha qilgan boʻlsa, oʻsha yutadi. "
+          "Vaqt deyarli teng boʻlsa, koʻproq odam koʻrgani yutadi. "
+          f"{NOISE_REACH} kishidan kam koʻrgan boʻlsa, hali xulosa qilmayman.")
+
+
+MSG_LIMIT = 3900
+
+
+def split_block(block: str, limit: int = MSG_LIMIT) -> list[str]:
+    """Juda uzun guruhni videolar orasidan boʻladi, sarlavha va xulosa har boʻlakda takrorlanadi."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    head, rest = "\n".join(lines[:2]), lines[2:]
+    parts, cur = [], head
+    for line in rest:
+        if len(cur) + len(line) + 1 > limit:
+            parts.append(cur)
+            cur = head
+        cur += "\n" + line
+    parts.append(cur)
+    return parts
+
+
+def build_report(groups: list[dict], media: dict) -> list[str]:
+    """Telegram xabarlari roʻyxati; har biri ≤3900 belgi, video qatori oʻrtasidan boʻlinmaydi."""
+    blocks = [part for i, g in enumerate(groups, 1) for part in split_block(fmt_group(g, media, i))]
+    blocks.append(html.escape(FOOTER, quote=False))
+    msgs, cur = [], "<b>📊 Sinov reelslari: qaysi video yaxshiroq?</b>"
+    for b in blocks:
+        if len(cur) + len(b) + 2 > MSG_LIMIT:
+            msgs.append(cur)
+            cur = b
+        else:
+            cur += "\n\n" + b
+    msgs.append(cur)
+    return msgs
 
 
 def send_telegram(text: str) -> None:
@@ -212,6 +312,8 @@ def main() -> int:
         rec = media.setdefault(m["id"], {"shortcode": m["shortcode"], "timestamp": m["timestamp"], "snapshots": {}})
         rec["caption_key"] = caption_key(m.get("caption", ""))
         rec["caption_first"] = (m.get("caption") or "").strip().split("\n", 1)[0]
+        if m.get("permalink"):
+            rec["permalink"] = m["permalink"]
         rec["age_h"] = round(m["age_h"], 1)
         reached = [w for w in WINDOWS if m["age_h"] >= w]
         if reached and str(reached[-1]) not in rec["snapshots"]:
@@ -228,13 +330,12 @@ def main() -> int:
     if not groups:
         log.info("yangi snapshot yoʻq, hisobot yuborilmaydi")
         return 0
-    text = "<b>Trial reels hisobot</b>\n\n" + "\n\n".join(fmt_group(g, media) for g in groups)
-    text += "\n\n" + html.escape(f"Qoida: oʻrt. koʻrish vaqti; farq <10% boʻlsa reach; reach <{NOISE_REACH} - shovqin.")
+    messages = build_report(groups, media)
     if args.dry_run:
-        print(text)
+        print("\n\n---\n\n".join(messages))
     else:
-        for i in range(0, len(text), 3900):
-            send_telegram(text[i:i + 3900])
+        for text in messages:
+            send_telegram(text)
         log.info("hisobot yuborildi: %d guruh", len(groups))
     return 0
 

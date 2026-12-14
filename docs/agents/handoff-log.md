@@ -4209,3 +4209,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - 2026-12-14 | Codex | Recalculated 14 Dec receipts after owner confirmed full Oil City refund. Finance messages 4011, 4016, 4017 support 880,000 UZS service revenue after refund and duty exclusion. Finance reply 4018 sent and read back. Refund receipt, date and 22,000 UZS discrepancy pending. Obsidian monitor updated.
 
 - 2026-12-14 | Claude | Lokal main'dagi commit qilinmagan fayllar tekshirildi: 3 ta hujjat/skript origin/main bilan bir xil (lokal nusxa olib tashlandi), Codex heartbeat qatorlari shu yerga ko'chirildi. `src/handlers/team_companion.py` va `tests/test_attendance_handlers.py` eskirgan WIP: main'da yo'q `collect_jonbranding_pulse` (#1194 da olib tashlangan) va `ensure_attendance_tables` ga tayanadi; commit qilinmadi, untracked qoldirildi.
+
+## 2026-12-14 — Trial reels hisoboti oddiy tilda
+- **Muammo:** owner: hisobot "reach", "shovqin", SJ-05 kabi kodlar va qoida qatori bilan tushunarsiz; havolalar yoʻq.
+- **Ish:** `scripts/reels_trial_insights.py` hisobot matni qayta yozildi: guruh nomidan ichki kod olib tashlanadi, har guruhda bitta oddiy xulosa gapi ("B yutdi: odamlar uni oʻrtacha 11 soniya koʻrdi…" yoki "Hali erta…"), har variant Instagram havolasi bilan (permalink yoki `instagram.com/reel/<shortcode>`), avto-guruhlarda A/B/C harflari. Uzun hisobot guruh oʻrtasidan emas, guruhlar orasidan boʻlinadi (HTML buzilmaydi). Gʻolib tanlash qoidasi oʻzgarmadi.
+- **Dalil:** `tests/test_reels_trial_report.py` 5 passed (ownerʼning 14-dek hisobot raqamlari bilan).
