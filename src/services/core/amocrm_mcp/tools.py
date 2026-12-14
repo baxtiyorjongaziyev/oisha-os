@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional
 
 from mcp.server.fastmcp import Context  # module level: FastMCP evaluates tool annotations
 
+from src.services.core.amocrm_mcp import analytics
+
 
 def register_read_tools(mcp: Any, service: Any, _run: Any) -> None:
     """Register read-only amoCRM tools on the FastMCP instance."""
@@ -32,6 +34,23 @@ def register_read_tools(mcp: Any, service: Any, _run: Any) -> None:
         Returns numbers only, no lead list. Cached for 5 minutes.
         """
         return await _run(service.count_leads(pipeline_id, status_id, query, group_by))
+
+    @mcp.tool()
+    async def analyze_leads(days: int = 30, date_field: str = "created",
+                            group_by: str = "seller", pipeline_id: Optional[int] = None,
+                            status_id: Optional[int] = None, query: str = "") -> Any:
+        """Report in ONE call: leads whose created/updated/closed time is in the last N days.
+
+        Use this instead of paging search_leads for any count, trend or per-seller
+        question ("last 30 days by seller", "won this month", "new leads per week").
+        days: 1..366. date_field: "created", "updated" or "closed". group_by:
+        "seller", "status", "pipeline", "day", "week", "month" or "none". Each bucket
+        has count, open, won, lost, price_sum, won_sum (UZS) and stale_14d (open, not
+        updated for 14+ days); won_pct is for the total. Numbers only, no lead list.
+        Dates are Asia/Tashkent. Cached for 5 minutes.
+        """
+        return await _run(analytics.analyze_leads(service, days, date_field, group_by,
+                                                  pipeline_id, status_id, query))
 
     @mcp.tool()
     async def list_unsorted(category: str = "", limit: int = 50) -> Any:
