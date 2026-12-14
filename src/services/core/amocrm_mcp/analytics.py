@@ -96,13 +96,23 @@ async def _params(service: Any, field: str, since: int, until: int,
                            (f"filter[{field}][from]", since), (f"filter[{field}][to]", until)]
     if query:
         params.append(("query", query))
-    pipeline_id = await service._resolve_pipeline(status_id, pipeline_id)
-    if status_id and pipeline_id:
-        params += [("filter[statuses][0][pipeline_id]", int(pipeline_id)),
-                   ("filter[statuses][0][status_id]", int(status_id))]
+    if status_id:
+        # Won/lost (142/143) live in every pipeline: without pipeline_id keep them all.
+        owners = [int(pipeline_id)] if pipeline_id else await _status_owners(service, status_id)
+        for i, pid in enumerate(owners):
+            params += [(f"filter[statuses][{i}][pipeline_id]", pid),
+                       (f"filter[statuses][{i}][status_id]", int(status_id))]
     elif pipeline_id:
         params.append(("filter[pipeline_id]", int(pipeline_id)))
     return params
+
+
+async def _status_owners(service: Any, status_id: int) -> List[int]:
+    pipes = await service.pipelines()
+    owners = [pid for pid, p in pipes.items() if int(status_id) in p["statuses"]]
+    if not owners:
+        raise AmoReadError("unknown status_id")
+    return owners
 
 
 async def _key_fn(service: Any, group_by: str, field: str,

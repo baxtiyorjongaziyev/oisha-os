@@ -90,6 +90,31 @@ def test_closed_status_filter_and_status_names():
                                      "price_sum": 100, "won_sum": 100, "stale_14d": 0}}
 
 
+def test_shared_won_status_without_pipeline_covers_every_pipeline():
+    class TwoPipelines(FakeReadClient):
+        async def get(self, path, params=None):
+            if path == "/api/v4/leads/pipelines":
+                self.calls.append((path, params))
+                return {"_embedded": {"pipelines": [
+                    {"id": 1, "name": "Sotuv", "_embedded": {"statuses": [{"id": 142, "name": "Won"}]}},
+                    {"id": 2, "name": "Hamkor", "_embedded": {"statuses": [{"id": 142, "name": "Won"}]}}]}}
+            return await super().get(path, params)
+
+    fake = TwoPipelines([{"_embedded": {"leads": [_lead(1, status=142), _lead(2, status=142)]}}])
+    res = asyncio.run(analyze_leads(AmoCRMReadService(fake), days=30, date_field="closed",
+                                    group_by="none", status_id=142))
+    call = _lead_calls(fake)[0]
+    assert call["filter[statuses][0][pipeline_id]"] == 1
+    assert call["filter[statuses][1][pipeline_id]"] == 2
+    assert call["filter[statuses][1][status_id]"] == 142
+    assert res["total"]["won"] == 2
+
+
+def test_unknown_status_is_rejected():
+    with pytest.raises(AmoReadError):
+        asyncio.run(analyze_leads(AmoCRMReadService(FakeReadClient([])), status_id=999))
+
+
 def test_none_group_has_no_groups_and_result_is_cached():
     fake = FakeReadClient([{"_embedded": {"leads": [_lead(1)]}}])
     svc = AmoCRMReadService(fake)
