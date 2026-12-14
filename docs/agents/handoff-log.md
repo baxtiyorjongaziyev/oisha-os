@@ -4214,3 +4214,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Muammo:** owner: hisobot "reach", "shovqin", SJ-05 kabi kodlar va qoida qatori bilan tushunarsiz; havolalar yoʻq.
 - **Ish:** `scripts/reels_trial_insights.py` hisobot matni qayta yozildi: guruh nomidan ichki kod olib tashlanadi, har guruhda bitta oddiy xulosa gapi ("B yutdi: odamlar uni oʻrtacha 11 soniya koʻrdi…" yoki "Hali erta…"), har variant Instagram havolasi bilan (permalink yoki `instagram.com/reel/<shortcode>`), avto-guruhlarda A/B/C harflari. Uzun hisobot guruh oʻrtasidan emas, guruhlar orasidan boʻlinadi (HTML buzilmaydi). Gʻolib tanlash qoidasi oʻzgarmadi.
 - **Dalil:** `tests/test_reels_trial_report.py` 5 passed (ownerʼning 14-dek hisobot raqamlari bilan).
+
+## 2026-12-14 — amoCRM MCP: `analyze_leads` (Code Mode, manbada filtrlash)
+- **Ish:** owner Cloudflare Code Mode gʻoyasini Oishaga qoʻllashni soʻradi. Birinchi xavfsiz qadam: `src/services/core/amocrm_mcp/analytics.py` (yangi) va `tools.py` dagi `analyze_leads` vositasi — oxirgi N kun (created/updated/closed) boʻyicha lidlarni sotuvchi/status/voronka/kun/hafta/oy kesimida bitta chaqiruvda sanaydi (count, open, won, lost, price_sum, won_sum, stale_14d, won_pct). Sana amoCRM filtrida, natija 5 daqiqa keshda. Faqat oʻqish.
+- **Dalil:** `tests/test_amocrm_mcp_analytics.py` 10 passed, `tests/test_amocrm_mcp.py` + `_sellers.py` 27 passed (lokal; `mcp<2` oʻrnatilmagani uchun FastMCP roʻyxat testi va importlar stub bilan — CI asosiy dalil). `check_uzbek_text.py` toza.
+- **Qolgan:** deploy owner tasdigʻidan keyin. Toʻliq Code Mode (Cloudflare Worker yoki Claude API PTC) — `docs/agents/code-mode.md` 5-boʻlim.
