@@ -95,3 +95,24 @@ def test_long_report_splits_between_groups(rt, media, groups):
     for msg in msgs:
         assert len(msg) <= 3900
         assert msg.count("<a ") == msg.count("</a>")
+
+
+def test_manual_labels_not_reused(rt):
+    media = {"1": _rec("S1", "2026-12-10T10:00:00+0000", "24", 500, 500, 10000),
+             "2": _rec("S2", "2026-12-10T11:00:00+0000", "24", 500, 500, 5000)}
+    g = {"name": "x", "ids": ["1", "2"], "labels": {"S1": "B"}}
+    labels = [m["label"] for m in rt.group_members(g, media)]
+    assert labels == ["B", "A"]
+    assert rt.fmt_group(g, media).count("🏆") == 2  # xulosa gapi + bitta video
+
+
+def test_huge_group_split_between_videos(rt):
+    media = {str(i): _rec(f"SC{i:03d}", f"2026-12-10T10:{i % 60:02d}:00+0000", "24", 500, 500, 1000 + i)
+             for i in range(120)}
+    g = {"name": "Katta guruh", "ids": list(media), "labels": {}}
+    msgs = rt.build_report([g], media)
+    assert len(msgs) > 1
+    for msg in msgs:
+        assert len(msg) <= 3900
+        assert msg.count("<a ") == msg.count("</a>")
+    assert len({m["label"] for m in rt.group_members(g, media)}) == 120

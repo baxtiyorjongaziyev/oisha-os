@@ -216,9 +216,14 @@ def member_line(m: dict, winner: str | None, mixed: bool) -> str:
 def group_members(g: dict, media: dict) -> list[dict]:
     members = []
     ordered = sorted(g["ids"], key=lambda i: media[i]["timestamp"])
-    for n, mid in enumerate(ordered):
+    taken = {g["labels"][media[i]["shortcode"]] for i in ordered if g["labels"].get(media[i]["shortcode"])}
+    spare = (f"{chr(ord('A') + k % 26)}{k // 26 or ''}" for k in range(10_000))
+    for mid in ordered:
         r = media[mid]
-        lab = g["labels"].get(r["shortcode"]) or chr(ord("A") + n)
+        lab = g["labels"].get(r["shortcode"])
+        if not lab:
+            lab = next(x for x in spare if x not in taken)
+            taken.add(lab)
         base = {"label": lab, "url": reel_url(r), "snap": None, "avg_s": 0, "reach": 0, "views": 0,
                 "saved": 0, "shares": 0, "age_h": r.get("age_h", 0)}
         snap = latest(r)
@@ -248,12 +253,32 @@ FOOTER = ("Qanday tanlayman: qaysi videoni odamlar uzoqroq tomosha qilgan boʻls
           f"{NOISE_REACH} kishidan kam koʻrgan boʻlsa, hali xulosa qilmayman.")
 
 
+MSG_LIMIT = 3900
+
+
+def split_block(block: str, limit: int = MSG_LIMIT) -> list[str]:
+    """Juda uzun guruhni videolar orasidan boʻladi, sarlavha va xulosa har boʻlakda takrorlanadi."""
+    if len(block) <= limit:
+        return [block]
+    lines = block.split("\n")
+    head, rest = "\n".join(lines[:2]), lines[2:]
+    parts, cur = [], head
+    for line in rest:
+        if len(cur) + len(line) + 1 > limit:
+            parts.append(cur)
+            cur = head
+        cur += "\n" + line
+    parts.append(cur)
+    return parts
+
+
 def build_report(groups: list[dict], media: dict) -> list[str]:
-    """Telegram xabarlari roʻyxati; har biri ≤3900 belgi, guruh oʻrtasidan boʻlinmaydi."""
-    blocks = [fmt_group(g, media, i) for i, g in enumerate(groups, 1)] + [html.escape(FOOTER, quote=False)]
+    """Telegram xabarlari roʻyxati; har biri ≤3900 belgi, video qatori oʻrtasidan boʻlinmaydi."""
+    blocks = [part for i, g in enumerate(groups, 1) for part in split_block(fmt_group(g, media, i))]
+    blocks.append(html.escape(FOOTER, quote=False))
     msgs, cur = [], "<b>📊 Sinov reelslari: qaysi video yaxshiroq?</b>"
     for b in blocks:
-        if len(cur) + len(b) + 2 > 3900:
+        if len(cur) + len(b) + 2 > MSG_LIMIT:
             msgs.append(cur)
             cur = b
         else:
