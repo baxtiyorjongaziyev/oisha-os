@@ -95,17 +95,30 @@ def format_plain(report: dict, source_url: str | None = None,
         lines.append(ERRORS.get(error, "Bugun tekshirib boʻlmadi: amoCRM yoki baza javob bermadi. "
                                        "Ertaga yana tekshiraman."))
         return "\n".join(lines)
-    lines.append("Hammasi joyida ✅ Nusxa amoCRM bilan bir xil." if report.get("ok")
+    sync = report.get("last_sync") or {}
+    sync_state = sync.get("state")
+    sync_failed = bool(sync.get("checked_at")) and sync_state not in (None, "ready")
+    lines.append("Hammasi joyida ✅ Nusxa amoCRM bilan bir xil."
+                 if report.get("ok") and not sync_failed
                  else "Nusxada farq bor ❗ amoCRM hali ham asosiy, ish toʻxtamaydi.")
     for kind, row in report.get("kinds", {}).items():
         lines.extend(_kind_lines(kind, row, source_url))
-    sync = report.get("last_sync") or {}
-    if sync.get("checked_at"):
-        t = _tashkent(int(sync["checked_at"]))
-        lines.append(f"Oxirgi yangilanish: {_day(int(sync['checked_at']))}, {t.tm_hour:02d}:{t.tm_min:02d}")
-    else:
-        lines.append("Nusxa hali bir marta ham yangilanmagan.")
+    lines.append(_sync_line(sync))
     return "\n".join(lines)
+
+
+def _sync_line(sync: dict) -> str:
+    if not sync.get("checked_at"):
+        return "Nusxa hali bir marta ham yangilanmagan."
+    at = int(sync["checked_at"])
+    t = _tashkent(at)
+    when = f"{_day(at)}, {t.tm_hour:02d}:{t.tm_min:02d}"
+    state = sync.get("state")
+    if state in (None, "ready"):
+        return f"Oxirgi yangilanish: {when}"
+    if state == "partial":
+        return f"Oxirgi urinish: {when}. Nusxa faqat qisman yangilandi ❗"
+    return f"Oxirgi urinish: {when}. amoCRM javob bermadi, nusxa yangilanmadi ❗"
 
 
 def send(text: str) -> None:

@@ -12,7 +12,7 @@ def _row(source, mirror, missing=0, stale=0, extra=0, complete=True, ids=()):
 
 def test_all_good_is_short_and_plain():
     text = format_plain({"ok": True, "kinds": {"leads": _row(3158, 3158)},
-                         "last_sync": {"checked_at": NOW}}, BASE, now=NOW)
+                         "last_sync": {"state": "ready", "checked_at": NOW}}, BASE, now=NOW)
     assert "Hammasi joyida" in text
     assert "Bitimlar: 3 158 ta, bir xil" in text
     assert "16-dekabr" in text
@@ -42,3 +42,22 @@ def test_errors_are_plain_words_without_codes():
     row = {"error": "IncompleteScan", "complete": False}
     text = format_plain({"ok": False, "kinds": {"contacts": row}}, BASE, now=NOW)
     assert "IncompleteScan" not in text and "javob bermadi" in text
+
+
+def test_failed_sync_is_not_shown_as_update():
+    report = {"ok": True, "kinds": {"leads": _row(3158, 3158)},
+              "last_sync": {"state": "unavailable", "error": "TimeoutError", "checked_at": NOW}}
+    text = format_plain(report, BASE, now=NOW)
+    assert "Hammasi joyida" not in text
+    assert "Oxirgi yangilanish" not in text
+    assert "Oxirgi urinish: 16-dekabr, 10:20" in text
+    assert "nusxa yangilanmadi" in text
+    assert "TimeoutError" not in text
+
+
+def test_partial_sync_is_flagged():
+    report = {"ok": True, "kinds": {"leads": _row(3158, 3158)},
+              "last_sync": {"state": "partial", "checked_at": NOW}}
+    text = format_plain(report, BASE, now=NOW)
+    assert "Hammasi joyida" not in text
+    assert "qisman" in text
