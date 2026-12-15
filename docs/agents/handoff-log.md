@@ -4248,6 +4248,18 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `tests/test_reminder_requests.py`, `tests/test_reminder_side_fixes.py`; toʻliq suite 6145 passed lokal. Server loglari tekshirilmadi (bu sessiyadan Hetznerga kirish yoʻq).
 - **Qolgan:** deploy egasining "Chiqar" tasdigʻidan keyin (merge = avtomatik Hetzner deploy). Deploydan keyin: `sales_reminders` da yangi qatorlar va `[REMINDER]` loglari.
 
+## 2026-12-15 — Claude (thread): Mr.Jon narx roʻyxatidan javob beradi, vaʼdada egaga eslatma
+- Sabab: Darya (salon naming) narx soʻraganda Mr.Jon promptdagi "aniq narx aytma" qoidasi va narx roʻyxati yoʻqligi uchun "hisoblab yozaman" deb jonli javob bergan; `sent` holatida egaga hech qanday xabar/vazifa ketmagan.
+- `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.
+- `KUZAT:` belgisi yoki "aniqlab aytaman / уточню / напишу вам" kabi vaʼda: jonli yuborilgach egaga bot orqali "Mijoz javobingizni kutyapti" kartasi va birinchi bitimga 1 soatlik amoCRM vazifa.
+- Test: `tests/test_business_reply_pricing.py`.
+
+## 2026-12-15 — Claude (thread): kechikkan mijoz sotuv guruhiga, sotuvchiga murabbiylik (doimiy qoida)
+- Egasi qoidasi: ish vaqti 10:00–19:00; Oisha keyinga qoldirsa / egaga qoldirsa / model javob bermasa va 5 daqiqada egasi yozmasa, sotuv guruhiga (NEW_LEAD_GROUP_ID) «🙋 Men olaman» kartasi. Birinchi bosgan ishxonadagi sotuvchi (/keldim) oladi; 5 daqiqada birinchi xabar yozilmasa karta qaytadi. Ish vaqtidan tashqari: mijozga "10:00 da menejer yozadi" (live, tungi soatdan tashqari), karta 10:00 da.
+- `business_reply/handoff.py`: jadval `biz_handoffs` (pending→open→claimed→done), `handoff_loop` (schedulers.py), `bizlead:` callback, amoCRM masʼul, sotuvchiga botda maslahat (`MRJON_COACH_PROVIDERS`, standart claude_max birinchi). Mijoz olingach Oisha javob yozmaydi; sotuvchi 3 xabar yozgach murabbiylik toʻxtaydi.
+- Chiquvchi xabar: webhooks `business_owner` yangilanishi (sender_business_bot boʻlmasa) va qoralama "Yuborish" navbatni yopadi/hisoblaydi. O'chirish: `MRJON_HANDOFF_ENABLED=0`.
+- Tekshirilmagan: amoCRM chatidan userbot orqali yuborilgan xabar Business `business_message` yangilanishi boʻlib kelishi jonli sinalmagan.
+- Test: `tests/test_business_reply_handoff.py`.
 ## 2026-12-15 — Claude: amoCRM nusxasi davriy yangilanishi (amoCRM dan chiqish, 1-bosqich 2-qism)
 - **Sabab:** egasi amoCRM oʻrniga Oisha ichidagi oʻz CRM yoʻlini tanladi (2026-12-15), hozircha amoCRM asosiy, Oisha faqat nusxa.
 - **Topilma:** `worker()` aslida `src/api/routes/parallel_crm.py` routeri `lifespan=runtime.lifespan` orqali ishga tushardi (FastAPI router lifespanʼini qoʻshadi), lekin flagsiz va har 60 s. Rejadagi "hech qayerda ishga tushmaydi" degan gap notoʻgʻri edi (Codex review topdi).
@@ -4261,6 +4273,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** `hetzner-deploy.yml`: `.env` da `OISHA_CRM_PARALLEL_ENABLED` qatori boʻlmasa `vars.OISHA_CRM_PARALLEL_ENABLED || '1'` qiymati qoʻshiladi (mavjud qiymatga tegilmaydi). Uchta flag holati logga chiqadi, `WRITEBACK=1` boʻlsa warning. Restartdan keyin logda `Parallel CRM worker started` qatori chiqariladi. WRITEBACK hech qachon avtomatik yoqilmaydi.
 - **Dalil:** YAML parse ok; `tests/test_deployment_configs.py tests/test_runner_workflow_contract.py` — 17 passed; bash bloki soxta `.env` da sinab koʻrildi.
 - **Rollback:** repo variable `OISHA_CRM_PARALLEL_ENABLED=0` yetarli emas (mavjud qatorga tegilmaydi) — serverda `.env` dagi qatorni `0` qilish yoki `OISHA_CRM_PARALLEL_WORKER=0`.
+
+## 2026-12-15 — Claude: amoCRM nusxasi kunlik hisoboti (amoCRM dan chiqish, 1-bosqich 3-qism)
+- **Oʻzgarish:** `scripts/crm_mirror_daily_report.py` — `crm_mirror_reconcile` natijasini oddiy oʻzbekchada (kodlarsiz, bitim/kontakt havolalari bilan, koʻpi 3 ta) egasiga Telegramga yuboradi (`CRM_MIRROR_REPORT_CHAT_ID` yoki `OWNER_ID`, `BOT_TOKEN`). `--dry-run` faqat chiqaradi. Systemd `oisha-crm-mirror-report.timer` har kuni 08:30 Toshkent; deploy uni oʻrnatadi. Hech narsa yozmaydi.
+- **Oʻzgargan fayllar:** `scripts/crm_mirror_daily_report.py`, `deploy/systemd/oisha-crm-mirror-report.{service,timer}`, `.github/workflows/hetzner-deploy.yml`, `tests/test_crm_mirror_daily_report.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_crm_mirror_daily_report.py tests/test_parallel_crm_reconcile.py tests/test_deployment_configs.py` — 16 passed lokal.
+- **Qolgan:** serverda birinchi haqiqiy hisobot (ertalab 08:30) tekshirilmagan.
 
 ## 2026-12-15 — Claude: Second brain ulagichi Hetzner serverga (Jonbranding MCP oʻrnini bosadi)
 - **Sabab:** claude.ai'dagi "Jonbranding MCP" egasining kompyuterida (Cloudflare tunnel) ishlardi va tez-tez uzilardi; egasi serverga koʻchirish rejasini tasdiqlab "Boshla" dedi.

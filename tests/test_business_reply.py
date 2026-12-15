@@ -56,6 +56,7 @@ def wired(monkeypatch):
         return []
 
     state["latest"] = True
+    monkeypatch.setenv("MRJON_HANDOFF_ENABLED", "0")
     handler._PENDING_DRAFTS.clear()
     monkeypatch.setattr(ctx_mod, "gather", _gather)
     monkeypatch.setattr(ctx_mod, "still_latest", _latest)

@@ -17,6 +17,7 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from src.services.core.business_reply import calls as calls_mod
 from src.services.core.business_reply import crm_context as crm_mod
 from src.services.core.business_reply import groups as groups_mod
+from src.services.core.business_reply import pricing as pricing_mod
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class ClientContext:
     calls: List[str] = field(default_factory=list)
     style: List[str] = field(default_factory=list)
     lessons: List[str] = field(default_factory=list)
+    lead_ids: List[int] = field(default_factory=list)
     owner_replied_last: bool = False
     newer_incoming: bool = False
     history_verified: bool = False
@@ -52,6 +54,7 @@ class ClientContext:
         phone = f"+{self.phone}" if self.phone else unknown
         parts = [f"Mijoz: {self.name or unknown}{handle}, tel: {phone}"]
         for title, rows in (
+            ("Jon Branding narxlari (rasmiy roʻyxat, faqat shundan ayt)", [pricing_mod.price_list()]),
             ("amoCRM (kontakt, bitim, vazifa va izohlar)", self.crm),
             ("amoCRM qoʻngʻiroq zapislari va transkripsiyalari", self.calls),
             ("Umumiy Telegram guruhlar va u yerda oxirgi deyilgan gaplar", self.groups),
@@ -342,5 +345,6 @@ async def gather(
         _load_crm(ctx, linked_cid, linked_lid, history_phone, self_claimed), "amocrm", ctx
     )
     lead_ids, crm_notes = crm_res if crm_res else ([], [])
+    ctx.lead_ids = [int(x) for x in lead_ids if x]
     await _guard(_load_calls(ctx, lead_ids, crm_notes), "qoʻngʻiroqlar", ctx, timeout=CALLS_TIMEOUT)
     return ctx

@@ -15,13 +15,14 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import drafts, filters, lessons, llm, style_memory
+from src.services.core.business_reply import drafts, filters, handoff, lessons, llm, pricing, style_memory
 
 logger = logging.getLogger(__name__)
 
 VALID_MODES = ("off", "draft", "live")
 MAX_PARALLEL = 3
 MAX_PENDING = 50
+FOLLOW_UP_DUE_SECONDS = 3600
 _PENDING_DRAFTS = drafts._PENDING_DRAFTS
 _tasks: Set[asyncio.Task] = set()
 _seen: "OrderedDict[tuple, None]" = OrderedDict()
@@ -250,6 +251,83 @@ async def _send_live(client: Any, message: Dict[str, Any], connection_id: str, c
     return sent
 
 
+def _follow_up_reason(draft: llm.Draft) -> str:
+    if draft.follow_up:
+        return draft.follow_up
+    return "mijozga keyin javob vaʼda qilindi" if pricing.is_deferral(draft.text) else ""
+
+
+async def _open_amocrm_task(lead_ids: Any, text: str) -> str:
+    """Birinchi ochiq bitimga 1 soatlik vazifa. Natija egaga koʻrsatiladigan qisqa holat."""
+    import time
+
+    from src.services.api_server.helpers import _get_amocrm_instance
+
+    if not lead_ids:
+        return "amoCRMda bitim topilmadi, vazifa ochilmadi"
+    amo = _get_amocrm_instance()
+    if amo is None:
+        return "amoCRM ulanmagan, vazifa ochilmadi"
+    try:
+        ok = await asyncio.wait_for(
+            amo.create_task(int(lead_ids[0]), text[:500], int(time.time()) + FOLLOW_UP_DUE_SECONDS), 15
+        )
+    except Exception as exc:
+        logger.warning("[BIZ] amoCRM vazifa xato: %s", str(exc)[:200])
+        ok = False
+    return f"amoCRMda vazifa ochildi (bitim #{lead_ids[0]})" if ok else "amoCRM vazifasini ochib boʻlmadi"
+
+
+async def _notify_follow_up(
+    client: Any, owner_id: int, ctx: Any, client_text: str, draft: llm.Draft, reason: str
+) -> None:
+    """Oisha mijozga "aniqlab aytaman" desa: egaga darhol xabar va amoCRM vazifa."""
+    who = ctx.name or "Mijoz"
+    if ctx.username:
+        who += f" (@{ctx.username})"
+    task_text = f"Telegram: {who} javob kutyapti. {reason}. Mijoz: {client_text[:200]}"
+    task_note = await _open_amocrm_task(getattr(ctx, "lead_ids", []), task_text)
+    card = drafts.draft_card(ctx, client_text, draft, f"⏳ Oisha javobni keyinga qoldirdi: {reason}. {task_note}.")
+    await _notify_owner(client, owner_id, "🔔 Mijoz sizning javobingizni kutyapti\n\n" + card)
+
+
+async def _queue_handoff(
+    client: Any, message: Dict[str, Any], ctx: Any, text: str, reason: str, mode: str, connection: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Mijozni sotuv guruhi navbatiga qoʻyish; ish vaqtidan tashqari mijozga 10:00 xabari."""
+    if not handoff.enabled():
+        return {}
+    personal = await _personal_contact_reason(int(ctx.chat_id))
+    if personal or _is_private_matter(reason):
+        return {"status": "skipped", "reason": personal or "shaxsiy masala"}
+    try:
+        res = await handoff.schedule(
+            int(ctx.chat_id), client_name=str(ctx.name or ""), username=str(ctx.username or ""),
+            client_text=text, reason=reason, lead_ids=list(getattr(ctx, "lead_ids", []) or []),
+        )
+    except Exception:
+        logger.exception("[BIZ] sotuv navbatiga qoʻyib boʻlmadi")
+        return {}
+    if res.get("status") == "scheduled" and res.get("after_hours"):
+        from src.time_utils import is_quiet_hours
+
+        if mode == "live" and _can_reply(connection) and not is_quiet_hours() and not await _kill_switch_pulled():
+            await _send(client, {
+                "business_connection_id": str(message.get("business_connection_id") or ""),
+                "chat_id": int(ctx.chat_id), "text": handoff.after_hours_notice(text),
+            })
+    return res
+
+
+_PRIVATE_MARKERS = ("shaxsiy", "oilaviy", "oila", "личн", "семей")
+
+
+def _is_private_matter(reason: str) -> bool:
+    """Shaxsiy/oilaviy masala sotuv guruhiga chiqmaydi, faqat egasida qoladi."""
+    low = (reason or "").lower()
+    return any(marker in low for marker in _PRIVATE_MARKERS)
+
+
 async def execute_draft_action(
     action: str, draft_id: str, actor_id: int, *, client: Any = None
 ) -> Dict[str, Any]:
@@ -278,6 +356,10 @@ async def execute_draft_action(
         bot_client, {"message_id": entry.get("message_id")}, entry["connection_id"], entry["chat_id"], entry["text"]
     )
     if sent:
+        try:
+            await handoff.on_outgoing_message(int(entry["chat_id"]))
+        except Exception:
+            logger.debug("[BIZ] sotuv navbati yopilmadi", exc_info=True)
         return {"ok": True, "status": "sent", "message": "Javob mijozga yuborildi ✅"}
     await drafts.restore_pending_draft(draft_id, entry)
     return {"ok": False, "status": "failed", "message": "Yuborishda xatolik yuz berdi."}
@@ -306,6 +388,13 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         return {"status": "skipped", "reason": "unauthorized_connection"}
     owner_id = _owner_id(connection)
     client = client or TelegramBotAPI10Client(_bot_token())
+    try:
+        handoff_state = await handoff.on_client_message(chat_id, text)
+    except Exception:
+        logger.exception("[BIZ] sotuvchi holatini oʻqib boʻlmadi")
+        handoff_state = None
+    if handoff_state in ("claimed", "seller"):
+        return {"status": "skipped", "reason": "seller_has_chat"}
 
     ctx = await ctx_mod.gather(
         chat_id, owner_id=owner_id, name=str(sender.get("first_name") or ""),
@@ -324,6 +413,7 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     draft = await llm.generate(ctx.to_prompt(), text)
     if draft is None:
         await _notify_owner(client, owner_id, drafts.draft_card(ctx, text, None, "⚠️ Model javob bermadi, mijozga hech narsa yuborilmadi."))
+        await _queue_handoff(client, message, ctx, text, "Oisha javob yoza olmadi", mode, connection)
         return {"status": "silent", "reason": "all_models_failed"}
     if draft.silent:
         return {"status": "silent", "reason": "no_reply_needed", "provider": draft.provider}
@@ -336,6 +426,18 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if not reason and await _kill_switch_pulled():
         reason = "avto-javob toʻxtatilgan (/pause_auto)"
     if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
+        follow_up = _follow_up_reason(draft)
+        if follow_up:
+            try:
+                await _notify_follow_up(client, owner_id, ctx, text, draft, follow_up)
+            except Exception:
+                logger.exception("[BIZ] kuzatuv eslatmasi yuborilmadi")
+            await _queue_handoff(client, message, ctx, text, f"Oisha keyinga qoldirdi: {follow_up}", mode, connection)
+            return {"status": "sent", "provider": draft.provider, "follow_up": follow_up}
+        try:
+            await handoff.resolve(chat_id)
+        except Exception:
+            logger.debug("[BIZ] sotuv navbati yopilmadi", exc_info=True)
         return {"status": "sent", "provider": draft.provider}
     note = reason or "yuborib boʻlmadi"
     draft_id = (
@@ -344,6 +446,7 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         else ""
     )
     await _notify_owner(client, owner_id, drafts.draft_card(ctx, text, draft, note), draft_id=draft_id)
+    await _queue_handoff(client, message, ctx, text, f"javob egaga qoldirildi: {note}", mode, connection)
     return {"status": "draft", "reason": note, "provider": draft.provider, "draft_id": draft_id}
 
 
@@ -397,3 +500,4 @@ async def handle_business_message(message: Dict[str, Any]) -> Dict[str, Any]:
 def register_business_draft_callbacks(dispatcher: Any) -> None:
     """Aiogram dispatcher uchun `bizdraft:` inline tugma handlerini ulash."""
     drafts.register_callbacks(dispatcher, execute_draft_action)
+    handoff.register_callbacks(dispatcher)
