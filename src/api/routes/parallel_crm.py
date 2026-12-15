@@ -9,9 +9,14 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.rbac import (
-    Permission, Principal, has_permission, require_any_permission, require_permissions,
+    Permission,
+    Principal,
+    has_permission,
+    require_any_permission,
+    require_permissions,
 )
 from src.services.core.crm.parallel import runtime
+from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
 
 router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
@@ -76,7 +81,8 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "sync": sync, "account": account,
         "source_url": (account or {}).get("source_url"),
         "leads_checked_at": await store.meta("checked_leads"),
-        "leads": [{**lead, "revision": revision(lead)} for lead in leads],
+        "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead)}
+                  for lead in leads],
         "loaded_total": total, "offset": offset, "limit": 200,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
@@ -95,6 +101,7 @@ async def detail(lead_id: int, principal: Principal = read_access):
             contacts.append(contact)
     tasks = await store.tasks_for(lead_id)
     return JSONResponse({"lead": {**lead, "revision": revision(lead)},
+                         "fields": lead_fields(lead),
                          "contacts": contacts, "tasks": tasks,
                          "tasks_total": await store.task_count(lead_id)}, headers=HEADERS)
 

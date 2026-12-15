@@ -5,6 +5,12 @@
 
 ## Agent Handoff Log
 
+- **2026-12-15 — claude — CRM mirror: lead custom fields in the console:**
+  - **Bajarilgan ish:** `src/services/core/crm/parallel/fields.py` mirrored lead payloadʼdagi `custom_fields_values`ni oʻqiydi (amoCRM nomini oʻzi yuboradi, qoʻshimcha soʻrov yoʻq). `/leads/{id}` endi `fields` (asosiy va reklama izlari) qaytaradi, `/snapshot` har bitimga `seller` ("Sotuvchi" maydoni) qoʻshadi. Konsol kartasida "Mijoz maʼlumotlari" boʻlimi, taxtada sotuvchi nomi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/fields.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.{html,js,css}`, `tests/test_parallel_crm_fields.py`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** pytest 51 passed (fields, parallel_crm, reconcile, daily report). amoCRMʼga hech narsa yozilmaydi, WRITEBACK tegilmagan.
+  - **Qolgan ish:** Sotuvchilarni "Sotuvchi" maydoni boʻyicha ajratish panelda (alohida qadam).
+
 - **2026-09-30 — Antigravity / Codex — Oisha OS PRD v1.0 & Sales Pipeline 5-Stage Alignment:**
   - **Bajarilgan ish:** 
     1. Oisha OS yagona PRD hujjati (`docs/oisha-prd.md`) tayyorlandi: Product vision, source-of-truth xaritasi, MVP scope, funksional talablar, acceptance criteria va risklar.
