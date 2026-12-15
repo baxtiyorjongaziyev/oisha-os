@@ -20,6 +20,7 @@ like a secret is refused.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import re
 import subprocess
@@ -101,8 +102,11 @@ class GitSync:
         return env
 
     def _git(self, *args: str, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
-        proc = subprocess.run(["git", *args], check=False, cwd=str(cwd or self.root), env=self._env(),
-                              capture_output=True, text=True, timeout=180)
+        try:
+            proc = subprocess.run(["git", *args], check=False, cwd=str(cwd or self.root), env=self._env(),
+                                  capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired as exc:
+            raise VaultError(f"git {args[0]} timed out") from exc
         if check and proc.returncode != 0:
             # Only the first line, without URLs or keys, reaches logs and clients.
             first = (proc.stderr or proc.stdout or "").strip().splitlines()[:1]
@@ -210,6 +214,12 @@ class BrainVault:
         return rel.startswith("90-AI/") and name.startswith(OPERATIONAL_NAMES)
 
     def _resolve(self, rel: str) -> Path:
+        # A link could point a cloud path at a protected note, so links are closed.
+        step = self.root
+        for part in PurePosixPath(rel).parts:
+            step = step / part
+            if step.is_symlink():
+                raise VaultError("Links inside the vault are closed")
         full = (self.root / rel).resolve()
         if self.root.resolve() not in full.parents:
             raise VaultError("Path is outside the vault")
@@ -223,13 +233,17 @@ class BrainVault:
 
     @staticmethod
     def additions_path(rel: str) -> str:
-        return f"{ADDITIONS_DIR}/{_clean_name(rel[:-3].replace('/', ' - '))}.md"
+        # The hash keeps "A/B - C.md" and "A - B/C.md" apart.
+        tag = hashlib.sha256(rel.encode("utf-8")).hexdigest()[:8]
+        return f"{ADDITIONS_DIR}/{_clean_name(rel[:-3].replace('/', ' - '))[:100]} {tag}.md"
 
     # ---- reading ----------------------------------------------------------------
     def _iter_notes(self, include_history: bool, include_operational: bool):
         for full in sorted(self.root.rglob("*.md")):
             rel = full.relative_to(self.root).as_posix()
-            if self.is_hidden(rel):
+            if self.is_hidden(rel) or any(
+                    (self.root / PurePosixPath(*PurePosixPath(rel).parts[:i])).is_symlink()
+                    for i in range(1, len(PurePosixPath(rel).parts) + 1)):
                 continue
             if self.is_history(rel) and not include_history:
                 continue
@@ -335,6 +349,8 @@ class BrainVault:
     async def write_new(self, path: str, content: str) -> dict[str, Any]:
         self._require_ready()
         content = self._check_text(content)
+        if looks_secret(path):
+            raise VaultError("Path looks like a password, token or key; secrets are never stored")
         rel = self.normalize(path)
         if not rel.startswith(CLOUD_DIR + "/"):
             rel = f"{CLOUD_DIR}/{_clean_name(PurePosixPath(rel).stem)}.md"
@@ -383,6 +399,8 @@ class BrainVault:
         if (reason or "").strip():
             parts += ["", "Sabab: " + self._check_text(reason)]
         if (target or "").strip():
+            if looks_secret(target):
+                raise VaultError("Target looks like a password, token or key; secrets are never stored")
             parts += ["", "Qayerga: `" + self.normalize(target) + "`"]
         parts += ["", "Holat: owner tasdigʻi kutilmoqda"]
         return await self._append_line(CLOUD_PROPOSALS, "Memory Proposals (bulut)", "\n".join(parts),
