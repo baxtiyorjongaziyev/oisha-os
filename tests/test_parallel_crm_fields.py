@@ -68,3 +68,13 @@ def test_mirror_keeps_fields_and_api_returns_them(monkeypatch):
     detail = client.get("/api/crm/parallel/leads/101").json()
     assert [f["name"] for f in detail["fields"]["main"]] == ["Lead manbasi", "Xizmat", "Sotuvchi"]
     assert len(detail["fields"]["tracking"]) == 2
+
+
+def test_date_fields_are_readable_tashkent_dates():
+    date = {"field_id": 7, "field_name": "Qayta aloqa sanasi", "field_type": "date",
+            "values": [{"value": 1797292800}]}
+    moment = {"field_id": 8, "field_name": "Uchrashuv", "field_type": "date_time",
+              "values": [{"value": 1797292800}]}
+    rows = lead_fields({"custom_fields_values": [date, moment]})["main"]
+    assert rows[0]["value"] == "15.12.2026"
+    assert rows[1]["value"] == "15.12.2026 05:00"

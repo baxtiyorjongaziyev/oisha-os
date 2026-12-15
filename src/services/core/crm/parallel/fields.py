@@ -6,6 +6,7 @@ module only reads that payload; it never writes to amoCRM or the mirror.
 """
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
@@ -25,13 +26,35 @@ def _text(value: Any) -> str | None:
     return None
 
 
+_DATE_TYPES = {"date", "birthday"}
+_DATETIME_TYPES = {"date_time"}
+_TASHKENT = 5 * 3600
+
+
+def _date(value: Any, with_time: bool) -> str | None:
+    try:
+        stamp = int(value)
+    except (TypeError, ValueError):
+        return _text(value)
+    if isinstance(value, bool) or stamp <= 0:
+        return None
+    pattern = "%d.%m.%Y %H:%M" if with_time else "%d.%m.%Y"
+    return time.strftime(pattern, time.gmtime(stamp + _TASHKENT))
+
+
 def _values(field: dict) -> str | None:
+    kind = str(field.get("field_type") or "")
     parts = []
     for item in field.get("values") or []:
-        if isinstance(item, dict):
-            text = _text(item.get("value"))
-            if text:
-                parts.append(text)
+        if not isinstance(item, dict):
+            continue
+        value = item.get("value")
+        if kind in _DATE_TYPES or kind in _DATETIME_TYPES:
+            text = _date(value, kind in _DATETIME_TYPES)
+        else:
+            text = _text(value)
+        if text:
+            parts.append(text)
     return ", ".join(parts) or None
 
 
