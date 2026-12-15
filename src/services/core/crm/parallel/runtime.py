@@ -40,6 +40,15 @@ def interval_seconds():
     return max(60, value)
 
 
+def wake_delay_seconds():
+    """Pause after a webhook so a burst of amoCRM events becomes one pull."""
+    try:
+        value = int(os.getenv("OISHA_CRM_PARALLEL_WAKE_DELAY_SEC", "10"))
+    except ValueError:
+        value = 10
+    return min(max(1, value), 120)
+
+
 async def get_store():
     global _store, _initialized
     if _store is None:
@@ -96,23 +105,43 @@ async def run_once():
         return await Sync(store, get_remote(), writeback=writable()).run()
 
 
-async def worker(interval=None):
+async def worker(interval=None, delay=None):
     while True:
+        # Cleared before the run: an event that arrives during a pull still
+        # triggers the next one instead of being lost.
+        _wake.clear()
         try:
             if enabled():
                 await get_store()
                 await run_once()
         except Exception as exc:
             logger.warning("Parallel CRM sync unavailable: %s", type(exc).__name__)
-        _wake.clear()
         try:
             await asyncio.wait_for(_wake.wait(), timeout=interval or interval_seconds())
+            await asyncio.sleep(wake_delay_seconds() if delay is None else delay)
         except TimeoutError:
             pass
 
 
 def wake():
     _wake.set()
+
+
+NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks"}
+
+
+def nudge(event) -> bool:
+    """An amoCRM webhook arrived: pull changes now instead of at the next tick.
+
+    The payload is never trusted or stored; it only says that something
+    changed. The worker then reads amoCRM itself with the usual checkpoints.
+    """
+    if not worker_enabled() or not isinstance(event, dict):
+        return False
+    if not any(isinstance(key, str) and key.split("[", 1)[0] in NUDGE_KINDS for key in event):
+        return False
+    wake()
+    return True
 
 
 def start_worker():
