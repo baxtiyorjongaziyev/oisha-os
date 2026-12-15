@@ -4297,3 +4297,4 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{runtime,store}.py`, `src/api/routes/{parallel_crm,seller_panel}.py`, `src/api/{auth_service,security}.py`, `src/api/templates/parallel_crm.js`, `tests/test_parallel_crm.py`, `tests/test_seller_panel_login.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
   - **Tekshiruv dalili:** auth/security/seller/CRM testlari 410 passed; 2 tasi muhitda `google-genai` yoʻqligidan (bu PRga aloqasiz). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
   - **Qolgan ish:** sotuvchilar qayta kirishi kerak (eski sessiya faqat panelga yetadi); jonli sinov sotuvchining oʻzi bilan.
+  - **Codex P2 tuzatish:** egasi tanlagan sotuvchi sahifa yoki qidiruv almashganda ham filtrda qoladi (`parallel_crm.js`, tanlangan qiymat roʻyxatda saqlanadi).

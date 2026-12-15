@@ -33,7 +33,7 @@ async function load() {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
     data=next;
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
-    const sellers=[...new Set(data.leads.map(l=>l.seller).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
     $("seller").parentElement.hidden=data.seller_view;
     $("sync").hidden=!data.can_manage;
