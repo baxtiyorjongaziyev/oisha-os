@@ -404,3 +404,58 @@ async def test_quiet_hours_defer_writes_but_allow_inbound_sync(store):
     actual = await store.operation(op["id"])
     assert actual["state"] == "queued"
     assert actual["reason"] == "quiet_hours_deferred"
+
+
+
+def test_worker_start_follows_flags(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    assert runtime.start_worker() is None
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "0")
+    assert runtime.start_worker() is None
+
+
+def test_worker_interval_has_safe_floor(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", raising=False)
+    assert runtime.interval_seconds() == 900
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "5")
+    assert runtime.interval_seconds() == 60
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "abc")
+    assert runtime.interval_seconds() == 900
+
+
+def _composed_app_runs(monkeypatch, enabled):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes import parallel_crm as api
+    from src.services.core.crm.parallel import runtime
+    calls = []
+
+    async def fake_store():
+        return None
+
+    async def fake_run():
+        calls.append(1)
+
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1" if enabled else "0")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    monkeypatch.setattr(runtime, "get_store", fake_store)
+    monkeypatch.setattr(runtime, "run_once", fake_run)
+    app = FastAPI()
+    app.include_router(api.router)
+    with TestClient(app):
+        import time
+        time.sleep(0.2)
+    return calls
+
+
+def test_composed_app_starts_exactly_one_worker(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=True) == [1]
+
+
+def test_composed_app_starts_no_worker_when_disabled(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=False) == []
