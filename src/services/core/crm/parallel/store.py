@@ -20,6 +20,8 @@ class Store:
                 kind TEXT NOT NULL, id INTEGER NOT NULL, owner_id INTEGER,
                 payload TEXT NOT NULL, observed_at INTEGER NOT NULL,
                 PRIMARY KEY(kind,id))""",
+            """CREATE INDEX IF NOT EXISTS parallel_crm_entity_ref
+                ON parallel_crm_entities(kind, json_extract(payload,'$.entity_id'))""",
             """CREATE TABLE IF NOT EXISTS parallel_crm_meta (
                 key TEXT PRIMARY KEY, value TEXT NOT NULL)""",
             """CREATE TABLE IF NOT EXISTS parallel_crm_outbox (
@@ -127,6 +129,15 @@ class Store:
             AND json_extract(payload,'$.entity_id')=?
             ORDER BY COALESCE(json_extract(payload,'$.is_completed'),0),
             json_extract(payload,'$.complete_till') LIMIT 100""", [lead_id],
+        )
+        return [json.loads(row["payload"]) for row in rows]
+
+    async def notes_for(self, lead_id, limit=50):
+        rows = await self.sql(
+            """SELECT payload FROM parallel_crm_entities
+            WHERE kind='notes' AND json_extract(payload,'$.entity_id')=?
+            ORDER BY json_extract(payload,'$.created_at') DESC, id DESC LIMIT ?""",
+            [lead_id, limit],
         )
         return [json.loads(row["payload"]) for row in rows]
 

@@ -91,7 +91,11 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
   qo'shilmaguncha barcha o'chirishlar aks etdi deb bo'lmaydi.
 - Qo'ng'iroq audiosi va to'liq chat tarixi bu versiyada ko'chirilmaydi.
   Instagram, Telegram/WhatsApp, telefon, Meta, sayt va CAPI mavjud amoCRM oqimida qoladi.
-- Izohlar source'dan so'nggi 50 ta qilib o'qiladi. Ular to'liq tarix eksporti emas.
+- Izoh va qo'ng'iroqlar (`/api/v4/leads/notes`) va kompaniyalar (`/api/v4/companies`)
+  ham nusxalanadi. Izohdan faqat matn, qo'ng'iroq davomiyligi va holati saqlanadi
+  (`remote.safe_note`): yozuv havolasi, telefon va widget ma'lumoti tashlanadi.
+  Kartada nusxadagi so'nggi 50 ta izoh ko'rsatiladi; birinchi to'liq tortishgacha
+  (`checked_notes` yo'q) amoCRM'dan jonli o'qiladi.
   Vazifalarda ochiqlar birinchi; 100 dan ortiq bo'lsa cheklov ko'rsatiladi.
 - API'da remote atomic compare-and-swap yo'q. GET va PATCH orasida boshqa
   tizim tahrir kiritsa tor race qoladi. Shu sababli pul, responsible va murakkab

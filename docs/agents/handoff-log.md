@@ -4298,3 +4298,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Tekshiruv dalili:** auth/security/seller/CRM testlari 410 passed; 2 tasi muhitda `google-genai` yoʻqligidan (bu PRga aloqasiz). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
   - **Qolgan ish:** sotuvchilar qayta kirishi kerak (eski sessiya faqat panelga yetadi); jonli sinov sotuvchining oʻzi bilan.
   - **Codex P2 tuzatish:** egasi tanlagan sotuvchi sahifa yoki qidiruv almashganda ham filtrda qoladi (`parallel_crm.js`, tanlangan qiymat roʻyxatda saqlanadi).
+
+- **2026-12-15 — claude — CRM nusxasi: izohlar, qoʻngʻiroqlar va kompaniyalar:**
+  - **Bajarilgan ish:** `crm/parallel/remote.py` `companies` va `notes` (`/api/v4/leads/notes`) turlarini oʻqiydi; `safe_note` yozuv havolasi, telefon va widget maʼlumotini tashlaydi. `Sync.run` ularni ham tortadi, `reconcile.KINDS` va kunlik hisobotga qoʻshildi. `Store.notes_for` + `parallel_crm_entity_ref` indeksi. `/leads/{id}/notes` `checked_notes` boʻlsa nusxadan beradi (sotuvchi cheklovi oʻsha), aks holda avvalgidek amoCRMʼdan. Kartada kompaniya nomi va qoʻngʻiroq (yoʻnalish, davomiylik).
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{remote,sync,store,reconcile}.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.js`, `scripts/crm_mirror_daily_report.py`, `tests/test_parallel_crm_notes.py`, `tests/test_parallel_crm_reconcile.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** CRM nusxa, hisobot, maydon va sotuvchi testlari 70 passed. amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** birinchi toʻliq izoh tortishi bir necha 15 daqiqalik aylanishga choʻzilishi mumkin; shu vaqtda kunlik hisobotda izohlar «toʻliq emas» chiqishi kutiladi.
