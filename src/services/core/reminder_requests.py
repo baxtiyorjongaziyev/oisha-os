@@ -40,14 +40,11 @@ _NUM_WORDS = {
     "yetti": 7, "sakkiz": 8, "toqqiz": 9, "on": 10, "yarim": 0.5,
 }
 _NUM = r"(\d+(?:[.,]\d+)?|" + "|".join(_NUM_WORDS) + r")"
-_REL_RE = re.compile(
-    r"\b" + _NUM + r"\s*(soat|minut|daqiqa|min)\w*(?:\s+yarim\w*)?\s+(?:keyin|song|otib|otgach)", re.I
-)
 _HALF_HOUR_RE = re.compile(r"yarim\s+soat\w*\s+(?:keyin|song|otib)", re.I)
 _CLOCK_RE = re.compile(r"(?:soat\s*(\d{1,2})(?:[:.](\d{2}))?|\b(\d{1,2})[:.](\d{2})\b)", re.I)
 _EVENING_RE = re.compile(r"kechqurun|kechki|tushdan keyin|kunduzi", re.I)
 _DATE_RE = re.compile(
-    r"\b\d{1,2}[./-]\d{1,2}\b|\b\d{1,2}\s*-?\s*(?:yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|"
+    r"\b\d{1,2}[/-]\d{1,2}\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{1,2}\s*-?\s*(?:yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|"
     r"sentabr|oktabr|noyabr|dekabr)|dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba",
     re.I,
 )
@@ -74,19 +71,24 @@ def _number(token: str) -> Optional[float]:
 
 
 _PIECE_RE = re.compile(r"\b" + _NUM + r"\s*(soat|minut|daqiqa|min)\w*(\s+yarim)?", re.I)
-_AFTER_RE = re.compile(r"\b(?:keyin|song|otib|otgach)\b", re.I)
+# Faqat "keyin" dan oldin ketma-ket turgan muddat qismlari: "1 soat 30 minutdan keyin".
+# "2 soatlik uchrashuvni 30 minutdan keyin" da "2 soatlik" qoʻshilmaydi.
+_COMBO_RE = re.compile(
+    r"((?:\b(?:\d+(?:[.,]\d+)?|" + "|".join(_NUM_WORDS) + r")\s*(?:soat|minut|daqiqa|min)\w*"
+    r"(?:\s+yarim\w*)?\s*(?:va\s+)?)+)(?:keyin|song|otib|otgach)\b",
+    re.I,
+)
 
 
 def _relative(text: str, now: datetime) -> Optional[datetime]:
     """ "2 soatdan keyin", "1 soat 30 minutdan keyin", "yarim soatdan keyin"."""
     if _HALF_HOUR_RE.search(text):
         return now + timedelta(minutes=30)
-    if not _REL_RE.search(text):
+    combo = _COMBO_RE.search(text)
+    if not combo:
         return None
-    after = _AFTER_RE.search(text, _REL_RE.search(text).start())
-    window = text[max(0, after.start() - 60):after.start()] if after else text
     minutes = 0.0
-    for m in _PIECE_RE.finditer(window):
+    for m in _PIECE_RE.finditer(combo.group(1)):
         value = _number(m.group(1)) or 0
         unit = 60 if m.group(2).lower().startswith("soat") else 1
         minutes += value * unit + (30 if m.group(3) and unit == 60 else 0)
