@@ -4194,6 +4194,37 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `tests/test_sales_phone_lookup.py` 14 passed; toʻliq suite lokal 6055 passed, 13 failed + 1 collection error — barchasi aloqasiz modullar (auto-merge, drive oauth, gemini mcp, metasell, add_contact_by_id), CI asosiy dalil.
 - **Qolgan:** owner skaut raqam ochib `SCOUT_SESSION_STRING` ni Hetzner `.env` ga qoʻyishi kerak. Kontakt kartasidagi "Xabar yozish" tugmasi Telegram serverining raqamni userga bogʻlashiga bogʻliq — jonli tekshirilmagan.
 
+2026-12-12 / Codex. Kechki savdo va moliya nazorati. CRM va Telegram o‘qish chegaralari Obsidian qaydiga yozildi. Yangi aniq to‘lov va’dasi topilmadi. Kod o‘zgarmadi. Task 555 tarixi va bank ko‘chirmasi ochiq.
+2026-12-12 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 13 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-12 Codex finance heartbeat: Telegram DM first page restored; older coverage pending. Liquidity error documented in Obsidian; bank reconciliation pending.
+2026-12-13 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 11 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. Kechki savdo va moliya nazorati. CRMda 24 izoh va 11 vazifa, Telegram va Airtable yozuvlari tekshirildi. Obsidian qaydi yangilandi. Task 555 tarixi va bank dalili ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:16 savdo nazorati. CRM, Sotuv, Finans va Airtable tekshirildi. CRM chegarasi Obsidian notasida yangilandi. Yangi to'lov dalili topilmadi. Bank va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:18 reaktivatsiya nazorati. CRM vazifa chegarasi reyestrda yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-13 Codex Dilbar heartbeat: DM page 2 metadata read; next page 3. Liquidity gap unchanged, bank confirmation pending. Obsidian evidence recorded.
+2026-12-14 / Codex. Savdo va tushum nazorati. Obsidian yangilandi. Oil City kirimida 22 000 som farq, Master Stroy kirimi mos. Bank dalili va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-14 / Codex. Reaktivatsiya kvotasi tekshirildi. CRMda 53 karta va 12 vazifa, Telegramda Task 555 mavzu holati tekshirildi. Reyestr yangilandi. Bugungi paket tasdiqlanmadi. Kod tahrirlanmadi.
+2026-12-14 / Codex. 13:04 savdo nazorati. Oil City CRM holati va Brandbook kartasi Obsidian qaydiga yozildi. Airtable va Finans tafovuti ochiq. Kod tahrirlanmadi.
+- 2026-12-14 | Codex | Oil City logo refund reported by owner. Finance Telegram and Airtable searches found original receipt only. Refund amount and evidence unverified. Owner update appended to Obsidian prospect monitoring note. No CRM or Airtable changes.
+- 2026-12-14 | Codex | Recalculated 14 Dec receipts after owner confirmed full Oil City refund. Finance messages 4011, 4016, 4017 support 880,000 UZS service revenue after refund and duty exclusion. Finance reply 4018 sent and read back. Refund receipt, date and 22,000 UZS discrepancy pending. Obsidian monitor updated.
+
+- 2026-12-14 | Claude | Lokal main'dagi commit qilinmagan fayllar tekshirildi: 3 ta hujjat/skript origin/main bilan bir xil (lokal nusxa olib tashlandi), Codex heartbeat qatorlari shu yerga ko'chirildi. `src/handlers/team_companion.py` va `tests/test_attendance_handlers.py` eskirgan WIP: main'da yo'q `collect_jonbranding_pulse` (#1194 da olib tashlangan) va `ensure_attendance_tables` ga tayanadi; commit qilinmadi, untracked qoldirildi.
+
+## 2026-12-14 — Trial reels hisoboti oddiy tilda
+- **Muammo:** owner: hisobot "reach", "shovqin", SJ-05 kabi kodlar va qoida qatori bilan tushunarsiz; havolalar yoʻq.
+- **Ish:** `scripts/reels_trial_insights.py` hisobot matni qayta yozildi: guruh nomidan ichki kod olib tashlanadi, har guruhda bitta oddiy xulosa gapi ("B yutdi: odamlar uni oʻrtacha 11 soniya koʻrdi…" yoki "Hali erta…"), har variant Instagram havolasi bilan (permalink yoki `instagram.com/reel/<shortcode>`), avto-guruhlarda A/B/C harflari. Uzun hisobot guruh oʻrtasidan emas, guruhlar orasidan boʻlinadi (HTML buzilmaydi). Gʻolib tanlash qoidasi oʻzgarmadi.
+- **Dalil:** `tests/test_reels_trial_report.py` 5 passed (ownerʼning 14-dek hisobot raqamlari bilan).
+
+## 2026-12-14 — amoCRM MCP: `analyze_leads` (Code Mode, manbada filtrlash)
+- **Ish:** owner Cloudflare Code Mode gʻoyasini Oishaga qoʻllashni soʻradi. Birinchi xavfsiz qadam: `src/services/core/amocrm_mcp/analytics.py` (yangi) va `tools.py` dagi `analyze_leads` vositasi — oxirgi N kun (created/updated/closed) boʻyicha lidlarni sotuvchi/status/voronka/kun/hafta/oy kesimida bitta chaqiruvda sanaydi (count, open, won, lost, price_sum, won_sum, stale_14d, won_pct). Sana amoCRM filtrida, natija 5 daqiqa keshda. Faqat oʻqish.
+- **Dalil:** `tests/test_amocrm_mcp_analytics.py` 10 passed, `tests/test_amocrm_mcp.py` + `_sellers.py` 27 passed (lokal; `mcp<2` oʻrnatilmagani uchun FastMCP roʻyxat testi va importlar stub bilan — CI asosiy dalil). `check_uzbek_text.py` toza.
+- **Qolgan:** deploy owner tasdigʻidan keyin. Toʻliq Code Mode (Cloudflare Worker yoki Claude API PTC) — `docs/agents/code-mode.md` 5-boʻlim.
+
+## 2026-12-15 — Knowledge layer 1-bosqich (feat/knowledge-learning-layer)
+- Yangi `src/services/core/knowledge/`: models (domain, sensitivity, secret filtri), store (`knowledge_facts`, `knowledge_cursors`, confirm/conflict), extractor (free_ai_router), source_amocrm (faqat oʻqish, inkremental), runner `run_amocrm_ingest`.
+- Shadow: promptga ulanmagan, cron ulanmagan (`KNOWLEDGE_INGEST_ENABLED=0`). Dizayn: `docs/superpowers/specs/2026-12-15-knowledge-learning-layer-design.md`.
+- Keyingi: cron + kunlik ziddiyat digesti, Airtable moliya, Telegram guruhlar, vault, Instagram, promptga ulash.
+
 ## 2026-12-09 — Claude: Mr.Jon uslub oʻrganishi va eslatma zaxira yoʻli
 - `business_reply/style_memory.py`: userbot ulanishi uzilsa oʻrganish jim toʻxtaydi (ConnectionError/CancelledError), keyingi xabarda qaytadan boshlanadi; yakunlanganini `mrjon_style_meta.harvest_done` belgilaydi (oldin 50 ta namunadan keyin qayta urinmasdi).
 - `proactive/reminders.py`: `ToolRegistry.get` KeyError berganda `telegram` zaxira adapteri ishlatiladi ("Tool adapter not registered: telegram_notifications").

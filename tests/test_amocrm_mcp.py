@@ -195,7 +195,7 @@ def test_mcp_exposes_only_read_tools():
     mcp = build_mcp(AmoCRMReadService(client))
     names = {t.name for t in asyncio.run(mcp.list_tools())}
     assert names == {"list_pipelines", "search_leads", "get_lead", "find_contact_by_phone",
-                     "get_lead_notes", "get_lead_tasks", "count_leads",
+                     "get_lead_notes", "get_lead_tasks", "count_leads", "analyze_leads",
                      "list_leads_by_seller", "list_users", "list_lead_fields", "list_unsorted"}
 
 
