@@ -406,13 +406,14 @@ async def test_quiet_hours_defer_writes_but_allow_inbound_sync(store):
     assert actual["reason"] == "quiet_hours_deferred"
 
 
-def test_worker_start_is_off_by_default(monkeypatch):
+
+def test_worker_start_follows_flags(monkeypatch):
     from src.services.core.crm.parallel import runtime
-    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
     monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
     assert runtime.start_worker() is None
-    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
-    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "0")
     assert runtime.start_worker() is None
 
 
@@ -426,8 +427,11 @@ def test_worker_interval_has_safe_floor(monkeypatch):
     assert runtime.interval_seconds() == 900
 
 
-@pytest.mark.asyncio
-async def test_worker_starts_and_stops_when_both_flags_on(monkeypatch):
+def _composed_app_runs(monkeypatch, enabled):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes import parallel_crm as api
     from src.services.core.crm.parallel import runtime
     calls = []
 
@@ -437,13 +441,21 @@ async def test_worker_starts_and_stops_when_both_flags_on(monkeypatch):
     async def fake_run():
         calls.append(1)
 
-    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
-    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1" if enabled else "0")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
     monkeypatch.setattr(runtime, "get_store", fake_store)
     monkeypatch.setattr(runtime, "run_once", fake_run)
-    task = runtime.start_worker()
-    assert task is not None
-    await asyncio.sleep(0.05)
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-    assert calls == [1]
+    app = FastAPI()
+    app.include_router(api.router)
+    with TestClient(app):
+        import time
+        time.sleep(0.2)
+    return calls
+
+
+def test_composed_app_starts_exactly_one_worker(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=True) == [1]
+
+
+def test_composed_app_starts_no_worker_when_disabled(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=False) == []

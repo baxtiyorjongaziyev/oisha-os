@@ -31,8 +31,8 @@ def writable():
 
 
 def worker_enabled():
-    """Davriy nusxa faqat ikkala flag yoqilganda ishlaydi (default: oʻchiq)."""
-    return enabled() and os.getenv("OISHA_CRM_PARALLEL_WORKER", "0") == "1"
+    """Davriy nusxa ENABLED=1 boʻlsa ishlaydi; WORKER=0 uni alohida oʻchiradi."""
+    return enabled() and os.getenv("OISHA_CRM_PARALLEL_WORKER", "1") != "0"
 
 
 def interval_seconds():
@@ -118,7 +118,7 @@ def wake():
 
 
 def start_worker():
-    """API lifespan uchun: flag oʻchiq boʻlsa hech narsa ishga tushmaydi."""
+    """Flag oʻchiq boʻlsa hech narsa ishga tushmaydi."""
     if not worker_enabled():
         return None
     logger.info("Parallel CRM worker started (every %ss)", interval_seconds())
@@ -127,12 +127,14 @@ def start_worker():
 
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(worker(), name="parallel-crm")
+    """Yagona ishga tushirish joyi: `parallel_crm` routeri orqali app lifespanʼiga qoʻshiladi."""
+    task = start_worker()
     try:
         yield
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
