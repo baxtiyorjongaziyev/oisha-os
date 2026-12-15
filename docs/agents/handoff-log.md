@@ -4241,6 +4241,13 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Tekshiruv dalili:** `pytest tests/test_three_bots_deploy_configs.py tests/test_sync_agents_runtime.py tests/test_openclaw_bridge_contract.py`, `bandit`, `check_uzbek_text.py` toza; sirlarsiz shablon tekshiruvi oʻtdi.
 - **Qolgan ish / bloker:** Agar egasi Mr.Jon uchun yangi maxsus kalit kiritmoqchi boʻlsa, serverda `deploy/openclaw/mrjon-kalit-yangilash.sh` skripti tayyor (joriy 3 ta kalit — `@jon_clawbot`, `CLAUDE_CODE_OAUTH_TOKEN` va `GEMINI_API_KEY` jonli `200 OK` ishlayapti; `OPENCLAW_SECRET` gateway token tafovuti skript orqali bir buyruqda tenglashtiriladi).
 
+## 2026-12-15 — Claude: @jonairobot shaxsiy chatida eslatmalar haqiqatan yuborilsin
+- **Sabab:** xodim botga shaxsan "2 soatdan keyin ... eslat" yozsa, xabar `team_dm_reply` / `messages.py` orqali AI agentga (ops) ketardi; agent faqat "Eslatma oʻrnatish" kartasini yozardi, `sales_reminders` ga hech narsa saqlanmasdi. `sales_reminder_loop` ishlaydi, lekin unga faqat userbot guruh xabarlari (`_capture_sales_reminders`, `event.is_private` da qaytadi) tushardi.
+- **Tuzatish:** yangi `src/services/core/reminder_requests.py` — soʻrovni AI dan oldin ushlaydi, vaqtni oʻzi aniqlaydi (nisbiy/soat; boʻlmasa LLM), `sales_reminders.save_reminders` ga yozadi, lid havolasi boʻlsa amoCRM vazifa, aniq vaqt bilan tasdiq; "eslatmalarim qani" va "eslatmani bekor qil". `_send` topic/reply rad etilsa oddiy xabar bilan qayta yuboradi.
+- **Qoʻshimcha:** `telegram_text` tayyor `<b>/<i>/<a>` teglarini escape qilmaydi; `checklist_agent` faqat "...imzolandi/bajarildi" kabi gapda belgilaydi ("crm da bor" emas); `search_crm_leads` async fetch coroutine xatosi (doim "texnik xatolik") tuzatildi, amoCRM qidiruvi va "aka/opa" olib tashlash.
+- **Dalil:** `tests/test_reminder_requests.py`, `tests/test_reminder_side_fixes.py`; toʻliq suite 6145 passed lokal. Server loglari tekshirilmadi (bu sessiyadan Hetznerga kirish yoʻq).
+- **Qolgan:** deploy egasining "Chiqar" tasdigʻidan keyin (merge = avtomatik Hetzner deploy). Deploydan keyin: `sales_reminders` da yangi qatorlar va `[REMINDER]` loglari.
+
 ## 2026-12-15 — Claude (thread): Mr.Jon narx roʻyxatidan javob beradi, vaʼdada egaga eslatma
 - Sabab: Darya (salon naming) narx soʻraganda Mr.Jon promptdagi "aniq narx aytma" qoidasi va narx roʻyxati yoʻqligi uchun "hisoblab yozaman" deb jonli javob bergan; `sent` holatida egaga hech qanday xabar/vazifa ketmagan.
 - `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.
