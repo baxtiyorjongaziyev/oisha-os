@@ -4,6 +4,8 @@ CRM Lead qualification and search actions for Agent Tools.
 from __future__ import annotations
 
 import asyncio
+import inspect
+import re
 import logging
 from typing import Any, Dict, Optional
 
@@ -128,21 +130,31 @@ class CrmLeadQualifyMixin:
         query: str = "",
         limit: int = 5,
     ) -> Dict[str, Any]:
-        """AmoCRM da lidlarni qidirish va qaytarish."""
+        """AmoCRM da lidlarni qidirish va qaytarish.
+
+        Ism boʻyicha avval amoCRM ning oʻz qidiruvi (lid + kontakt ismlari) ishlatiladi.
+        "Adxamjon aka", "Muhabbat opaga" kabi murojaat soʻzlari olib tashlanadi.
+        """
         try:
-            fetch_fn = (
-                self.amocrm.get_leads_detailed
-                if hasattr(self.amocrm, "get_leads_detailed")
-                else self.amocrm.get_leads
-            )
-            leads = await asyncio.to_thread(fetch_fn, limit=min(limit * 4, 50))
-            if query:
-                q = query.lower()
-                leads = [
-                    l for l in leads
-                    if q in str(l.get("name", "")).lower()
-                    or q in str(l.get("price", ""))
-                ]
+            clean = _clean_person_query(query)
+            leads: list = []
+            search_fn = getattr(self.amocrm, "search_leads", None)
+            if clean and callable(search_fn):
+                leads = await _call_maybe_async(search_fn, clean, limit=limit) or []
+            if not leads:
+                fetch_fn = (
+                    self.amocrm.get_leads_detailed
+                    if hasattr(self.amocrm, "get_leads_detailed")
+                    else self.amocrm.get_leads
+                )
+                leads = await _call_maybe_async(fetch_fn, limit=min(limit * 4, 50)) or []
+                if clean:
+                    q = clean.lower()
+                    leads = [
+                        l for l in leads
+                        if q in str(l.get("name", "")).lower()
+                        or q in str(l.get("price", ""))
+                    ]
             leads = leads[:limit]
             results = [
                 {
@@ -159,3 +171,28 @@ class CrmLeadQualifyMixin:
         except Exception as e:
             logger.error(f"[TOOL] search_crm_leads error: {e}")
             return {"success": False, "error": str(e)}
+
+
+_HONORIFIC_RE = re.compile(
+    r"\b(?:aka|opa|xonim|janob|ustoz)(?:ga|ni|dan|ning|lar|jon)?\b", re.IGNORECASE
+)
+
+
+def _clean_person_query(query: str) -> str:
+    """ "Adxamjon akaga" -> "Adxamjon"; boʻsh joylarni tartibga soladi."""
+    text = _HONORIFIC_RE.sub(" ", query or "")
+    return " ".join(text.split())
+
+
+async def _call_maybe_async(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    """Sinxron funksiyani threadda, asinxronini toʻgʻridan-toʻgʻri chaqiradi.
+
+    Oldin async ``get_leads_detailed`` ``asyncio.to_thread`` ga berilardi va natija
+    roʻyxat emas, coroutine boʻlib qolardi — qidiruv har safar "texnik xatolik" berardi.
+    """
+    if inspect.iscoroutinefunction(fn):
+        return await fn(*args, **kwargs)
+    result = await asyncio.to_thread(fn, *args, **kwargs)
+    if inspect.isawaitable(result):
+        result = await result
+    return result
