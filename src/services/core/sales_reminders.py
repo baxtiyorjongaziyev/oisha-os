@@ -152,17 +152,41 @@ async def extract_reminders(message: str, replied: str, user_name: str,
     return parse_llm_reminders(getattr(result, "text", "") or "", now)
 
 
-async def _create_crm_task(lead_id: int, call_at: datetime, text: str) -> None:
+async def _create_crm_task(lead_id: int, due_at: datetime, text: str) -> tuple[bool, str]:
+    """AmoCRM lidiga vazifa qoʻyadi. Natija: (muvaffaqiyat, sabab)."""
     try:
         from src.context import app_ctx
 
         controller = getattr(app_ctx, "msg_controller", None)
         amo = getattr(getattr(controller, "crm", None), "amocrm", None) or getattr(app_ctx, "amocrm", None)
         if amo is None:
-            return
-        await amo.create_task(lead_id, f"🤖 {text}", int(call_at.timestamp()))
+            return False, "amocrm_unavailable"
+        ok = await amo.create_task(lead_id, f"🤖 {text}", int(due_at.timestamp()))
+        if ok is False:
+            return False, str(getattr(amo, "last_error", "") or "create_task_failed")
+        return True, ""
     except Exception:
         logger.warning("[REMINDER] amoCRM vazifa yaratilmadi lead=%s", lead_id, exc_info=True)
+        return False, "exception"
+
+
+async def save_reminders(*, chat_id: int, thread_id: Optional[int], message_id: int,
+                         user_id: int, user_name: str, lead_id: Optional[int],
+                         reminders: list[Reminder]) -> int:
+    """Eslatmalarni ``sales_reminders`` jadvaliga yozadi, yozilganlar sonini qaytaradi."""
+    from src.database_pool import db_pool
+
+    await _ensure_table(db_pool)
+    for r in reminders:
+        await db_pool.execute(
+            "INSERT INTO sales_reminders (chat_id, thread_id, reply_to_msg_id, user_id, "
+            "user_name, lead_id, remind_at, text, status, inferred, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            [chat_id, thread_id, message_id, user_id, user_name, lead_id,
+             int(r.remind_at.timestamp()), r.text, int(r.inferred), int(time.time())],
+        )
+    await db_pool.commit()
+    return len(reminders)
 
 
 async def capture_from_message(*, chat_id: int, thread_id: Optional[int], message_id: int,
@@ -172,22 +196,13 @@ async def capture_from_message(*, chat_id: int, thread_id: Optional[int], messag
     if os.getenv("SALES_REMINDERS", "1") != "1" or not (text or "").strip():
         return []
     try:
-        from src.database_pool import db_pool
-
         reminders = await extract_reminders(text, replied_text, user_name)
         if not reminders:
             return []
-        await _ensure_table(db_pool)
         lead_id = extract_lead_id(replied_text, text)
-        for r in reminders:
-            await db_pool.execute(
-                "INSERT INTO sales_reminders (chat_id, thread_id, reply_to_msg_id, user_id, "
-                "user_name, lead_id, remind_at, text, status, inferred, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-                [chat_id, thread_id, message_id, user_id, user_name, lead_id,
-                 int(r.remind_at.timestamp()), r.text, int(r.inferred), int(time.time())],
-            )
-        await db_pool.commit()
+        await save_reminders(chat_id=chat_id, thread_id=thread_id, message_id=message_id,
+                             user_id=user_id, user_name=user_name, lead_id=lead_id,
+                             reminders=reminders)
         for r in reminders:
             if lead_id and r.call_at:
                 await _create_crm_task(lead_id, r.call_at, r.text)
@@ -209,23 +224,40 @@ def format_reminder(row: dict) -> str:
     return "\n".join(lines)
 
 
-def _send(token: str, row: dict) -> bool:
+def _post(token: str, payload: dict) -> int:
     import requests
 
+    try:
+        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload, timeout=20)
+        return r.status_code
+    except requests.RequestException:
+        return 0
+
+
+def build_payload(row: dict, *, with_thread: bool = True) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "chat_id": row["chat_id"], "text": format_reminder(row),
         "parse_mode": "HTML", "disable_web_page_preview": True,
     }
-    if row.get("thread_id"):
+    if with_thread and row.get("thread_id"):
         payload["message_thread_id"] = row["thread_id"]
-    if row.get("reply_to_msg_id"):
+    if with_thread and row.get("reply_to_msg_id"):
         payload["reply_parameters"] = {"message_id": row["reply_to_msg_id"],
                                        "allow_sending_without_reply": True}
-    try:
-        r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage", json=payload, timeout=20)
-        return r.status_code == 200
-    except requests.RequestException:
-        return False
+    return payload
+
+
+def _send(token: str, row: dict, post=None) -> bool:
+    """Eslatmani yuboradi. Topic yoki reply sababli rad etilsa, oddiy xabar qilib qayta yuboradi."""
+    post = post or _post
+    status = post(token, build_payload(row))
+    if status == 200:
+        return True
+    if status == 400 and (row.get("thread_id") or row.get("reply_to_msg_id")):
+        logger.warning("[REMINDER] id=%s topic/reply rad etildi, oddiy xabar yuborilmoqda", row.get("id"))
+        return post(token, build_payload(row, with_thread=False)) == 200
+    logger.warning("[REMINDER] id=%s yuborilmadi, HTTP %s", row.get("id"), status)
+    return False
 
 
 def next_state_sql(row: dict, ok: bool, now_ts: int) -> tuple[str, list]:
