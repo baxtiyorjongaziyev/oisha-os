@@ -4304,3 +4304,4 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{remote,sync,store,reconcile}.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.js`, `scripts/crm_mirror_daily_report.py`, `tests/test_parallel_crm_notes.py`, `tests/test_parallel_crm_reconcile.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
   - **Tekshiruv dalili:** CRM nusxa, hisobot, maydon va sotuvchi testlari 70 passed. amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
   - **Qolgan ish:** birinchi toʻliq izoh tortishi bir necha 15 daqiqalik aylanishga choʻzilishi mumkin; shu vaqtda kunlik hisobotda izohlar «toʻliq emas» chiqishi kutiladi.
+  - **Codex P2 tuzatish:** nusxadagi izohlarni berishdan oldin sotuvchi uchun bitim egasi amoCRMʼda qayta tekshiriladi (boshqa sotuvchiga oʻtgan boʻlsa 404, amoCRM javob bermasa 503).
