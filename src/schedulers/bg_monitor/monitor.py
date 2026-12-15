@@ -74,6 +74,8 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
 
         if now.hour == 9 and 30 <= now.minute < 45:
             await self._job_name_check_digest(now)
+        if now.hour == 10 and now.minute < 15:
+            await self._job_tekshiruv_intro(now)
 
         if now.hour in [11, 15] and 25 <= now.minute < 35:
             await self._job_sales_reluctance_automation(now)
