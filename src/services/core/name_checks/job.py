@@ -8,6 +8,7 @@ from typing import Any
 
 from src.services.core.name_checks import digest as nd
 from src.services.core.name_checks.collector import pending_checks
+from src.services.core.name_checks.mcp_reader import pick_reader
 
 logger = logging.getLogger("NameCheckJob")
 
@@ -21,8 +22,8 @@ def enabled() -> bool:
 
 
 async def run_name_check_digest(*, now: datetime, userbot: Any, bot: Any, db: Any) -> bool:
-    """Yuborilsa True. Userbot faqat oʻqiydi; xabarni Oisha boti yuboradi."""
-    if not (enabled() and is_send_window(now) and userbot and bot and db):
+    """Yuborilsa True. Telegram faqat oʻqiladi (userbot yoki Telegram MCP); xabarni Oisha boti yuboradi."""
+    if not (enabled() and is_send_window(now) and bot and db):
         return False
     from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
     from src.services.core.crm.team_roster import find_staff
@@ -34,7 +35,10 @@ async def run_name_check_digest(*, now: datetime, userbot: Any, bot: Any, db: An
     await db.set_state(sent_key, {"status": "collecting"})
     hasan = find_staff("hasanboy")
     try:
-        items = await pending_checks(userbot, SALES_GROUP_ID, hasan.tg_user_id, now, await nd.get_done(db))
+        reader = await pick_reader(userbot)
+        if reader is None:
+            raise RuntimeError("no Telegram reader")
+        items = await pending_checks(reader, SALES_GROUP_ID, hasan.tg_user_id, now, await nd.get_done(db))
     except Exception:
         logger.error("[NAME_CHECK] collect failed", exc_info=True)
         await db.set_state(sent_key, None)  # oyna ichida keyingi aylanishda qayta urinadi

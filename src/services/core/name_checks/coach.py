@@ -18,6 +18,7 @@ logger = logging.getLogger("TekshiruvCoach")
 
 INTRO_KEY = "tekshiruv_coach_intro_sent"
 REMIND_PREFIX = "tekshiruv_coach_reminded:"
+POLL_KEY = "tekshiruv_coach_last_seen_id"
 INTRO_HOUR = 10
 
 _TAG_RE = re.compile(r"#tekshiruv\b", re.IGNORECASE)
@@ -81,16 +82,17 @@ def _seller_for(sender_id: Optional[int]) -> Optional[Any]:
     return member if member and getattr(member, "role", "") == "seller" else None
 
 
-async def maybe_remind(event: Any, *, db: Any, send: Any, now: datetime) -> bool:
+async def remind_if_needed(
+    *, text: str, sender_id: Optional[int], chat_id: int, message_id: int, db: Any, send: Any, now: datetime,
+) -> bool:
     """Hashtagsiz soʻrov boʻlsa sotuvchiga bir marta eslatadi. Yuborilsa True."""
     from src.time_utils import is_quiet_hours
 
     if not (enabled() and db) or is_quiet_hours(now):
         return False
-    text = getattr(getattr(event, "message", None), "message", None) or ""
     if not looks_like_unlabeled_request(text):
         return False
-    seller = _seller_for(getattr(event, "sender_id", None))
+    seller = _seller_for(sender_id)
     if not seller:
         return False
     key = f"{REMIND_PREFIX}{seller.slug}:{now:%Y-%m-%d}"
@@ -98,12 +100,57 @@ async def maybe_remind(event: Any, *, db: Any, send: Any, now: datetime) -> bool
         return False
     await db.set_state(key, "sent")
     try:
-        await send(int(event.chat_id), int(event.id), reminder_text(_first_name(seller)))
+        await send(int(chat_id), int(message_id), reminder_text(_first_name(seller)))
     except Exception:
         logger.warning("[TEKSHIRUV_COACH] reminder not sent", exc_info=True)
         return False
-    logger.info("[TEKSHIRUV_COACH] reminded %s msg=%s", seller.slug, event.id)
+    logger.info("[TEKSHIRUV_COACH] reminded %s msg=%s", seller.slug, message_id)
     return True
+
+
+async def maybe_remind(event: Any, *, db: Any, send: Any, now: datetime) -> bool:
+    """Telethon hodisasi uchun (userbot ulangan boʻlsa)."""
+    text = getattr(getattr(event, "message", None), "message", None) or ""
+    return await remind_if_needed(
+        text=text, sender_id=getattr(event, "sender_id", None), chat_id=int(event.chat_id),
+        message_id=int(event.id), db=db, send=send, now=now,
+    )
+
+
+async def poll_sales_group(*, now: datetime, userbot: Any, bot: Any, db: Any) -> int:
+    """Userbot ulanmagan boʻlsa: Sotuv guruhining yangi xabarlarini Telegram MCP orqali oʻqiydi.
+
+    Birinchi aylanishda faqat oxirgi xabar raqamini eslab qoladi (eski xabarlarga eslatmaydi).
+    Qaytaradi: yuborilgan eslatmalar soni.
+    """
+    if not (enabled() and bot and db):
+        return 0
+    from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
+    from src.services.core.name_checks.mcp_reader import McpTelegramReader, pick_reader
+
+    reader = await pick_reader(userbot)
+    if not isinstance(reader, McpTelegramReader):
+        return 0  # userbot ulangan: Telethon handler ishlaydi
+    messages = await reader.history(SALES_GROUP_ID, 60)
+    if not messages:
+        return 0
+    last_seen = int(await db.get_state(POLL_KEY) or 0)
+    newest = max(m.id for m in messages)
+    await db.set_state(POLL_KEY, max(newest, last_seen))
+    if not last_seen:
+        return 0
+
+    async def send(chat_id: int, reply_to: int, text: str) -> None:
+        await bot.send_message(chat_id=chat_id, text=text, reply_to_message_id=reply_to)
+
+    sent = 0
+    for msg in sorted(messages, key=lambda m: m.id):
+        if msg.id <= last_seen:
+            continue
+        if await remind_if_needed(text=msg.message, sender_id=msg.sender_id, chat_id=SALES_GROUP_ID,
+                                  message_id=msg.id, db=db, send=send, now=now):
+            sent += 1
+    return sent
 
 
 async def run_intro(*, now: datetime, bot: Any, db: Any) -> bool:
