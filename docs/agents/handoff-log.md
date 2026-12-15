@@ -4253,3 +4253,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.
 - `KUZAT:` belgisi yoki "aniqlab aytaman / уточню / напишу вам" kabi vaʼda: jonli yuborilgach egaga bot orqali "Mijoz javobingizni kutyapti" kartasi va birinchi bitimga 1 soatlik amoCRM vazifa.
 - Test: `tests/test_business_reply_pricing.py`.
+
+## 2026-12-15 — Claude (thread): kechikkan mijoz sotuv guruhiga, sotuvchiga murabbiylik (doimiy qoida)
+- Egasi qoidasi: ish vaqti 10:00–19:00; Oisha keyinga qoldirsa / egaga qoldirsa / model javob bermasa va 5 daqiqada egasi yozmasa, sotuv guruhiga (NEW_LEAD_GROUP_ID) «🙋 Men olaman» kartasi. Birinchi bosgan ishxonadagi sotuvchi (/keldim) oladi; 5 daqiqada birinchi xabar yozilmasa karta qaytadi. Ish vaqtidan tashqari: mijozga "10:00 da menejer yozadi" (live, tungi soatdan tashqari), karta 10:00 da.
+- `business_reply/handoff.py`: jadval `biz_handoffs` (pending→open→claimed→done), `handoff_loop` (schedulers.py), `bizlead:` callback, amoCRM masʼul, sotuvchiga botda maslahat (`MRJON_COACH_PROVIDERS`, standart claude_max birinchi). Mijoz olingach Oisha javob yozmaydi; sotuvchi 3 xabar yozgach murabbiylik toʻxtaydi.
+- Chiquvchi xabar: webhooks `business_owner` yangilanishi (sender_business_bot boʻlmasa) va qoralama "Yuborish" navbatni yopadi/hisoblaydi. O'chirish: `MRJON_HANDOFF_ENABLED=0`.
+- Tekshirilmagan: amoCRM chatidan userbot orqali yuborilgan xabar Business `business_message` yangilanishi boʻlib kelishi jonli sinalmagan.
+- Test: `tests/test_business_reply_handoff.py`.

@@ -28,6 +28,20 @@ router = APIRouter(tags=["webhooks"])
 limiter = Limiter(key_func=get_remote_address)
 
 
+async def _note_outgoing_for_handoff(message: Dict[str, Any]) -> None:
+    """Egasi akkauntidan mijozga ketgan xabar: sotuvchi navbati/murabbiylik holatini yangilash."""
+    try:
+        from src.services.core.business_reply import handoff
+
+        if message.get("sender_business_bot"):
+            return  # Oishaning oʻz javobi, sotuvchi yoki egasi yozgani emas
+        chat_id = (message.get("chat") or {}).get("id")
+        if chat_id:
+            await handoff.on_outgoing_message(int(chat_id))
+    except Exception:
+        logger.debug("[BIZ-HANDOFF] chiquvchi xabar belgilanmadi", exc_info=True)
+
+
 async def process_telegram_ai_update(update: Dict[str, Any]):
     """Central dispatcher for Bot API 9.x–10.5 AI updates."""
     from src.services.core.telegram.ai_features.workflows import handle_botnews_service_update
@@ -103,6 +117,7 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
         skip_reason = _business_message_skip_reason(message)
         if skip_reason == "business_owner":
             record_business_message(message, owner=True)
+            await _note_outgoing_for_handoff(message)
         if skip_reason:
             return {"handled": False, "reason": skip_reason}
 
