@@ -316,6 +316,22 @@ class BrainVault:
     def _stamp(self) -> str:
         return now_local().strftime("%Y-%m-%d %H:%M")
 
+    # File work runs in a thread so the event loop never blocks on disk or git.
+    def _create_file(self, rel: str, text: str) -> None:
+        full = self._resolve(rel)
+        if full.exists():
+            raise VaultError(f"Note already exists: {rel}. Use brain_append to add to it.")
+        full.parent.mkdir(parents=True, exist_ok=True)
+        with full.open("x", encoding="utf-8") as fh:
+            fh.write(text)
+
+    def _append_file(self, rel: str, first_text: str, text: str) -> None:
+        full = self._resolve(rel)
+        full.parent.mkdir(parents=True, exist_ok=True)
+        head = "" if full.exists() else first_text
+        with full.open("a", encoding="utf-8") as fh:
+            fh.write(head + text)
+
     async def write_new(self, path: str, content: str) -> dict[str, Any]:
         self._require_ready()
         content = self._check_text(content)
@@ -324,13 +340,9 @@ class BrainVault:
             rel = f"{CLOUD_DIR}/{_clean_name(PurePosixPath(rel).stem)}.md"
         if self.is_hidden(rel) or self.is_history(rel):
             raise VaultError("Hidden or archive paths are closed")
+        header = f"> Manba: {self.agent}, {self._stamp()} (bulut)\n\n"
         async with self._write_lock:
-            full = self._resolve(rel)
-            if full.exists():
-                raise VaultError(f"Note already exists: {rel}. Use brain_append to add to it.")
-            full.parent.mkdir(parents=True, exist_ok=True)
-            header = f"> Manba: {self.agent}, {self._stamp()} (bulut)\n\n"
-            full.write_text(header + content + "\n", encoding="utf-8")
+            await asyncio.to_thread(self._create_file, rel, header + content + "\n")
             pushed = await self._commit([rel], f"brain(bulut): yangi nota {PurePosixPath(rel).name}")
         return {"path": rel, "status": "created", "pushed": pushed}
 
@@ -340,29 +352,20 @@ class BrainVault:
         rel, full = self._readable(path)
         if rel in PROTECTED:
             raise VaultError("This note is protected; use brain_memory_proposal for changes")
-        if not full.is_file():
+        if not await asyncio.to_thread(full.is_file):
             raise VaultError(f"Note not found: {rel}. Use brain_write for a new note.")
         target = rel if rel.startswith(CLOUD_DIR + "/") else self.additions_path(rel)
+        first = f"# Qoʻshimchalar: [[{PurePosixPath(rel).stem}]]\n\nAsosiy nota: `{rel}`\n"
+        block = f"\n## {self._stamp()} ({self.agent})\n\n{text}\n"
         async with self._write_lock:
-            tfull = self._resolve(target)
-            tfull.parent.mkdir(parents=True, exist_ok=True)
-            block = ""
-            if not tfull.exists():
-                block = f"# Qoʻshimchalar: [[{PurePosixPath(rel).stem}]]\n\nAsosiy nota: `{rel}`\n"
-            block += f"\n## {self._stamp()} ({self.agent})\n\n{text}\n"
-            with tfull.open("a", encoding="utf-8") as fh:
-                fh.write(block)
+            await asyncio.to_thread(self._append_file, target, first, block)
             pushed = await self._commit([target], f"brain(bulut): qoʻshimcha {PurePosixPath(rel).name}")
         return {"path": rel, "written_to": target, "status": "appended", "pushed": pushed}
 
     async def _append_line(self, rel: str, title: str, line: str, message: str) -> dict[str, Any]:
         self._require_ready()
         async with self._write_lock:
-            full = self._resolve(rel)
-            full.parent.mkdir(parents=True, exist_ok=True)
-            head = "" if full.exists() else f"# {title}\n\n"
-            with full.open("a", encoding="utf-8") as fh:
-                fh.write(head + line + "\n")
+            await asyncio.to_thread(self._append_file, rel, f"# {title}\n\n", line + "\n")
             pushed = await self._commit([rel], message)
         return {"path": rel, "status": "saved", "pushed": pushed}
 

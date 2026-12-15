@@ -9,6 +9,8 @@ computer or its script stopped. See ``vault.py`` for the write rules.
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import inspect
 import logging
 from typing import Any
 
@@ -36,11 +38,11 @@ INSTRUCTIONS = (
 
 
 async def _safe(fn, *args, **kwargs) -> Any:
+    """Run a vault call; plain (disk-reading) calls go to a thread, never the event loop."""
     try:
-        result = fn(*args, **kwargs)
-        if asyncio.iscoroutine(result):
-            result = await result
-        return result
+        if inspect.iscoroutinefunction(fn):
+            return await fn(*args, **kwargs)
+        return await asyncio.to_thread(fn, *args, **kwargs)
     except VaultError as exc:
         return {"error": str(exc)}
     except Exception:  # never leak paths, keys or git output to the client
@@ -146,6 +148,8 @@ class _WithSync:
                 await self.app(scope, receive, send)
             finally:
                 task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
             return
         await self.app(scope, receive, send)
 
