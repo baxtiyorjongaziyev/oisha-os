@@ -96,6 +96,8 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
   (`remote.safe_note`): yozuv havolasi, telefon va widget ma'lumoti tashlanadi.
   Kartada nusxadagi so'nggi 50 ta izoh ko'rsatiladi; birinchi to'liq tortishgacha
   (`checked_notes` yo'q) amoCRM'dan jonli o'qiladi.
+  Sotuvchi uchun izohdan oldin bitim egasi amoCRM'da qayta tekshiriladi: bitim
+  boshqa sotuvchiga o'tgan bo'lsa 404, amoCRM javob bermasa 503.
   Vazifalarda ochiqlar birinchi; 100 dan ortiq bo'lsa cheklov ko'rsatiladi.
 - API'da remote atomic compare-and-swap yo'q. GET va PATCH orasida boshqa
   tizim tahrir kiritsa tor race qoladi. Shu sababli pul, responsible va murakkab
