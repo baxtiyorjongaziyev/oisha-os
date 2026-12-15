@@ -4255,3 +4255,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `tests/test_parallel_crm.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/crm-parallel.md`, `docs/agents/handoff-log.md`.
 - **Dalil:** `pytest tests/test_parallel_crm.py tests/test_parallel_crm_reconcile.py` — 41 passed lokal (yigʻilgan FastAPI app bitta worker ishga tushirishi testi bilan).
 - **Qolgan:** prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (serverga kirish yoʻq).
+
+## 2026-12-15 — Claude: deploy amoCRM nusxasi flagini oʻzi qoʻyadi
+- **Sabab:** egasi serverdagi sozlamani oʻzi qoʻymasdan Claude qilishini soʻradi; Claudeʼda SSH yoʻq, yagona yoʻl — deploy workflow.
+- **Oʻzgarish:** `hetzner-deploy.yml`: `.env` da `OISHA_CRM_PARALLEL_ENABLED` qatori boʻlmasa `vars.OISHA_CRM_PARALLEL_ENABLED || '1'` qiymati qoʻshiladi (mavjud qiymatga tegilmaydi). Uchta flag holati logga chiqadi, `WRITEBACK=1` boʻlsa warning. Restartdan keyin logda `Parallel CRM worker started` qatori chiqariladi. WRITEBACK hech qachon avtomatik yoqilmaydi.
+- **Dalil:** YAML parse ok; `tests/test_deployment_configs.py tests/test_runner_workflow_contract.py` — 17 passed; bash bloki soxta `.env` da sinab koʻrildi.
+- **Rollback:** repo variable `OISHA_CRM_PARALLEL_ENABLED=0` yetarli emas (mavjud qatorga tegilmaydi) — serverda `.env` dagi qatorni `0` qilish yoki `OISHA_CRM_PARALLEL_WORKER=0`.
