@@ -55,7 +55,6 @@ class JobsCrmMixin:
         except Exception as exc:
             logger.error("[NAME_CHECK] Error: %s", exc)
 
-<<<<<<< HEAD
     async def _job_tekshiruv_intro(self, now: datetime) -> None:
         """Sotuvchilarga #tekshiruv yoʻriqnomasi (bir marta, 10:00)."""
         try:
@@ -65,8 +64,6 @@ class JobsCrmMixin:
         except Exception as exc:
             logger.error("[TEKSHIRUV_COACH] Error: %s", exc)
 
-=======
->>>>>>> origin/main
     async def _job_lead_os_cycle(self, now: datetime) -> None:
         from src.services.core.leads.lead_operating_system import LeadOperatingSystem
 
