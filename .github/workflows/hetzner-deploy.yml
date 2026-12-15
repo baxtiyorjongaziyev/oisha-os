@@ -208,6 +208,8 @@ jobs:
           # Lokal LLM fallback. Standart holat — o'chiq: 954MB li VM da
           # qwen2.5:3b OOM keltirib chiqargan. "1" qilib yoqiladi.
           ENABLE_OLLAMA: ${{ vars.ENABLE_OLLAMA || '0' }}
+          # amoCRM nusxasi (faqat oʻqish). Oʻchirish: repo variable = 0.
+          OISHA_CRM_PARALLEL_ENABLED: ${{ vars.OISHA_CRM_PARALLEL_ENABLED || '1' }}
         run: |
             set -euo pipefail
             if [ -d /home/deploy/oisha-os ]; then
@@ -456,6 +458,17 @@ jobs:
               fi
             fi
             rm -f /tmp/persisted_env_backup.env
+
+            # amoCRM nusxasi (crm/parallel): faqat oʻqish. ENABLED yoʻq boʻlsa qoʻshiladi,
+            # mavjud qiymatga tegilmaydi. WRITEBACK hech qachon avtomatik yoqilmaydi.
+            if [ -n "${OISHA_CRM_PARALLEL_ENABLED:-}" ] && ! grep -q '^OISHA_CRM_PARALLEL_ENABLED=' .env; then
+              printf '\nOISHA_CRM_PARALLEL_ENABLED=%s\n' "$OISHA_CRM_PARALLEL_ENABLED" >> .env
+              echo "crm mirror: OISHA_CRM_PARALLEL_ENABLED=${OISHA_CRM_PARALLEL_ENABLED} .env ga qoʻshildi"
+            fi
+            echo "crm mirror flags: $(grep -E '^OISHA_CRM_PARALLEL_(ENABLED|WORKER|WRITEBACK|INTERVAL_SEC)=' .env | tr '\n' ' ')"
+            if grep -q '^OISHA_CRM_PARALLEL_WRITEBACK=1' .env; then
+              echo "::warning::OISHA_CRM_PARALLEL_WRITEBACK=1 — Oisha amoCRMʼga yozishi yoqilgan (egasi faqat nusxa degan)"
+            fi
 
             # Inject optional Claude OAuth / Anthropic / Mr.Jon overrides via systemd EnvironmentFile
             # without mutating .env directly.
@@ -716,6 +729,9 @@ jobs:
               sudo journalctl -u "$SERVICE_NAME" --no-pager -n 80
               exit 1
             fi
+            CRM_LINE="$(sudo journalctl -u "$SERVICE_NAME" --no-pager --since "-10 min" 2>/dev/null \
+              | grep "Parallel CRM worker started" | tail -n 1 || true)"
+            echo "crm mirror: ${CRM_LINE:-worker ishga tushgani logda koʻrinmadi}"
 
             DEGRADED="$(python3 -c "
             import json

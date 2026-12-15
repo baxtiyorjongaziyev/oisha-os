@@ -14,9 +14,9 @@ Repoda oldin 3 ta urinish boʻlgan. Asos qilib faqat bittasi olinadi:
 | Twenty CRM | `crm/twenty/` — Contabo serverida edi, Contabo oʻchirilgan | Toʻxtatiladi |
 | "Native engine" | `crm/engine/` — alohida `data/oisha_crm.db`, amoCRM bilan bogʻlanmagan, `db_pool` ishlatmaydi | Toʻxtatiladi (foydali qismlari koʻchiriladi) |
 
-2026-12-09 da topilgan kamchilik: `parallel/runtime.py` dagi davriy `worker()` hech qayerda
-ishga tushirilmaydi (`api_server/core.py` lifespan uni chaqirmaydi). Nusxa faqat
-`POST /api/crm/parallel/sync` bosilganda yangilanadi.
+Tuzatish (2026-12-15): `worker()` aslida `parallel_crm` routeri lifespanʼi orqali ishga tushadi
+(FastAPI router lifespanʼini app lifespanʼiga qoʻshadi), lekin flagsiz va har 60 s edi. Endi u
+`OISHA_CRM_PARALLEL_WORKER` flagi va `OISHA_CRM_PARALLEL_INTERVAL_SEC` oraligʻiga boʻysunadi.
 
 ## Bosqichlar
 
@@ -37,7 +37,7 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | # | Qism | Holat |
 |---|---|---|
 | 1 | Shu reja + farq hisoboti (`crm/parallel/reconcile.py`, `scripts/crm_mirror_reconcile.py`) | PR |
-| 2 | Davriy `worker()` ni API lifespan ga ulash (flag bilan) | — |
+| 2 | Davriy `worker()`: yagona ishga tushish joyi `parallel_crm` routeri lifespanʼi; `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa ishlaydi, `OISHA_CRM_PARALLEL_WORKER=0` oʻchiradi, oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900 s) | PR |
 | 3 | Farq hisobotini har kuni Telegramʼga yuborish | — |
 | 4 | amoCRM webhook → nusxani darhol yangilash | — |
 | 5 | Izohlar (notes) va qoʻngʻiroqlarni nusxalash | — |

@@ -15,6 +15,7 @@ Endi soʻrov AI agentga yetmasdan shu yerda ushlanadi:
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -39,12 +40,14 @@ _NUM_WORDS = {
     "yetti": 7, "sakkiz": 8, "toqqiz": 9, "on": 10, "yarim": 0.5,
 }
 _NUM = r"(\d+(?:[.,]\d+)?|" + "|".join(_NUM_WORDS) + r")"
-_REL_RE = re.compile(
-    r"\b" + _NUM + r"\s*(soat|minut|daqiqa|min)\w*\s+(?:keyin|song|otib|otgach)", re.I
-)
 _HALF_HOUR_RE = re.compile(r"yarim\s+soat\w*\s+(?:keyin|song|otib)", re.I)
 _CLOCK_RE = re.compile(r"(?:soat\s*(\d{1,2})(?:[:.](\d{2}))?|\b(\d{1,2})[:.](\d{2})\b)", re.I)
 _EVENING_RE = re.compile(r"kechqurun|kechki|tushdan keyin|kunduzi", re.I)
+_DATE_RE = re.compile(
+    r"\b\d{1,2}[/-]\d{1,2}\b|\b\d{1,2}\.\d{1,2}\.\d{2,4}\b|\b\d{1,2}\s*-?\s*(?:yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|"
+    r"sentabr|oktabr|noyabr|dekabr)|dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba",
+    re.I,
+)
 _MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul",
            "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]
 
@@ -67,20 +70,36 @@ def _number(token: str) -> Optional[float]:
         return None
 
 
+_PIECE_RE = re.compile(r"\b" + _NUM + r"\s*(soat|minut|daqiqa|min)\w*(\s+yarim)?", re.I)
+# Faqat "keyin" dan oldin ketma-ket turgan muddat qismlari: "1 soat 30 minutdan keyin".
+# "2 soatlik uchrashuvni 30 minutdan keyin" da "2 soatlik" qoʻshilmaydi.
+_COMBO_RE = re.compile(
+    r"((?:\b(?:\d+(?:[.,]\d+)?|" + "|".join(_NUM_WORDS) + r")\s*(?:soat|minut|daqiqa|min)\w*"
+    r"(?:\s+yarim\w*)?\s*[,;]?\s*(?:va\s+)?)+)(?:keyin|song|otib|otgach)\b",
+    re.I,
+)
+
+
 def _relative(text: str, now: datetime) -> Optional[datetime]:
+    """ "2 soatdan keyin", "1 soat 30 minutdan keyin", "yarim soatdan keyin"."""
     if _HALF_HOUR_RE.search(text):
         return now + timedelta(minutes=30)
-    m = _REL_RE.search(text)
-    if not m:
+    combo = _COMBO_RE.search(text)
+    if not combo:
         return None
-    value = _number(m.group(1))
-    if not value or value <= 0:
+    minutes = 0.0
+    for m in _PIECE_RE.finditer(combo.group(1)):
+        value = _number(m.group(1)) or 0
+        unit = 60 if m.group(2).lower().startswith("soat") else 1
+        minutes += value * unit + (30 if m.group(3) and unit == 60 else 0)
+    if minutes <= 0:
         return None
-    minutes = value * 60 if m.group(2).lower().startswith("soat") else value
     return now + timedelta(minutes=minutes)
 
 
 def _absolute(text: str, now: datetime) -> Optional[datetime]:
+    if _DATE_RE.search(text):
+        return None  # aniq sana yoki hafta kuni — LLM hal qiladi
     m = _CLOCK_RE.search(text)
     if not m:
         return None
@@ -133,7 +152,10 @@ async def _build(req: ReminderRequest, now: datetime) -> list[sr.Reminder]:
     if at is not None:
         if at <= now or at > now + timedelta(days=sr.MAX_AHEAD_DAYS):
             return []
-        return [sr.Reminder(at, req.text.strip()[:500])]
+        text = req.text.strip()
+        if req.replied_text.strip():
+            text = f"{text} (javob berilgan xabar: {req.replied_text.strip()[:200]})"
+        return [sr.Reminder(at, text[:500])]
     return await sr.extract_reminders(req.text, req.replied_text, req.user_name, now=now)
 
 
@@ -186,7 +208,7 @@ def _confirmation(reminders: list[sr.Reminder], now: datetime, lead_id: Optional
 
 async def handle(req: ReminderRequest, now: Optional[datetime] = None) -> Optional[str]:
     """Eslatma soʻrovi boʻlsa, uni bajarib tasdiq matnini (oddiy matn) qaytaradi; aks holda ``None``."""
-    if not looks_like_request(req.text):
+    if os.getenv("SALES_REMINDERS", "1") != "1" or not looks_like_request(req.text):
         return None
     now = now or get_local_now()
     norm = _norm(req.text)

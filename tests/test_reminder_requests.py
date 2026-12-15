@@ -156,3 +156,33 @@ def test_team_dm_reminder_skips_ai_card():
         asyncio.run(handlers[0](msg))
     controller.get_response.assert_not_called()
     assert "Eslatma qoʻyildi" in answer.call_args.args[0]
+
+
+def test_review_fixes_composite_duration_dates_flag_and_reply():
+    assert rr.parse_when("1 soat 30 minutdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("1 soat yarimdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("18-dekabr soat 10 da eslat", NOW) is None
+    assert rr.parse_when("juma kuni soat 10 da eslat", NOW) is None
+    with patch.dict("os.environ", {"SALES_REMINDERS": "0"}):
+        assert asyncio.run(rr.handle(_req("30 minutdan keyin eslat"), NOW)) is None
+    save = AsyncMock(return_value=1)
+    with patch.object(sr, "save_reminders", save):
+        asyncio.run(rr.handle(_req("30 minutdan keyin eslat", replied="Ravshanga KP yuborish"), NOW))
+    assert "Ravshanga KP yuborish" in save.call_args.kwargs["reminders"][0].text
+
+
+def test_dotted_clock_and_unrelated_duration():
+    assert rr.parse_when("bugun soat 17.30 da eslat", NOW) == datetime(2026, 12, 15, 17, 30, tzinfo=TZ)
+    assert rr.parse_when("18.12.2026 soat 10 da eslat", NOW) is None
+    assert rr.parse_when("18/12 soat 10 da eslat", NOW) is None
+    at = rr.parse_when("2 soatlik uchrashuvni 30 minutdan keyin eslat", NOW)
+    assert at == datetime(2026, 12, 15, 16, 22, tzinfo=TZ)
+    assert rr.parse_when("1 soat va 15 minutdan keyin eslat", NOW).minute == 7
+
+
+def test_comma_between_duration_pieces():
+    assert rr.parse_when("1 soat, 30 minutdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("1 soat, va 30 minutdan keyin eslat", NOW).minute == 22
+    # boshqa soʻz bilan ajralgan muddat hali ham qoʻshilmaydi
+    at = rr.parse_when("2 soatlik, uchrashuvni 30 minutdan keyin eslat", NOW)
+    assert at == datetime(2026, 12, 15, 16, 22, tzinfo=TZ)
