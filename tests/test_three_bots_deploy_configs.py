@@ -68,6 +68,8 @@ def test_openclaw_hetzner_template_and_env_example() -> None:
 
     rot_txt = _assert_no_real_secrets(rot_script)
     assert "oisha-watchdog.service" in rot_txt
+    assert "trap restore_stopped_services EXIT INT TERM" in rot_txt
+    assert 'UPSERT_VAL="$val"' in rot_txt
     assert "openclaw models auth paste-token --provider anthropic" in rot_txt
 
 
@@ -108,6 +110,7 @@ def test_hermes_config_env_example_and_setup() -> None:
             assert "amin" in env_map.get(guard_key, "")
 
     setup_txt = _assert_no_real_secrets(setup_path)
+    assert '-e "$HERMES_AGENT_DIR"' in setup_txt
     assert "anthropic==0.125.0" in setup_txt
     assert "pydantic==2.14.1" in setup_txt
     assert "hermes-gateway.service" in setup_txt

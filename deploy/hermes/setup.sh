@@ -16,6 +16,7 @@ HERMES_BASE="/home/${HERMES_USER}"
 HERMES_HOME="${HERMES_BASE}/.hermes"
 HERMES_AGENT_DIR="${HERMES_BASE}/hermes-agent"
 HERMES_VENV="${HERMES_AGENT_DIR}/venv"
+HERMES_REPO_URL="${HERMES_REPO_URL:-https://github.com/NousResearch/hermes-agent.git}"
 
 echo "=== Amina AI (Hermes Gateway) sozlash boshlandi ==="
 
@@ -26,16 +27,27 @@ if ! id -u "$HERMES_USER" >/dev/null 2>&1; then
 fi
 loginctl enable-linger "$HERMES_USER" 2>/dev/null || true
 
-# 2. Kataloglar va Python 3.12 venv (Python 3.14 ArgsKwargs muammosidan himoya)
-install -d -m 0750 -o "$HERMES_USER" -g "$HERMES_USER" "$HERMES_HOME" "$HERMES_AGENT_DIR"
+# 2. Kataloglar, Hermes Agent manba kodi va Python 3.12 venv
+install -d -m 0750 -o "$HERMES_USER" -g "$HERMES_USER" "$HERMES_HOME"
+if [ ! -f "${HERMES_AGENT_DIR}/pyproject.toml" ]; then
+  if [ -d "$HERMES_AGENT_DIR" ] && [ -n "$(ls -A "$HERMES_AGENT_DIR" 2>/dev/null || true)" ]; then
+    echo "[XATO] ${HERMES_AGENT_DIR} boʻsh emas, lekin pyproject.toml topilmadi." >&2
+    exit 1
+  fi
+  rm -rf "$HERMES_AGENT_DIR"
+  sudo -iu "$HERMES_USER" git clone --depth 1 "$HERMES_REPO_URL" "$HERMES_AGENT_DIR"
+  echo "[OK] Hermes Agent repozitoriysi yuklab olindi: $HERMES_AGENT_DIR"
+fi
+
 if [ ! -x "${HERMES_VENV}/bin/python" ]; then
   PY_BIN="$(command -v python3.12 || command -v python3)"
   sudo -iu "$HERMES_USER" "$PY_BIN" -m venv "$HERMES_VENV"
   echo "[OK] Virtualenv yaratildi: $HERMES_VENV"
 fi
 
-# Asosiy bogʻliqliklarni barqaror versiyada saqlash
+# Hermes paketining oʻzini va Python 3.12 ga mos anthropic/pydantic versiyalarini oʻrnatish
 sudo -iu "$HERMES_USER" "${HERMES_VENV}/bin/python" -m pip install -q --upgrade pip
+sudo -iu "$HERMES_USER" "${HERMES_VENV}/bin/python" -m pip install -q -e "$HERMES_AGENT_DIR"
 sudo -iu "$HERMES_USER" "${HERMES_VENV}/bin/python" -m pip install -q "anthropic==0.125.0" "pydantic==2.14.1"
 
 # 3. SOUL.md va config.yaml sinxronlash
