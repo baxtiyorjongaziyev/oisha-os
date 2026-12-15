@@ -86,7 +86,7 @@ function renderBoard() {
     for(const lead of items){
       const card=el("button",undefined,"lead-card");card.type="button";
       card.append(el("strong",lead.name),el("span",money(lead),"amount"));
-      const meta=el("div",undefined,"card-meta");meta.append(el("span",ownerName(lead.responsible_user_id)),el("span","#"+lead.id));card.append(meta);
+      const meta=el("div",undefined,"card-meta");meta.append(el("span",lead.seller?"Sotuvchi: "+lead.seller:ownerName(lead.responsible_user_id)),el("span","#"+lead.id));card.append(meta);
       const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
       card.addEventListener("click",()=>openLead(lead.id));col.append(card);
     }
@@ -112,6 +112,15 @@ function renderOperations() {
 }
 function phones(contact) {return (contact.custom_fields_values || []).filter(f=>f.field_code==="PHONE")
   .flatMap(f=>f.values || []).map(v=>v.value).filter(Boolean);}
+function fieldRow(f) {const row=el("div",undefined,"field-row");row.append(el("span",f.name,"field-name"),el("span",f.value,"field-value"));return row;}
+function renderFields(fields) {
+  const root=$("fields");root.replaceChildren(...fields.main.map(fieldRow));
+  if(!fields.main.length)root.append(el("p","Qoʻshimcha maʼlumot kiritilmagan.","subtle"));
+  if(fields.tracking.length){
+    const more=el("details",undefined,"tracking");more.append(el("summary","Reklama izlari ("+fields.tracking.length+")"),...fields.tracking.map(fieldRow));
+    root.append(more);
+  }
+}
 async function openLead(id) {
   const version=++detailVersion;
   try {
@@ -127,6 +136,7 @@ async function openLead(id) {
     $("name").readOnly=!editable;$("stage").disabled=!editable;$("save").disabled=!editable;
     $("edit-status").textContent=activeOp(id)?"Avval kutilayotgan o‘zgarish holatini tekshiring.":editable?
       "Saqlash amoCRM’dagi shu bitimni ham o‘zgartiradi.":"Hozir ko‘rish rejimi.";
+    renderFields(result.fields || {main:[],tracking:[]});
     const contactRoot=$("contacts");contactRoot.replaceChildren();
     for(const c of result.contacts)contactRoot.append(el("div",(c.name || "Kontakt #"+c.id)+"\n"+(phones(c).join(", ")||"Telefon kiritilmagan"),"contact"));
     if(!result.contacts.length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));

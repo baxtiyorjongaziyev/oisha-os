@@ -41,7 +41,7 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | 3 | Farq hisobotini har kuni Telegramʼga yuborish (`scripts/crm_mirror_daily_report.py`, 08:30 Toshkent) | PR |
 | 4 | amoCRM webhook → nusxani darhol yangilash | — |
 | 5 | Izohlar (notes) va qoʻngʻiroqlarni nusxalash | — |
-| 6 | Kompaniyalar va maxsus maydonlar roʻyxati | — |
+| 6 | Maxsus maydonlar bitim kartasida (`crm/parallel/fields.py`): amoCRM maydon nomini qiymat bilan birga yuboradi, nusxa toʻliq payloadni saqlaydi. Reklama izlari (UTM, Meta ID) alohida. Taxtada "Sotuvchi" qiymati koʻrinadi. Kompaniyalar keyinroq | PR |
 | 7 | amoCRMʼda oʻchirilgan yozuvlarni nusxada belgilash (hozir `ortiqcha` boʻlib qoladi) | — |
 | 8 | Twenty va native engine ni oʻchirish (kod tozalash) | — |
 
