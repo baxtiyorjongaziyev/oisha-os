@@ -16,6 +16,7 @@ SEND_HOUR, SEND_MINUTE = 9, 30
 DONE_KEY = "name_check_done"
 SENT_PREFIX = "name_check_digest_sent:"
 MSG_PREFIX = "name_check_digest_msg:"
+MAX_ITEMS = 30  # Telegram xabari 4096 belgidan oshmasin
 _KIND_TITLES = {EXPERT: "🔎 Ekspert tekshiruvi (pullik)", "umumiy": "📝 Umumiy tekshiruv"}
 
 
@@ -33,13 +34,22 @@ def _line(n: int, item: NameCheck, now: datetime) -> str:
     return f"{n}. {name}. {html.escape(seller)}, {item.since:%d.%m} dan, {wait}"
 
 
+def shown_items(items: List[NameCheck]) -> List[NameCheck]:
+    """Xabarda chiqadigan tartib (ekspert avval), koʻpi bilan MAX_ITEMS ta. Raqamlar shu tartibda."""
+    ordered = [i for i in items if i.kind == EXPERT] + [i for i in items if i.kind != EXPERT]
+    return ordered[:MAX_ITEMS]
+
+
 def format_digest(items: List[NameCheck], now: datetime, mention: str = "@hasan_yahyo") -> Optional[str]:
     if not items:
         return None
+    shown = shown_items(items)
     lines = [f"{mention}, bugun javob kutayotgan nomlar: {len(items)} ta"]
+    if len(shown) < len(items):
+        lines[0] += f" (eng eskilaridan {len(shown)} tasi koʻrsatilgan)"
     n = 0
     for kind in (EXPERT, "umumiy"):
-        group = [i for i in items if i.kind == kind]
+        group = [i for i in shown if (i.kind == EXPERT) == (kind == EXPERT)]
         if not group:
             continue
         lines += ["", f"<b>{_KIND_TITLES[kind]}</b>"]

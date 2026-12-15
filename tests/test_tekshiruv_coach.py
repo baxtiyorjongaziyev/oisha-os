@@ -84,3 +84,19 @@ async def test_intro_sent_once(monkeypatch):
     assert await coach.run_intro(now=datetime(2026, 12, 16, 10, 0), bot=Bot(), db=db)
     assert not await coach.run_intro(now=datetime(2026, 12, 16, 10, 5), bot=Bot(), db=db)
     assert len(calls) == 1 and "@sh" in calls[0]["text"]
+
+
+@pytest.mark.asyncio
+async def test_failed_reminder_releases_daily_claim(monkeypatch):
+    monkeypatch.setattr(coach, "_seller_for", lambda sid: SHAHNOZA)
+    calls = []
+
+    async def flaky(chat_id, reply_to, text):
+        calls.append(reply_to)
+        if len(calls) == 1:
+            raise RuntimeError("telegram down")
+
+    db, now = FakeDB(), datetime(2026, 12, 16, 11, 0)
+    assert not await coach.maybe_remind(_event("Surfa nomini tekshiring", msg_id=1), db=db, send=flaky, now=now)
+    assert await coach.maybe_remind(_event("Delpin nomini tekshiring", msg_id=2), db=db, send=flaky, now=now)
+    assert calls == [1, 2]

@@ -111,15 +111,18 @@ async def test_pending_checks_filters_answered(monkeypatch):
         GROUP: [
             msg(10, EXPERT_CARD, day=14), msg(11, answered_card, day=9), msg(12, PATENT_CARD, day=13),
             msg(20, "#tekshiruv Gamma nom", day=12), msg(21, "#tekshiruv Javobli nom", day=11),
+            # Oisha botining yoʻriqnomasi: soʻrov emas
+            msg(22, "Qisqa yoʻriqnoma\n#tekshiruv Nom\nMasalan: #tekshiruv Surfa", day=13, sender=999),
             msg(30, "bo'sh chiqdi", day=12, sender=HASAN, reply_to=21),
         ],
         -501: [msg(40, "", day=10, sender=HASAN, file=PDF)],
-        -502: [msg(41, "", day=15, sender=HASAN, file=VOICE), msg(42, "xulosa?", day=15, sender=777)],
+        -502: [msg(41, "", day=15, sender=HASAN, file=VOICE), msg(42, "xulosa?", day=15, sender=777),
+               msg(43, "Xulosa qachon chiqadi", day=15, sender=1)],
     }
     dialogs = [SimpleNamespace(id=-501, name="Busrotest | Jon Branding", entity=-501),
                SimpleNamespace(id=-502, name="Testmax | Jon Branding", entity=-502)]
     client = FakeClient(chats, dialogs)
-    monkeypatch.setattr(collector, "_staff_ids", lambda hid: {HASAN})
+    monkeypatch.setattr(collector, "_staff_ids", lambda hid: {HASAN, 1})
     pending = await collector.pending_checks(client, GROUP, HASAN, NOW, {"seed:done": {}})
     assert [p.key for p in pending] == ["exp:10", "seed:old", "req:20"]
     assert pending[0].link == "https://t.me/c/3854308552/10"
@@ -186,3 +189,21 @@ def test_result_message_rules():
     assert collector.is_result_message(msg(2, "Ekspert xulosasi natijasi chiqdi"))
     assert not collector.is_result_message(msg(3, file=VOICE))
     assert not collector.is_result_message(msg(4, "salom"))
+
+
+def test_format_digest_caps_long_lists():
+    items = [NameCheck(f"seed:{i}", GENERAL, f"Nom {i} " + "x" * 60, "Shahnoza",
+                       datetime(2026, 12, 1, tzinfo=timezone.utc)) for i in range(80)]
+    text = nd.format_digest(items, NOW)
+    assert len(text) < 4096 and "80 ta" in text and f"{nd.MAX_ITEMS}. " in text
+    assert f"{nd.MAX_ITEMS + 1}. " not in text
+    assert len(nd.shown_items(items)) == nd.MAX_ITEMS
+
+
+async def test_stale_collecting_claim_can_retry(monkeypatch):
+    db = FakeDB()
+    key = f"{nd.SENT_PREFIX}{NOW:%Y-%m-%d}"
+    db.s[key] = {"status": "collecting", "at": (NOW.replace(minute=0)).isoformat()}
+    assert job._claimed(db.s[key], NOW.replace(minute=5))
+    assert not job._claimed(db.s[key], NOW.replace(minute=20))
+    assert job._claimed({"status": "sent"}, NOW)

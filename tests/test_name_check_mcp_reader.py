@@ -38,17 +38,23 @@ def test_to_message_maps_documents_and_senders():
     assert msgs[2].sender_id == 77 and msgs[2].date == datetime(2026, 12, 13, 9, tzinfo=timezone.utc)
 
 
-def test_parse_records_tolerates_errors():
-    assert mcp_reader.parse_records(SimpleNamespace(isError=True, content=[])) == []
-    assert mcp_reader.parse_records(SimpleNamespace(content=[SimpleNamespace(text="No messages found")])) == []
+def test_parse_records_raises_on_errors():
+    with pytest.raises(mcp_reader.McpReadError):
+        mcp_reader.parse_records(SimpleNamespace(isError=True, content=[]))
+    with pytest.raises(mcp_reader.McpReadError):
+        mcp_reader.parse_records(SimpleNamespace(content=[SimpleNamespace(text="Error: flood wait")]))
+    empty = SimpleNamespace(content=[SimpleNamespace(text="No messages found matching the criteria.")])
+    assert mcp_reader.parse_records(empty) == []
 
 
 @pytest.mark.asyncio
 async def test_reader_filters_by_user_and_lists_dialogs():
-    up = FakeUpstream({"get_history": HIST, "list_chats": [{"chat_id": -100, "title": "Busro | Jon"}, {"name": "x"}]})
+    up = FakeUpstream({"list_messages": HIST, "list_chats": [{"chat_id": -100, "title": "Busro | Jon"}, {"name": "x"}]})
     reader = mcp_reader.McpTelegramReader(up)
     ids = [m.id async for m in reader.iter_messages(-1, from_user=809, limit=10)]
     assert ids == [5, 4]
+    name, args = up.calls[0]
+    assert name == "list_messages" and args["from_date"] and args["limit"] == mcp_reader.FROM_USER_SCAN_LIMIT
     dialogs = [d async for d in reader.iter_dialogs()]
     assert [(d.id, d.name) for d in dialogs] == [(-100, "Busro | Jon")]
     with pytest.raises(ValueError):
