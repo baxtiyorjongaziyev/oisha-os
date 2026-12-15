@@ -34,7 +34,6 @@ FIRST_REPLY_SEC = 5 * 60
 TAKEOVER_MESSAGES = 3
 LOOP_INTERVAL_SEC = 20
 ACTIVE_STATES = ("pending", "open", "claimed", "seller")
-_ACTIVE_SQL = "('pending','open','claimed','seller')"
 _tasks: set = set()
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS biz_handoffs (
@@ -56,7 +55,7 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS biz_handoffs (
 )"""
 _INDEX = (
     "CREATE UNIQUE INDEX IF NOT EXISTS biz_handoffs_one_active ON biz_handoffs(chat_id) "
-    "WHERE state IN " + _ACTIVE_SQL
+    "WHERE state IN ('pending','open','claimed','seller')"
 )
 _ready = False
 
@@ -139,8 +138,8 @@ async def active_for_chat(chat_id: int, pool: Any = None) -> Optional[Dict[str, 
     pool = pool or await _pool()
     rows = await _sql(
         pool,
-        "SELECT * FROM biz_handoffs WHERE chat_id=? AND state IN " + _ACTIVE_SQL +
-        " ORDER BY id DESC LIMIT 1",
+        "SELECT * FROM biz_handoffs WHERE chat_id=? AND state IN ('pending','open','claimed','seller') "
+        "ORDER BY id DESC LIMIT 1",
         [int(chat_id)],
     )
     return dict(rows[0]) if rows else None
