@@ -657,6 +657,54 @@ jobs:
                 echo "TELEGRAM_MCP_SESSION_STRING yoʻq yoki prod userbot bilan bir xil — Telegram ulagichi oʻtkazib yuborildi"
               fi
             fi
+            # Second brain (Obsidian) ulagichi: eslatmalar GitHub second-brain'dan nusxalanadi,
+            # bulut AI faqat "00-Inbox/Bulut AI" va "(bulut)" fayllariga yozadi. GitHub'ga
+            # ulanish uchun serverning o'z kaliti (deploy key) birinchi deployda yaratiladi;
+            # uning ochiq qismi logga chiqadi, egasi uni second-brain > Deploy keys'ga qo'shadi.
+            if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ]; then
+              if [ ! -f data/brain_vault_key ]; then
+                ssh-keygen -q -t ed25519 -N '' -C 'oisha-brain-vault' -f data/brain_vault_key
+                chmod 600 data/brain_vault_key
+                echo "brain mcp: yangi server kaliti yaratildi"
+              fi
+              echo "brain mcp deploy key (second-brain > Settings > Deploy keys, Allow write access): $(cat data/brain_vault_key.pub)"
+              sudo install -m 0644 deploy/systemd/oisha-brain-mcp.service /etc/systemd/system/
+              sudo systemctl daemon-reload
+              sudo systemctl enable oisha-brain-mcp.service
+              sudo systemctl restart oisha-brain-mcp.service || echo "brain mcp restart failed"
+              sudo install -m 0644 deploy/nginx-brain-mcp.conf /etc/nginx/snippets/oisha-brain-mcp.conf
+              NGX_SITE=/etc/nginx/sites-enabled/oisha.conf
+              [ -f "$NGX_SITE" ] || NGX_SITE=/etc/nginx/sites-enabled/oisha
+              NGX_BAK="$(mktemp /tmp/oisha-nginx.XXXXXX)"
+              sudo cp "$NGX_SITE" "$NGX_BAK" 2>/dev/null || true
+              if [ -f "$NGX_SITE" ] && ! sudo grep -q 'oisha-brain-mcp.conf' "$NGX_SITE"; then
+                sudo sed -i '0,/include \/etc\/nginx\/snippets\/oisha-gemini-telegram.conf;/s//&\n    include \/etc\/nginx\/snippets\/oisha-brain-mcp.conf;/' "$NGX_SITE"
+              fi
+              if sudo nginx -t; then
+                sudo systemctl reload nginx
+              else
+                echo "nginx -t failed, restoring site config"
+                [ -s "$NGX_BAK" ] && sudo cp "$NGX_BAK" "$NGX_SITE"
+              fi
+              rm -f "$NGX_BAK"
+              BRAIN_OK=0
+              for _ in $(seq 1 15); do
+                if curl -fsS -m 3 http://127.0.0.1:8796/healthz >/dev/null 2>&1; then BRAIN_OK=1; break; fi
+                sleep 2
+              done
+              if [ "$BRAIN_OK" = 1 ]; then echo "brain mcp healthy"; else
+                echo "brain mcp healthz failed (service: $(systemctl is-active oisha-brain-mcp.service || true))"
+              fi
+              sleep 5
+              if [ -d data/brain-vault/.git ]; then echo "brain vault: ready"; else
+                echo "brain vault: GitHub kaliti kutilmoqda (yuqoridagi deploy key qo'shilmagan)"
+              fi
+              PUB=https://oisha.jonbranding.uz
+              echo "brain mcp public: mcp=$(curl -s -o /dev/null -m 10 -w '%{http_code}' -X POST $PUB/brain/mcp || true)" \
+                "as_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-authorization-server/brain || true)" \
+                "pr_meta=$(curl -s -o /dev/null -m 10 -w '%{http_code}' $PUB/.well-known/oauth-protected-resource/brain/mcp || true)" \
+                "include=$(sudo grep -c 'oisha-brain-mcp.conf' "$NGX_SITE" 2>/dev/null || echo 0)"
+            fi
             # Self-healing watchdog: repo'dan boshqariladi va deploy qilingan
             # kodni ishlatadi.
             sudo install -m 0644 deploy/systemd/oisha-watchdog.service /etc/systemd/system/

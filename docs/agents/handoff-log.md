@@ -4280,6 +4280,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `pytest tests/test_crm_mirror_daily_report.py tests/test_parallel_crm_reconcile.py tests/test_deployment_configs.py` — 16 passed lokal.
 - **Qolgan:** serverda birinchi haqiqiy hisobot (ertalab 08:30) tekshirilmagan.
 
+## 2026-12-15 — Claude: Second brain ulagichi Hetzner serverga (Jonbranding MCP oʻrnini bosadi)
+- **Sabab:** claude.ai'dagi "Jonbranding MCP" egasining kompyuterida (Cloudflare tunnel) ishlardi va tez-tez uzilardi; egasi serverga koʻchirish rejasini tasdiqlab "Boshla" dedi.
+- **Oʻzgarish:** yangi `src/services/core/brain_mcp/` (vault + server), `scripts/run_brain_mcp.py`, `deploy/systemd/oisha-brain-mcp.service` (8796, loopback), `deploy/nginx-brain-mcp.conf` (`/brain/`), deploy blok (server kaliti yaratadi, ochiq qismini logga chiqaradi, servis/nginx/health), watchdog roʻyxati, `.gitignore`, `docs/claude-brain-mcp.md`. Kirish `OwnerApprovedOAuth` (scope `brain`). Bulut faqat `00-Inbox/Bulut AI/`, `(bulut)` log/proposal fayllariga yozadi — kompyuterdagi obsidian-git bilan toʻqnashmaydi.
+- **Dalil:** `tests/test_brain_mcp.py` 11 passed (ikki tomonlama git sinovi, OAuth toʻliq oqimi, maxfiy matn rad etilishi); deploy shartnoma testlari oʻtdi; ruff/bandit toza.
+- **Qolgan:** egasining "Chiqar"i; deploy logidagi deploy key'ni second-brain'ga yozish huquqi bilan qoʻshish; claude.ai'da eski ulagichni oʻchirib `https://oisha.jonbranding.uz/brain/mcp` qoʻshish va @jonairobot'da tasdiqlash.
+
 - **2026-12-15 — claude — CRM mirror: lead custom fields in the console:**
   - **Bajarilgan ish:** `src/services/core/crm/parallel/fields.py` mirrored lead payloadʼdagi `custom_fields_values`ni oʻqiydi (amoCRM nomini oʻzi yuboradi, qoʻshimcha soʻrov yoʻq). `/leads/{id}` endi `fields` (asosiy va reklama izlari) qaytaradi, `/snapshot` har bitimga `seller` ("Sotuvchi" maydoni) qoʻshadi. Konsol kartasida "Mijoz maʼlumotlari" boʻlimi, taxtada sotuvchi nomi.
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/fields.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.{html,js,css}`, `tests/test_parallel_crm_fields.py`, `docs/crm/amocrm-dan-chiqish.md`.
