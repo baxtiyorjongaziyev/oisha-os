@@ -4248,6 +4248,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `tests/test_reminder_requests.py`, `tests/test_reminder_side_fixes.py`; toʻliq suite 6145 passed lokal. Server loglari tekshirilmadi (bu sessiyadan Hetznerga kirish yoʻq).
 - **Qolgan:** deploy egasining "Chiqar" tasdigʻidan keyin (merge = avtomatik Hetzner deploy). Deploydan keyin: `sales_reminders` da yangi qatorlar va `[REMINDER]` loglari.
 
+## 2026-12-15 — Claude (thread): Mr.Jon narx roʻyxatidan javob beradi, vaʼdada egaga eslatma
+- Sabab: Darya (salon naming) narx soʻraganda Mr.Jon promptdagi "aniq narx aytma" qoidasi va narx roʻyxati yoʻqligi uchun "hisoblab yozaman" deb jonli javob bergan; `sent` holatida egaga hech qanday xabar/vazifa ketmagan.
+- `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.
+- `KUZAT:` belgisi yoki "aniqlab aytaman / уточню / напишу вам" kabi vaʼda: jonli yuborilgach egaga bot orqali "Mijoz javobingizni kutyapti" kartasi va birinchi bitimga 1 soatlik amoCRM vazifa.
+- Test: `tests/test_business_reply_pricing.py`.
 ## 2026-12-15 — Claude: amoCRM nusxasi davriy yangilanishi (amoCRM dan chiqish, 1-bosqich 2-qism)
 - **Sabab:** egasi amoCRM oʻrniga Oisha ichidagi oʻz CRM yoʻlini tanladi (2026-12-15), hozircha amoCRM asosiy, Oisha faqat nusxa.
 - **Topilma:** `worker()` aslida `src/api/routes/parallel_crm.py` routeri `lifespan=runtime.lifespan` orqali ishga tushardi (FastAPI router lifespanʼini qoʻshadi), lekin flagsiz va har 60 s. Rejadagi "hech qayerda ishga tushmaydi" degan gap notoʻgʻri edi (Codex review topdi).

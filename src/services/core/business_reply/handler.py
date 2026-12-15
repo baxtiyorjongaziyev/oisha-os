@@ -15,13 +15,14 @@ from collections import OrderedDict
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
-from src.services.core.business_reply import drafts, filters, lessons, llm, style_memory
+from src.services.core.business_reply import drafts, filters, lessons, llm, pricing, style_memory
 
 logger = logging.getLogger(__name__)
 
 VALID_MODES = ("off", "draft", "live")
 MAX_PARALLEL = 3
 MAX_PENDING = 50
+FOLLOW_UP_DUE_SECONDS = 3600
 _PENDING_DRAFTS = drafts._PENDING_DRAFTS
 _tasks: Set[asyncio.Task] = set()
 _seen: "OrderedDict[tuple, None]" = OrderedDict()
@@ -250,6 +251,46 @@ async def _send_live(client: Any, message: Dict[str, Any], connection_id: str, c
     return sent
 
 
+def _follow_up_reason(draft: llm.Draft) -> str:
+    if draft.follow_up:
+        return draft.follow_up
+    return "mijozga keyin javob vaʼda qilindi" if pricing.is_deferral(draft.text) else ""
+
+
+async def _open_amocrm_task(lead_ids: Any, text: str) -> str:
+    """Birinchi ochiq bitimga 1 soatlik vazifa. Natija egaga koʻrsatiladigan qisqa holat."""
+    import time
+
+    from src.services.api_server.helpers import _get_amocrm_instance
+
+    if not lead_ids:
+        return "amoCRMda bitim topilmadi, vazifa ochilmadi"
+    amo = _get_amocrm_instance()
+    if amo is None:
+        return "amoCRM ulanmagan, vazifa ochilmadi"
+    try:
+        ok = await asyncio.wait_for(
+            amo.create_task(int(lead_ids[0]), text[:500], int(time.time()) + FOLLOW_UP_DUE_SECONDS), 15
+        )
+    except Exception as exc:
+        logger.warning("[BIZ] amoCRM vazifa xato: %s", str(exc)[:200])
+        ok = False
+    return f"amoCRMda vazifa ochildi (bitim #{lead_ids[0]})" if ok else "amoCRM vazifasini ochib boʻlmadi"
+
+
+async def _notify_follow_up(
+    client: Any, owner_id: int, ctx: Any, client_text: str, draft: llm.Draft, reason: str
+) -> None:
+    """Oisha mijozga "aniqlab aytaman" desa: egaga darhol xabar va amoCRM vazifa."""
+    who = ctx.name or "Mijoz"
+    if ctx.username:
+        who += f" (@{ctx.username})"
+    task_text = f"Telegram: {who} javob kutyapti. {reason}. Mijoz: {client_text[:200]}"
+    task_note = await _open_amocrm_task(getattr(ctx, "lead_ids", []), task_text)
+    card = drafts.draft_card(ctx, client_text, draft, f"⏳ Oisha javobni keyinga qoldirdi: {reason}. {task_note}.")
+    await _notify_owner(client, owner_id, "🔔 Mijoz sizning javobingizni kutyapti\n\n" + card)
+
+
 async def execute_draft_action(
     action: str, draft_id: str, actor_id: int, *, client: Any = None
 ) -> Dict[str, Any]:
@@ -336,6 +377,13 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if not reason and await _kill_switch_pulled():
         reason = "avto-javob toʻxtatilgan (/pause_auto)"
     if not reason and await _send_live(client, message, connection_id, chat_id, draft.text):
+        follow_up = _follow_up_reason(draft)
+        if follow_up:
+            try:
+                await _notify_follow_up(client, owner_id, ctx, text, draft, follow_up)
+            except Exception:
+                logger.exception("[BIZ] kuzatuv eslatmasi yuborilmadi")
+            return {"status": "sent", "provider": draft.provider, "follow_up": follow_up}
         return {"status": "sent", "provider": draft.provider}
     note = reason or "yuborib boʻlmadi"
     draft_id = (
