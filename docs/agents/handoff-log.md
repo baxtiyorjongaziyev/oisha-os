@@ -4322,3 +4322,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** `src/services/core/name_checks/mcp_reader.py` — `McpTelegramReader` serverdagi Telegram MCP upstream (127.0.0.1:8765, egasining akkaunti) orqali faqat `get_history`/`search_messages`/`list_chats` chaqiradi va collector kutgan `iter_messages`/`iter_dialogs` ni beradi. `pick_reader`: userbot ulangan boʻlsa uni, aks holda MCP. Eslatma uchun `coach.poll_sales_group` har 5 daqiqada (09–21) Sotuv guruhining oxirgi 60 xabarini oʻqiydi; birinchi aylanishda faqat oxirgi raqamni eslaydi. Eslatmani Oisha boti reply qilib yuboradi.
 - **Dalil:** `tests/test_name_check_mcp_reader.py` 5 passed, nom tekshiruvi testlari 19 passed; toʻliq pytest pastda.
 - **Qolgan:** ertalab 09:30 da serverda birinchi haqiqiy roʻyxat koʻrilishi kerak.
+
+## 2026-12-15 — Claude: nom tekshiruvi — Codex review topilmalari tuzatildi (#1445, #1446, #1448)
+- **Oʻzgarish:** collector `#tekshiruv` ni faqat jamoa aʼzolaridan oladi (Oisha botining yoʻriqnoma/eslatmasidagi "#tekshiruv Nom" soʻrov boʻlib qolmaydi); "xulosa" matni faqat Hasanboydan va savol boʻlmasa javob hisoblanadi; MCP oʻqigich xato/tushunarsiz javobda `McpReadError` koʻtaradi (boʻsh deb hisoblamaydi), Hasanboy reply'lari `list_messages` bilan 30 kunlik oraliqdan oʻqiladi; roʻyxat koʻpi 30 ta nom (4096 belgidan oshmaydi); "collecting" belgisi 10 daqiqadan keyin eskiradi; eslatma yuborilmasa kunlik belgi bekor qilinadi.
+- **Qoldirildi:** `mark_done` parallel yozuv (ehtimoli juda past, Hasanboy bitta odam).
+- **Dalil:** nom tekshiruvi testlari 22 passed; toʻliq pytest pastda.

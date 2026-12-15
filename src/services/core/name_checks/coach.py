@@ -103,6 +103,7 @@ async def remind_if_needed(
         await send(int(chat_id), int(message_id), reminder_text(_first_name(seller)))
     except Exception:
         logger.warning("[TEKSHIRUV_COACH] reminder not sent", exc_info=True)
+        await db.set_state(key, None)  # yuborilmadi: keyingi soʻrovda qayta urinadi
         return False
     logger.info("[TEKSHIRUV_COACH] reminded %s msg=%s", seller.slug, message_id)
     return True

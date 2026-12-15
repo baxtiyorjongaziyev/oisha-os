@@ -10,13 +10,15 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 logger = logging.getLogger("NameCheckMcpReader")
 
-READ_TOOLS = frozenset({"get_history", "search_messages", "list_chats"})
+READ_TOOLS = frozenset({"get_history", "search_messages", "list_chats", "list_messages"})
+FROM_USER_SCAN_LIMIT = 8000  # 30 kunlik Sotuv guruhi (~3–4 ming xabar) toʻliq sigʻadi
+_EMPTY_PREFIXES = ("No messages found",)
 _PDF_SUFFIX = ".pdf"
 
 
@@ -72,18 +74,29 @@ def to_message(record: Dict[str, Any]) -> McpMessage:
     )
 
 
+class McpReadError(RuntimeError):
+    """Telegram MCP oʻqishi muvaffaqiyatsiz: boʻsh natija deb hisoblanmaydi."""
+
+
 def parse_records(result: Any) -> List[Dict[str, Any]]:
-    """CallToolResult yoki matndan `results` roʻyxatini oladi. Xato boʻlsa boʻsh roʻyxat."""
+    """CallToolResult yoki matndan `results` roʻyxatini oladi.
+
+    Xato yoki tushunarsiz javob `McpReadError` koʻtaradi, chunki u "xabar yoʻq" degani emas.
+    Faqat tasdiqlangan boʻsh javob ("No messages found...") boʻsh roʻyxat beradi.
+    """
     if getattr(result, "isError", False):
-        return []
+        raise McpReadError("Telegram MCP returned an error")
     chunks = getattr(result, "content", None)
     raw = "".join(getattr(c, "text", "") for c in chunks) if chunks is not None else str(result or "")
+    if raw.strip().startswith(_EMPTY_PREFIXES):
+        return []
     try:
         payload = json.loads(raw)
-    except (TypeError, ValueError):
-        return []
-    records = payload.get("results") if isinstance(payload, dict) else None
-    return [r for r in records or [] if isinstance(r, dict)]
+    except (TypeError, ValueError) as exc:
+        raise McpReadError("Telegram MCP returned a non-JSON answer") from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get("results"), list):
+        raise McpReadError("Telegram MCP answer has no results list")
+    return [r for r in payload["results"] if isinstance(r, dict)]
 
 
 class McpTelegramReader:
@@ -106,9 +119,18 @@ class McpTelegramReader:
         if search:
             records = await self._call("search_messages", {"chat_id": chat, "query": search, "limit": int(limit)})
             messages = [to_message(r) for r in records]
+        elif from_user is not None:
+            # Serverda yuboruvchi boʻyicha filtr yoʻq: butun oraliqni (LOOKBACK_DAYS) oʻqib,
+            # shu yerda ajratamiz, shunda eski replyʼlar ham tushib qolmaydi.
+            from src.services.core.name_checks.collector import LOOKBACK_DAYS
+
+            start = (datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+            records = await self._call("list_messages", {
+                "chat_id": chat, "from_date": start, "limit": FROM_USER_SCAN_LIMIT,
+            })
+            messages = [to_message(r) for r in records]
         else:
-            # from_user boʻyicha serverda filtr yoʻq: koʻproq olib, shu yerda ajratamiz.
-            messages = await self.history(chat, limit * 3 if from_user else limit)
+            messages = await self.history(chat, limit)
         messages.sort(key=lambda m: m.date, reverse=True)
         for msg in messages:
             if from_user is not None and msg.sender_id != int(from_user):

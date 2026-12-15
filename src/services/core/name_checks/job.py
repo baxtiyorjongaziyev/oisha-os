@@ -17,6 +17,22 @@ def is_send_window(now: datetime) -> bool:
     return now.hour == nd.SEND_HOUR and nd.SEND_MINUTE <= now.minute < nd.SEND_MINUTE + 15
 
 
+LEASE_MINUTES = 10
+
+
+def _claimed(state: Any, now: datetime) -> bool:
+    """Bugungi roʻyxat yuborilgan yoki hozir yigʻilayotgan boʻlsa True."""
+    if not state:
+        return False
+    if isinstance(state, dict) and state.get("status") == "collecting":
+        try:
+            started = datetime.fromisoformat(str(state.get("at")))
+        except ValueError:
+            return False
+        return (now - started).total_seconds() < LEASE_MINUTES * 60
+    return True
+
+
 def enabled() -> bool:
     return os.getenv("NAME_CHECK_DIGEST_ENABLED", "1").strip().lower() not in {"0", "false", "no", "off"}
 
@@ -29,10 +45,11 @@ async def run_name_check_digest(*, now: datetime, userbot: Any, bot: Any, db: An
     from src.services.core.crm.team_roster import find_staff
 
     sent_key = f"{nd.SENT_PREFIX}{now:%Y-%m-%d}"
-    if await db.get_state(sent_key):
+    if _claimed(await db.get_state(sent_key), now):
         return False
-    # Yuborishdan oldin belgilaymiz: restart yoki keyingi aylanish takror yubormasin.
-    await db.set_state(sent_key, {"status": "collecting"})
+    # Yuborishdan oldin belgilaymiz: keyingi aylanish takror yubormasin. Restartda qolib ketgan
+    # "collecting" belgisi LEASE_MINUTES dan keyin eskiradi va qayta urinish mumkin boʻladi.
+    await db.set_state(sent_key, {"status": "collecting", "at": now.isoformat()})
     hasan = find_staff("hasanboy")
     try:
         reader = await pick_reader(userbot)
@@ -57,7 +74,7 @@ async def run_name_check_digest(*, now: datetime, userbot: Any, bot: Any, db: An
         await db.set_state(sent_key, None)
         return False
     message_id = int(getattr(sent, "message_id", 0) or 0)
-    await nd.remember_message(db, SALES_GROUP_ID, message_id, [i.key for i in items])
+    await nd.remember_message(db, SALES_GROUP_ID, message_id, [i.key for i in nd.shown_items(items)])
     await db.set_state(sent_key, {"status": "sent", "message_id": message_id, "count": len(items)})
     logger.info("[NAME_CHECK] digest sent: %d items", len(items))
     return True
