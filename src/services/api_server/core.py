@@ -52,11 +52,18 @@ async def lifespan(app: FastAPI):
     # In the background: uvicorn opens the port only after startup, and this takes
     # ~25s on prod (nginx 502). Attendance routes await _ready_db() themselves.
     attendance_task = asyncio.create_task(_prepare_attendance(), name="attendance_startup_init")
+    from src.services.core.crm.parallel.runtime import start_worker
+
+    crm_task = start_worker()
     mark_heartbeat("api")
     add_activity("api_started", "ok", {"event": "lifespan_start"})
     yield
     attendance_task.cancel()
-    await asyncio.gather(attendance_task, return_exceptions=True)
+    tasks = [attendance_task]
+    if crm_task is not None:
+        crm_task.cancel()
+        tasks.append(crm_task)
+    await asyncio.gather(*tasks, return_exceptions=True)
     add_activity("api_stopped", "ok", {"event": "lifespan_shutdown"})
 
 

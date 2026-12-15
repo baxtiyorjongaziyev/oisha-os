@@ -4247,3 +4247,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Qoʻshimcha:** `telegram_text` tayyor `<b>/<i>/<a>` teglarini escape qilmaydi; `checklist_agent` faqat "...imzolandi/bajarildi" kabi gapda belgilaydi ("crm da bor" emas); `search_crm_leads` async fetch coroutine xatosi (doim "texnik xatolik") tuzatildi, amoCRM qidiruvi va "aka/opa" olib tashlash.
 - **Dalil:** `tests/test_reminder_requests.py`, `tests/test_reminder_side_fixes.py`; toʻliq suite 6145 passed lokal. Server loglari tekshirilmadi (bu sessiyadan Hetznerga kirish yoʻq).
 - **Qolgan:** deploy egasining "Chiqar" tasdigʻidan keyin (merge = avtomatik Hetzner deploy). Deploydan keyin: `sales_reminders` da yangi qatorlar va `[REMINDER]` loglari.
+
+## 2026-12-15 — Claude: amoCRM nusxasi davriy yangilanishi (amoCRM dan chiqish, 1-bosqich 2-qism)
+- **Sabab:** egasi amoCRM oʻrniga Oisha ichidagi oʻz CRM yoʻlini tanladi (2026-12-15). `crm/parallel/runtime.py` dagi `worker()` hech qayerda ishga tushmasdi.
+- **Oʻzgarish:** `runtime.start_worker()` — faqat `OISHA_CRM_PARALLEL_ENABLED=1` va `OISHA_CRM_PARALLEL_WORKER=1` boʻlsa ishga tushadi; oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900, eng kami 60). `api_server/core.py` lifespan uni ishga tushiradi va toʻxtatadi. Writeback flagi oʻzgarmadi (default 0, faqat oʻqish).
+- **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/services/api_server/core.py`, `tests/test_parallel_crm.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/crm-parallel.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_parallel_crm.py tests/test_parallel_crm_reconcile.py` — 40 passed lokal.
+- **Qolgan:** merge = Hetzner deploy, shuning uchun egasining tasdigʻidan keyin. Prodda flaglar holati tekshirilmagan (serverga kirish yoʻq).

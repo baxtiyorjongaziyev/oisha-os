@@ -37,7 +37,7 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | # | Qism | Holat |
 |---|---|---|
 | 1 | Shu reja + farq hisoboti (`crm/parallel/reconcile.py`, `scripts/crm_mirror_reconcile.py`) | PR |
-| 2 | Davriy `worker()` ni API lifespan ga ulash (flag bilan) | — |
+| 2 | Davriy `worker()` ni API lifespan ga ulash (`OISHA_CRM_PARALLEL_WORKER=1`, har `OISHA_CRM_PARALLEL_INTERVAL_SEC`, default 900 s) | PR |
 | 3 | Farq hisobotini har kuni Telegramʼga yuborish | — |
 | 4 | amoCRM webhook → nusxani darhol yangilash | — |
 | 5 | Izohlar (notes) va qoʻngʻiroqlarni nusxalash | — |

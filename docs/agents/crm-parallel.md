@@ -68,7 +68,8 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
 3. `OISHA_CRM_SELLER_MAP_JSON` ni haqiqiy Oisha subject → amoCRM user ID
    mappingi bilan sozlash. Besh sotuvchining identifikatorlari tasdiqlanmaguncha
    mappingni taxminan to'ldirmaslik.
-4. API service'ni restart qilib startup/lifespan workerini tekshirish.
+4. `OISHA_CRM_PARALLEL_WORKER=1` qoʻyib (oraliq: `OISHA_CRM_PARALLEL_INTERVAL_SEC`, default 900, eng kami 60),
+   API service'ni restart qilib startup/lifespan workerini tekshirish. Flag 0 boʻlsa worker umuman ishga tushmaydi.
    Lokal userbot ishga tushirilmaydi.
 5. Source/ichki yozuvlar, kontakt aloqalari, vazifalar, voronkalarni solishtirish.
    UI'dagi loaded_total source jami degani emas; joriy nusxadagi mos yozuvlar soni.

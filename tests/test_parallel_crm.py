@@ -404,3 +404,46 @@ async def test_quiet_hours_defer_writes_but_allow_inbound_sync(store):
     actual = await store.operation(op["id"])
     assert actual["state"] == "queued"
     assert actual["reason"] == "quiet_hours_deferred"
+
+
+def test_worker_start_is_off_by_default(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    assert runtime.start_worker() is None
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "1")
+    assert runtime.start_worker() is None
+
+
+def test_worker_interval_has_safe_floor(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", raising=False)
+    assert runtime.interval_seconds() == 900
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "5")
+    assert runtime.interval_seconds() == 60
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "abc")
+    assert runtime.interval_seconds() == 900
+
+
+@pytest.mark.asyncio
+async def test_worker_starts_and_stops_when_both_flags_on(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    calls = []
+
+    async def fake_store():
+        return None
+
+    async def fake_run():
+        calls.append(1)
+
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "1")
+    monkeypatch.setattr(runtime, "get_store", fake_store)
+    monkeypatch.setattr(runtime, "run_once", fake_run)
+    task = runtime.start_worker()
+    assert task is not None
+    await asyncio.sleep(0.05)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert calls == [1]
