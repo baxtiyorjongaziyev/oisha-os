@@ -30,6 +30,19 @@ def writable():
     return enabled() and os.getenv("OISHA_CRM_PARALLEL_WRITEBACK", "0") == "1"
 
 
+def worker_enabled():
+    """Davriy nusxa ENABLED=1 boʻlsa ishlaydi; WORKER=0 uni alohida oʻchiradi."""
+    return enabled() and os.getenv("OISHA_CRM_PARALLEL_WORKER", "1") != "0"
+
+
+def interval_seconds():
+    try:
+        value = int(os.getenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "900"))
+    except ValueError:
+        value = 900
+    return max(60, value)
+
+
 async def get_store():
     global _store, _initialized
     if _store is None:
@@ -85,7 +98,7 @@ async def run_once():
         return await Sync(store, get_remote(), writeback=writable()).run()
 
 
-async def worker():
+async def worker(interval=None):
     while True:
         try:
             if enabled():
@@ -95,7 +108,7 @@ async def worker():
             logger.warning("Parallel CRM sync unavailable: %s", type(exc).__name__)
         _wake.clear()
         try:
-            await asyncio.wait_for(_wake.wait(), timeout=60)
+            await asyncio.wait_for(_wake.wait(), timeout=interval or interval_seconds())
         except TimeoutError:
             pass
 
@@ -104,14 +117,24 @@ def wake():
     _wake.set()
 
 
+def start_worker():
+    """Flag oʻchiq boʻlsa hech narsa ishga tushmaydi."""
+    if not worker_enabled():
+        return None
+    logger.info("Parallel CRM worker started (every %ss)", interval_seconds())
+    return asyncio.create_task(worker(), name="parallel-crm")
+
+
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(worker(), name="parallel-crm")
+    """Yagona ishga tushirish joyi: `parallel_crm` routeri orqali app lifespanʼiga qoʻshiladi."""
+    task = start_worker()
     try:
         yield
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass

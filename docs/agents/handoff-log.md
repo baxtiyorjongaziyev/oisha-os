@@ -4260,3 +4260,16 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Chiquvchi xabar: webhooks `business_owner` yangilanishi (sender_business_bot boʻlmasa) va qoralama "Yuborish" navbatni yopadi/hisoblaydi. O'chirish: `MRJON_HANDOFF_ENABLED=0`.
 - Tekshirilmagan: amoCRM chatidan userbot orqali yuborilgan xabar Business `business_message` yangilanishi boʻlib kelishi jonli sinalmagan.
 - Test: `tests/test_business_reply_handoff.py`.
+## 2026-12-15 — Claude: amoCRM nusxasi davriy yangilanishi (amoCRM dan chiqish, 1-bosqich 2-qism)
+- **Sabab:** egasi amoCRM oʻrniga Oisha ichidagi oʻz CRM yoʻlini tanladi (2026-12-15), hozircha amoCRM asosiy, Oisha faqat nusxa.
+- **Topilma:** `worker()` aslida `src/api/routes/parallel_crm.py` routeri `lifespan=runtime.lifespan` orqali ishga tushardi (FastAPI router lifespanʼini qoʻshadi), lekin flagsiz va har 60 s. Rejadagi "hech qayerda ishga tushmaydi" degan gap notoʻgʻri edi (Codex review topdi).
+- **Oʻzgarish:** `runtime.lifespan` endi `start_worker()` orqali ishlaydi — `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa ishga tushadi, `OISHA_CRM_PARALLEL_WORKER=0` alohida oʻchiradi; oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900, eng kami 60). `api_server/core.py` oʻzgarmadi (ikkinchi worker boʻlmasin). Writeback flagi oʻzgarmadi (default 0, faqat oʻqish).
+- **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `tests/test_parallel_crm.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/crm-parallel.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_parallel_crm.py tests/test_parallel_crm_reconcile.py` — 41 passed lokal (yigʻilgan FastAPI app bitta worker ishga tushirishi testi bilan).
+- **Qolgan:** prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (serverga kirish yoʻq).
+
+## 2026-12-15 — Claude: deploy amoCRM nusxasi flagini oʻzi qoʻyadi
+- **Sabab:** egasi serverdagi sozlamani oʻzi qoʻymasdan Claude qilishini soʻradi; Claudeʼda SSH yoʻq, yagona yoʻl — deploy workflow.
+- **Oʻzgarish:** `hetzner-deploy.yml`: `.env` da `OISHA_CRM_PARALLEL_ENABLED` qatori boʻlmasa `vars.OISHA_CRM_PARALLEL_ENABLED || '1'` qiymati qoʻshiladi (mavjud qiymatga tegilmaydi). Uchta flag holati logga chiqadi, `WRITEBACK=1` boʻlsa warning. Restartdan keyin logda `Parallel CRM worker started` qatori chiqariladi. WRITEBACK hech qachon avtomatik yoqilmaydi.
+- **Dalil:** YAML parse ok; `tests/test_deployment_configs.py tests/test_runner_workflow_contract.py` — 17 passed; bash bloki soxta `.env` da sinab koʻrildi.
+- **Rollback:** repo variable `OISHA_CRM_PARALLEL_ENABLED=0` yetarli emas (mavjud qatorga tegilmaydi) — serverda `.env` dagi qatorni `0` qilish yoki `OISHA_CRM_PARALLEL_WORKER=0`.
