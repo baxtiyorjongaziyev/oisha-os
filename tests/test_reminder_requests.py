@@ -156,3 +156,16 @@ def test_team_dm_reminder_skips_ai_card():
         asyncio.run(handlers[0](msg))
     controller.get_response.assert_not_called()
     assert "Eslatma qoʻyildi" in answer.call_args.args[0]
+
+
+def test_review_fixes_composite_duration_dates_flag_and_reply():
+    assert rr.parse_when("1 soat 30 minutdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("1 soat yarimdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("18-dekabr soat 10 da eslat", NOW) is None
+    assert rr.parse_when("juma kuni soat 10 da eslat", NOW) is None
+    with patch.dict("os.environ", {"SALES_REMINDERS": "0"}):
+        assert asyncio.run(rr.handle(_req("30 minutdan keyin eslat"), NOW)) is None
+    save = AsyncMock(return_value=1)
+    with patch.object(sr, "save_reminders", save):
+        asyncio.run(rr.handle(_req("30 minutdan keyin eslat", replied="Ravshanga KP yuborish"), NOW))
+    assert "Ravshanga KP yuborish" in save.call_args.kwargs["reminders"][0].text
