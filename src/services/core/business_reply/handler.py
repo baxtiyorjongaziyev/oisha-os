@@ -297,6 +297,9 @@ async def _queue_handoff(
     """Mijozni sotuv guruhi navbatiga qoʻyish; ish vaqtidan tashqari mijozga 10:00 xabari."""
     if not handoff.enabled():
         return {}
+    personal = await _personal_contact_reason(int(ctx.chat_id))
+    if personal or _is_private_matter(reason):
+        return {"status": "skipped", "reason": personal or "shaxsiy masala"}
     try:
         res = await handoff.schedule(
             int(ctx.chat_id), client_name=str(ctx.name or ""), username=str(ctx.username or ""),
@@ -314,6 +317,15 @@ async def _queue_handoff(
                 "chat_id": int(ctx.chat_id), "text": handoff.after_hours_notice(text),
             })
     return res
+
+
+_PRIVATE_MARKERS = ("shaxsiy", "oilaviy", "oila", "личн", "семей")
+
+
+def _is_private_matter(reason: str) -> bool:
+    """Shaxsiy/oilaviy masala sotuv guruhiga chiqmaydi, faqat egasida qoladi."""
+    low = (reason or "").lower()
+    return any(marker in low for marker in _PRIVATE_MARKERS)
 
 
 async def execute_draft_action(
@@ -381,7 +393,7 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     except Exception:
         logger.exception("[BIZ] sotuvchi holatini oʻqib boʻlmadi")
         handoff_state = None
-    if handoff_state == "claimed":
+    if handoff_state in ("claimed", "seller"):
         return {"status": "skipped", "reason": "seller_has_chat"}
 
     ctx = await ctx_mod.gather(
@@ -422,6 +434,10 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
                 logger.exception("[BIZ] kuzatuv eslatmasi yuborilmadi")
             await _queue_handoff(client, message, ctx, text, f"Oisha keyinga qoldirdi: {follow_up}", mode, connection)
             return {"status": "sent", "provider": draft.provider, "follow_up": follow_up}
+        try:
+            await handoff.resolve(chat_id)
+        except Exception:
+            logger.debug("[BIZ] sotuv navbati yopilmadi", exc_info=True)
         return {"status": "sent", "provider": draft.provider}
     note = reason or "yuborib boʻlmadi"
     draft_id = (

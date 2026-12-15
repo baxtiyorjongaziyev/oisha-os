@@ -12,7 +12,7 @@ Egasi qoidasi (2026-12-15):
   yozganda Oisha sotuvchiga shaxsan maslahat beradi; sotuvchi 3 ta xabar yozgach,
   "Suhbat endi sizda" deb toʻxtaydi. Mijoz olingach Oisha oʻzi javob yozmaydi.
 
-Holatlar: pending -> open -> claimed -> done.
+Holatlar: pending -> open -> claimed -> seller (suhbat sotuvchida, Oisha jim) yoki done.
 """
 from __future__ import annotations
 
@@ -33,7 +33,9 @@ OWNER_GRACE_SEC = 5 * 60
 FIRST_REPLY_SEC = 5 * 60
 TAKEOVER_MESSAGES = 3
 LOOP_INTERVAL_SEC = 20
-ACTIVE_STATES = ("pending", "open", "claimed")
+ACTIVE_STATES = ("pending", "open", "claimed", "seller")
+_ACTIVE_SQL = "('pending','open','claimed','seller')"
+_tasks: set = set()
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS biz_handoffs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +54,10 @@ _SCHEMA = """CREATE TABLE IF NOT EXISTS biz_handoffs (
     seller_msgs INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 )"""
+_INDEX = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS biz_handoffs_one_active ON biz_handoffs(chat_id) "
+    "WHERE state IN " + _ACTIVE_SQL
+)
 _ready = False
 
 COACH_SYSTEM = """Sen Jon Branding sotuv boʻlimining tajribali murabbiyisan. Sotuvchi hozir Baxtiyorjonning
@@ -94,15 +100,17 @@ def due_time(now: Optional[datetime] = None) -> int:
     return int(next_work_start(current).timestamp())
 
 
-def after_hours_notice(client_text: str) -> str:
-    """Ish vaqtidan tashqari mijozga qisqa xabar (mijoz alifbosiga qarab)."""
+def after_hours_notice(client_text: str, now: Optional[datetime] = None) -> str:
+    """Ish vaqtidan tashqari mijozga qisqa xabar (mijoz alifbosiga qarab; bugun yoki ertaga)."""
+    current = now or _local_now()
+    today = next_work_start(current).date() == current.date()
     cyr = sum(1 for ch in client_text or "" if "Ѐ" <= ch <= "ӿ")
     lat = sum(1 for ch in client_text or "" if ch.isascii() and ch.isalpha())
     if cyr > lat:
-        uz_cyr = any(ch in (client_text or "") for ch in "ўқғҳЎҚҒҲ")
-        return ("Менежеримиз сизга эртага соат 10:00 да ёзади." if uz_cyr
-                else "Менеджер напишет вам завтра в 10:00.")
-    return "Menejerimiz sizga ertaga soat 10:00 da yozadi."
+        if any(ch in (client_text or "") for ch in "ўқғҳЎҚҒҲ"):
+            return f"Менежеримиз сизга {'бугун' if today else 'эртага'} соат 10:00 да ёзади."
+        return f"Менеджер напишет вам {'сегодня' if today else 'завтра'} в 10:00."
+    return f"Menejerimiz sizga {'bugun' if today else 'ertaga'} soat 10:00 da yozadi."
 
 
 def enabled() -> bool:
@@ -119,6 +127,7 @@ async def _sql(pool: Any, query: str, params: Optional[list] = None) -> list:
     global _ready
     if not _ready:
         await pool.execute(_SCHEMA, [])
+        await pool.execute(_INDEX, [])
         await pool.commit()
         _ready = True
     rows = await pool.execute(query, params or [])
@@ -130,8 +139,8 @@ async def active_for_chat(chat_id: int, pool: Any = None) -> Optional[Dict[str, 
     pool = pool or await _pool()
     rows = await _sql(
         pool,
-        "SELECT * FROM biz_handoffs WHERE chat_id=? AND state IN ('pending','open','claimed') "
-        "ORDER BY id DESC LIMIT 1",
+        "SELECT * FROM biz_handoffs WHERE chat_id=? AND state IN " + _ACTIVE_SQL +
+        " ORDER BY id DESC LIMIT 1",
         [int(chat_id)],
     )
     return dict(rows[0]) if rows else None
@@ -143,21 +152,42 @@ async def schedule(
 ) -> Dict[str, Any]:
     """Mijozni navbatga qoʻyish. Shu chat uchun faol yozuv boʻlsa, faqat matnini yangilaydi."""
     pool = pool or await _pool()
+    lead_id = int(lead_ids[0]) if lead_ids else None
+    # Bitta chat uchun bitta faol yozuv: unique index + OR IGNORE (parallel xabarlarda ham)
+    rows = await _sql(
+        pool,
+        """INSERT OR IGNORE INTO biz_handoffs (chat_id, client_name, username, client_text, reason,
+        lead_id, state, due_at, created_at) VALUES (?,?,?,?,?,?,'pending',?,?) RETURNING id""",
+        [int(chat_id), client_name[:120], username[:64], client_text[:900], reason[:200], lead_id,
+         due_time(now), _now()],
+    )
+    if rows:
+        return {"status": "scheduled", "id": rows[0]["id"], "after_hours": not is_work_time(now)}
     current = await active_for_chat(chat_id, pool)
     if current:
         await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?",
                    [client_text[:900], current["id"]])
         return {"status": "updated", "id": current["id"], "state": current["state"]}
-    lead_id = int(lead_ids[0]) if lead_ids else None
-    rows = await _sql(
-        pool,
-        """INSERT INTO biz_handoffs (chat_id, client_name, username, client_text, reason, lead_id,
-        state, due_at, created_at) VALUES (?,?,?,?,?,?,'pending',?,?) RETURNING id""",
-        [int(chat_id), client_name[:120], username[:64], client_text[:900], reason[:200], lead_id,
-         due_time(now), _now()],
-    )
-    return {"status": "scheduled", "id": rows[0]["id"] if rows else None,
-            "after_hours": not is_work_time(now)}
+    return {"status": "skipped"}
+
+
+def _spawn(coro: Any) -> None:
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+async def resolve(chat_id: int, note: str = "✅ Mijozga javob berildi, karta yopildi.", pool: Any = None) -> bool:
+    """Kutilayotgan (hali olinmagan) yozuvni yopish: mijoz javob oldi."""
+    pool = pool or await _pool()
+    row = await active_for_chat(chat_id, pool)
+    if not row or row["state"] not in ("pending", "open"):
+        return False
+    done = await _sql(pool, "UPDATE biz_handoffs SET state='done' WHERE id=? AND state=? RETURNING id",
+                      [row["id"], row["state"]])
+    if done and row["state"] == "open":
+        await _edit_card(row, note)
+    return bool(done)
 
 
 def _card(row: Dict[str, Any], status: str) -> str:
@@ -267,7 +297,7 @@ async def expire_claims(pool: Any = None) -> int:
         done = await _sql(
             pool,
             """UPDATE biz_handoffs SET state='pending', due_at=?, staff_slug=NULL, staff_tg=NULL
-            WHERE id=? AND state='claimed' AND claimed_at=? RETURNING id""",
+            WHERE id=? AND state='claimed' AND claimed_at=? AND seller_msgs=0 RETURNING id""",
             [_now(), row["id"], row["claimed_at"]],
         )
         if done:
@@ -300,7 +330,7 @@ async def take(handoff_id: int, telegram_id: int, pool: Any = None) -> str:
     await _edit_card(row, f"✅ <b>{html.escape(staff.name)}</b> oldi. 5 daqiqa ichida mijozga yozishi kerak.")
     if row.get("lead_id"):
         await _save_owner(int(row["lead_id"]), staff.name.split()[0], str(row.get("client_name") or ""))
-    asyncio.create_task(_coach_safely(row, staff_name=staff.name, first=True))
+    _spawn(_coach_safely(row, staff_name=staff.name, first=True))
     return "Mijoz sizda. 5 daqiqa ichida amoCRM chatidan yozing, botda maslahat keladi."
 
 
@@ -373,7 +403,7 @@ async def on_client_message(chat_id: int, text: str, pool: Any = None) -> Option
     await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?", [text[:900], row["id"]])
     if row["state"] == "claimed":
         row["client_text"] = text
-        asyncio.create_task(_coach_safely(row, client_text=text))
+        _spawn(_coach_safely(row, client_text=text))
     return str(row["state"])
 
 
@@ -386,13 +416,14 @@ async def on_outgoing_message(chat_id: int, pool: Any = None) -> Optional[str]:
     if not row:
         return None
     if row["state"] in ("pending", "open"):
-        await _sql(pool, "UPDATE biz_handoffs SET state='done' WHERE id=?", [row["id"]])
-        if row["state"] == "open":
-            await _edit_card(row, "✅ Mijozga javob berildi, karta yopildi.")
+        await resolve(chat_id, pool=pool)
         return "answered"
+    if row["state"] == "seller":
+        return "seller_owned"
     count = int(row.get("seller_msgs") or 0) + 1
     if count >= TAKEOVER_MESSAGES:
-        await _sql(pool, "UPDATE biz_handoffs SET state='done', seller_msgs=? WHERE id=?", [count, row["id"]])
+        # Suhbat sotuvchida qoladi: Oisha bu chatga avtomatik javob yozmaydi, maslahat toʻxtaydi
+        await _sql(pool, "UPDATE biz_handoffs SET state='seller', seller_msgs=? WHERE id=?", [count, row["id"]])
         await _dm(row.get("staff_tg"), "👏 Suhbat endi toʻliq sizda. Oisha maslahatni toʻxtatdi.")
         return "taken_over"
     await _sql(pool, "UPDATE biz_handoffs SET seller_msgs=? WHERE id=?", [count, row["id"]])

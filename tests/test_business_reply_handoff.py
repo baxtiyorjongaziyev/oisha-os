@@ -68,9 +68,9 @@ def test_due_time_after_hours_is_next_morning():
 
 
 def test_after_hours_notice_follows_client_script():
-    assert "10:00" in handoff.after_hours_notice("Какая стоимость?")
-    assert handoff.after_hours_notice("Какая стоимость?").startswith("Менеджер")
-    assert handoff.after_hours_notice("Narxi qancha?").startswith("Menejerimiz")
+    assert "10:00" in handoff.after_hours_notice("Какая стоимость?", now=_at(20, 0))
+    assert handoff.after_hours_notice("Какая стоимость?", now=_at(20, 0)).startswith("Менеджер")
+    assert handoff.after_hours_notice("Narxi qancha?", now=_at(20, 0)).startswith("Menejerimiz")
 
 
 @pytest.mark.asyncio
@@ -167,7 +167,59 @@ async def test_seller_takes_over_after_three_messages(pool, sent, monkeypatch):
     assert await handoff.expire_claims() == 0
     assert await handoff.on_outgoing_message(77) == "seller_reply"
     assert await handoff.on_outgoing_message(77) == "taken_over"
+    assert (await handoff.active_for_chat(77))["state"] == "seller"  # Oisha bu chatga qaytmaydi
+    assert await handoff.on_client_message(77, "Спасибо, а договор?") == "seller"
+
+
+@pytest.mark.asyncio
+async def test_expiry_keeps_claim_once_seller_replied(pool, sent, monkeypatch):
+    row = await _open(pool, sent)
+    _staff(monkeypatch)
+    await handoff.take(row["id"], 11)
+    await pool.execute("UPDATE biz_handoffs SET claimed_at=claimed_at-400, seller_msgs=1", [])
+    assert await handoff.expire_claims() == 0
+    assert (await handoff.active_for_chat(77))["state"] == "claimed"
+
+
+@pytest.mark.asyncio
+async def test_only_one_active_record_per_chat(pool):
+    await handoff.schedule(77, client_name="D", username="", client_text="a", reason="x", now=_at(12, 0))
+    with pytest.raises(sqlite3.IntegrityError):
+        await pool.execute(
+            "INSERT INTO biz_handoffs (chat_id, state, due_at, created_at) VALUES (77,'pending',0,0)", [])
+
+
+@pytest.mark.asyncio
+async def test_later_live_answer_resolves_pending(pool, sent):
+    await handoff.schedule(77, client_name="D", username="", client_text="?", reason="x", now=_at(12, 0))
+    assert await handoff.resolve(77) is True
     assert await handoff.active_for_chat(77) is None
+    assert await handoff.announce_due(now=_at(12, 30)) == 0
+
+
+def test_morning_notice_says_today_evening_says_tomorrow():
+    assert "сегодня" in handoff.after_hours_notice("Цена?", now=_at(8, 0))
+    assert "завтра" in handoff.after_hours_notice("Цена?", now=_at(20, 0))
+    assert "bugun" in handoff.after_hours_notice("Narxi?", now=_at(9, 0))
+
+
+@pytest.mark.asyncio
+async def test_personal_contact_is_never_queued(wired, pool, sent, monkeypatch):
+    async def _personal(_cid):
+        return "shaxsiy papkadagi kontakt"
+
+    monkeypatch.setattr(handler, "_personal_contact_reason", _personal)
+    wired["draft"] = llm.Draft(text="Xop.", provider="anthropic")
+    bot = _FakeBot()
+
+    await handler.process_business_message(_message("Ukam, uyga kelasanmi?"), client=bot, mode="draft")
+
+    assert await handoff.active_for_chat(77) is None
+
+
+def test_private_matter_reason_is_excluded():
+    assert handler._is_private_matter("javob egaga qoldirildi: oilaviy masala")
+    assert not handler._is_private_matter("javob egaga qoldirildi: narx kelishuvi")
 
 
 @pytest.mark.asyncio
