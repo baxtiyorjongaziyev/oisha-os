@@ -40,15 +40,15 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | 2 | Davriy `worker()`: yagona ishga tushish joyi `parallel_crm` routeri lifespanʼi; `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa ishlaydi, `OISHA_CRM_PARALLEL_WORKER=0` oʻchiradi, oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900 s) | PR |
 | 3 | Farq hisobotini har kuni Telegramʼga yuborish (`scripts/crm_mirror_daily_report.py`, 08:30 Toshkent) | PR |
 | 4 | amoCRM webhook → nusxani darhol yangilash | — |
-| 5 | Izohlar (notes) va qoʻngʻiroqlarni nusxalash | — |
+| 5 | Izohlar (notes), qoʻngʻiroqlar va kompaniyalarni nusxalash; kartada nusxadan koʻrsatish. Yozuv havolasi va telefon saqlanmaydi | PR |
 | 6 | Maxsus maydonlar bitim kartasida (`crm/parallel/fields.py`): amoCRM maydon nomini qiymat bilan birga yuboradi, nusxa toʻliq payloadni saqlaydi. Reklama izlari (UTM, Meta ID) alohida. Taxtada "Sotuvchi" qiymati koʻrinadi. Kompaniyalar keyinroq | PR |
 | 6a | Sotuvchi CRM konsolida faqat oʻz bitimlarini koʻradi («Sotuvchi» maydoni, `OISHA_CRM_SELLER_ENUM_MAP_JSON`); sotuvchi panelidan «Mijozlarim (CRM)» havolasi | PR |
 | 7 | amoCRMʼda oʻchirilgan yozuvlarni nusxada belgilash (hozir `ortiqcha` boʻlib qoladi) | — |
 | 8 | Twenty va native engine ni oʻchirish (kod tozalash) | — |
 
-Farq hisoboti hozir faqat nusxalanadigan 5 turni tekshiradi (voronka, xodim, bitim,
-kontakt, vazifa). Har yangi tur (izoh, kompaniya, maxsus maydon...) nusxaga qoʻshilgan
-PRʼda hisobotga ham qoʻshiladi.
+Farq hisoboti nusxalanadigan 7 turni tekshiradi (voronka, xodim, bitim, kontakt,
+vazifa, kompaniya, izoh va qoʻngʻiroq). Har yangi tur nusxaga qoʻshilgan PRʼda
+hisobotga ham qoʻshiladi.
 
 ## Ishga tushirish
 

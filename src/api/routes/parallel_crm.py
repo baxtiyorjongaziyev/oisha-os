@@ -47,6 +47,17 @@ def _scope(principal):
     return None if enum is None else (SELLER_FIELD_ID, enum)
 
 
+def public_note(note):
+    params = note.get("params") or {}
+    item = {"id": note.get("id"), "created_at": note.get("created_at"),
+            "type": note.get("note_type"), "text": params.get("text", "")}
+    if note.get("note_type") in {"call_in", "call_out"}:
+        duration = params.get("duration")
+        item["call"] = {"direction": "in" if note["note_type"] == "call_in" else "out",
+                        "duration": duration if isinstance(duration, int) else None}
+    return item
+
+
 def public_operation(operation):
     return {key: operation.get(key) for key in (
         "id", "lead_id", "state", "reason", "created_at", "changed_at",
@@ -108,10 +119,15 @@ async def detail(lead_id: int, principal: Principal = read_access):
         contact = await store.get("contacts", ref["id"])
         if contact:
             contacts.append(contact)
+    companies = []
+    for ref in lead.get("_embedded", {}).get("companies") or []:
+        company = await store.get("companies", ref.get("id")) if isinstance(ref, dict) else None
+        if company:
+            companies.append({"id": company["id"], "name": company.get("name")})
     tasks = await store.tasks_for(lead_id)
     return JSONResponse({"lead": {**lead, "revision": revision(lead)},
                          "fields": lead_fields(lead),
-                         "contacts": contacts, "tasks": tasks,
+                         "contacts": contacts, "companies": companies, "tasks": tasks,
                          "tasks_total": await store.task_count(lead_id)}, headers=HEADERS)
 
 
@@ -119,6 +135,10 @@ async def detail(lead_id: int, principal: Principal = read_access):
 async def notes(lead_id: int, principal: Principal = read_access):
     store = await runtime.get_store()
     await runtime.owned_lead(store, lead_id, principal)
+    if await store.meta("checked_notes"):
+        # The mirror holds every note and call since the first full pull.
+        return JSONResponse({"notes": [public_note(n) for n in await store.notes_for(lead_id)],
+                             "scope": "mirror"}, headers=HEADERS)
     remote = runtime.get_remote()
     try:
         current = await remote.lead(lead_id)

@@ -129,7 +129,8 @@ class Sync:
             await self.store.recover()
             failures = await self.dispatch() if self.writeback else 0
             completed = []
-            for kind in ("pipelines", "users", "leads", "contacts", "tasks"):
+            for kind in ("pipelines", "users", "leads", "contacts", "tasks",
+                         "companies", "notes"):
                 completed.append(await self.pull(kind))
             state = "ready" if all(completed) and not failures else "partial"
             result = {"state": state, "checked_at": int(self.clock()),

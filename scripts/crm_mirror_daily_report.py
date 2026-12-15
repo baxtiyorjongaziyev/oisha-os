@@ -33,8 +33,11 @@ NAMES = {
     "leads": "Bitimlar",
     "contacts": "Kontaktlar",
     "tasks": "Vazifalar",
+    "companies": "Kompaniyalar",
+    "notes": "Izoh va qoʻngʻiroqlar",
 }
-LINK_PATHS = {"leads": "/leads/detail/", "contacts": "/contacts/detail/"}
+LINK_PATHS = {"leads": "/leads/detail/", "contacts": "/contacts/detail/",
+              "companies": "/companies/detail/"}
 ERRORS = {
     "account_mismatch": "Nusxa boshqa amoCRM hisobidan olingan, solishtirib boʻlmadi.",
     "mirror_not_initialized": "Nusxa hali yaratilmagan, solishtiradigan narsa yoʻq.",

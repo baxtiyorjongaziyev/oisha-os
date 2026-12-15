@@ -137,7 +137,7 @@ async def test_other_account_is_not_compared(store):
 
 @pytest.mark.asyncio
 async def test_empty_or_unknown_kinds_rejected(store):
-    for kinds in ([], ["leads", "companies"], [" leads"]):
+    for kinds in ([], ["leads", "catalogs"], [" leads"]):
         with pytest.raises(ValueError):
             await reconcile.reconcile(store, FakeRemote({}), kinds=kinds)
 

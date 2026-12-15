@@ -17,13 +17,15 @@ import json
 import time
 from typing import Any
 
-KINDS = ("pipelines", "users", "leads", "contacts", "tasks")
+KINDS = ("pipelines", "users", "leads", "contacts", "tasks", "companies", "notes")
 LABELS = {
     "pipelines": "Voronkalar",
     "users": "Xodimlar",
     "leads": "Bitimlar",
     "contacts": "Kontaktlar",
     "tasks": "Vazifalar",
+    "companies": "Kompaniyalar",
+    "notes": "Izoh va qoʻngʻiroqlar",
 }
 SAMPLE = 20
 
