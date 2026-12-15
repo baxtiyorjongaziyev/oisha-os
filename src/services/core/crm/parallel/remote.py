@@ -17,6 +17,23 @@ class RemoteMissing(RemoteUnavailable):
     pass
 
 
+CALL_TYPES = {"call_in", "call_out"}
+CALL_KEYS = ("duration", "call_status", "call_result")
+NOTE_KEYS = ("id", "entity_id", "created_by", "responsible_user_id",
+             "created_at", "updated_at", "note_type")
+
+
+def safe_note(note):
+    """Keep what the card shows; drop recording links, phones and widget payloads."""
+    if not isinstance(note, dict) or not isinstance(note.get("id"), int):
+        return note  # left as is so the caller rejects it, never silently skipped
+    params = note.get("params") if isinstance(note.get("params"), dict) else {}
+    kept = {"text": str(params.get("text") or "")[:10000]}
+    if note.get("note_type") in CALL_TYPES:
+        kept.update({key: params.get(key) for key in CALL_KEYS})
+    return {**{key: note.get(key) for key in NOTE_KEYS}, "params": kept}
+
+
 class AmoRemote:
     def __init__(self, client):
         self.client = client
@@ -56,9 +73,10 @@ class AmoRemote:
             "leads": "/api/v4/leads", "contacts": "/api/v4/contacts",
             "tasks": "/api/v4/tasks", "users": "/api/v4/users",
             "pipelines": "/api/v4/leads/pipelines",
+            "companies": "/api/v4/companies", "notes": "/api/v4/leads/notes",
         }
         params: dict[str, Any] = {"page": page, "limit": 250}
-        if kind in {"leads", "contacts", "tasks"}:
+        if kind in {"leads", "contacts", "tasks", "companies", "notes"}:
             # No upper bound: edits during pagination must not remove rows from
             # the current collection. The checkpoint remains the scan START.
             params["filter[updated_at][from]"] = max(0, start - 120)
@@ -72,6 +90,8 @@ class AmoRemote:
         rows = embedded.get(kind, [])
         if not isinstance(rows, list):
             raise RemoteUnavailable("amocrm_invalid_collection")
+        if kind == "notes":
+            rows = [safe_note(note) for note in rows]
         return rows, bool(data.get("_links", {}).get("next"))
 
     async def lead(self, lead_id: int) -> dict:

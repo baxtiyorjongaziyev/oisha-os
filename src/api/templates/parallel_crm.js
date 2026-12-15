@@ -123,6 +123,15 @@ function renderFields(fields) {
     root.append(more);
   }
 }
+const noteKinds={sms_in:"Kiruvchi SMS",sms_out:"Chiquvchi SMS",attachment:"Fayl biriktirilgan",
+  service_message:"Tizim xabari",extended_service_message:"Tizim xabari",geolocation:"Joylashuv"};
+function duration(sec){if(!Number.isFinite(sec))return "davomiyligi nomaʼlum";
+  const m=Math.floor(sec/60),s=sec%60;return (m?m+" daq ":"")+s+" s";}
+function noteText(n){
+  if(n.call){const head="Qoʻngʻiroq ("+(n.call.direction==="in"?"kiruvchi":"chiquvchi")+"), "+duration(n.call.duration);
+    return n.text?head+"\n"+n.text:head;}
+  return n.text || noteKinds[n.type] || "Hodisa";
+}
 async function openLead(id) {
   const version=++detailVersion;
   try {
@@ -141,7 +150,8 @@ async function openLead(id) {
     renderFields(result.fields || {main:[],tracking:[]});
     const contactRoot=$("contacts");contactRoot.replaceChildren();
     for(const c of result.contacts)contactRoot.append(el("div",(c.name || "Kontakt #"+c.id)+"\n"+(phones(c).join(", ")||"Telefon kiritilmagan"),"contact"));
-    if(!result.contacts.length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
+    for(const co of result.companies || [])contactRoot.append(el("div","Kompaniya: "+(co.name || "#"+co.id),"contact"));
+    if(!result.contacts.length && !(result.companies || []).length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
     const taskRoot=$("tasks");taskRoot.replaceChildren();
     for(const t of result.tasks)taskRoot.append(el("div",t.text+"\n"+(t.is_completed?"Bajarilgan":"Muddat: "+time(t.complete_till)),"task"));
     if(result.tasks_total>result.tasks.length)taskRoot.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
@@ -155,7 +165,7 @@ async function openLead(id) {
     try {
       const notes=await request("/leads/"+id+"/notes");
       if(version!==detailVersion)return;
-      $("notes").replaceChildren(...notes.notes.map(n=>el("div",time(n.created_at)+"\n"+(n.text||"Hodisa: "+n.type),"note")));
+      $("notes").replaceChildren(...notes.notes.map(n=>el("div",time(n.created_at)+"\n"+noteText(n),"note")));
       if(!notes.notes.length)$("notes").append(el("p","So‘nggi izohlar yo‘q.","subtle"));
     }catch(e){if(version===detailVersion)$("notes").replaceChildren(el("p",e.message,"subtle"));}
   }catch(e){error(e.message);}
