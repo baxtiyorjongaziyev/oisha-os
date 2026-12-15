@@ -292,6 +292,9 @@ async def sales_reminder_loop() -> None:
                     "lead_id", "text", "attempts", "inferred"]
             for row in rows:
                 data = {c: row[i] for i, c in enumerate(cols)}
+                still = await db_pool.execute("SELECT status FROM sales_reminders WHERE id = ?", [data["id"]])
+                if not still or still[0][0] != "pending":
+                    continue  # foydalanuvchi shu orada bekor qildi
                 ok = await asyncio.to_thread(_send, token, data)
                 await db_pool.execute(*next_state_sql(data, ok, int(time.time())))
                 await db_pool.commit()
