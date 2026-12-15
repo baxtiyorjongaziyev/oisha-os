@@ -1,15 +1,12 @@
-"""Runtime wiring, feature controls and seller identity mapping."""
+"""Runtime wiring, feature controls and seller scoping."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import HTTPException
-
-from src.api.rbac import Permission, Role, has_permission
 
 from .remote import AmoRemote
 from .store import Store
@@ -67,25 +64,26 @@ def get_remote():
     return AmoRemote(client)
 
 
-def seller_id(principal):
-    if has_permission(principal, Permission.LEAD_READ_ALL):
-        return None
-    if principal.role != Role.SELLER:
-        raise HTTPException(403, "CRM ruxsati yo'q")
-    try:
-        mapping = json.loads(os.getenv("OISHA_CRM_SELLER_MAP_JSON", "{}"))
-        value = mapping.get(principal.subject)
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-            raise ValueError("unmapped")
-        return value
-    except (ValueError, TypeError, AttributeError):
-        raise HTTPException(403, "Sotuvchi amoCRM foydalanuvchisiga bog'lanmagan")
+def seller_scope(principal):
+    """The seller's "Sotuvchi" enum ID, or None for staff who may see every lead.
+
+    All sellers share one paid amoCRM user, so the responsible user cannot tell
+    them apart. The "Sotuvchi" field can. The mapping is the same one the seller
+    panel uses (``OISHA_CRM_SELLER_ENUM_MAP_JSON``) and fails closed.
+    """
+    from src.services.core.crm.seller_field import seller_enum
+    return seller_enum(principal)
+
+
+def visible_to(lead, enum):
+    from src.services.core.crm.seller_field import lead_seller_enum
+    return enum is None or lead_seller_enum(lead) == enum
 
 
 async def owned_lead(store, lead_id, principal):
-    owner = seller_id(principal)
+    enum = seller_scope(principal)
     lead = await store.get("leads", lead_id)
-    if lead is None or (owner is not None and lead["responsible_user_id"] != owner):
+    if lead is None or not visible_to(lead, enum):
         raise HTTPException(404, "Bitim topilmadi")
     return lead
 

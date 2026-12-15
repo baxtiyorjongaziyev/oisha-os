@@ -18,6 +18,7 @@ from src.api.rbac import (
 from src.services.core.crm.parallel import runtime
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
+from src.services.core.crm.seller_field import SELLER_FIELD_ID
 
 router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
                    lifespan=runtime.lifespan)
@@ -39,6 +40,11 @@ def same_origin(request: Request):
             raise HTTPException(403, "Cross-origin operation denied")
     elif not request.headers.get("authorization"):
         raise HTTPException(403, "Origin header required")
+
+
+def _scope(principal):
+    enum = runtime.seller_scope(principal)
+    return None if enum is None else (SELLER_FIELD_ID, enum)
 
 
 def public_operation(operation):
@@ -68,8 +74,9 @@ async def asset(asset: str):
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
                    q: str = Query("", max_length=100)):
     store = await runtime.get_store()
-    owner = runtime.seller_id(principal)
-    leads, total = await store.entities("leads", owner=owner, limit=200, offset=offset, query=q)
+    scope = _scope(principal)
+    leads, total = await store.entities("leads", field_enum=scope, limit=200,
+                                        offset=offset, query=q)
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
     sync = await store.meta("sync", {"state": "never_synced"})
@@ -86,7 +93,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "loaded_total": total, "offset": offset, "limit": 200,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
-        "operations": [public_operation(op) for op in await store.operations(owner=owner)],
+        "operations": [public_operation(op)
+                       for op in await store.operations(field_enum=scope)],
+        "seller_view": scope is not None,
     }, headers=HEADERS)
 
 
@@ -113,8 +122,7 @@ async def notes(lead_id: int, principal: Principal = read_access):
     remote = runtime.get_remote()
     try:
         current = await remote.lead(lead_id)
-        owner = runtime.seller_id(principal)
-        if owner is not None and current["responsible_user_id"] != owner:
+        if not runtime.visible_to(current, runtime.seller_scope(principal)):
             raise HTTPException(404, "Bitim topilmadi")
         return JSONResponse({"notes": await remote.notes(lead_id),
                              "scope": "latest_50"}, headers=HEADERS)

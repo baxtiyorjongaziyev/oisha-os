@@ -33,7 +33,9 @@ async function load() {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
     data=next;
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
-    options($("seller"),data.users,"Barcha sotuvchilar");
+    const sellers=[...new Set(data.leads.map(l=>l.seller).filter(Boolean))].sort();
+    options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
+    $("seller").parentElement.hidden=data.seller_view;
     $("sync").hidden=!data.can_manage;
     const status=data.sync.state;
     const messages={ready:"amoCRM bilan oxirgi tekshiruv: "+time(data.leads_checked_at),
@@ -66,7 +68,7 @@ function renderBoard() {
   if(!data)return;
   const pipeline=$("pipeline").value, seller=$("seller").value;
   const leads=data.leads.filter(l=>(!pipeline || String(l.pipeline_id)===pipeline) &&
-    (!seller || String(l.responsible_user_id)===seller) && !l.is_deleted);
+    (!seller || l.seller===seller) && !l.is_deleted);
   $("count").textContent=leads.length+" ta ko‘rsatilmoqda";
   const stages=[];
   for(const p of data.pipelines.filter(p=>!pipeline||String(p.id)===pipeline))
