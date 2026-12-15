@@ -4261,3 +4261,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** `hetzner-deploy.yml`: `.env` da `OISHA_CRM_PARALLEL_ENABLED` qatori boʻlmasa `vars.OISHA_CRM_PARALLEL_ENABLED || '1'` qiymati qoʻshiladi (mavjud qiymatga tegilmaydi). Uchta flag holati logga chiqadi, `WRITEBACK=1` boʻlsa warning. Restartdan keyin logda `Parallel CRM worker started` qatori chiqariladi. WRITEBACK hech qachon avtomatik yoqilmaydi.
 - **Dalil:** YAML parse ok; `tests/test_deployment_configs.py tests/test_runner_workflow_contract.py` — 17 passed; bash bloki soxta `.env` da sinab koʻrildi.
 - **Rollback:** repo variable `OISHA_CRM_PARALLEL_ENABLED=0` yetarli emas (mavjud qatorga tegilmaydi) — serverda `.env` dagi qatorni `0` qilish yoki `OISHA_CRM_PARALLEL_WORKER=0`.
+
+## 2026-12-15 — Claude: amoCRM nusxasi kunlik hisoboti (amoCRM dan chiqish, 1-bosqich 3-qism)
+- **Oʻzgarish:** `scripts/crm_mirror_daily_report.py` — `crm_mirror_reconcile` natijasini oddiy oʻzbekchada (kodlarsiz, bitim/kontakt havolalari bilan, koʻpi 3 ta) egasiga Telegramga yuboradi (`CRM_MIRROR_REPORT_CHAT_ID` yoki `OWNER_ID`, `BOT_TOKEN`). `--dry-run` faqat chiqaradi. Systemd `oisha-crm-mirror-report.timer` har kuni 08:30 Toshkent; deploy uni oʻrnatadi. Hech narsa yozmaydi.
+- **Oʻzgargan fayllar:** `scripts/crm_mirror_daily_report.py`, `deploy/systemd/oisha-crm-mirror-report.{service,timer}`, `.github/workflows/hetzner-deploy.yml`, `tests/test_crm_mirror_daily_report.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_crm_mirror_daily_report.py tests/test_parallel_crm_reconcile.py tests/test_deployment_configs.py` — 16 passed lokal.
+- **Qolgan:** serverda birinchi haqiqiy hisobot (ertalab 08:30) tekshirilmagan.

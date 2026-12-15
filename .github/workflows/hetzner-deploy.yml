@@ -549,6 +549,10 @@ jobs:
             sudo systemctl daemon-reload
             sudo systemctl enable --now oisha-calls-report.timer || echo "calls report timer enable skipped"
             sudo systemctl enable --now oisha-sales-hourly.timer || echo "sales hourly timer enable skipped"
+            # amoCRM nusxasi kunlik hisoboti egasiga (08:30 Toshkent, faqat oʻqiydi).
+            sudo install -m 0644 deploy/systemd/oisha-crm-mirror-report.service deploy/systemd/oisha-crm-mirror-report.timer /etc/systemd/system/
+            sudo systemctl daemon-reload
+            sudo systemctl enable --now oisha-crm-mirror-report.timer || echo "crm mirror report timer enable skipped"
             # amoCRM MCP (Claude connector, read + write, delete yoʻq). Faqat AMOCRM_MCP_TOKEN
             # .env da boʻlsa yoqiladi; qiymat oʻqilmaydi va chiqarilmaydi.
             if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ] && grep -q '^AMOCRM_MCP_TOKEN=.\{32,\}' .env 2>/dev/null; then
