@@ -95,15 +95,21 @@ async def test_live_mode_replies_through_business_connection(wired):
 
 
 @pytest.mark.asyncio
-async def test_live_mode_allows_claude_max_by_default(wired, monkeypatch):
+async def test_live_mode_does_not_send_claude_max_by_default(wired, monkeypatch):
     monkeypatch.delenv("MRJON_LIVE_PROVIDERS", raising=False)
-    wired["draft"] = llm.Draft(text="Ha, bugun yuboraman.", provider="claude_max")
+    assert "claude_max" not in handler._live_providers()
+    assert "anthropic" in handler._live_providers()
+
+
+@pytest.mark.asyncio
+async def test_live_mode_never_sends_reply_that_claims_to_be_human(wired, monkeypatch):
+    wired["draft"] = llm.Draft(text="Yoʻq, bot emasman, oʻzim yozyapman.", provider="anthropic")
     bot = _FakeBot()
 
     result = await handler.process_business_message(_message(), client=bot, mode="live")
 
-    assert result == {"status": "sent", "provider": "claude_max"}
-    assert bot.calls == [("sendMessage", {"business_connection_id": "conn-x", "chat_id": 77, "text": "Ha, bugun yuboraman."})]
+    assert result.get("status") != "sent"
+    assert not any(call[1].get("chat_id") == 77 for call in bot.calls)
 
 
 @pytest.mark.asyncio
@@ -208,17 +214,40 @@ def test_parse_markers():
     assert llm.parse("**Ertaga** soat 15:00 — koʻrishamiz.", "x").text == "Ertaga soat 15:00, koʻrishamiz."
 
 
-def test_claude_max_is_primary_provider_by_default(monkeypatch):
+def test_anthropic_haiku_is_primary_provider_by_default(monkeypatch):
     monkeypatch.delenv("MRJON_REPLY_PROVIDERS", raising=False)
     providers = llm._providers()
-    assert providers[0] == "claude_max"
-    assert "anthropic" in providers and "gemini" in providers
+    assert providers[0] == "anthropic"
+    assert "claude_max" not in providers
+    assert "gemini" in providers
+    assert llm.DEFAULT_ANTHROPIC_MODEL == "claude-haiku-5-5"
+
+
+def test_prompt_never_lets_assistant_claim_to_be_human():
+    prompt = llm.system_prompt()
+    assert "ROSTGOʻYLIK" in prompt
+    assert "Hech qachon oʻzingni tirik odam" in prompt
+
+
+@pytest.mark.parametrize("text", [
+    "Yoʻq, bot emasman.", "Men odamman, xavotir olmang", "Я не бот", "Я живой человек", "I'm human",
+])
+def test_denies_ai_catches_human_claims(text):
+    assert llm.denies_ai(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Men Baxtiyorjonning sunʼiy intellekt yordamchisiman.", "Ertaga soat 11 da gaplashamiz.",
+    "Bu loyiha odamlar uchun",
+])
+def test_denies_ai_ignores_honest_replies(text):
+    assert not llm.denies_ai(text)
     assert "Oʻzingni faqat" not in llm.system_prompt()
 
 
 @pytest.mark.asyncio
 async def test_generate_uses_claude_max_first_then_falls_back(monkeypatch):
-    monkeypatch.delenv("MRJON_REPLY_PROVIDERS", raising=False)
+    monkeypatch.setenv("MRJON_REPLY_PROVIDERS", "claude_max,anthropic,gemini")
     monkeypatch.setattr(llm, "system_prompt", lambda: "sys")
     monkeypatch.setattr(llm, "RETRY_DELAY", 0)
     tried = []

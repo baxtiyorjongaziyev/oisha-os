@@ -36,7 +36,7 @@ def business_mode() -> str:
 
 def _live_providers() -> Set[str]:
     """Javobi mijozga toʻgʻridan-toʻgʻri ketishi mumkin boʻlgan modellar (`MRJON_LIVE_PROVIDERS`)."""
-    raw = os.getenv("MRJON_LIVE_PROVIDERS", "claude_max,anthropic,gemini")
+    raw = os.getenv("MRJON_LIVE_PROVIDERS", "anthropic,gemini")
     return {p.strip().lower() for p in raw.split(",") if p.strip()}
 
 
@@ -205,6 +205,8 @@ async def _forced_draft_reason(chat_id: int, text: str, draft: llm.Draft, connec
         return f"shikoyat belgisi: {trigger}"
     if draft.owner_reason:
         return draft.owner_reason
+    if llm.denies_ai(draft.text):
+        return "javob oʻzini odam deb koʻrsatdi (rostgoʻylik qoidasi)"
     if draft.provider.lower() not in _live_providers():
         return f"zaxira model ({draft.provider}) javobi tekshiruvsiz yuborilmaydi"
     personal = await _personal_contact_reason(chat_id)

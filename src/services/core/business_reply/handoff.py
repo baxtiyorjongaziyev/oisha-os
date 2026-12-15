@@ -350,12 +350,12 @@ async def _save_owner(lead_id: int, staff_first_name: str, client_name: str) -> 
 
 
 def _coach_providers() -> List[str]:
-    raw = os.getenv("MRJON_COACH_PROVIDERS", "claude_max,anthropic,gemini,groq")
+    raw = os.getenv("MRJON_COACH_PROVIDERS", "anthropic,gemini,groq")
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
 async def coach_text(context_block: str, client_text: str) -> Optional[str]:
-    """Claude Max obunasi birinchi, keyin zaxira modellar."""
+    """Anthropic API (Haiku) birinchi, keyin zaxira modellar."""
     from src.services.core.business_reply import llm
 
     prompt = f"{context_block}\n\n## Mijozning oxirgi xabari\n{client_text}\n\nSotuvchiga maslahat yoz."
