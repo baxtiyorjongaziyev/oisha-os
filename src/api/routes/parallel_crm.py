@@ -135,15 +135,21 @@ async def detail(lead_id: int, principal: Principal = read_access):
 async def notes(lead_id: int, principal: Principal = read_access):
     store = await runtime.get_store()
     await runtime.owned_lead(store, lead_id, principal)
-    if await store.meta("checked_notes"):
-        # The mirror holds every note and call since the first full pull.
-        return JSONResponse({"notes": [public_note(n) for n in await store.notes_for(lead_id)],
-                             "scope": "mirror"}, headers=HEADERS)
+    scope = runtime.seller_scope(principal)
+    mirrored = await store.meta("checked_notes")
     remote = runtime.get_remote()
     try:
-        current = await remote.lead(lead_id)
-        if not runtime.visible_to(current, runtime.seller_scope(principal)):
-            raise HTTPException(404, "Bitim topilmadi")
+        if scope is not None or not mirrored:
+            # A seller is re-checked against amoCRM: a lead reassigned since the
+            # last pull must stop showing its history at once. Fails closed.
+            current = await remote.lead(lead_id)
+            if not runtime.visible_to(current, scope):
+                raise HTTPException(404, "Bitim topilmadi")
+        if mirrored:
+            # The mirror holds every note and call since the first full pull.
+            return JSONResponse({"notes": [public_note(n)
+                                           for n in await store.notes_for(lead_id)],
+                                 "scope": "mirror"}, headers=HEADERS)
         return JSONResponse({"notes": await remote.notes(lead_id),
                              "scope": "latest_50"}, headers=HEADERS)
     except HTTPException:
