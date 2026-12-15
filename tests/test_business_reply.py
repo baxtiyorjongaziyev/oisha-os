@@ -366,7 +366,7 @@ async def test_personal_folder_contact_is_never_auto_sent_in_live_mode(wired, mo
         return "shaxsiy papkadagi kontakt"
 
     monkeypatch.setattr(handler, "_personal_contact_reason", _personal)
-    wired["draft"] = llm.Draft(text="Salom!", provider="claude_max")
+    wired["draft"] = llm.Draft(text="Salom!", provider="anthropic")
     bot = _FakeBot()
 
     result = await handler.process_business_message(_message(), client=bot, mode="live")
