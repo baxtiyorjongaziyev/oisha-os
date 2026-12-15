@@ -30,6 +30,14 @@ class SQLitePool:
         self.conn.commit()
 
 
+SELLER = 1559389  # synthetic stand-in for the "Sotuvchi" field id
+
+
+def seller(enum_id):
+    return [{"field_id": SELLER, "field_name": "Sotuvchi", "field_type": "select",
+             "values": [{"value": "S" + str(enum_id), "enum_id": enum_id}]}]
+
+
 def lead(entity_id=101, **changes):
     return RemoteLead.model_validate({
         "id": entity_id, "name": "SYNTHETIC QA lead", "updated_at": 100,
@@ -232,12 +240,14 @@ async def test_only_one_active_edit_per_lead(store):
 
 @pytest.mark.asyncio
 async def test_search_escapes_wildcards_and_scopes_seller(store):
-    await store.upsert("leads", lead(name="SYNTHETIC 100%"), 100)
-    await store.upsert("leads", lead(102, name="SYNTHETIC other", responsible_user_id=8), 100)
+    await store.upsert("leads", lead(name="SYNTHETIC 100%", custom_fields_values=seller(5)), 100)
+    await store.upsert("leads", lead(102, name="SYNTHETIC other", custom_fields_values=seller(6)), 100)
     rows, count = await store.entities("leads", query="%")
     assert count == 1 and rows[0]["id"] == 101
-    rows, count = await store.entities("leads", owner=8)
+    rows, count = await store.entities("leads", field_enum=(SELLER, 6))
     assert count == 1 and rows[0]["id"] == 102
+    rows, count = await store.entities("leads", field_enum=(SELLER, 7))
+    assert count == 0 and rows == []
 
 
 @pytest.mark.asyncio
@@ -277,7 +287,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
 
     current = [Principal("seller-a", Role.SELLER, "test")]
     monkeypatch.setattr(security, "authorize_connection", lambda request: current[0])
-    monkeypatch.setenv("OISHA_CRM_SELLER_MAP_JSON", '{"seller-a":7}')
+    monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", '{"seller-a":5,"seller-b":6}')
     monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
     monkeypatch.setenv("OISHA_CRM_PARALLEL_WRITEBACK", "1")
 
@@ -287,15 +297,24 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     monkeypatch.setattr(api.runtime, "wake", lambda: None)
     remote = FakeRemote()
     monkeypatch.setattr(api.runtime, "get_remote", lambda: remote)
-    asyncio.run(store.upsert("leads", lead(), 100))
-    asyncio.run(store.upsert("leads", lead(102, responsible_user_id=8), 100))
+    # Both leads have the same amoCRM responsible user, as in production.
+    asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(5)), 100))
+    asyncio.run(store.upsert("leads", lead(102, custom_fields_values=seller(6)), 100))
     app = FastAPI()
     app.include_router(api.router)
     client = TestClient(app)
     path = "/api/crm/parallel"
-    assert [r["id"] for r in client.get(path+"/snapshot").json()["leads"]] == [101]
+    snap = client.get(path+"/snapshot").json()
+    assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
-    body = {"request_id": str(uuid4()), "revision": revision(lead()),
+    current[0] = Principal("seller-b", Role.SELLER, "test")
+    assert [r["id"] for r in client.get(path+"/snapshot").json()["leads"]] == [102]
+    assert client.get(path+"/leads/101").status_code == 404
+    current[0] = Principal("owner", Role.OWNER, "test")
+    snap = client.get(path+"/snapshot").json()
+    assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
+    current[0] = Principal("seller-a", Role.SELLER, "test")
+    body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
             "patch": {"name": "SYNTHETIC renamed"}}
     assert client.patch(path+"/leads/101", json=body).status_code == 403
     headers = {"Origin": "http://testserver", "X-Oisha-CRM": "1"}

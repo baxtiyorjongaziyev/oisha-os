@@ -4291,3 +4291,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/fields.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.{html,js,css}`, `tests/test_parallel_crm_fields.py`, `docs/crm/amocrm-dan-chiqish.md`.
   - **Tekshiruv dalili:** pytest 51 passed (fields, parallel_crm, reconcile, daily report). amoCRMʼga hech narsa yozilmaydi, WRITEBACK tegilmagan.
   - **Qolgan ish:** Sotuvchilarni "Sotuvchi" maydoni boʻyicha ajratish panelda (alohida qadam).
+
+- **2026-12-15 — claude — CRM konsoli: sotuvchi faqat oʻz bitimlarini koʻradi:**
+  - **Bajarilgan ish:** `crm/parallel/runtime.py` endi sotuvchini amoCRM responsible_user_id emas, «Sotuvchi» maydoni boʻyicha ajratadi (`seller_field.seller_enum`, fail-closed). `Store.entities/operations` `field_enum` filtri (SQL `json_each`). Izohlar yoʻli ham shu tekshiruvdan oʻtadi. Sotuvchi sessiyasi `/api/crm/parallel` ga ham yetadi (`auth_service.SELLER_PATH_PREFIXES`, `security` vergul bilan prefikslar). Konsol filtri «Sotuvchi» boʻyicha, sotuvchi panelida «Mijozlarim (CRM)» havolasi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{runtime,store}.py`, `src/api/routes/{parallel_crm,seller_panel}.py`, `src/api/{auth_service,security}.py`, `src/api/templates/parallel_crm.js`, `tests/test_parallel_crm.py`, `tests/test_seller_panel_login.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** auth/security/seller/CRM testlari 410 passed; 2 tasi muhitda `google-genai` yoʻqligidan (bu PRga aloqasiz). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** sotuvchilar qayta kirishi kerak (eski sessiya faqat panelga yetadi); jonli sinov sotuvchining oʻzi bilan.
+  - **Codex P2 tuzatish:** egasi tanlagan sotuvchi sahifa yoki qidiruv almashganda ham filtrda qoladi (`parallel_crm.js`, tanlangan qiymat roʻyxatda saqlanadi).

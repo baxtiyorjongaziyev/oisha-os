@@ -77,30 +77,42 @@ class Store:
         )
         return json.loads(rows[0]["payload"]) if rows else None
 
-    async def entities(self, kind, *, owner=None, limit=200, offset=0, query=""):
+    # A lead belongs to a seller through its "Sotuvchi" select field: the
+    # stored amoCRM payload holds the field's enum_id, so this filters in SQL.
+    _FIELD_MATCH = """EXISTS (SELECT 1 FROM json_each({col},'$.custom_fields_values') f,
+            json_each(f.value,'$.values') v
+            WHERE json_extract(f.value,'$.field_id')=? AND json_extract(v.value,'$.enum_id')=?)"""
+
+    def _field_clause(self, col, field_enum):
+        if field_enum is None:
+            return "", []
+        field_id, enum_id = field_enum
+        return " AND " + self._FIELD_MATCH.format(col=col), [field_id, enum_id]
+
+    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query=""):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        params = [kind, owner, owner, "%" + escaped + "%"]
+        clause, extra = self._field_clause("payload", field_enum)
+        where = ("""kind=? AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
+            LIKE ? ESCAPE '\\'""" + clause)
+        params = [kind, "%" + escaped + "%"] + extra
+        # ``where`` is built only from fixed SQL fragments; every value is a bound parameter.
         total = await self.sql(
-            """SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind=?
-            AND (? IS NULL OR owner_id=?)
-            AND COALESCE(LOWER(json_extract(payload,'$.name')),'') LIKE ? ESCAPE '\\'""",
+            "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE " + where,  # nosec B608
             params,
         )
         rows = await self.sql(
-            """SELECT payload FROM parallel_crm_entities WHERE kind=?
-            AND (? IS NULL OR owner_id=?)
-            AND COALESCE(LOWER(json_extract(payload,'$.name')),'') LIKE ? ESCAPE '\\'
-            ORDER BY id DESC LIMIT ? OFFSET ?""", params + [limit, offset],
+            "SELECT payload FROM parallel_crm_entities WHERE " + where  # nosec B608
+            + " ORDER BY id DESC LIMIT ? OFFSET ?", params + [limit, offset],
         )
         return [json.loads(row["payload"]) for row in rows], total[0]["n"]
 
-    async def operations(self, *, owner=None):
+    async def operations(self, *, field_enum=None):
         sql = "SELECT o.* FROM parallel_crm_outbox o"
         params = []
-        if owner is not None:
+        if field_enum is not None:
+            clause, params = self._field_clause("e.payload", field_enum)
             sql += """ JOIN parallel_crm_entities e ON e.kind='leads'
-                AND e.id=o.lead_id WHERE e.owner_id=?"""
-            params.append(owner)
+                AND e.id=o.lead_id WHERE 1=1""" + clause
         sql += " ORDER BY o.created_at DESC LIMIT 100"
         return [dict(row) for row in await self.sql(sql, params)]
 
