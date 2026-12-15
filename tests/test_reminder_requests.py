@@ -178,3 +178,11 @@ def test_dotted_clock_and_unrelated_duration():
     at = rr.parse_when("2 soatlik uchrashuvni 30 minutdan keyin eslat", NOW)
     assert at == datetime(2026, 12, 15, 16, 22, tzinfo=TZ)
     assert rr.parse_when("1 soat va 15 minutdan keyin eslat", NOW).minute == 7
+
+
+def test_comma_between_duration_pieces():
+    assert rr.parse_when("1 soat, 30 minutdan keyin eslat", NOW) == datetime(2026, 12, 15, 17, 22, tzinfo=TZ)
+    assert rr.parse_when("1 soat, va 30 minutdan keyin eslat", NOW).minute == 22
+    # boshqa soʻz bilan ajralgan muddat hali ham qoʻshilmaydi
+    at = rr.parse_when("2 soatlik, uchrashuvni 30 minutdan keyin eslat", NOW)
+    assert at == datetime(2026, 12, 15, 16, 22, tzinfo=TZ)

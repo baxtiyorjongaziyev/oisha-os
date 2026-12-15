@@ -75,7 +75,7 @@ _PIECE_RE = re.compile(r"\b" + _NUM + r"\s*(soat|minut|daqiqa|min)\w*(\s+yarim)?
 # "2 soatlik uchrashuvni 30 minutdan keyin" da "2 soatlik" qoʻshilmaydi.
 _COMBO_RE = re.compile(
     r"((?:\b(?:\d+(?:[.,]\d+)?|" + "|".join(_NUM_WORDS) + r")\s*(?:soat|minut|daqiqa|min)\w*"
-    r"(?:\s+yarim\w*)?\s*(?:va\s+)?)+)(?:keyin|song|otib|otgach)\b",
+    r"(?:\s+yarim\w*)?\s*[,;]?\s*(?:va\s+)?)+)(?:keyin|song|otib|otgach)\b",
     re.I,
 )
 
