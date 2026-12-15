@@ -4224,3 +4224,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yangi `src/services/core/knowledge/`: models (domain, sensitivity, secret filtri), store (`knowledge_facts`, `knowledge_cursors`, confirm/conflict), extractor (free_ai_router), source_amocrm (faqat oʻqish, inkremental), runner `run_amocrm_ingest`.
 - Shadow: promptga ulanmagan, cron ulanmagan (`KNOWLEDGE_INGEST_ENABLED=0`). Dizayn: `docs/superpowers/specs/2026-12-15-knowledge-learning-layer-design.md`.
 - Keyingi: cron + kunlik ziddiyat digesti, Airtable moliya, Telegram guruhlar, vault, Instagram, promptga ulash.
+
+## 2026-12-09 — Claude: Mr.Jon uslub oʻrganishi va eslatma zaxira yoʻli
+- `business_reply/style_memory.py`: userbot ulanishi uzilsa oʻrganish jim toʻxtaydi (ConnectionError/CancelledError), keyingi xabarda qaytadan boshlanadi; yakunlanganini `mrjon_style_meta.harvest_done` belgilaydi (oldin 50 ta namunadan keyin qayta urinmasdi).
+- `proactive/reminders.py`: `ToolRegistry.get` KeyError berganda `telegram` zaxira adapteri ishlatiladi ("Tool adapter not registered: telegram_notifications").
+- Testlar: `tests/test_business_reply.py`, `tests/test_reminders_registry_fallback.py` (tuzatishsiz yiqiladi).
+- Prod eslatma: live rejim deployda GitHub `vars.MRJON_BUSINESS_MODE` (hozir "draft") bilan ustidan yoziladi — egasi uni `live` qilishi kerak.

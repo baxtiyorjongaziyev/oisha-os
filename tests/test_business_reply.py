@@ -1100,3 +1100,101 @@ def test_register_business_draft_callbacks_ignores_plain_namespace():
     from types import SimpleNamespace
 
     handler.register_business_draft_callbacks(SimpleNamespace(name="dispatcher"))
+
+
+@pytest.mark.asyncio
+async def test_harvest_stops_quietly_when_userbot_disconnects(monkeypatch):
+    from src.services.core.business_reply import style_memory
+
+    class _Client:
+        def is_connected(self):
+            return False
+
+        async def iter_dialogs(self, limit=None):
+            yield object()
+
+    style_memory._harvest_started = True
+    await style_memory._run_harvest(_Client())
+    assert style_memory._harvest_started is False
+
+
+@pytest.mark.asyncio
+async def test_harvest_resumes_until_marked_done(monkeypatch):
+    from src.services.core.business_reply import style_memory
+
+    spawned = []
+
+    async def _load():
+        style_memory._index = []
+        return []
+
+    monkeypatch.setattr(style_memory, "_load_index", _load)
+    monkeypatch.setattr(style_memory, "spawn", lambda coro: (spawned.append(coro), coro.close()))
+    for done, expected in ((False, 1), (True, 1)):
+        async def _done(value=done):
+            return value
+
+        monkeypatch.setattr(style_memory, "_harvest_done", _done)
+        style_memory._harvest_started = False
+        await style_memory.ensure_harvest(object())
+        assert len(spawned) == expected
+
+
+@pytest.mark.asyncio
+async def test_harvest_not_marked_done_when_a_chat_read_fails(monkeypatch):
+    from types import SimpleNamespace
+    from src.services.core.business_reply import style_memory
+
+    marked = []
+
+    async def _mark():
+        marked.append(True)
+
+    async def _no_sleep(_):
+        return None
+
+    monkeypatch.setattr(style_memory, "_mark_done", _mark)
+    monkeypatch.setattr(style_memory.asyncio, "sleep", _no_sleep)
+
+    class _Client:
+        def is_connected(self):
+            return True
+
+        async def iter_dialogs(self, limit=None):
+            yield SimpleNamespace(id=5, is_user=True, entity=SimpleNamespace(id=5, bot=False, is_self=False, username=""))
+
+        def iter_messages(self, *_a, **_k):
+            raise OSError("uzildi")
+
+    with pytest.raises(ConnectionError):
+        await style_memory.harvest(_Client())
+    assert marked == []
+
+
+@pytest.mark.asyncio
+async def test_ensure_harvest_resets_latch_when_done_query_fails(monkeypatch):
+    from src.services.core.business_reply import style_memory
+
+    async def _load():
+        style_memory._index = []
+        return []
+
+    async def _boom():
+        raise RuntimeError("db yoʻq")
+
+    monkeypatch.setattr(style_memory, "_load_index", _load)
+    monkeypatch.setattr(style_memory, "_harvest_done", _boom)
+    style_memory._harvest_started = False
+    await style_memory.ensure_harvest(object())
+    assert style_memory._harvest_started is False
+
+
+def test_index_ignores_replayed_duplicates(monkeypatch):
+    from collections import Counter
+    from src.services.core.business_reply import style_memory
+
+    monkeypatch.setattr(style_memory, "_index", [])
+    monkeypatch.setattr(style_memory, "_df", Counter())
+    style_memory._add_to_index("narxi qancha", "500 dan boshlanadi")
+    style_memory._add_to_index("narxi qancha", "500 dan boshlanadi")
+    assert len(style_memory._index) == 1
