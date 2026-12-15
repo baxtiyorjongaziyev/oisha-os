@@ -4310,3 +4310,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** yangi `src/services/core/name_checks/` (models, collector, digest, job). Har kuni 09:30–09:44 (Toshkent) Oisha bot Sotuv guruhidagi "Hasanboy leads" mavzusiga @hasan_yahyo belgilab bitta xabar yuboradi: ekspert tekshiruvi (TOʻLOV TASDIQLASH kartalari, "ekspert" turi) va umumiy tekshiruv (`#tekshiruv Nom` xabarlari + `config/name_checks_seed.json`). Javob berilgani: mijoz guruhida xodimdan xulosa PDF yoki "xulosa" matni, yoki Hasanboyning reply'i. Hasanboy xabarga raqam yozib belgilaydi (`src/handlers/name_check_digest_reply.py`). Kuniga bir marta (db kaliti), xato boʻlsa qayta urinadi. Oʻchirish: `NAME_CHECK_DIGEST_ENABLED=0`.
 - **Dalil:** `SKIP_LIVE=1 pytest -q` — 6226 passed, 14 skipped; `tests/test_name_check_digest.py` 9 passed; oʻzbekcha matn guard toza; CI ruff qoidalari toza.
 - **Qolgan:** birinchi haqiqiy yuborish ertalab 09:30 da serverda koʻrilmagan; eski umumiy soʻrovlar seed faylda qoʻlda, yangilari `#tekshiruv` orqali.
+
+## 2026-12-15 — Claude: Oisha sotuvchilarga "#tekshiruv Nom" yozishni oʻrgatadi
+- **Sabab:** egasi sotuvchilar nom tekshiruvini hashtag bilan yozishini Oisha oʻzi oʻrgatsin dedi (ertalabki Hasanboy roʻyxati faqat `#tekshiruv` xabarlarini oladi).
+- **Oʻzgarish:** `src/services/core/name_checks/coach.py`, `src/handlers/tekshiruv_coach.py`. Sotuv guruhida sotuvchi (roster role=seller) nomni tekshiruvga hashtagsiz bersa ("tekshir" + "nom/brend/patent/baza/hasan"), Oisha uning xabariga javob qilib toʻgʻri shaklni eslatadi: har sotuvchiga kuniga koʻpi 1 marta, tungi soatlarda yoʻq. Bir martalik yoʻriqnoma 10:00–10:14 da guruhga (db kaliti `tekshiruv_coach_intro_sent`). Oʻchirish: `TEKSHIRUV_COACH_ENABLED=0`.
+- **Dalil:** `tests/test_tekshiruv_coach.py` 5 passed; toʻliq pytest pastda.
+- **Qolgan:** eslatma qoidasi soddaroq (soʻz boʻyicha), haqiqiy guruhda koʻrib sozlash kerak boʻlishi mumkin.
