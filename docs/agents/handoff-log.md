@@ -4231,6 +4231,16 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Testlar: `tests/test_business_reply.py`, `tests/test_reminders_registry_fallback.py` (tuzatishsiz yiqiladi).
 - Prod eslatma: live rejim deployda GitHub `vars.MRJON_BUSINESS_MODE` (hozir "draft") bilan ustidan yoziladi — egasi uni `live` qilishi kerak.
 
+
+## 2026-12-15 — Antigravity — GitHub BOT_TOKEN yangilash + Hetzner Mr.Jon va Amina tiklash konfiguratsiyalari
+- **Bajarilgan ish:**
+  1. Hetzner `/home/deploy/oisha-os/.env` dagi jonli `@jonairobot` (`8343217526`, `getMe: ok=true`) `BOT_TOKEN` GitHub Actions `BOT_TOKEN` maxfiy kalitiga yangilandi (`HTTP 204`, `updated_at: 2026-12-15T11:35:28Z`); eski `ORACLE_HOST` va `ORACLE_SSH_KEY` secret kalitlari oʻchirildi (`HETZNER_*` kalitlari faol).
+  2. Serverda faol ishlayotgan Mr.Jon (`openclaw-gateway.service`) va Amina (`hermes-gateway.service`) konfiguratsiyalari sirlarsiz shablon koʻrinishida repoga kiritildi: `deploy/systemd/openclaw-gateway.service`, `deploy/systemd/hermes-gateway.service`, `deploy/openclaw/openclaw.hetzner.json`, `deploy/openclaw/.env.example`, `deploy/openclaw/mrjon-kalit-yangilash.sh`, `deploy/hermes/config.yaml`, `deploy/hermes/.env.example`, `deploy/hermes/setup.sh`, `deploy/HETZNER_THREE_BOTS_RECOVERY.md`.
+  3. `scripts/sync_agents_runtime.py`: Hetzner prod da `anthropic:manual` / `provider: anthropic` yoqilgan boʻlsa `claude-sonnet-5` asosiy modelini Gemini bilan ustidan yozib yubormaslik himoyasi hamda `deploy` foydalanuvchisi tekshiruvi qoʻshildi.
+- **Oʻzgargan fayllar:** `.gitignore`, `deploy/HETZNER_THREE_BOTS_RECOVERY.md`, `deploy/hermes/.env.example`, `deploy/hermes/config.yaml`, `deploy/hermes/setup.sh`, `deploy/openclaw/.env.example`, `deploy/openclaw/mrjon-kalit-yangilash.sh`, `deploy/openclaw/openclaw.hetzner.json`, `deploy/systemd/hermes-gateway.service`, `deploy/systemd/openclaw-gateway.service`, `scripts/sync_agents_runtime.py`, `tests/test_sync_agents_runtime.py`, `tests/test_three_bots_deploy_configs.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalili:** `pytest tests/test_three_bots_deploy_configs.py tests/test_sync_agents_runtime.py tests/test_openclaw_bridge_contract.py`, `bandit`, `check_uzbek_text.py` toza; sirlarsiz shablon tekshiruvi oʻtdi.
+- **Qolgan ish / bloker:** Agar egasi Mr.Jon uchun yangi maxsus kalit kiritmoqchi boʻlsa, serverda `deploy/openclaw/mrjon-kalit-yangilash.sh` skripti tayyor (joriy 3 ta kalit — `@jon_clawbot`, `CLAUDE_CODE_OAUTH_TOKEN` va `GEMINI_API_KEY` jonli `200 OK` ishlayapti; `OPENCLAW_SECRET` gateway token tafovuti skript orqali bir buyruqda tenglashtiriladi).
+
 ## 2026-12-15 — Claude (thread): Mr.Jon narx roʻyxatidan javob beradi, vaʼdada egaga eslatma
 - Sabab: Darya (salon naming) narx soʻraganda Mr.Jon promptdagi "aniq narx aytma" qoidasi va narx roʻyxati yoʻqligi uchun "hisoblab yozaman" deb jonli javob bergan; `sent` holatida egaga hech qanday xabar/vazifa ketmagan.
 - `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.

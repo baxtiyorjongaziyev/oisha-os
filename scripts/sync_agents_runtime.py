@@ -80,11 +80,7 @@ def sync_yadro_to_deploy(bot: str, vault_dir: pathlib.Path | None = None) -> boo
     if canonical == "all":
         results = [sync_yadro_to_deploy(b, vault_dir=vault_dir) for b in ("oisha", "mrjon", "amina")]
         return all(results)
-    resolved_vault = vault_dir or (
-        pathlib.Path(os.environ["OBSIDIAN_VAULT_DIR"].strip())
-        if os.environ.get("OBSIDIAN_VAULT_DIR", "").strip()
-        else None
-    )
+    resolved_vault = vault_dir or (pathlib.Path(v) if (v := os.environ.get("OBSIDIAN_VAULT_DIR", "").strip()) else None)
     if resolved_vault is None or not resolved_vault.is_dir():
         return False
     yadro_file = resolved_vault / YADRO_RELATIVE_PATHS[canonical]
@@ -99,24 +95,24 @@ def sync_yadro_to_deploy(bot: str, vault_dir: pathlib.Path | None = None) -> boo
     return True
 
 
+def _resolve_openclaw_primary(data: dict[str, Any]) -> str:
+    defaults = (data.get("agents") or {}).get("defaults") or {}
+    cur = (defaults.get("model") or {}).get("primary") if isinstance(defaults.get("model"), dict) else ""
+    has_anthropic = "anthropic:manual" in ((data.get("auth") or {}).get("profiles") or {})
+    if has_anthropic or str(cur).startswith("anthropic/"):
+        return str(cur) if str(cur).startswith("anthropic/") else "anthropic/claude-sonnet-5"
+    return "google/gemini-3.5-flash"
+
 
 def update_openclaw_config_file(config_path: pathlib.Path) -> bool:
-    """Update openclaw.json with Gemini 3.5 Flash as primary and 3.5 Lite / 3 Flash Preview fallbacks."""
+    """Update openclaw.json model defaults while preserving Hetzner Anthropic primary when present."""
     try:
-        data: dict[str, Any] = {}
-        if config_path.is_file():
-            with open(config_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-
-        agents = data.setdefault("agents", {})
-        defaults = agents.setdefault("defaults", {})
-        defaults["model"] = {
-            "primary": "google/gemini-3.5-flash",
-            "fallbacks": [
-                "google/gemini-3.5-flash-lite",
-                "google/gemini-3-flash-preview",
-            ],
-        }
+        data: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8")) if config_path.is_file() else {}
+        primary = _resolve_openclaw_primary(data)
+        fallbacks = ["google/gemini-3.5-flash-lite", "google/gemini-3-flash-preview"]
+        if primary.startswith("anthropic/"):
+            fallbacks = ["google/gemini-3.5-flash", *fallbacks]
+        data.setdefault("agents", {}).setdefault("defaults", {})["model"] = {"primary": primary, "fallbacks": fallbacks}
 
         if "models" in data and isinstance(data["models"], dict):
             providers = data["models"].get("providers")
@@ -193,8 +189,9 @@ def sync_all_openclaw_installations(base_homes: list[pathlib.Path] | None = None
         owner_user = home.name if home.parent.name == "home" else ("root" if home.name == "root" else None)
         logger.info("[OpenClaw] OpenClaw papkasi topildi: %s (user: %s)", oc_dir, owner_user)
 
-        if config_path.is_file():
-            update_openclaw_config_file(config_path)
+        resolved_primary = "google/gemini-3.5-flash"
+        if config_path.is_file() and update_openclaw_config_file(config_path):
+            resolved_primary = _resolve_openclaw_primary(json.loads(config_path.read_text(encoding="utf-8")))
 
         for ws in (oc_dir / "workspace" / "oisha", oc_dir / "workspace", real_home / "openclaw" / "workspace"):
             sync_openclaw_workspace(ws, owner_user)
@@ -209,10 +206,7 @@ def sync_all_openclaw_installations(base_homes: list[pathlib.Path] | None = None
                     )
                 except subprocess.TimeoutExpired:
                     logger.warning("[OpenClaw] Doctor repair timed out for %s", owner_user)
-            cmd = (
-                "command -v openclaw >/dev/null 2>&1 && "
-                'openclaw config set agents.defaults.model.primary "google/gemini-3.5-flash"'
-            )
+            cmd = f"command -v openclaw >/dev/null 2>&1 && openclaw config set agents.defaults.model.primary \"{resolved_primary}\""
             try:
                 subprocess.run(["sudo", "-iu", owner_user, "bash", "-c", cmd], check=False, timeout=30)  # nosec B603
             except subprocess.TimeoutExpired:
@@ -252,11 +246,10 @@ def sync_hermes_agent(hermes_dir: pathlib.Path | None = None, *, restart: bool =
             subprocess.run(["chown", "hermes:hermes", str(soul_dst)], check=False)
 
     if os.name != "nt":
-        for c in (
-            "hermes config set model.provider gemini || true",
-            "hermes config set model.default gemini-3.5-flash-lite || true",
-        ):
-            subprocess.run(["sudo", "-iu", "hermes", "bash", "-c", c], check=False)
+        cfg_txt = (hermes_home / "config.yaml").read_text(encoding="utf-8", errors="ignore") if (hermes_home / "config.yaml").is_file() else ""
+        if "provider: anthropic" not in cfg_txt:
+            for c in ("hermes config set model.provider gemini || true", "hermes config set model.default gemini-3.5-flash-lite || true"):
+                subprocess.run(["sudo", "-iu", "hermes", "bash", "-c", c], check=False)
         if restart:
             restart_hermes_gateway()
 
@@ -305,7 +298,7 @@ def restart_openclaw_gateway() -> None:
                 return
             break
 
-    for user in ("ubuntu", "root"):
+    for user in ("deploy", "ubuntu", "root"):
         cli_res = subprocess.run(
             ["sudo", "-iu", user, "bash", "-c",
              "command -v openclaw >/dev/null 2>&1 && "
