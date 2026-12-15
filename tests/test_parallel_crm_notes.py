@@ -111,6 +111,10 @@ def test_api_serves_notes_calls_and_companies_from_mirror(store, monkeypatch):
                 note(43, entity_id=102, text="other seller")):
         asyncio.run(store.upsert("notes", row, 100))
     asyncio.run(store.set_meta("checked_notes", 100))
+    live = FakeRemote()
+    live.item = item
+    from src.api.routes import parallel_crm as api
+    monkeypatch.setattr(api.runtime, "get_remote", lambda: live)
     path = "/api/crm/parallel/leads/"
 
     detail = client.get(path + "101").json()
@@ -131,3 +135,23 @@ def test_api_falls_back_to_amocrm_before_first_notes_pull(store, monkeypatch):
     asyncio.run(store.upsert("leads", lead(), 100))
     body = client.get("/api/crm/parallel/leads/101/notes").json()
     assert body["scope"] == "latest_50" and body["notes"][0]["id"] == 3
+
+
+def test_reassigned_lead_hides_mirrored_notes_from_former_seller(store, monkeypatch):
+    from src.api.rbac import Principal, Role
+    from src.api.routes import parallel_crm as api
+
+    client = _client(store, monkeypatch, [Principal("seller-a", Role.SELLER, "test")])
+    asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(5)), 100))
+    asyncio.run(store.upsert("notes", note(41, text="SYNTHETIC note"), 100))
+    asyncio.run(store.set_meta("checked_notes", 100))
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(6))  # moved to seller-b in amoCRM
+    monkeypatch.setattr(api.runtime, "get_remote", lambda: remote)
+    assert client.get("/api/crm/parallel/leads/101/notes").status_code == 404
+
+    class Down(FakeRemote):
+        async def lead(self, lead_id):
+            raise RuntimeError("synthetic outage")
+    monkeypatch.setattr(api.runtime, "get_remote", lambda: Down())
+    assert client.get("/api/crm/parallel/leads/101/notes").status_code == 503
