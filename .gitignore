@@ -206,3 +206,10 @@ graphify-out/.graphify_*
 graphify-out/graph.html
 graphify-out/GRAPH_REPORT.md
 graphify-out/manifest.json
+
+# Second brain connector (server only): vault clone, GitHub deploy key, OAuth grants
+data/brain-vault/
+data/brain_vault_key
+data/brain_vault_key.pub
+data/brain_known_hosts
+data/brain_mcp_oauth.sqlite

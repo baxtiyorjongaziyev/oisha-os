@@ -4279,3 +4279,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `scripts/crm_mirror_daily_report.py`, `deploy/systemd/oisha-crm-mirror-report.{service,timer}`, `.github/workflows/hetzner-deploy.yml`, `tests/test_crm_mirror_daily_report.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/handoff-log.md`.
 - **Dalil:** `pytest tests/test_crm_mirror_daily_report.py tests/test_parallel_crm_reconcile.py tests/test_deployment_configs.py` — 16 passed lokal.
 - **Qolgan:** serverda birinchi haqiqiy hisobot (ertalab 08:30) tekshirilmagan.
+
+## 2026-12-15 — Claude: Second brain ulagichi Hetzner serverga (Jonbranding MCP oʻrnini bosadi)
+- **Sabab:** claude.ai'dagi "Jonbranding MCP" egasining kompyuterida (Cloudflare tunnel) ishlardi va tez-tez uzilardi; egasi serverga koʻchirish rejasini tasdiqlab "Boshla" dedi.
+- **Oʻzgarish:** yangi `src/services/core/brain_mcp/` (vault + server), `scripts/run_brain_mcp.py`, `deploy/systemd/oisha-brain-mcp.service` (8796, loopback), `deploy/nginx-brain-mcp.conf` (`/brain/`), deploy blok (server kaliti yaratadi, ochiq qismini logga chiqaradi, servis/nginx/health), watchdog roʻyxati, `.gitignore`, `docs/claude-brain-mcp.md`. Kirish `OwnerApprovedOAuth` (scope `brain`). Bulut faqat `00-Inbox/Bulut AI/`, `(bulut)` log/proposal fayllariga yozadi — kompyuterdagi obsidian-git bilan toʻqnashmaydi.
+- **Dalil:** `tests/test_brain_mcp.py` 11 passed (ikki tomonlama git sinovi, OAuth toʻliq oqimi, maxfiy matn rad etilishi); deploy shartnoma testlari oʻtdi; ruff/bandit toza.
+- **Qolgan:** egasining "Chiqar"i; deploy logidagi deploy key'ni second-brain'ga yozish huquqi bilan qoʻshish; claude.ai'da eski ulagichni oʻchirib `https://oisha.jonbranding.uz/brain/mcp` qoʻshish va @jonairobot'da tasdiqlash.
