@@ -4219,3 +4219,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Ish:** owner Cloudflare Code Mode gʻoyasini Oishaga qoʻllashni soʻradi. Birinchi xavfsiz qadam: `src/services/core/amocrm_mcp/analytics.py` (yangi) va `tools.py` dagi `analyze_leads` vositasi — oxirgi N kun (created/updated/closed) boʻyicha lidlarni sotuvchi/status/voronka/kun/hafta/oy kesimida bitta chaqiruvda sanaydi (count, open, won, lost, price_sum, won_sum, stale_14d, won_pct). Sana amoCRM filtrida, natija 5 daqiqa keshda. Faqat oʻqish.
 - **Dalil:** `tests/test_amocrm_mcp_analytics.py` 10 passed, `tests/test_amocrm_mcp.py` + `_sellers.py` 27 passed (lokal; `mcp<2` oʻrnatilmagani uchun FastMCP roʻyxat testi va importlar stub bilan — CI asosiy dalil). `check_uzbek_text.py` toza.
 - **Qolgan:** deploy owner tasdigʻidan keyin. Toʻliq Code Mode (Cloudflare Worker yoki Claude API PTC) — `docs/agents/code-mode.md` 5-boʻlim.
+
+## 2026-12-15 — Knowledge layer 1-bosqich (feat/knowledge-learning-layer)
+- Yangi `src/services/core/knowledge/`: models (domain, sensitivity, secret filtri), store (`knowledge_facts`, `knowledge_cursors`, confirm/conflict), extractor (free_ai_router), source_amocrm (faqat oʻqish, inkremental), runner `run_amocrm_ingest`.
+- Shadow: promptga ulanmagan, cron ulanmagan (`KNOWLEDGE_INGEST_ENABLED=0`). Dizayn: `docs/superpowers/specs/2026-12-15-knowledge-learning-layer-design.md`.
+- Keyingi: cron + kunlik ziddiyat digesti, Airtable moliya, Telegram guruhlar, vault, Instagram, promptga ulash.
