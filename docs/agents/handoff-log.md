@@ -4316,3 +4316,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** `src/services/core/name_checks/coach.py`, `src/handlers/tekshiruv_coach.py`. Sotuv guruhida sotuvchi (roster role=seller) nomni tekshiruvga hashtagsiz bersa ("tekshir" + "nom/brend/patent/baza/hasan"), Oisha uning xabariga javob qilib toʻgʻri shaklni eslatadi: har sotuvchiga kuniga koʻpi 1 marta, tungi soatlarda yoʻq. Bir martalik yoʻriqnoma 10:00–10:14 da guruhga (db kaliti `tekshiruv_coach_intro_sent`). Oʻchirish: `TEKSHIRUV_COACH_ENABLED=0`.
 - **Dalil:** `tests/test_tekshiruv_coach.py` 5 passed; toʻliq pytest pastda.
 - **Qolgan:** eslatma qoidasi soddaroq (soʻz boʻyicha), haqiqiy guruhda koʻrib sozlash kerak boʻlishi mumkin.
+
+## 2026-12-15 — Claude: nom tekshiruvi roʻyxati va #tekshiruv eslatmasi userbot ulanmaganda ham ishlaydi
+- **Sabab:** deploy logida `/readyz` → `userbot_unauthorized` (uzoq vaqtdan beri). Roʻyxat Telegram tarixini userbot orqali oʻqirdi, eslatma Telethon hodisasiga ulangan edi — ikkalasi ham jim qolardi.
+- **Oʻzgarish:** `src/services/core/name_checks/mcp_reader.py` — `McpTelegramReader` serverdagi Telegram MCP upstream (127.0.0.1:8765, egasining akkaunti) orqali faqat `get_history`/`search_messages`/`list_chats` chaqiradi va collector kutgan `iter_messages`/`iter_dialogs` ni beradi. `pick_reader`: userbot ulangan boʻlsa uni, aks holda MCP. Eslatma uchun `coach.poll_sales_group` har 5 daqiqada (09–21) Sotuv guruhining oxirgi 60 xabarini oʻqiydi; birinchi aylanishda faqat oxirgi raqamni eslaydi. Eslatmani Oisha boti reply qilib yuboradi.
+- **Dalil:** `tests/test_name_check_mcp_reader.py` 5 passed, nom tekshiruvi testlari 19 passed; toʻliq pytest pastda.
+- **Qolgan:** ertalab 09:30 da serverda birinchi haqiqiy roʻyxat koʻrilishi kerak.
