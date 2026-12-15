@@ -110,13 +110,18 @@ def update_openclaw_config_file(config_path: pathlib.Path) -> bool:
 
         agents = data.setdefault("agents", {})
         defaults = agents.setdefault("defaults", {})
-        defaults["model"] = {
-            "primary": "google/gemini-3.5-flash",
-            "fallbacks": [
-                "google/gemini-3.5-flash-lite",
-                "google/gemini-3-flash-preview",
-            ],
-        }
+        has_anthropic = "anthropic:manual" in ((data.get("auth") or {}).get("profiles") or {})
+        cur_primary = (defaults.get("model") or {}).get("primary") if isinstance(defaults.get("model"), dict) else ""
+        if has_anthropic or str(cur_primary).startswith("anthropic/"):
+            defaults["model"] = {
+                "primary": cur_primary if str(cur_primary).startswith("anthropic/") else "anthropic/claude-sonnet-5",
+                "fallbacks": ["google/gemini-3.5-flash", "google/gemini-3.5-flash-lite", "google/gemini-3-flash-preview"],
+            }
+        else:
+            defaults["model"] = {
+                "primary": "google/gemini-3.5-flash",
+                "fallbacks": ["google/gemini-3.5-flash-lite", "google/gemini-3-flash-preview"],
+            }
 
         if "models" in data and isinstance(data["models"], dict):
             providers = data["models"].get("providers")
@@ -209,14 +214,6 @@ def sync_all_openclaw_installations(base_homes: list[pathlib.Path] | None = None
                     )
                 except subprocess.TimeoutExpired:
                     logger.warning("[OpenClaw] Doctor repair timed out for %s", owner_user)
-            cmd = (
-                "command -v openclaw >/dev/null 2>&1 && "
-                'openclaw config set agents.defaults.model.primary "google/gemini-3.5-flash"'
-            )
-            try:
-                subprocess.run(["sudo", "-iu", owner_user, "bash", "-c", cmd], check=False, timeout=30)  # nosec B603
-            except subprocess.TimeoutExpired:
-                logger.warning("[OpenClaw] Model config timed out for %s", owner_user)
 
 
 def restart_hermes_gateway() -> bool:
@@ -252,11 +249,10 @@ def sync_hermes_agent(hermes_dir: pathlib.Path | None = None, *, restart: bool =
             subprocess.run(["chown", "hermes:hermes", str(soul_dst)], check=False)
 
     if os.name != "nt":
-        for c in (
-            "hermes config set model.provider gemini || true",
-            "hermes config set model.default gemini-3.5-flash-lite || true",
-        ):
-            subprocess.run(["sudo", "-iu", "hermes", "bash", "-c", c], check=False)
+        cfg_txt = (hermes_home / "config.yaml").read_text(encoding="utf-8", errors="ignore") if (hermes_home / "config.yaml").is_file() else ""
+        if "provider: anthropic" not in cfg_txt:
+            for c in ("hermes config set model.provider gemini || true", "hermes config set model.default gemini-3.5-flash-lite || true"):
+                subprocess.run(["sudo", "-iu", "hermes", "bash", "-c", c], check=False)
         if restart:
             restart_hermes_gateway()
 
@@ -305,7 +301,7 @@ def restart_openclaw_gateway() -> None:
                 return
             break
 
-    for user in ("ubuntu", "root"):
+    for user in ("deploy", "ubuntu", "root"):
         cli_res = subprocess.run(
             ["sudo", "-iu", user, "bash", "-c",
              "command -v openclaw >/dev/null 2>&1 && "

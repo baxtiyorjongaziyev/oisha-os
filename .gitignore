@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!deploy/openclaw/.env.example
+!deploy/hermes/.env.example
 .venv/
 .venv_oi/
 .worktrees/
@@ -50,6 +52,7 @@ graphify-out/
 !manifest.json
 !src/widgets/**/*.json
 !deploy/openclaw/openclaw.json
+!deploy/openclaw/openclaw.hetzner.json
 !config/moizvonki_roster.json
 # Project MCP config — endpoint only, auth is OAuth (no secrets)
 !.mcp.json
