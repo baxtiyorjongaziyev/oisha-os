@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 import time
 import json
@@ -12,6 +13,11 @@ import structlog
 from src.services.core.crm.amocrm.token_loader import AmoCRMTokenLoaderMixin
 
 logger = structlog.get_logger()
+
+# Readiness probe only: (connect, read) seconds, and a pool the rest of the app does not share.
+PROBE_TIMEOUT = (3, 4)
+_PROBE_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="amocrm-probe")
+
 
 
 def retry_with_backoff(
@@ -275,8 +281,14 @@ class AmoCRMAuthMixin(AmoCRMTokenLoaderMixin):
         return None
 
     async def check_connection(self) -> bool:
-        """AmoCRM OAuth tokenini real account endpoint orqali tekshiradi."""
-        return await asyncio.to_thread(self._check_connection_sync)
+        """AmoCRM OAuth tokenini real account endpoint orqali tekshiradi.
+
+        Uses its own small thread pool: at startup the shared default pool is
+        busy with database calls, and the readiness probe used to time out in
+        the queue before amoCRM was even asked (``probe_timeout``).
+        """
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(_PROBE_EXECUTOR, self._check_connection_sync)
 
     def _check_connection_sync(self) -> bool:
         """Blocking AmoCRM account probe; keep it off the asyncio event loop."""
@@ -292,13 +304,13 @@ class AmoCRMAuthMixin(AmoCRMTokenLoaderMixin):
 
         url = f"{self.base_url}/api/v4/account"
         try:
-            response = requests.get(url, headers=self._get_headers(), timeout=15)
+            response = requests.get(url, headers=self._get_headers(), timeout=PROBE_TIMEOUT)
             if response.status_code == 200:
                 self.last_error = None
                 return True
 
             if response.status_code == 401 and self.refresh_token():
-                response = requests.get(url, headers=self._get_headers(), timeout=15)
+                response = requests.get(url, headers=self._get_headers(), timeout=PROBE_TIMEOUT)
                 if response.status_code == 200:
                     self.last_error = None
                     return True
