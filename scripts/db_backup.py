@@ -10,7 +10,7 @@ Muvaffaqiyatda jim; xato boʻlsa egasiga bitta Telegram xabari.
 
 Serverdagi nusxadan keyin u egasining Google Driveʼidagi "Oisha baza
 zaxirasi" papkasiga ham yuklanadi (Oishaʼning mavjud Drive ulanishi orqali),
-MD5 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
+SHA-256 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
 (standart 30) nusxa qoladi; eskilari Drive savatiga tushadi.
 
 Muhit: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, OISHA_DB_BACKUP_DIR,
@@ -192,12 +192,19 @@ def drive_enabled() -> bool:
     return os.environ.get("OISHA_DB_BACKUP_DRIVE", "1").strip() != "0"
 
 
-def _md5(path: Path) -> str:
-    digest = hashlib.md5()
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _same(meta: dict, sha256: str, size: int) -> bool:
+    """Drive javobi serverdagi fayl bilan bir xilmi (SHA-256, boʻlmasa hajm)."""
+    if meta.get("sha256Checksum"):
+        return meta["sha256Checksum"] == sha256
+    return str(meta.get("size", "")) == str(size)
 
 
 def _q(value: str) -> str:
@@ -208,7 +215,7 @@ def _list(service, query: str) -> list[dict]:
     files, token = [], None
     while True:
         resp = service.files().list(
-            q=query, fields="nextPageToken, files(id, name, md5Checksum)",
+            q=query, fields="nextPageToken, files(id, name, size, sha256Checksum)",
             pageSize=200, pageToken=token,
             supportsAllDrives=True, includeItemsFromAllDrives=True,
         ).execute()
@@ -231,21 +238,25 @@ def drive_folder(service, root: str) -> str:
 
 
 def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str:
-    """Nusxani Drive papkasiga yuklaydi, MD5 ni tekshiradi, eskilarini savatga oladi."""
+    """Nusxani Drive papkasiga yuklaydi, SHA-256 ni tekshiradi, eskilarini savatga oladi."""
     from googleapiclient.http import MediaFileUpload
 
     folder = drive_folder(service, root)
-    local_md5 = _md5(path)
+    local_sum, local_size = _sha256(path), path.stat().st_size
     same = _list(service, f"'{folder}' in parents and name = '{_q(path.name)}' and trashed = false")
-    if any(f.get("md5Checksum") == local_md5 for f in same):
-        file_id = next(f["id"] for f in same if f.get("md5Checksum") == local_md5)
+    match = next((f for f in same if _same(f, local_sum, local_size)), None)
+    if match:
+        file_id = match["id"]
     else:
         made = service.files().create(
             body={"name": path.name, "parents": [folder]},
             media_body=MediaFileUpload(str(path), mimetype="application/gzip", resumable=True),
-            fields="id, md5Checksum", supportsAllDrives=True,
+            fields="id, size, sha256Checksum", supportsAllDrives=True,
         ).execute()
-        if made.get("md5Checksum") != local_md5:
+        if not made.get("sha256Checksum"):
+            made = service.files().get(fileId=made["id"], fields="id, size, sha256Checksum",
+                                       supportsAllDrives=True).execute()
+        if not _same(made, local_sum, local_size):
             raise RuntimeError("Driveʼga yuklangan nusxa serverdagisiga mos kelmadi")
         file_id = made["id"]
         for old in same:

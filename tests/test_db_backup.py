@@ -106,13 +106,26 @@ class FakeFiles:
         meta = dict(body)
         if media_body is not None:
             data = Path(media_body._filename).read_bytes()
-            meta["md5Checksum"] = "bad" if self.corrupt else hashlib.md5(data).hexdigest()
+            meta["sha256Checksum"] = "bad" if self.corrupt else hashlib.sha256(data).hexdigest()
+            meta["size"] = str(len(data))
         fid = self._new(meta)
-        return _Exec({"id": fid, "md5Checksum": meta.get("md5Checksum")})
+        return _Exec({"id": fid, "sha256Checksum": meta.get("sha256Checksum"),
+                      "size": meta.get("size")})
+
+    def get(self, fileId, **_):
+        return _Exec(dict(self.items[fileId]))
 
     def update(self, fileId, body, **_):
         self.items[fileId].update(body)
         return _Exec({"id": fileId})
+
+
+class LateChecksumFiles(FakeFiles):
+    """Drive baʼzan yaratish javobida SHA-256 ni bermaydi: keyin oʻqiladi."""
+
+    def create(self, body, media_body=None, **kw):
+        res = super().create(body, media_body, **kw).execute()
+        return _Exec({"id": res["id"]})
 
 
 class FakeDrive:
@@ -182,3 +195,12 @@ def test_drive_can_be_switched_off(tmp_path, monkeypatch):
     p.write_bytes(b"d")
     monkeypatch.setenv("OISHA_DB_BACKUP_DRIVE", "0")
     db_backup.send_to_drive(p, service_fn=lambda: pytest.fail("chaqirilmasligi kerak"))
+
+
+def test_drive_upload_reads_checksum_later_if_missing(tmp_path):
+    drive = FakeDrive()
+    drive._files = LateChecksumFiles()
+    p = tmp_path / "oisha-db-2026-12-16.sqlite.gz"
+    p.write_bytes(b"data")
+    db_backup.drive_upload(drive, p, "ROOT", keep=7)
+    assert _live(drive) == ["oisha-db-2026-12-16.sqlite.gz"]
