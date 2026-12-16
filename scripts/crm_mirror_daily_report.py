@@ -71,6 +71,9 @@ def _kind_lines(kind: str, row: dict, base: str | None) -> list[str]:
     name = NAMES.get(kind, kind)
     if "error" in row:
         return [f"• {name}: amoCRM javob bermadi, bugun tekshirilmadi."]
+    if row.get("empty_source"):
+        return [f"• {name}: amoCRMʼdan oʻqib boʻlmadi (boʻsh javob keldi), "
+                f"nusxada {_num(row['mirror'])} ta. Bugun solishtirilmadi."]
     gaps = row["missing"] + row["stale"] + row["extra"]
     if not gaps and row.get("complete"):
         return [f"• {name}: {_num(row['source'])} ta, bir xil ✅"]

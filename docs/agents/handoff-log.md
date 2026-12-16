@@ -4338,3 +4338,11 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
   - **Qolgan ish:** yoʻq.
+
+## 2026-12-16 — CRM mirror: full scan of tasks/notes came back empty
+
+- Symptom: daily mirror report said "amoCRMʼda 0 ta" for tasks and notes (mirror 5 and 8), while amoCRM has them (checked one lead live).
+- Cause: the daily full scan sent `filter[updated_at][from]=0`; amoCRM answers that on tasks/notes with an empty 204, so the mirror only held recently changed rows.
+- Fix: `remote.page` sends no date filter when `start == 0`. Full-scan meta key is now `full_v2_<kind>`, so every kind is fully re-read once after deploy.
+- Reconcile: amoCRM returning 0 rows while the mirror has rows is marked `empty_source`, `complete=False`; the report says "oʻqib boʻlmadi" instead of "0 ta".
+- Still read-only. WRITEBACK untouched.

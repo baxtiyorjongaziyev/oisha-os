@@ -11,6 +11,10 @@ from src.time_utils import is_quiet_hours
 from .schema import RemoteLead, baseline, matches
 from .remote import RemoteMissing
 
+# v2: before Dec 16, 2026 full scans of tasks/notes came back empty (204),
+# so every kind is fully re-read once after this change.
+FULL_KEY = "full_v2_"
+
 
 class Sync:
     def __init__(self, store, remote, *, writeback=False, clock=time.time,
@@ -42,7 +46,7 @@ class Sync:
         cursor = await self.store.meta("cursor_" + kind, 0)
         progress = await self.store.meta("progress_" + kind)
         if progress is None:
-            last_full = await self.store.meta("full_" + kind, 0)
+            last_full = await self.store.meta(FULL_KEY + kind, 0)
             start = 0 if int(self.clock()) - last_full >= 86400 else cursor
             progress = {"page": 1, "start": start, "end": int(self.clock())}
         for _ in range(max_pages):
@@ -61,7 +65,7 @@ class Sync:
                 await self.store.set_meta("progress_" + kind, None)
                 await self.store.set_meta("checked_" + kind, int(self.clock()))
                 if progress["start"] == 0:
-                    await self.store.set_meta("full_" + kind, int(self.clock()))
+                    await self.store.set_meta(FULL_KEY + kind, int(self.clock()))
                 return True
             if not rows:
                 raise ValueError("empty_page_with_next")
