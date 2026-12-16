@@ -119,7 +119,8 @@ class GatewayService:
             payload,
             requester,
             self.approval_ttl_seconds,
-            risk="mutation" if force_approval else decision.risk,
+            risk=("destructive" if decision.risk == "destructive" else "mutation")
+            if force_approval else decision.risk,
         )
         try:
             await self.notifier.notify(operation)

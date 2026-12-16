@@ -41,7 +41,10 @@ def _secret(value: object) -> str:
 
 def main() -> None:
     if "--revoke-all" in sys.argv:
-        print(f"revoked {_oauth().revoke_all()} entries")
+        from src.services.core.amocrm_mcp.oauth import revoke_all_grants
+
+        db = os.getenv("TELEGRAM_REMOTE_MCP_OAUTH_DB", "data/telegram_mcp_oauth.sqlite")
+        print(f"revoked {revoke_all_grants(db)} entries")
         return
     from src.services.core.telegram_mcp.approval_ui import TelegramApprovalNotifier
     from src.services.core.telegram_mcp.gateway import GatewayService

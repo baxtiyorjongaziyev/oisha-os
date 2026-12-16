@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import json
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -188,6 +189,11 @@ def test_portable_crm_alternate_oauth_and_exact_owner_approval(tmp_path):
             return reply.json()["result"]
 
         assert c.post("/mcp", json=INIT, headers=first).status_code == 200
+        report = call(first, "analyze_leads", {"days": 7, "group_by": "none"})
+        assert not report.get("isError", False), report
+        payload = (report.get("structuredContent")
+                   or json.loads(report["content"][0]["text"]))
+        assert payload["total"]["count"] == 0
         data = {"entity_id": 42, "text": "<b>literal</b>", "entity_type": "leads"}
         queued = call(first, "add_note", data)["structuredContent"]
         assert queued["status"] == "pending_approval"
@@ -216,6 +222,35 @@ def test_portable_callback_config_is_exact_and_nonempty():
                     "https://host.example/cb#fragment", "http://host.example/cb", "http://127.0.0.1/cb"):
         with pytest.raises(ValueError):
             portable_callbacks(invalid)
+
+
+def test_revoke_all_ignores_invalid_portable_configuration(tmp_path, monkeypatch, capsys):
+    import sqlite3
+    import sys
+
+    from scripts import run_amocrm_mcp, run_telegram_remote_mcp
+
+    for script, env_prefix in (
+        (run_amocrm_mcp, "AMOCRM_MCP"),
+        (run_telegram_remote_mcp, "TELEGRAM_REMOTE_MCP"),
+    ):
+        db = tmp_path / f"{env_prefix}.sqlite"
+        with sqlite3.connect(db) as conn:
+            conn.execute("CREATE TABLE oauth (kind TEXT, key TEXT, value TEXT, expires INTEGER)")
+            conn.execute("INSERT INTO oauth VALUES ('grant', 'key', '{}', 9999999999)")
+        monkeypatch.setenv(f"{env_prefix}_OAUTH_DB", str(db))
+        monkeypatch.setenv("AMOCRM_MCP_PORTABLE_APPROVALS", "1")
+        monkeypatch.setenv("AMOCRM_MCP_CALLBACKS", "")
+        monkeypatch.setenv("AMOCRM_MCP_CODEX_LOOPBACK_PORTS", "not-a-port")
+        monkeypatch.setenv("TELEGRAM_MCP_PORTABLE_WORK_GROUPS", "1")
+        monkeypatch.setenv("TELEGRAM_MCP_CALLBACKS", "https://*.invalid/cb")
+        monkeypatch.setenv("TELEGRAM_MCP_CODEX_LOOPBACK_PORTS", "1")
+        monkeypatch.setattr(sys, "argv", ["script.py", "--revoke-all"])
+        capsys.readouterr()
+        script.main()
+        assert capsys.readouterr().out.strip() == "revoked 1 entries"
+        with sqlite3.connect(db) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM oauth").fetchone()[0] == 0
 
 
 def test_codex_loopback_keeps_registered_redirect_exact(tmp_path):

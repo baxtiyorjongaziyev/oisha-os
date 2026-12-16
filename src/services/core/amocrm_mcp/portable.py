@@ -11,7 +11,7 @@ from typing import Any
 from .oauth import _HEAD_TPL, _NO_STORE, OwnerApprovedOAuth
 
 READS = frozenset({
-    "list_pipelines", "search_leads", "count_leads", "list_unsorted",
+    "list_pipelines", "search_leads", "count_leads", "analyze_leads", "list_unsorted",
     "get_lead", "find_contact_by_phone", "get_lead_notes", "get_lead_tasks",
     "list_leads_by_seller", "list_users", "list_lead_fields",
 })

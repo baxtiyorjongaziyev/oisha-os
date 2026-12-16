@@ -153,6 +153,7 @@ async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tm
     schema = {"type": "object", "properties": {
         "chat_id": {"type": "integer"}, "limit": {"type": "integer"},
         "message": {"type": "string"}, "send_as": {"type": "string"},
+        "message_ids": {"type": "array", "items": {"type": "integer"}},
     }, "required": ["chat_id"]}
 
     class GroupUpstream(FakeUpstream):
@@ -160,6 +161,7 @@ async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tm
             return [
                 types.Tool(name="get_history", inputSchema=schema, annotations=READ),
                 types.Tool(name="send_message", inputSchema=schema),
+                types.Tool(name="delete_messages", inputSchema=schema),
                 types.Tool(name="search_global", inputSchema=schema, annotations=READ),
                 types.Tool(name="list_contacts", inputSchema=schema, annotations=READ),
             ]
@@ -170,7 +172,7 @@ async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tm
     store = ApprovalStore(tmp_path / "groups.db")
     link = RemoteTelegram(GatewayService(upstream, store, notifier), frozenset({group}))
     names = {tool.name for tool in await link.list_tools()}
-    assert names == {"get_history", "send_message", STATUS_TOOL}
+    assert names == {"get_history", "send_message", "delete_messages", STATUS_TOOL}
     for tool, args in [
         ("get_history", {"chat_id": 1111111}), ("get_history", {"chat_id": "@private"}),
         ("get_history", {"chat_id": -10099999}), ("get_history", {}),
@@ -185,6 +187,14 @@ async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tm
     assert upstream.calls == [("get_history", {"chat_id": group, "limit": 3})]
     assert pending["status"] == "pending_approval"
     assert notifier.operations[0].arguments["message"] == "Salom"
+    deleted = await link.call_tool(
+        "delete_messages", {"chat_id": group, "message_ids": [1, 2]}
+    )
+    assert deleted["status"] == "pending_approval"
+    assert notifier.operations[-1].risk == "destructive"
+    from src.services.core.telegram_mcp.approval_ui import build_approval_card
+
+    assert "O‘CHIRISH/BLOKLASH" in build_approval_card(notifier.operations[-1])[0]
     op = pending["operation_id"]
     monkeypatch.setattr(module, "_portable_requester", lambda: "portable-telegram:other")
     assert (await link.call_tool(STATUS_TOOL, {"operation_id": op}))["status"] == "not_found"

@@ -77,6 +77,28 @@ def codex_loopback_ports(value: str) -> frozenset[int]:
 
 STATIC_CLIENT = "static-secret"
 AMOCRM_CONSENT = "Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi)."
+REVOKABLE_KINDS = (
+    "grant", "refresh", "token", "code", "approved", "pending", "approve",
+    "crm-ticket", "crm-approved",
+)
+
+
+def revoke_all_grants(path: str) -> int:
+    """Delete stored authorizations without validating unrelated server config."""
+    conn = sqlite3.connect(path, timeout=30)
+    try:
+        with conn:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='oauth'"
+            ).fetchone()
+            if not exists:
+                return 0
+            placeholders = ",".join("?" for _ in REVOKABLE_KINDS)
+            return conn.execute(
+                f"DELETE FROM oauth WHERE kind IN ({placeholders})", REVOKABLE_KINDS
+            ).rowcount
+    finally:
+        conn.close()
 
 
 @functools.lru_cache(maxsize=2048)
@@ -164,9 +186,7 @@ class OwnerApprovedOAuth:
         return json.loads(row[0]) if row else None
 
     def revoke_all(self) -> int:
-        with self.db() as conn:
-            return conn.execute("DELETE FROM oauth WHERE kind IN "
-                                "('grant','refresh','token','code','approved','pending','approve','crm-ticket','crm-approved')").rowcount
+        return revoke_all_grants(self.path)
 
     # ---- clients --------------------------------------------------------------
     async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:

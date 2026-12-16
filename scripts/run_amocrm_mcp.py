@@ -41,8 +41,10 @@ def _oauth(secret: str):
 
 def main() -> None:
     if "--revoke-all" in sys.argv:
-        auth = _oauth("")
-        print(f"revoked {auth.revoke_all() if auth else 0} entries")
+        from src.services.core.amocrm_mcp.oauth import revoke_all_grants
+
+        db = os.getenv("AMOCRM_MCP_OAUTH_DB", "data/amocrm_mcp_oauth.sqlite")
+        print(f"revoked {revoke_all_grants(db)} entries")
         return
     host = os.getenv("AMOCRM_MCP_HOST", "127.0.0.1")
     port = int(os.getenv("AMOCRM_MCP_PORT", "8799"))
