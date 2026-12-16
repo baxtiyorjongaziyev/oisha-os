@@ -70,13 +70,15 @@ Xuddi shu sabab ilgari VPS ↔ Oracle to'qnashuvida ham bo'lgan; shu bois
 # 1. Prod kalitini ushlab turgan hamma jarayonni to'xtatish (Hetzner'da: oisha.service)
 sudo systemctl stop oisha.service
 
-# 2. Yangi session
-#    Prod serverda auth script orqali yangi session yarating (masalan:
-#    <OISHA_DIR>/.venv/bin/python scripts/prod/auth_userbot_on_oracle.py — nom tarixiy)
+# 2. Yangi session — egasi kodni terminalga o'zi kiritadi.
+#    Skript yangi stringni userbot o'qiydigan uchala joyga yozadi:
+#    Turso DB (birinchi o'qiladi), data/userbot_session_string.txt va .env.
+cd /home/deploy/oisha-os
+sudo -u deploy ./venv/bin/python scripts/prod/userbot_qayta_ulash.py
 
-# 3. Yangi stringni ikkala joyga yozish
-#    - GitHub secret (ishlatilsa): USERBOT_SESSION_STRING
-#    - Hetzner .env:               <OISHA_DIR>/.env
+# 3. GitHub secret USERBOT_SESSION_STRING ishlatilsa, uni ham yangilang.
+#    (Eski auth_userbot_on_oracle.py DB'ni yangilamaydi — DB'dagi eski
+#    session ustun bo'lgani uchun servis ulanmay qolardi.)
 
 # 4. Servisni qaytarish va tekshirish
 sudo systemctl start oisha.service

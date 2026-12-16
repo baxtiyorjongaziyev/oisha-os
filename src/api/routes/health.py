@@ -126,7 +126,7 @@ async def _probe_userbot(
 
 
 async def _probe_amocrm(*, control_plane_mode: bool) -> tuple[str, Optional[str], Optional[str]]:
-    """Check AmoCRM readiness concurrently within a tight 4s ceiling."""
+    """Check AmoCRM readiness concurrently within an 8s ceiling (curl waits 10s)."""
     amocrm_ok = False
     amocrm = None
     detail: Optional[str] = None
@@ -135,7 +135,7 @@ async def _probe_amocrm(*, control_plane_mode: bool) -> tuple[str, Optional[str]
 
         amocrm = _get_amocrm_instance()
         if amocrm and hasattr(amocrm, "check_connection"):
-            amocrm_ok = await asyncio.wait_for(amocrm.check_connection(), timeout=4.0)
+            amocrm_ok = await asyncio.wait_for(amocrm.check_connection(), timeout=8.0)
     except asyncio.TimeoutError:
         detail = "probe_timeout"
     except Exception as exc:

@@ -28,6 +28,7 @@ from src.services.core.finance.handlers import (
 from src.settings import settings
 from src.handlers.kirim import kirim_topic_handler
 from src.handlers.sales_payment_congrats import sales_payment_congrats_handler
+from src.handlers.tekshiruv_coach import tekshiruv_coach_handler
 from src.handlers.case_publisher import case_publisher_handler
 from src.handlers.negotiation import negotiation_agent_handler
 from src.handlers.shadow_advisor import shadow_advisor_handler
@@ -114,6 +115,10 @@ def register_event_handlers(
         if settings.CRM_SALES_REPORT_GROUP_ID:
             client.add_event_handler(
                 sales_payment_congrats_handler,
+                events.NewMessage(chats=settings.CRM_SALES_REPORT_GROUP_ID),
+            )
+            client.add_event_handler(
+                tekshiruv_coach_handler,
                 events.NewMessage(chats=settings.CRM_SALES_REPORT_GROUP_ID),
             )
         client.add_event_handler(
