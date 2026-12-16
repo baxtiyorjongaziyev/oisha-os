@@ -78,7 +78,9 @@ def lead_seller(lead: Dict[str, Any]) -> Optional[Any]:
 
 
 def staff_mention(staff: Any) -> str:
-    name = html.escape(staff.name.split()[0] if staff.name else staff.slug)
+    from src.services.core.crm.staff_address import address_name_of
+
+    name = html.escape(address_name_of(staff, staff.slug))
     return f'<a href="tg://user?id={int(staff.tg_user_id)}">{name}</a>' if staff.tg_user_id else f"<b>{name}</b>"
 
 

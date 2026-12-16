@@ -20,6 +20,7 @@ from src.services.core.daily_priority.ownership import (
     configured_seller_field_ids,
 )
 from src.time_utils import get_local_now
+from src.services.core.crm.staff_address import address_name_of
 
 logger = logging.getLogger("OishaGroupLeadAssign")
 
@@ -256,7 +257,7 @@ async def execute_group_lead_assignment(
     if not lead_id:
         return (
             f"⚠️ amoCRMʼda <code>{html.escape(phone)}</code> uchun bitim ochib boʻlmadi. "
-            f"Tavsiya etilgan masʼul: <b>{html.escape(seller_short)}</b> ({html.escape(tg_handle)})."
+            f"Tavsiya etilgan masʼul: <b>{html.escape(address_name_of(seller))}</b> ({html.escape(tg_handle)})."
         )
 
     owner_ok = await _apply_exclusive_seller_ownership(

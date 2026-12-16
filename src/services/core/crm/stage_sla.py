@@ -22,6 +22,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+from src.services.core.crm.staff_address import address_name
 
 logger = logging.getLogger("StageSLA")
 
@@ -200,7 +201,7 @@ def format_signals(signals: List[Signal], subdomain: str) -> Optional[str]:
         return None
     lines = ["🚨 <b>Bosqich SLA buzildi</b>"]
     for s in leader[: MAX_LINES_PER_SECTION * 2]:
-        who = SELLER_NAMES.get(s.seller or "", "sotuvchisiz")
+        who = address_name(s.seller, SELLER_NAMES.get(s.seller or "", "sotuvchisiz"))
         lines.append(f"• {_lead_link(s.lead_id, s.lead_name, subdomain)} ({who}): {html.escape(s.reason)}")
     if len(leader) > MAX_LINES_PER_SECTION * 2:
         lines.append(f"… yana {len(leader) - MAX_LINES_PER_SECTION * 2} ta")
@@ -230,7 +231,7 @@ def build_stuck_report(leads: List[Dict[str, Any]], by_lead: Dict[int, List[Dict
     out: Dict[str, str] = {}
     for slug, items in groups.items():
         items.sort(key=lambda it: _int(it[0].get("price")), reverse=True)
-        who = SELLER_NAMES.get(slug, "Sotuvchi belgilanmagan")
+        who = address_name(slug, SELLER_NAMES.get(slug, "Sotuvchi belgilanmagan"))
         lines = [f"🧊 <b>Qotgan sdelkalar — {who}</b> ({now:%d.%m.%Y}): {len(items)} ta"]
         for lead, why in items[:MAX_LINES_PER_SECTION]:
             stage = STAGE_NAMES.get(_int(lead.get("status_id")), "boshqa bosqich")

@@ -37,6 +37,7 @@ from src.services.core.crm.stage_sla import (
     _int,
     seller_of,
 )
+from src.services.core.crm.staff_address import address_name
 
 logger = logging.getLogger("SalesRNP")
 
@@ -175,7 +176,7 @@ def format_group(stats: Dict[str, Dict[str, Any]], now: datetime) -> str:
     for slug, name in SELLER_NAMES.items():
         r = stats[slug]
         lines.append(
-            f"\n<b>{name}</b> — {_verdict(r)}\n"
+            f"\n<b>{address_name(slug, name)}</b> — {_verdict(r)}\n"
             f"Bugun: {r['leads_today']} lid, {r['talks_today']} suhbat\n"
             f"Oy: {r['won']} sotuv, {_mln(r['revenue'])} / reja {_mln(r['plan'])} ({r['pct']}%)\n"
             f"Temp boʻyicha oy oxiri: {_mln(r['forecast'])} ({r['forecast_pct']}%)"
@@ -192,7 +193,7 @@ def format_group(stats: Dict[str, Dict[str, Any]], now: datetime) -> str:
 
 
 def format_personal(slug: str, r: Dict[str, Any]) -> str:
-    name = SELLER_NAMES[slug]
+    name = address_name(slug, SELLER_NAMES[slug])
     text = (
         f"🎯 <b>{name}, rejaga yetib boryapsizmi?</b>\n"
         f"Oy: {_mln(r['revenue'])} / {_mln(r['plan'])} ({r['pct']}%) — {_verdict(r)}\n"

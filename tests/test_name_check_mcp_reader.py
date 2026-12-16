@@ -105,7 +105,7 @@ async def test_poll_remembers_first_then_reminds_new(monkeypatch):
     history.append({"id": 101, "sender_id": 11, "date": "2026-12-16T06:00:00+00:00", "text": "Surfa nomini tekshirib bering"})
     history.append({"id": 102, "sender_id": 99, "date": "2026-12-16T06:01:00+00:00", "text": "nomni tekshiring"})
     assert await coach.poll_sales_group(now=now, userbot=None, bot=Bot(), db=db) == 1
-    assert sent[0]["reply_to_message_id"] == 101 and sent[0]["text"].startswith("Shahnoza,")
+    assert sent[0]["reply_to_message_id"] == 101 and sent[0]["text"].startswith("Shahnozabonu,")
     assert await coach.poll_sales_group(now=now, userbot=None, bot=Bot(), db=db) == 0
 
 

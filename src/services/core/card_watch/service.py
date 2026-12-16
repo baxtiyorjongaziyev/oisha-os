@@ -11,6 +11,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional
 from src.services.core.card_watch import config
 from src.services.core.card_watch.detector import CardSend
 from src.services.core.card_watch.matcher import income_rows, is_paid
+from src.services.core.crm.staff_address import address_name
 
 logger = logging.getLogger("CardWatch")
 
@@ -127,7 +128,7 @@ async def run_cycle(
     reminded = 0
     for key, items in by_manager.items():
         mgr = managers.get(key)
-        name = mgr.name if mgr else "Baxtiyorjon"
+        name = address_name(mgr.key, mgr.name) if mgr else "Baxtiyorjon"
         topic = mgr.topic_id if mgr else config.OWNER_TOPIC_ID
         if await send_message(format_reminder(name, items, grace), topic):
             for s in items:

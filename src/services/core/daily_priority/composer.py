@@ -15,6 +15,7 @@ from src.services.core.daily_priority.state import (
     STATUS_DECLINED,
     STATUS_DONE,
 )
+from src.services.core.crm.staff_address import address_name_of
 
 logger = logging.getLogger("DailyPriority")
 
@@ -96,7 +97,7 @@ async def compose_morning(
     yesterday: Optional[Dict[str, Any]] = None,
     generate: Optional[Generate] = None,
 ) -> str:
-    name = member["name"]
+    name = address_name_of(member)
     role = member.get("role", "sales")
     if not tasks:
         return _OPEN_FALLBACK.format(name=name)
@@ -175,7 +176,7 @@ async def compose_reply(
     proposed_task: str,
     generate: Optional[Generate] = None,
 ) -> str:
-    name = member["name"]
+    name = address_name_of(member)
     prompt = (
         f"Jamoa aʼzosi: {name}.\nErtalab taklif qilingan ish: {proposed_task or 'aniq ish taklif qilinmagan'}.\n"
         f"Uning javobi: {their_text}\nJavobni tushunish natijasi: {status}.\n\n"
@@ -190,7 +191,7 @@ async def compose_reply(
 # ---------------------------------------------------------------- eslatmalar
 
 async def compose_nudge(member: Dict[str, Any], task: str, generate: Optional[Generate] = None) -> str:
-    name = member["name"]
+    name = address_name_of(member)
     text = await _ai(
         f"{name} ertalabki xabaringga hali javob bermadi. Taklif qilingan ish: {task}. "
         "Bosim qilmasdan, doʻstona qisqa eslatma yoz (1-2 gap).",
@@ -200,7 +201,7 @@ async def compose_nudge(member: Dict[str, Any], task: str, generate: Optional[Ge
 
 
 async def compose_followup(member: Dict[str, Any], task: str, generate: Optional[Generate] = None) -> str:
-    name = member["name"]
+    name = address_name_of(member)
     text = await _ai(
         f"{name} bugun shu ishni qilishga kelishgan edi: {task}. Hozir kun oʻrtasi. "
         "Qanday ketayotganini tabiiy, qisqa soʻra; yordam kerakmi deb ham qoʻsh.",
@@ -232,8 +233,8 @@ def compose_owner_summary(day: str, team: List[Dict[str, Any]], entries: Dict[st
         status = entry.get("status", "proposed")
         done += status == STATUS_DONE
         if status == "proposed":
-            silent.append(member["name"])
-        line = f"• {member['name']}: {entry.get('task') or '—'} — {_STATUS_LABEL.get(status, status)}"
+            silent.append(address_name_of(member))
+        line = f"• {address_name_of(member)}: {entry.get('task') or '—'} — {_STATUS_LABEL.get(status, status)}"
         if entry.get("reply"):
             line += f"\n   Javobi: {entry['reply'][:160]}"
         if entry.get("followup_reply"):

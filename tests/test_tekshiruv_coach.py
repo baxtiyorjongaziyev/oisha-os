@@ -51,7 +51,7 @@ async def test_reminds_seller_once_per_day(monkeypatch):
     ev = _event("Surfa nomini tekshirib bering")
     assert await coach.maybe_remind(ev, db=db, send=send, now=now)
     assert not await coach.maybe_remind(_event("Andromeda nomini tekshiring", msg_id=11), db=db, send=send, now=now)
-    assert len(sent) == 1 and sent[0][1] == 10 and sent[0][2].startswith("Shahnoza,")
+    assert len(sent) == 1 and sent[0][1] == 10 and sent[0][2].startswith("Shahnozabonu,")
     # Sotuvchi boʻlmagan odamga eslatilmaydi
     assert not await coach.maybe_remind(_event("Nomni tekshiring", sender_id=2), db=FakeDB(), send=send, now=now)
 
