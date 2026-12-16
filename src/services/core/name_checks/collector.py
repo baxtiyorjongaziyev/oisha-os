@@ -25,6 +25,7 @@ from src.services.core.name_checks.models import (
     GENERAL,
     NameCheck,
     expert_card,
+    fold,
     name_tokens,
     request_name,
     sales_link,
@@ -68,9 +69,14 @@ async def collect_requests(client: Any, group_id: int, now: datetime) -> List[Na
         if card:
             seller = card["seller"] or _sender_label(getattr(msg, "sender_id", None), "")
             items.append(NameCheck(f"exp:{msg.id}", EXPERT, card["name"], seller, _aware(msg.date), sales_link(msg.id)))
+    staff = _staff_ids(0)
     async for msg in _iter_since(client, group_id, since, search="#tekshiruv", limit=200):
+        # Faqat jamoa aʼzolarining soʻrovi: Oisha botining yoʻriqnoma va eslatmalaridagi
+        # "#tekshiruv Nom" namunalari soʻrov hisoblanmaydi.
+        if getattr(msg, "sender_id", None) not in staff:
+            continue
         name = request_name(getattr(msg, "message", "") or "")
-        if name:
+        if name and name.casefold() != "nom":
             seller = _sender_label(getattr(msg, "sender_id", None), "")
             items.append(NameCheck(f"req:{msg.id}", GENERAL, name, seller, _aware(msg.date), sales_link(msg.id)))
     return items
@@ -108,7 +114,7 @@ _RESULT_FILE_RE = re.compile(r"xulosa|ekspert|ekpsert|expert|tekshiruv|tekşiruv
 
 
 def _staff_ids(hasan_id: int) -> Set[int]:
-    ids = {int(hasan_id)}
+    ids = {int(hasan_id)} if hasan_id else set()
     try:
         from src.services.core.crm.team_roster import get_active_staff
 
@@ -118,10 +124,14 @@ def _staff_ids(hasan_id: int) -> Set[int]:
     return ids
 
 
-def is_result_message(msg: Any) -> bool:
-    """Xulosa fayli (PDF yoki nomida xulosa/ekspert) yoki "xulosa" soʻzli matn. Ovozli xabar hisoblanmaydi."""
+def is_result_message(msg: Any, text_ok: bool = True) -> bool:
+    """Xulosa fayli (PDF yoki nomida xulosa/ekspert) yoki "xulosa" soʻzli matn. Ovozli xabar hisoblanmaydi.
+
+    Matn faqat `text_ok` boʻlsa (Hasanboyning xabari) va savol boʻlmasa hisoblanadi:
+    "Xulosa qachon chiqadi?" javob emas.
+    """
     text = (getattr(msg, "message", "") or "").casefold()
-    if "xulosa" in text:
+    if text_ok and "xulosa" in text and "?" not in text:
         return True
     file = getattr(msg, "file", None)
     if getattr(msg, "document", None) is None or file is None:
@@ -130,23 +140,29 @@ def is_result_message(msg: Any) -> bool:
     return bool(_RESULT_FILE_RE.search(name)) or getattr(file, "mime_type", "") == "application/pdf"
 
 
-async def _answered_in_group(client: Any, entity: Any, staff_ids: Set[int], since: datetime) -> bool:
+async def _answered_in_group(
+    client: Any, entity: Any, staff_ids: Set[int], since: datetime, hasan_id: Optional[int] = None,
+) -> bool:
     async for msg in _iter_since(client, entity, since, limit=80):
-        if getattr(msg, "sender_id", None) in staff_ids and is_result_message(msg):
+        sender = getattr(msg, "sender_id", None)
+        if sender in staff_ids and is_result_message(msg, text_ok=hasan_id is not None and sender == hasan_id):
             return True
     return False
 
 
-async def expert_answered(client: Any, item: NameCheck, staff_ids: Set[int], dialogs: Iterable[Any], skip_ids: Set[int]) -> bool:
+async def expert_answered(
+    client: Any, item: NameCheck, staff_ids: Set[int], dialogs: Iterable[Any], skip_ids: Set[int],
+    hasan_id: Optional[int] = None,
+) -> bool:
     tokens = name_tokens(item.name)
     if not tokens:
         return False
     for dialog in dialogs:
-        title = (getattr(dialog, "name", "") or "").casefold()
+        title = fold(getattr(dialog, "name", "") or "")
         if getattr(dialog, "id", None) in skip_ids or not any(t in title for t in tokens):
             continue
         try:
-            if await _answered_in_group(client, dialog.entity, staff_ids, item.since):
+            if await _answered_in_group(client, dialog.entity, staff_ids, item.since, hasan_id):
                 return True
         except Exception:
             logger.debug("[NAME_CHECK] group read failed: %s", title, exc_info=True)
@@ -164,7 +180,7 @@ async def pending_checks(client: Any, group_id: int, hasan_id: int, now: datetim
     for item in items:
         if item.key.startswith("req:") and int(item.key[4:]) in replied:
             continue
-        if item.kind == EXPERT and await expert_answered(client, item, staff, dialogs, {group_id}):
+        if item.kind == EXPERT and await expert_answered(client, item, staff, dialogs, {group_id}, hasan_id):
             continue
         pending.append(item)
     pending.sort(key=lambda i: (i.kind != EXPERT, i.since))

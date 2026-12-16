@@ -4311,6 +4311,34 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Dalil:** `SKIP_LIVE=1 pytest -q` — 6226 passed, 14 skipped; `tests/test_name_check_digest.py` 9 passed; oʻzbekcha matn guard toza; CI ruff qoidalari toza.
 - **Qolgan:** birinchi haqiqiy yuborish ertalab 09:30 da serverda koʻrilmagan; eski umumiy soʻrovlar seed faylda qoʻlda, yangilari `#tekshiruv` orqali.
 
+## 2026-12-15 — Claude: Oisha sotuvchilarga "#tekshiruv Nom" yozishni oʻrgatadi
+- **Sabab:** egasi sotuvchilar nom tekshiruvini hashtag bilan yozishini Oisha oʻzi oʻrgatsin dedi (ertalabki Hasanboy roʻyxati faqat `#tekshiruv` xabarlarini oladi).
+- **Oʻzgarish:** `src/services/core/name_checks/coach.py`, `src/handlers/tekshiruv_coach.py`. Sotuv guruhida sotuvchi (roster role=seller) nomni tekshiruvga hashtagsiz bersa ("tekshir" + "nom/brend/patent/baza/hasan"), Oisha uning xabariga javob qilib toʻgʻri shaklni eslatadi: har sotuvchiga kuniga koʻpi 1 marta, tungi soatlarda yoʻq. Bir martalik yoʻriqnoma 10:00–10:14 da guruhga (db kaliti `tekshiruv_coach_intro_sent`). Oʻchirish: `TEKSHIRUV_COACH_ENABLED=0`.
+- **Dalil:** `tests/test_tekshiruv_coach.py` 5 passed; toʻliq pytest pastda.
+- **Qolgan:** eslatma qoidasi soddaroq (soʻz boʻyicha), haqiqiy guruhda koʻrib sozlash kerak boʻlishi mumkin.
+
+## 2026-12-15 — Claude: nom tekshiruvi roʻyxati va #tekshiruv eslatmasi userbot ulanmaganda ham ishlaydi
+- **Sabab:** deploy logida `/readyz` → `userbot_unauthorized` (uzoq vaqtdan beri). Roʻyxat Telegram tarixini userbot orqali oʻqirdi, eslatma Telethon hodisasiga ulangan edi — ikkalasi ham jim qolardi.
+- **Oʻzgarish:** `src/services/core/name_checks/mcp_reader.py` — `McpTelegramReader` serverdagi Telegram MCP upstream (127.0.0.1:8765, egasining akkaunti) orqali faqat `get_history`/`search_messages`/`list_chats` chaqiradi va collector kutgan `iter_messages`/`iter_dialogs` ni beradi. `pick_reader`: userbot ulangan boʻlsa uni, aks holda MCP. Eslatma uchun `coach.poll_sales_group` har 5 daqiqada (09–21) Sotuv guruhining oxirgi 60 xabarini oʻqiydi; birinchi aylanishda faqat oxirgi raqamni eslaydi. Eslatmani Oisha boti reply qilib yuboradi.
+- **Dalil:** `tests/test_name_check_mcp_reader.py` 5 passed, nom tekshiruvi testlari 19 passed; toʻliq pytest pastda.
+- **Qolgan:** ertalab 09:30 da serverda birinchi haqiqiy roʻyxat koʻrilishi kerak.
+
+## 2026-12-15 — Claude: nom tekshiruvi — Codex review topilmalari tuzatildi (#1445, #1446, #1448)
+- **Oʻzgarish:** collector `#tekshiruv` ni faqat jamoa aʼzolaridan oladi (Oisha botining yoʻriqnoma/eslatmasidagi "#tekshiruv Nom" soʻrov boʻlib qolmaydi); "xulosa" matni faqat Hasanboydan va savol boʻlmasa javob hisoblanadi; MCP oʻqigich xato/tushunarsiz javobda `McpReadError` koʻtaradi (boʻsh deb hisoblamaydi), Hasanboy reply'lari `list_messages` bilan 30 kunlik oraliqdan oʻqiladi; roʻyxat koʻpi 30 ta nom (4096 belgidan oshmaydi); "collecting" belgisi 10 daqiqadan keyin eskiradi; eslatma yuborilmasa kunlik belgi bekor qilinadi.
+- **Qoldirildi:** `mark_done` parallel yozuv (ehtimoli juda past, Hasanboy bitta odam).
+- **Dalil:** nom tekshiruvi testlari 22 passed; toʻliq pytest pastda.
+
+## 2026-12-16 — Claude: #tekshiruv yoʻriqnomasi "Hasanboy leads" boʻlimiga; ekspert javobini topish tuzatildi
+- **Sabab:** 16.12 10:00 dagi yoʻriqnoma guruhga chiqmadi (topic koʻrsatilmagan, umumiy boʻlimga yozib boʻlmaydi; xatodan keyin bugun qayta urinmasdi). 09:33 roʻyxatida Kokandskiy, Avenza, Özboğ "javobsiz" chiqdi, holbuki xulosa PDF'lari mijoz guruhlarida bor: eski jim guruhlar `list_chats(500)` ga sigʻmagan, "òzboğ" va "ÖZBOĞ" esa harf belgisi tufayli mos kelmagan.
+- **Oʻzgarish:** yoʻriqnoma `message_thread_id=17141` bilan, 10:00–18:59 oraligʻida yuborilguncha urinadi, eski "sending" belgisi 10 daqiqada eskiradi. MCP oʻqigich mijoz guruhlarini `get_common_chats(Hasanboy)` + `list_chats` dan oladi. `models.fold()` — diakritikasiz solishtirish.
+- **Dalil:** nom tekshiruvi testlari 25 passed; toʻliq pytest pastda.
+
+- **2026-12-16 — Claude — Xodimlar username'i guruhdan oʻzi aniqlanadi:**
+  - **Bajarilgan ish:** Rayxona usernameni @RayxonJonbranding dan @RayxonMenejer ga oʻzgartirgan, shuning uchun yoʻriqnomadagi belgi unga bormagan. Endi Oisha Sotuv guruhini kuzatayotganda (MCP poll va Telethon handler) har xabar egasining Telegram ID si va usernameʼini `staff_tg_usernames` jadvaliga yozadi; `get_active_staff` ID boʻyicha eng soʻnggi usernameni oladi, eskisi alias boʻlib qoladi. Qoʻngʻiroq hisobotidagi belgi ham roʻyxatdan oladi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
+  - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
+  - **Qolgan ish:** yoʻq.
+
 - **2026-12-16 — claude — CRM nusxasi amoCRM webhookʼidan darhol yangilanadi:**
   - **Bajarilgan ish:** `crm/parallel/runtime.nudge()` mavjud `/webhook/amocrm` qabul qilgichidan chaqiriladi; `leads/contacts/companies/customers/notes/task(s)/talks` kalitli hodisa kelsa worker uygʻonadi. Worker endi `_wake`ni tortishdan oldin tozalaydi (tortish paytida kelgan hodisa yoʻqolmaydi) va uygʻongach `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC` (10 s) kutib hodisalarni birlashtiradi. Webhook mazmuni saqlanmaydi.
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/api/routes/amocrm_integration.py`, `tests/test_parallel_crm_webhook.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
