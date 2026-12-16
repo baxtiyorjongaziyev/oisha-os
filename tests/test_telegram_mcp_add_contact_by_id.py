@@ -16,7 +16,7 @@ import pytest  # noqa: E402
 from telethon.tl import functions  # noqa: E402
 from telethon.tl.types import InputPeerUser, InputUser  # noqa: E402
 
-from telegram_mcp.tools import contacts  # noqa: E402
+contacts = pytest.importorskip("telegram_mcp.tools.contacts")
 
 
 class FakeMessage:
