@@ -141,7 +141,9 @@ async def login(
     print("📩 Telegram ilovangizga (yoki SMS) login kodi yuborildi.")
 
     for attempt in range(1, MAX_CODE_TRIES + 1):
-        code = ask_code("Kodni shu yerga yozing va Enter bosing: ").strip().replace(" ", "")
+        code = (
+            await asyncio.to_thread(ask_code, "Kodni shu yerga yozing va Enter bosing: ")
+        ).strip().replace(" ", "")
         if not code:
             print("Kod boʻsh. Qaytadan yozing.")
             continue
@@ -150,8 +152,9 @@ async def login(
             return True
         except SessionPasswordNeededError:
             for _ in range(MAX_CODE_TRIES):
-                password = ask_password(
-                    "Telegram 2 bosqichli parolingizni yozing (ekranda koʻrinmaydi): "
+                password = await asyncio.to_thread(
+                    ask_password,
+                    "Telegram 2 bosqichli parolingizni yozing (ekranda koʻrinmaydi): ",
                 )
                 try:
                     await client.sign_in(password=password)
@@ -190,7 +193,9 @@ async def main() -> int:
         print("❌ .env da API_ID yoki API_HASH yoʻq.")
         return 1
     if not phone:
-        phone = input("Userbot telefon raqami (+998... koʻrinishida): ").strip()
+        phone = (
+            await asyncio.to_thread(input, "Userbot telefon raqami (+998... koʻrinishida): ")
+        ).strip()
     masked = phone[:5] + "****" + phone[-2:] if len(phone) > 7 else phone
 
     from telethon import TelegramClient
