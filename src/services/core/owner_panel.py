@@ -32,6 +32,7 @@ from src.services.core.crm.stage_sla import (
     _field_value,
     _int,
 )
+from src.services.core.crm.staff_address import address_name
 
 logger = logging.getLogger("OwnerPanel")
 
@@ -316,13 +317,13 @@ def build_metrics(month: str, fin: Dict[str, Dict[str, Any]], cli: Dict[str, Dic
         forecast = rev / max(now.day, 1) * days_in
         reason = f"Reja {plan / 1e6:.0f} mln, temp boʻyicha oy oxiri {forecast / 1e6:.1f} mln ({_pct(forecast, plan) or 0:.0f}%)" if plan else "Reja kiritilmagan (crm_sales_targets)"
         if at_err:
-            ms.append(metric("Sotuv", f"reja_{slug}", f"{name}: tushum / reja", None, None, "soʻm", SRC_AT, f"Airtable oʻqilmadi: {at_err}", 20 + k))
+            ms.append(metric("Sotuv", f"reja_{slug}", f"{address_name(slug, name)}: tushum / reja", None, None, "soʻm", SRC_AT, f"Airtable oʻqilmadi: {at_err}", 20 + k))
         elif rev == 0 and c["unlinked_seller"] > 0:
-            ms.append(metric("Sotuv", f"reja_{slug}", f"{name}: tushum / reja", None, p["seller_rev"].get(slug, 0.0), "soʻm",
+            ms.append(metric("Sotuv", f"reja_{slug}", f"{address_name(slug, name)}: tushum / reja", None, p["seller_rev"].get(slug, 0.0), "soʻm",
                              f"{SRC_AT}: Tranzaksiyalar → Sotuvchi",
                              f"0 koʻrinmoqda, lekin {c['unlinked_seller'] / 1e6:.1f} mln kirim sotuvchiga bogʻlanmagan. {reason}", 20 + k))
         else:
-            ms.append(metric("Sotuv", f"reja_{slug}", f"{name}: tushum / reja", rev, p["seller_rev"].get(slug, 0.0), "soʻm",
+            ms.append(metric("Sotuv", f"reja_{slug}", f"{address_name(slug, name)}: tushum / reja", rev, p["seller_rev"].get(slug, 0.0), "soʻm",
                              f"{SRC_AT}: Tranzaksiyalar → Sotuvchi; reja: crm_sales_targets", reason, 20 + k))
 
     # Marketing

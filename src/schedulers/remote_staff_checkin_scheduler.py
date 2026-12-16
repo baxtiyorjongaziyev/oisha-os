@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from src.settings import settings
 from src.time_utils import get_local_now
+from src.services.core.crm.staff_address import address_name
 
 logger = logging.getLogger("RemoteStaffCheckin")
 
@@ -536,7 +537,7 @@ async def remote_staff_checkin_loop(bot_runtime: Any) -> None:
                         await send_remote_checkin(
                             bot_runtime,
                             now_fn=get_local_now,
-                            seller_name=str(rep.get("name") or key),
+                            seller_name=address_name(key, str(rep.get("name") or key)),
                             tg_handle=str(rep.get("tg") or ""),
                             rep_emails=list(rep.get("emails") or []),
                             rep_key=key,

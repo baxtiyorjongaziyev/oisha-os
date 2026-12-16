@@ -4164,7 +4164,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yangi: `AmoCRM.update_task_async`. Test: `tests/test_task_digest_reply.py`.
 - Qolgan: rad etgan lidni "Yoʻqotilgan"ga oʻtkazish tugmasi; javob kelmasa eslatma.
 
-## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
+## 2026-12-14 - Shahnoza murojaati (2026-12-16 da "Shahnozabonu" ga almashtirildi)
 - Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
 - amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).
 ## 2026-12-14 — Claude Code — Mijoz javob promptiga balogʻat va adab (`feat/reply-prompt-balogat-adab`)
@@ -4406,3 +4406,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - `origin/main` bilan `docs/agents/handoff-log.md` va `tests/test_parallel_crm_notes.py` konflikti qoʻlda hal qilindi: ikkala tomon yozuvlari va testlari saqlandi.
 - Tekshiruv: `tests/test_parallel_crm_notes.py`, `test_parallel_crm_fields.py`, `test_parallel_crm_reconcile.py` — 25 passed.
 
+
+## 2026-12-16 — Claude (thread): Shahnozaga murojaat "Shahnozabonu" (h bilan)
+- Egasi: "Shahnozabonu deb murojaat qilsin", x harfli shakl hech qayerda yozilmasin. 2026-12-14 dagi x harfli qoida almashtirildi.
+- Yangi `src/services/core/crm/staff_address.py` (`address_name`, `address_name_of`): koʻrinadigan matndagi ism. Ulangan joylar: tekshiruv eslatmasi (`name_checks/coach.py`), telefon topish xabari (`phone_hunter/seller_notify.py`), guruhdan lid biriktirish javobi, speed-to-lead eslatmasi, bosqich SLA va qotgan sdelkalar, RNP (guruh va shaxsiy), egasi paneli, karta nazorati eslatmasi, soatlik check-in, kunlik ustuvorlik (ertalab/eslatma/kunduz/egasi xulosasi). SOUL.md (oisha, hermes, openclaw), `ai_agent_orchestrator.py`, advisor sarlavhasi tuzatildi.
+- Oʻzgarmadi (moslash buzilmasin): amoCRM teg/maydon "Shahnoza", slug/email, roster `name`, davomat jadvali ismi, kirgan matnni tanish uchun kichik harfli aliaslar.
+- Himoya testi: `tests/test_staff_address.py` (src/ va deploy/ da bosh harfli x shakli boʻlmasin). Lokal muhitda pytest bogʻliqliklari yoʻq; CI asosiy dalil. Deploy egasi "Chiqar" deganda.

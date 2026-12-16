@@ -44,7 +44,7 @@ _EVENING_STANDUP_PROMPT = (
     "Qoʼshimcha izoh, qoida yoki boshqa ism yozma. Xabarni vosita bilan yuborma; "
     "faqat yakuniy matnni qaytar, tizim avtomatik yetkazadi.\n\n"
     "Jamoa, bugun yakunlagan ishlaringizni qisqa va aniq yozib qoldiring:\n\n"
-    "1. Shaxnozabonu Abdijabborova @jonbranding_assistant\n"
+    "1. Shahnozabonu Abdijabborova @jonbranding_assistant\n"
     "2. Rayxona Rahimova @RayxonJonbranding\n"
     "3. Mumtozmaxal Normurodova @MumtozmaxalJonbranding\n"
     "4. Hasanboy Gaziyev @hasan_yahyo\n"
@@ -58,7 +58,7 @@ CANONICAL_AGENT_BLUEPRINTS: tuple[AgentBlueprint, ...] = (
         "ai_rop", "AI ROP (Sotuv Boʼlimi Rahbari)", "Sales Director & Funnel Controller",
         "Sales", "oisha_scheduler", "09:00, 14:00, 18:30 (Mon-Sat)",
         "telegram:-1003854308552:115", "50/20/10/3/1 kunlik voronka va 0 overdue task",
-        "Sotuvchilar (Shaxnozabonu, Rayxona, Mumtozmaxal) 50/20/10/3/1 normasini va Moizvonki qoʼngʼiroqlarini nazorat qiladi.",
+        "Sotuvchilar (Shahnozabonu, Rayxona, Mumtozmaxal) 50/20/10/3/1 normasini va Moizvonki qoʼngʼiroqlarini nazorat qiladi.",
     ),
     AgentBlueprint(
         "ai_call_qa", "AI Call QA (Sifat va Skript Murabbiyi)", "Call Quality Auditor & EVQN Script Coach",

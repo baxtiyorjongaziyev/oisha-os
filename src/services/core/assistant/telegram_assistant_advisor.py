@@ -336,7 +336,7 @@ class TelegramAssistantAdvisor:
                 f"❓ <b>Savol:</b> Baxtiyorjon Gaziyev kalendariga kiritib qoʻyaymi?\n\n"
             )
         return (
-            f"⚡ <b>Yangi Tavsiya (Shaxsiy Yordamchi Shaxnozabonu uchun)</b>\n\n"
+            f"⚡ <b>Yangi Tavsiya (Shaxsiy Yordamchi Shahnozabonu uchun)</b>\n\n"
             f"👤 <b>Mijoz / Chat:</b> {task['chat_title']}\n"
             f"📌 <b>Yo'nalish:</b> {task['action_type']}\n"
             f"💬 <b>Mijoz xabari:</b> <i>\"{task['text'][:150]}\"</i>\n\n"

@@ -69,8 +69,9 @@ def intro_text(sellers: Iterable[str]) -> str:
 
 
 def _first_name(member: Any) -> str:
-    name = str(getattr(member, "name", "") or "").strip()
-    return name.split()[0] if name else "Hurmatli hamkasb"
+    from src.services.core.crm.staff_address import address_name_of
+
+    return address_name_of(member, "Hurmatli hamkasb")
 
 
 def _seller_for(sender_id: Optional[int]) -> Optional[Any]:

@@ -114,7 +114,9 @@ def _resolve_seller_destination(seller_key: str) -> Tuple[int, Optional[int], st
     from src.services.core.crm.team_roster import find_staff
 
     staff = find_staff(seller_key)
-    display_name = staff.name.split()[0] if staff else seller_key.capitalize()
+    from src.services.core.crm.staff_address import address_name, address_name_of
+
+    display_name = address_name_of(staff) if staff else address_name(seller_key, seller_key.capitalize())
     handle = staff.tg_username if (staff and staff.tg_username) else ""
     if handle and not handle.startswith("@"):
         handle = f"@{handle}"
