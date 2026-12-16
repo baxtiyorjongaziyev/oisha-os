@@ -4456,3 +4456,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yangilandi: `AGENTS.md` (4, 11, 14-qoidalar), `CLAUDE.md`, `docs/agents/three-agent-workflow.md`, `docs/agents/golden-principles.md`, `.github/pull_request_template.md`, `.agents/skills/harness-loop/SKILL.md` va uning `.claude` mirrori.
 - Owner faqat agent texnik jihatdan bajara olmaydigan tashqi autentifikatsiya/2FA/parol/huquqiy imzo uchun jalb qilinadi; sirlar logga chiqarilmaydi.
 - Tekshiruv: `python scripts/sync_agent_skills.py --check` exit 0; `python scripts/check_uzbek_text.py --staged` toza; `git diff --check` toza.
+
+## 2026-12-16 — opencode — ixtiyoriy telegram-mcp testi yoʻqligida skip
+
+- `tests/test_telegram_mcp_add_contact_by_id.py`: `pytest.importorskip("telegram_mcp.tools.contacts")` — tashqi paket oʻrnatilmagan lokal muhitda pytest collection yiqilmaydi; CI’da paket bor, testlar avvalgidek bajariladi.
+- Tekshiruv: `python -m pytest -q tests/test_telegram_mcp_add_contact_by_id.py` — `1 skipped`; `python -m pytest --collect-only -q` — 6359 tests collected, exit 0.
+- `#1383` merge va deploy yakunlandi: deploy run `49819372396` success; tashqi uptime run `49825704467` healthz 200. `#1469` policy PR merge boʻldi.
