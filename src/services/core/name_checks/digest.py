@@ -81,7 +81,8 @@ async def get_done(db: Any) -> Dict[str, Any]:
 async def mark_done(db: Any, keys: List[str], actor: str, now: datetime) -> None:
     done = await get_done(db)
     for key in keys:
-        done[key] = {"by": actor, "at": now.isoformat()}
+        for part in key.split("|"):  # birlashtirilgan nusxalar (tekshiruv_group.merge_unique)
+            done[part] = {"by": actor, "at": now.isoformat()}
     await db.set_state(DONE_KEY, done)
 
 

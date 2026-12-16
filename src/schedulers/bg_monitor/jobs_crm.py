@@ -67,9 +67,10 @@ class JobsCrmMixin:
     async def _job_tekshiruv_poll(self, now: datetime) -> None:
         """Userbot ulanmagan boʻlsa Sotuv guruhini Telegram MCP orqali kuzatib, #tekshiruv eslatadi."""
         try:
-            from src.services.core.name_checks.coach import poll_sales_group
+            from src.services.core.name_checks.coach import poll_sales_group, poll_tekshiruv_group
 
             await poll_sales_group(now=now, userbot=self.client, bot=self.bot_client, db=self._get_db())
+            await poll_tekshiruv_group(now=now, userbot=self.client, bot=self.bot_client, db=self._get_db())
         except Exception as exc:
             logger.error("[TEKSHIRUV_COACH] poll error: %s", exc)
 

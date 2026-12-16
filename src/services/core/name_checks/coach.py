@@ -213,3 +213,74 @@ async def run_intro(*, now: datetime, bot: Any, db: Any) -> bool:
     await db.set_state(INTRO_KEY, {"status": "sent", "message_id": getattr(sent, "message_id", None)})
     logger.info("[TEKSHIRUV_COACH] intro sent")
     return True
+
+
+GROUP_POLL_KEY = "tekshiruv_coach_group_last_seen_id"
+SPLIT_PREFIX = "tekshiruv_coach_split:"
+
+
+def split_reminder_text(first_name: str) -> str:
+    return (
+        f"{first_name}, soʻrovni bitta xabarda yozing, shunda Hasanboyga oson boʻladi:\n"
+        "#tekshiruv Nom\n"
+        "Faoliyat: ...\n"
+        "@hasan_yahyo\n"
+        "Bu soʻrovni ham oʻzim qayd etdim."
+    )
+
+
+async def poll_tekshiruv_group(*, now: datetime, userbot: Any, bot: Any, db: Any) -> int:
+    """“Umumiy tekshiruv” guruhi: ikki xabarga boʻlingan soʻrovga bir marta eslatadi.
+
+    Oisha soʻrovni oʻzi taniydi va birlashtiradi; eslatma faqat keyingi safar bitta xabarda
+    yozish uchun. Har sotuvchiga kuniga koʻpi bilan bir marta. Yuborilganlar sonini qaytaradi.
+    """
+    from src.time_utils import is_quiet_hours
+
+    if not (enabled() and bot and db) or is_quiet_hours(now):
+        return 0
+    from src.services.core.name_checks import tekshiruv_group as tg
+    from src.services.core.name_checks.collector import _staff_ids
+    from src.services.core.name_checks.mcp_reader import pick_reader
+
+    # Telethon (userbot) yoki Telegram MCP: ikkalasida ham iter_messages bor
+    reader = await pick_reader(userbot)
+    if reader is None:
+        return 0
+    messages = [m async for m in reader.iter_messages(tg.TEKSHIRUV_GROUP_ID, limit=60)]
+    if not messages:
+        return 0
+    remember_usernames(
+        (m.sender_id, getattr(m, "username", None) or getattr(getattr(m, "sender", None), "username", None))
+        for m in messages
+    )
+    last_seen = int(await db.get_state(GROUP_POLL_KEY) or 0)
+    await db.set_state(GROUP_POLL_KEY, max(max(m.id for m in messages), last_seen))
+    if not last_seen:
+        return 0
+    from src.services.core.crm.team_roster import find_staff
+
+    hasan = find_staff("hasanboy")
+    hasan_id = getattr(hasan, "tg_user_id", None)
+    requests = tg.build_requests(messages, _staff_ids(hasan_id or 0), hasan_id, tg.hasan_mention())
+    sent = 0
+    for req in requests:
+        new_parts = sorted(mid for mid in req["members"] if mid > last_seen)
+        if len(req["members"]) < 2 or not new_parts:
+            continue
+        seller = _seller_for(getattr(req["msg"], "sender_id", None))
+        if not seller:
+            continue
+        key = f"{SPLIT_PREFIX}{seller.slug}:{now:%Y-%m-%d}"
+        if await db.get_state(key):
+            continue
+        await db.set_state(key, "sent")
+        try:
+            await bot.send_message(chat_id=tg.TEKSHIRUV_GROUP_ID, text=split_reminder_text(_first_name(seller)),
+                                   reply_to_message_id=new_parts[-1])
+        except Exception:
+            logger.warning("[TEKSHIRUV_COACH] split reminder not sent", exc_info=True)
+            await db.set_state(key, None)
+            continue
+        sent += 1
+    return sent

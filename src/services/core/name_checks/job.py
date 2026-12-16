@@ -9,6 +9,8 @@ from typing import Any
 from src.services.core.name_checks import digest as nd
 from src.services.core.name_checks.collector import pending_checks
 from src.services.core.name_checks.mcp_reader import pick_reader
+from src.services.core.name_checks.models import EXPERT
+from src.services.core.name_checks.tekshiruv_group import group_pending, merge_unique
 
 logger = logging.getLogger("NameCheckJob")
 
@@ -55,7 +57,12 @@ async def run_name_check_digest(*, now: datetime, userbot: Any, bot: Any, db: An
         reader = await pick_reader(userbot)
         if reader is None:
             raise RuntimeError("no Telegram reader")
-        items = await pending_checks(reader, SALES_GROUP_ID, hasan.tg_user_id, now, await nd.get_done(db))
+        done = await nd.get_done(db)
+        items = await pending_checks(reader, SALES_GROUP_ID, hasan.tg_user_id, now, done)
+        # Sotuvchilar nomni asosan “Umumiy tekshiruv” guruhiga yozadi: u ham oʻqiladi
+        extra = await group_pending(reader, hasan.tg_user_id, now, done)
+        items = merge_unique(items, extra)
+        items.sort(key=lambda i: (i.kind != EXPERT, i.since))
     except Exception:
         logger.error("[NAME_CHECK] collect failed", exc_info=True)
         await db.set_state(sent_key, None)  # oyna ichida keyingi aylanishda qayta urinadi
