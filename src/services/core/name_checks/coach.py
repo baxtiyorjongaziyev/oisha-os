@@ -109,8 +109,22 @@ async def remind_if_needed(
     return True
 
 
+def remember_usernames(pairs: Iterable[Any]) -> int:
+    """Guruhda koʻrilgan (Telegram ID, username) larni jamoa roʻyxati uchun saqlaydi."""
+    from src.services.core.crm.live_usernames import record_seen
+    from src.services.core.crm.team_roster import DEFAULT_DB_PATH
+
+    try:
+        return record_seen(pairs, DEFAULT_DB_PATH)
+    except Exception:
+        logger.warning("[TEKSHIRUV_COACH] usernames not saved", exc_info=True)
+        return 0
+
+
 async def maybe_remind(event: Any, *, db: Any, send: Any, now: datetime) -> bool:
     """Telethon hodisasi uchun (userbot ulangan boʻlsa)."""
+    sender = getattr(event, "sender", None)
+    remember_usernames([(getattr(event, "sender_id", None), getattr(sender, "username", None))])
     text = getattr(getattr(event, "message", None), "message", None) or ""
     return await remind_if_needed(
         text=text, sender_id=getattr(event, "sender_id", None), chat_id=int(event.chat_id),
@@ -135,6 +149,7 @@ async def poll_sales_group(*, now: datetime, userbot: Any, bot: Any, db: Any) ->
     messages = await reader.history(SALES_GROUP_ID, 60)
     if not messages:
         return 0
+    remember_usernames((m.sender_id, getattr(m, "username", None)) for m in messages)
     last_seen = int(await db.get_state(POLL_KEY) or 0)
     newest = max(m.id for m in messages)
     await db.set_state(POLL_KEY, max(newest, last_seen))

@@ -33,6 +33,7 @@ class McpMessage:
     reply_to: Any
     document: Any
     file: Any
+    username: Optional[str] = None
 
 
 def _parse_date(raw: Any) -> datetime:
@@ -73,6 +74,7 @@ def to_message(record: Dict[str, Any]) -> McpMessage:
         reply_to=SimpleNamespace(reply_to_msg_id=int(reply)) if reply else None,
         document=document,
         file=file,
+        username=str(record.get("username") or "") or None,
     )
 
 

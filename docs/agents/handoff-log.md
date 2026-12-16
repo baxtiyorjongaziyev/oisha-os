@@ -4332,3 +4332,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Sabab:** 16.12 10:00 dagi yoʻriqnoma guruhga chiqmadi (topic koʻrsatilmagan, umumiy boʻlimga yozib boʻlmaydi; xatodan keyin bugun qayta urinmasdi). 09:33 roʻyxatida Kokandskiy, Avenza, Özboğ "javobsiz" chiqdi, holbuki xulosa PDF'lari mijoz guruhlarida bor: eski jim guruhlar `list_chats(500)` ga sigʻmagan, "òzboğ" va "ÖZBOĞ" esa harf belgisi tufayli mos kelmagan.
 - **Oʻzgarish:** yoʻriqnoma `message_thread_id=17141` bilan, 10:00–18:59 oraligʻida yuborilguncha urinadi, eski "sending" belgisi 10 daqiqada eskiradi. MCP oʻqigich mijoz guruhlarini `get_common_chats(Hasanboy)` + `list_chats` dan oladi. `models.fold()` — diakritikasiz solishtirish.
 - **Dalil:** nom tekshiruvi testlari 25 passed; toʻliq pytest pastda.
+
+- **2026-12-16 — Claude — Xodimlar username'i guruhdan oʻzi aniqlanadi:**
+  - **Bajarilgan ish:** Rayxona usernameni @RayxonJonbranding dan @RayxonMenejer ga oʻzgartirgan, shuning uchun yoʻriqnomadagi belgi unga bormagan. Endi Oisha Sotuv guruhini kuzatayotganda (MCP poll va Telethon handler) har xabar egasining Telegram ID si va usernameʼini `staff_tg_usernames` jadvaliga yozadi; `get_active_staff` ID boʻyicha eng soʻnggi usernameni oladi, eskisi alias boʻlib qoladi. Qoʻngʻiroq hisobotidagi belgi ham roʻyxatdan oladi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
+  - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
+  - **Qolgan ish:** yoʻq.
