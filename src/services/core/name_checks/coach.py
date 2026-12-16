@@ -122,10 +122,22 @@ def remember_usernames(pairs: Iterable[Any]) -> int:
         return 0
 
 
+def remember_names(pairs: Iterable[Any]) -> int:
+    """Guruhda koʻrilgan xodimlarning Telegram ismini saqlaydi (murojaat uchun)."""
+    from src.services.core.crm.staff_tg_names import remember_staff_names
+
+    try:
+        return remember_staff_names(pairs)
+    except Exception:
+        logger.warning("[TEKSHIRUV_COACH] staff names not saved", exc_info=True)
+        return 0
+
+
 async def maybe_remind(event: Any, *, db: Any, send: Any, now: datetime) -> bool:
     """Telethon hodisasi uchun (userbot ulangan boʻlsa)."""
     sender = getattr(event, "sender", None)
     remember_usernames([(getattr(event, "sender_id", None), getattr(sender, "username", None))])
+    remember_names([(getattr(event, "sender_id", None), getattr(sender, "first_name", None))])
     text = getattr(getattr(event, "message", None), "message", None) or ""
     return await remind_if_needed(
         text=text, sender_id=getattr(event, "sender_id", None), chat_id=int(event.chat_id),
@@ -151,6 +163,7 @@ async def poll_sales_group(*, now: datetime, userbot: Any, bot: Any, db: Any) ->
     if not messages:
         return 0
     remember_usernames((m.sender_id, getattr(m, "username", None)) for m in messages)
+    remember_names((m.sender_id, getattr(m, "first_name", None)) for m in messages)
     last_seen = int(await db.get_state(POLL_KEY) or 0)
     newest = max(m.id for m in messages)
     await db.set_state(POLL_KEY, max(newest, last_seen))
@@ -253,6 +266,10 @@ async def poll_tekshiruv_group(*, now: datetime, userbot: Any, bot: Any, db: Any
         return 0
     remember_usernames(
         (m.sender_id, getattr(m, "username", None) or getattr(getattr(m, "sender", None), "username", None))
+        for m in messages
+    )
+    remember_names(
+        (m.sender_id, getattr(m, "first_name", None) or getattr(getattr(m, "sender", None), "first_name", None))
         for m in messages
     )
     last_seen = int(await db.get_state(GROUP_POLL_KEY) or 0)

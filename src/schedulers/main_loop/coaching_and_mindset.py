@@ -143,6 +143,18 @@ async def run_coaching_and_mindset(now: datetime, background_monitor_task: Any) 
     except Exception as adv_exc:
         logger.debug(f"[SCHEDULE][ASSISTANT_ADVISOR] Non-blocking audit: {adv_exc}")
 
+    # 13. [STAFF_TG_NAMES] Xodimlarning Telegram ismi (har 6 soatda): Oisha shu ism
+    #     bilan murojaat qiladi, xodim ismini oʻzgartirsa oʻzi yangilanadi.
+    last_names = getattr(background_monitor_task, "_last_staff_tg_names", None)
+    if m.client and (not last_names or (now - last_names).total_seconds() >= 6 * 3600):
+        background_monitor_task._last_staff_tg_names = now
+        try:
+            from src.services.core.crm.staff_tg_names import refresh_from_client
+
+            await refresh_from_client(m.client)
+        except Exception as names_exc:
+            logger.warning(f"[SCHEDULE][STAFF_TG_NAMES] {names_exc}")
+
     # 5. [ALWAYS ONLINE] Keep-alive pulse
     if m.client:
         try:

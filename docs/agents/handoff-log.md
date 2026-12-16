@@ -4412,3 +4412,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Yangi `src/services/core/crm/staff_address.py` (`address_name`, `address_name_of`): koʻrinadigan matndagi ism. Ulangan joylar: tekshiruv eslatmasi (`name_checks/coach.py`), telefon topish xabari (`phone_hunter/seller_notify.py`), guruhdan lid biriktirish javobi, speed-to-lead eslatmasi, bosqich SLA va qotgan sdelkalar, RNP (guruh va shaxsiy), egasi paneli, karta nazorati eslatmasi, soatlik check-in, kunlik ustuvorlik (ertalab/eslatma/kunduz/egasi xulosasi). SOUL.md (oisha, hermes, openclaw), `ai_agent_orchestrator.py`, advisor sarlavhasi tuzatildi.
 - Oʻzgarmadi (moslash buzilmasin): amoCRM teg/maydon "Shahnoza", slug/email, roster `name`, davomat jadvali ismi, kirgan matnni tanish uchun kichik harfli aliaslar.
 - Himoya testi: `tests/test_staff_address.py` (src/ va deploy/ da bosh harfli x shakli boʻlmasin). Lokal muhitda pytest bogʻliqliklari yoʻq; CI asosiy dalil. Deploy egasi "Chiqar" deganda.
+
+## 2026-12-16 — Claude (thread): xodim ismi Telegramʼdan, soʻralgan ism eslab qolinadi
+- Egasi: ismlar kodda qatʼiy boʻlmasin, xodim Telegramʼda qanday nomlangan boʻlsa shunday; "kimdir manga bunday ism bilan murojaat qil desa xotirasiga yozib qoʻysin".
+- Tartib (`crm/staff_address.py`): xodim soʻragan ism (`staff_preferred_names`) → saqlangan ism (Shahnoza → "Shahnozabonu") → Telegram ismi (`staff_tg_names`) → roʻyxatdagi ism.
+- Telegram ismi: guruh xabarlaridan (faqat xodimlar) va har 6 soatda userbot `get_entity` orqali (`main_loop/coaching_and_mindset.py`). Tozalanadi: emoji/belgisiz, birinchi soʻz; "Jon", "Branding" kabi ish akkaunti soʻzlari ism emas.
+- "Menga X deb murojaat qil" (uz/ru/en): `dispatcher/handlers_address.py`, shaxsiy chatda yoki guruhda botga javob/«Oisha» deb yozilsa; faqat jamoa roʻyxatidagilar.
+- Testlar: `tests/test_staff_tg_names.py`. Deploy egasi "Chiqar" deganda.

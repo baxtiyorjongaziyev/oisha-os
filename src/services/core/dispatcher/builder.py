@@ -221,6 +221,11 @@ def build_admin_aiogram_dispatcher(
             is_admin=is_admin,
         )
 
+    from src.services.core.dispatcher.handlers_address import register_address_handlers
+
+    # Xodim "menga X deb murojaat qil" desa: boshqa matn handlerlaridan oldin.
+    register_address_handlers(dp)
+
     from src.services.core.dispatcher.handlers_lead_owner import register_lead_owner_handlers
 
     # Telefon-qidiruv handleridan oldin: "998... kimning lidi" shu yerga tushsin.

@@ -34,6 +34,7 @@ class McpMessage:
     document: Any
     file: Any
     username: Optional[str] = None
+    first_name: Optional[str] = None
 
 
 def _parse_date(raw: Any) -> datetime:
@@ -52,6 +53,13 @@ def _sender_id(record: Dict[str, Any]) -> Optional[int]:
         return int(raw) if raw is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _first_name(record: Dict[str, Any]) -> Optional[str]:
+    from src.services.core.crm.staff_tg_names import name_from_mcp_sender
+
+    raw = record.get("first_name") or name_from_mcp_sender(record.get("sender"))
+    return str(raw or "").strip() or None
 
 
 def to_message(record: Dict[str, Any]) -> McpMessage:
@@ -75,6 +83,7 @@ def to_message(record: Dict[str, Any]) -> McpMessage:
         document=document,
         file=file,
         username=str(record.get("username") or "") or None,
+        first_name=_first_name(record),
     )
 
 
