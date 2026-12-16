@@ -151,7 +151,7 @@ class McpTelegramReader:
             match = _COMMON_CHAT_RE.match(line.strip())
             if match:
                 dialogs.append(SimpleNamespace(id=int(match.group(1)), name=match.group(2), entity=int(match.group(1))))
-        if not dialogs and raw.strip() and not raw.strip().startswith("No "):
+        if not dialogs and raw.strip() and not raw.strip().startswith("No ") and not _empty_json(raw):
             raise McpReadError("Telegram MCP get_common_chats answer not recognized")
         return dialogs
 
@@ -168,6 +168,14 @@ class McpTelegramReader:
                 continue
             title = row.get("title") or row.get("name") or ""
             yield SimpleNamespace(id=int(chat_id), name=title, entity=int(chat_id))
+
+
+def _empty_json(raw: str) -> bool:
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(payload, dict) and payload.get("results") == []
 
 
 def _hasan_id() -> Optional[int]:
