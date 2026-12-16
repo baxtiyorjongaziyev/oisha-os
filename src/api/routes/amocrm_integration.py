@@ -161,6 +161,11 @@ async def amocrm_webhook(request: Request):
             data = dict(form_data)
 
         logger.info("[Webhook] AmoCRM event received: %s", list(data.keys()))
+        try:
+            from src.services.core.crm.parallel import runtime as parallel_crm
+            parallel_crm.nudge(data)
+        except Exception as exc:  # the mirror must never break the webhook
+            logger.debug("[Webhook] CRM mirror nudge skipped: %s", type(exc).__name__)
         asyncio.create_task(_process_amocrm_event(data))
         return {"status": "ok", "message": "Event queued"}
     except Exception as e:

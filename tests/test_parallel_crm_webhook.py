@@ -1,0 +1,84 @@
+"""amoCRM webhook wakes the read-only mirror. Synthetic payloads only."""
+import asyncio
+
+import pytest
+
+from src.services.core.crm.parallel import runtime
+
+
+@pytest.fixture
+def mirror_on(monkeypatch):
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    # A fresh event per test: an asyncio.Event binds to the loop that waits on it.
+    monkeypatch.setattr(runtime, "_wake", asyncio.Event())
+
+
+def test_nudge_wakes_only_for_crm_entities(mirror_on):
+    assert runtime.nudge({"leads[status][0][id]": "101"}) is True
+    assert runtime._wake.is_set()
+    runtime._wake.clear()
+    assert runtime.nudge({"notes[add][0][element_id]": "101"}) is True
+    runtime._wake.clear()
+    assert runtime.nudge({"account[id]": "1", "unsorted[add][0][uid]": "x"}) is False
+    assert runtime.nudge("not a dict") is False
+    assert not runtime._wake.is_set()
+
+
+def test_nudge_does_nothing_while_mirror_is_off(monkeypatch):
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
+    monkeypatch.setattr(runtime, "_wake", asyncio.Event())
+    assert runtime.nudge({"leads[update][0][id]": "101"}) is False
+    assert not runtime._wake.is_set()
+
+
+def test_wake_delay_is_bounded(monkeypatch):
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WAKE_DELAY_SEC", raising=False)
+    assert runtime.wake_delay_seconds() == 10
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WAKE_DELAY_SEC", "0")
+    assert runtime.wake_delay_seconds() == 1
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WAKE_DELAY_SEC", "9999")
+    assert runtime.wake_delay_seconds() == 120
+
+
+@pytest.mark.asyncio
+async def test_event_during_a_pull_is_not_lost(mirror_on, monkeypatch):
+    runs = []
+
+    async def fake_store():
+        return None
+
+    async def fake_run():
+        runs.append(1)
+        if len(runs) == 1:
+            runtime.wake()  # a webhook lands while the first pull runs
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(runtime, "get_store", fake_store)
+    monkeypatch.setattr(runtime, "run_once", fake_run)
+    task = asyncio.create_task(runtime.worker(interval=3600, delay=0))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert len(runs) == 2  # woken run, then idle until the long interval
+
+
+def test_amocrm_webhook_route_nudges_mirror(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes import amocrm_integration as amo
+
+    seen = []
+    monkeypatch.setattr(runtime, "nudge", lambda data: seen.append(data) or True)
+    monkeypatch.setattr(amo, "_is_authorized_amocrm_webhook", lambda request: True)
+
+    async def no_process(data):
+        return None
+    monkeypatch.setattr(amo, "_process_amocrm_event", no_process)
+    app = FastAPI()
+    app.include_router(amo.router)
+    response = TestClient(app).post("/webhook/amocrm", data={"leads[update][0][id]": "101"})
+    assert response.status_code == 200
+    assert seen == [{"leads[update][0][id]": "101"}]

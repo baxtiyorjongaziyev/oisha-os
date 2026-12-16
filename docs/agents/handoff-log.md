@@ -4338,3 +4338,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
   - **Qolgan ish:** yoʻq.
+
+- **2026-12-16 — claude — CRM nusxasi amoCRM webhookʼidan darhol yangilanadi:**
+  - **Bajarilgan ish:** `crm/parallel/runtime.nudge()` mavjud `/webhook/amocrm` qabul qilgichidan chaqiriladi; `leads/contacts/companies/customers/notes/task(s)/talks` kalitli hodisa kelsa worker uygʻonadi. Worker endi `_wake`ni tortishdan oldin tozalaydi (tortish paytida kelgan hodisa yoʻqolmaydi) va uygʻongach `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC` (10 s) kutib hodisalarni birlashtiradi. Webhook mazmuni saqlanmaydi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/api/routes/amocrm_integration.py`, `tests/test_parallel_crm_webhook.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** CRM, sotuvchi va amoCRM test fayllari 624 passed (3 tasi mainʼda ham yiqiladi: sandbox amoCRMʼga chiqa olmaydi). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** amoCRM qaysi hodisalarni yuborayotgani serverda tekshirilmagan; deploy logida `[Webhook] AmoCRM event received` qatorlari koʻrinishi kerak.
