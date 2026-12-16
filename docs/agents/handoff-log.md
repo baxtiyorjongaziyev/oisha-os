@@ -4401,3 +4401,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Xabar:** Drive'ga yuklanmasa egasiga alohida bitta oddiy xabar ("Serverdagi nusxa joyida"). `OISHA_DB_BACKUP_DRIVE=0` Drive qismini oʻchiradi.
 - **Testlar:** `tests/test_db_backup.py` — papka bir marta yaratiladi, 30/7 nusxa saqlanadi, SHA-256 mos kelmasa xato, Drive xatosida bitta xabar, oʻchirib qoʻyish.
 - **Qolgan ish:** birinchi kechki ishga tushishda (03:30 Toshkent) Drive'da fayl paydo boʻlganini tasdiqlash.
+
+## 2026-12-16 — opencode — #1443 merge konflikti hal qilindi
+- `origin/main` bilan `docs/agents/handoff-log.md` va `tests/test_parallel_crm_notes.py` konflikti qoʻlda hal qilindi: ikkala tomon yozuvlari va testlari saqlandi.
+- Tekshiruv: `tests/test_parallel_crm_notes.py`, `test_parallel_crm_fields.py`, `test_parallel_crm_reconcile.py` — 25 passed.
+
