@@ -1,6 +1,6 @@
 """Sotuvchilarga "#tekshiruv Nom" deb yozishni oʻrgatish.
 
-1. Bir martalik yoʻriqnoma: deploydan keyingi birinchi ish kuni 10:00 da Sotuv guruhiga.
+1. Bir martalik yoʻriqnoma: 10:00 dan keyin Sotuv guruhining "Hasanboy leads" boʻlimiga.
 2. Eslatma: sotuvchi nomni tekshiruvga hashtagsiz bersa, Oisha xabariga javob qilib
    toʻgʻri shaklni koʻrsatadi. Har sotuvchiga kuniga koʻpi bilan bir marta.
 """
@@ -154,20 +154,43 @@ async def poll_sales_group(*, now: datetime, userbot: Any, bot: Any, db: Any) ->
     return sent
 
 
-async def run_intro(*, now: datetime, bot: Any, db: Any) -> bool:
-    """Bir martalik yoʻriqnoma, 10:00–10:14 oraligʻida. Yuborilsa True."""
-    if not (enabled() and bot and db) or now.hour != INTRO_HOUR or now.minute >= 15:
+INTRO_LAST_HOUR = 18
+INTRO_LEASE_MINUTES = 10
+
+
+def _intro_claimed(state: Any, now: datetime) -> bool:
+    if not state:
         return False
-    if await db.get_state(INTRO_KEY):
+    if isinstance(state, dict) and state.get("status") == "sending":
+        try:
+            started = datetime.fromisoformat(str(state.get("at")))
+        except ValueError:
+            return False  # eski, vaqtsiz "sending" belgisi: qayta urinish mumkin
+        return (now - started).total_seconds() < INTRO_LEASE_MINUTES * 60
+    return True
+
+
+async def run_intro(*, now: datetime, bot: Any, db: Any) -> bool:
+    """Bir martalik yoʻriqnoma "Hasanboy leads" boʻlimiga. 10:00 dan 18:59 gacha, yuborilguncha.
+
+    Guruhning umumiy (General) boʻlimiga yozib boʻlmaydi, shuning uchun aniq topic koʻrsatiladi.
+    Yuborilsa True.
+    """
+    if not (enabled() and bot and db) or not (INTRO_HOUR <= now.hour <= INTRO_LAST_HOUR):
+        return False
+    if _intro_claimed(await db.get_state(INTRO_KEY), now):
         return False
     from src.schedulers.remote_staff_checkin_scheduler import SALES_GROUP_ID
     from src.services.core.crm.team_roster import get_active_staff
+    from src.services.core.name_checks.digest import HASANBOY_TOPIC_ID
 
-    await db.set_state(INTRO_KEY, {"status": "sending"})
-    sellers = get_active_staff(include_owner=False, roles=["seller"])
-    labels = [m.tg_username or _first_name(m) for m in sellers]
+    await db.set_state(INTRO_KEY, {"status": "sending", "at": now.isoformat()})
     try:
-        sent = await bot.send_message(chat_id=SALES_GROUP_ID, text=intro_text(labels))
+        sellers = get_active_staff(include_owner=False, roles=["seller"])
+        labels = [m.tg_username or _first_name(m) for m in sellers]
+        sent = await bot.send_message(
+            chat_id=SALES_GROUP_ID, text=intro_text(labels), message_thread_id=HASANBOY_TOPIC_ID,
+        )
     except Exception:
         logger.error("[TEKSHIRUV_COACH] intro send failed", exc_info=True)
         await db.set_state(INTRO_KEY, None)

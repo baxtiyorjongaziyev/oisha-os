@@ -8,6 +8,7 @@ Faqat oʻqish asboblari chaqiriladi: get_history, search_messages, list_chats.
 from __future__ import annotations
 
 import json
+import re
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -16,7 +17,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 logger = logging.getLogger("NameCheckMcpReader")
 
-READ_TOOLS = frozenset({"get_history", "search_messages", "list_chats", "list_messages"})
+READ_TOOLS = frozenset({"get_history", "search_messages", "list_chats", "list_messages", "get_common_chats"})
+_COMMON_CHAT_RE = re.compile(r"^Chat ID:\s*(-?\d+),\s*Title:\s*(.*?),\s*Type:[^,]*(?:,.*)?$")
 FROM_USER_SCAN_LIMIT = 8000  # 30 kunlik Sotuv guruhi (~3–4 ming xabar) toʻliq sigʻadi
 _EMPTY_PREFIXES = ("No messages found",)
 _PDF_SUFFIX = ".pdf"
@@ -137,13 +139,44 @@ class McpTelegramReader:
                 continue
             yield msg
 
+    async def _common_chats(self, user_id: int) -> List[Any]:
+        """Hasanboy bilan umumiy guruhlar: eski, jim mijoz guruhlari ham kiradi (list_chats faqat yangilarini beradi)."""
+        result = await self.upstream.call_tool("get_common_chats", {"user_id": int(user_id), "limit": 100})
+        if getattr(result, "isError", False):
+            raise McpReadError("Telegram MCP get_common_chats failed")
+        chunks = getattr(result, "content", None)
+        raw = "".join(getattr(c, "text", "") for c in chunks) if chunks is not None else str(result or "")
+        dialogs = []
+        for line in raw.splitlines():
+            match = _COMMON_CHAT_RE.match(line.strip())
+            if match:
+                dialogs.append(SimpleNamespace(id=int(match.group(1)), name=match.group(2), entity=int(match.group(1))))
+        return dialogs
+
     async def iter_dialogs(self, limit: int = 500) -> AsyncIterator[Any]:
+        seen = set()
+        hasan_id = _hasan_id()
+        if hasan_id:
+            for dialog in await self._common_chats(hasan_id):
+                seen.add(dialog.id)
+                yield dialog
         for row in await self._call("list_chats", {"limit": int(limit)}):
             chat_id = row.get("chat_id")
-            if chat_id is None:
+            if chat_id is None or int(chat_id) in seen:
                 continue
             title = row.get("title") or row.get("name") or ""
             yield SimpleNamespace(id=int(chat_id), name=title, entity=int(chat_id))
+
+
+def _hasan_id() -> Optional[int]:
+    try:
+        from src.services.core.crm.team_roster import find_staff
+
+        member = find_staff("hasanboy")
+        return int(member.tg_user_id) if member and member.tg_user_id else None
+    except Exception:
+        logger.debug("[NAME_CHECK] Hasanboy lookup failed", exc_info=True)
+        return None
 
 
 async def _userbot_ready(client: Any) -> bool:
