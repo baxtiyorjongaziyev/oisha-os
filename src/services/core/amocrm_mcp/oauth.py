@@ -22,6 +22,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -35,11 +36,7 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from src.services.core.amocrm_mcp.clients import (
-    CLAUDE_CALLBACKS as CALLBACKS,
-    callback_platform,
-    valid_callback,
-)
+from src.services.core.amocrm_mcp.clients import callback_platform, valid_callback
 from src.services.core.amocrm_mcp.oauth_http import BearerAuth, SecretPath  # noqa: F401
 
 SCOPE = "amocrm"
@@ -49,8 +46,54 @@ REFRESH_KEEP = 4           # refresh tokens of one grant that stay valid at once
 CLIENT_TTL = 86400
 PENDING_TTL = 10 * 60
 MAX_PENDING = 5
+
+
+def portable_callbacks(value: str, *, allow_empty: bool = False) -> frozenset[str]:
+    """Require operator-verified, exact callbacks; never accept host wildcards."""
+    callbacks = frozenset(part.strip() for part in value.split(",") if part.strip())
+    if not callbacks and not allow_empty:
+        raise ValueError("At least one exact OAuth callback is required")
+    for callback in callbacks:
+        uri = urlsplit(callback)
+        loopback = uri.scheme == "http" and uri.hostname in {"127.0.0.1", "::1"}
+        if (not (uri.scheme == "https" or loopback) or not uri.hostname
+                or not uri.path.startswith("/") or uri.username is not None
+                or uri.password is not None or uri.fragment or "*" in callback
+                or any(ch.isspace() for ch in callback)):
+            raise ValueError("OAuth callbacks must be exact HTTPS or loopback URLs")
+        # Validation also rejects malformed ports.
+        port = uri.port
+        if loopback and port is None:
+            raise ValueError("Loopback OAuth callbacks require an explicit port")
+    return callbacks
+
+
+def codex_loopback_ports(value: str) -> frozenset[int]:
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if any(not re.fullmatch(r"[0-9]{1,5}", part) or not 1024 <= int(part) <= 65535 for part in parts):
+        raise ValueError("Codex loopback ports must be explicitly set (1024–65535)")
+    return frozenset(map(int, parts))
+
+
 STATIC_CLIENT = "static-secret"
 AMOCRM_CONSENT = "Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi)."
+def revoke_all_grants(path: str) -> int:
+    """Delete stored authorizations without validating unrelated server config."""
+    conn = sqlite3.connect(path, timeout=30)
+    try:
+        with conn:
+            exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='oauth'"
+            ).fetchone()
+            if not exists:
+                return 0
+            return conn.execute(
+                "DELETE FROM oauth WHERE kind IN "
+                "('grant','refresh','token','code','approved','pending','approve',"
+                "'crm-ticket','crm-approved')"
+            ).rowcount
+    finally:
+        conn.close()
 
 
 @functools.lru_cache(maxsize=2048)
@@ -83,8 +126,17 @@ class OwnerApprovedOAuth:
     def __init__(self, path: str, base_url: str, static_secret: str = "",
                  notify: Callable[[str, str, str], bool] = send_telegram, *,
                  scope: str = SCOPE, service: str = "amoCRM",
-                 consent: str = AMOCRM_CONSENT) -> None:
+                 consent: str = AMOCRM_CONSENT,
+                 callbacks: Optional[frozenset[str]] = None,
+                 loopback_ports: frozenset[int] = frozenset()) -> None:
         self.path = path
+        self.loopback_ports = codex_loopback_ports(",".join(map(str, loopback_ports)))
+        self._default_callbacks = callbacks is None
+        self.callbacks = (frozenset() if callbacks is None
+                          else portable_callbacks(",".join(callbacks),
+                                                  allow_empty=bool(self.loopback_ports)))
+        self.extra_origins = sorted({f"{uri.scheme}://{uri.netloc}"
+                                     for uri in map(urlsplit, self.callbacks)})
         self.scope = scope                       # OAuth scope (one per connector)
         self.service = service                   # shown in Telegram and on the pages
         self.consent = consent                   # what approving gives, plain text
@@ -129,19 +181,33 @@ class OwnerApprovedOAuth:
         return json.loads(row[0]) if row else None
 
     def revoke_all(self) -> int:
-        with self.db() as conn:
-            return conn.execute("DELETE FROM oauth WHERE kind IN "
-                                "('grant','refresh','token','code','approved')").rowcount
+        return revoke_all_grants(self.path)
 
     # ---- clients --------------------------------------------------------------
     async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:
         value = self.read("client", client_id)
         return OAuthClientInformationFull.model_validate(value) if value else None
 
+    def _callback_allowed(self, value: str) -> bool:
+        if self._default_callbacks and valid_callback(value):
+            return True
+        if value in self.callbacks:
+            return True
+        if not self.loopback_ports:
+            return False
+        uri = urlsplit(value)
+        # Current Codex adds a nonce segment even with a fixed callback base.
+        # Admit only the exact base/port + one nonce at registration; the full
+        # URI registered by that client is still required at authorization.
+        return bool(uri.scheme == "http" and
+                    uri.netloc in {f"127.0.0.1:{port}" for port in self.loopback_ports} and
+                    re.fullmatch(r"/oauth/callback/[A-Za-z0-9_-]{8,64}", uri.path) and
+                    not uri.query and not uri.fragment and not any(ch.isspace() for ch in value))
+
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         uris = [str(u) for u in client_info.redirect_uris or []]
-        if not uris or not all(valid_callback(u) for u in uris):
-            raise RegistrationError("invalid_redirect_uri", "Only Claude, ChatGPT, and Gemini callbacks are accepted")
+        if not uris or any(not self._callback_allowed(u) for u in uris):
+            raise RegistrationError("invalid_redirect_uri", "OAuth redirect URI is not registered")
         scope_parts = (client_info.scope or self.scope).split()
         for needed in (self.scope, "offline_access"):
             if needed not in scope_parts:
@@ -151,10 +217,12 @@ class OwnerApprovedOAuth:
 
     # ---- authorization ----------------------------------------------------------
     async def authorize(self, client: OAuthClientInformationFull, params: Any) -> str:
-        redirect = str(params.redirect_uri)
-        platform = callback_platform(redirect)
+        callback = str(params.redirect_uri)
+        platform = callback_platform(callback)
         client_uris = {str(u) for u in client.redirect_uris or []}
-        if not platform or (client_uris and redirect not in client_uris) or params.resource not in (None, self.resource):
+        if (not self._callback_allowed(callback)
+                or not client_uris or callback not in client_uris
+                or params.resource not in (None, self.resource)):
             raise AuthorizeError("invalid_request", "Invalid callback or resource")
         with self.db() as conn:
             pending = conn.execute("SELECT COUNT(*) FROM oauth WHERE kind='pending' AND expires>?",
@@ -165,12 +233,19 @@ class OwnerApprovedOAuth:
         data = {"client_id": client.client_id, "client_name": client.client_name or "",
                 "platform": platform, **params.model_dump(mode="json")}
         self.put("pending", request_key, data, PENDING_TTL)
+        callback_host = urlsplit(callback).netloc
         self.put("approve", approve_key, {"request": request_key, "platform": platform,
+                                          "callback_host": callback_host,
                                           "client_name": client.client_name or ""}, PENDING_TTL)
-        text = (f"{platform} {self.service} ulagichiga kirish soʻrayapti"
-                f"{' (' + client.client_name + ')' if client.client_name else ''}. "
-                f"Agar hozir {platform} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
-                "Havola 10 daqiqa amal qiladi.")
+        if platform:
+            text = (f"{platform} {self.service} ulagichiga kirish soʻrayapti"
+                    f"{' (' + client.client_name + ')' if client.client_name else ''}. "
+                    f"Agar hozir {platform} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
+                    "Havola 10 daqiqa amal qiladi.")
+        else:
+            text = (f"{self.service} ulagichiga {callback_host} orqali kirish soʻraldi. "
+                    "Agar shu ulanishni hozir oʻzingiz boshlagan boʻlsangiz, tasdiqlang. "
+                    "Havola 10 daqiqa amal qiladi.")
         if not self._notify(text, "Koʻrish va tasdiqlash", f"{self.base}/oauth/approve?a={approve_key}"):
             raise AuthorizeError("server_error", "Owner could not be notified")
         return f"{self.base}/oauth/wait?{urlencode({'request': request_key})}"
@@ -354,7 +429,7 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         if request.method == "POST":
             form = await request.form()
             ok = auth.decide(str(form.get("a", "")), form.get("decision") == "allow")
-            msg = ("Tayyor. Endi ulangan ilovaga qayting." if ok
+            msg = ("Tayyor. Ulagichni ochgan ilovaga qayting." if ok
                    else "Bu havola eskirgan yoki ishlatilgan.")
             return HTMLResponse(_HEAD + f"<h2>{escape(msg)}</h2>", headers=_NO_STORE)
         key = request.query_params.get("a", "")
@@ -362,15 +437,27 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         if not ticket:
             return HTMLResponse(_HEAD + "<h2>Bu havola eskirgan yoki ishlatilgan.</h2>",
                                 status_code=404, headers=_NO_STORE)
-        platform = ticket.get("platform") or "Claude"
-        who = escape(ticket.get("client_name") or platform)
-        label = who if who == platform else f"{who} ({escape(platform)})"
+        platform = ticket.get("platform")
         button = ('<button name="decision" value="{v}" style="font-size:1.1rem;padding:.7rem '
                   '1.2rem;margin:.3rem">{t}</button>')
+        if platform:
+            who = escape(ticket.get("client_name") or platform)
+            label = who if who == platform else f"{who} ({escape(platform)})"
+            body = (
+                f"<h2>{label} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
+                f"<p>{escape(auth.consent)} "
+                f"Faqat hozir {escape(platform)} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
+            )
+        else:
+            who = escape(ticket.get("client_name") or "MCP mijoz")
+            body = (
+                f"<h2>{who} {escape(auth.service)}ʼga kirish soʻrayapti</h2>"
+                f"<p>Qaytish manzili: {escape(ticket.get('callback_host') or '')}</p>"
+                f"<p>{escape(auth.consent)} "
+                "Faqat hozir shu ulanishni oʻzingiz boshlagan boʻlsangiz tasdiqlang.</p>"
+            )
         return HTMLResponse(
-            _HEAD + f"<h2>{label} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
-            f"<p>{escape(auth.consent)} "
-            f"Faqat hozir {escape(platform)} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
-            f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
+            _HEAD + body
+            + f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
             + button.format(v="allow", t="Tasdiqlash") + button.format(v="deny", t="Rad etish")
             + "</form>", headers=_NO_STORE)
