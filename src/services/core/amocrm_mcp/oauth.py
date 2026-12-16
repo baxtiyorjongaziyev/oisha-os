@@ -77,12 +77,6 @@ def codex_loopback_ports(value: str) -> frozenset[int]:
 
 STATIC_CLIENT = "static-secret"
 AMOCRM_CONSENT = "Tasdiqlasangiz, u bitimlarni koʻradi va oʻzgartira oladi (oʻchira olmaydi)."
-REVOKABLE_KINDS = (
-    "grant", "refresh", "token", "code", "approved", "pending", "approve",
-    "crm-ticket", "crm-approved",
-)
-
-
 def revoke_all_grants(path: str) -> int:
     """Delete stored authorizations without validating unrelated server config."""
     conn = sqlite3.connect(path, timeout=30)
@@ -93,9 +87,10 @@ def revoke_all_grants(path: str) -> int:
             ).fetchone()
             if not exists:
                 return 0
-            placeholders = ",".join("?" for _ in REVOKABLE_KINDS)
             return conn.execute(
-                f"DELETE FROM oauth WHERE kind IN ({placeholders})", REVOKABLE_KINDS
+                "DELETE FROM oauth WHERE kind IN "
+                "('grant','refresh','token','code','approved','pending','approve',"
+                "'crm-ticket','crm-approved')"
             ).rowcount
     finally:
         conn.close()
