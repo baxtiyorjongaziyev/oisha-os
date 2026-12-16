@@ -4327,3 +4327,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgarish:** collector `#tekshiruv` ni faqat jamoa aʼzolaridan oladi (Oisha botining yoʻriqnoma/eslatmasidagi "#tekshiruv Nom" soʻrov boʻlib qolmaydi); "xulosa" matni faqat Hasanboydan va savol boʻlmasa javob hisoblanadi; MCP oʻqigich xato/tushunarsiz javobda `McpReadError` koʻtaradi (boʻsh deb hisoblamaydi), Hasanboy reply'lari `list_messages` bilan 30 kunlik oraliqdan oʻqiladi; roʻyxat koʻpi 30 ta nom (4096 belgidan oshmaydi); "collecting" belgisi 10 daqiqadan keyin eskiradi; eslatma yuborilmasa kunlik belgi bekor qilinadi.
 - **Qoldirildi:** `mark_done` parallel yozuv (ehtimoli juda past, Hasanboy bitta odam).
 - **Dalil:** nom tekshiruvi testlari 22 passed; toʻliq pytest pastda.
+
+## 2026-12-16 — Claude: #tekshiruv yoʻriqnomasi "Hasanboy leads" boʻlimiga; ekspert javobini topish tuzatildi
+- **Sabab:** 16.12 10:00 dagi yoʻriqnoma guruhga chiqmadi (topic koʻrsatilmagan, umumiy boʻlimga yozib boʻlmaydi; xatodan keyin bugun qayta urinmasdi). 09:33 roʻyxatida Kokandskiy, Avenza, Özboğ "javobsiz" chiqdi, holbuki xulosa PDF'lari mijoz guruhlarida bor: eski jim guruhlar `list_chats(500)` ga sigʻmagan, "òzboğ" va "ÖZBOĞ" esa harf belgisi tufayli mos kelmagan.
+- **Oʻzgarish:** yoʻriqnoma `message_thread_id=17141` bilan, 10:00–18:59 oraligʻida yuborilguncha urinadi, eski "sending" belgisi 10 daqiqada eskiradi. MCP oʻqigich mijoz guruhlarini `get_common_chats(Hasanboy)` + `list_chats` dan oladi. `models.fold()` — diakritikasiz solishtirish.
+- **Dalil:** nom tekshiruvi testlari 25 passed; toʻliq pytest pastda.

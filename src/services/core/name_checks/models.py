@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional
@@ -60,10 +61,16 @@ _STOP_WORDS = frozenset({
 })
 
 
+def fold(text: str) -> str:
+    """Solishtirish uchun: kichik harf, diakritikasiz ("òzboğ" va "ÖZBOĞ" → "ozbog")."""
+    decomposed = unicodedata.normalize("NFKD", (text or "").replace("ı", "i"))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).casefold()
+
+
 def name_tokens(name: str) -> List[str]:
     """Mijoz guruhini topish uchun nomdagi maʼnoli soʻzlar, uzunlari birinchi."""
     words = []
-    for word in re.split(r"[^\w]+", (name or "").casefold()):
+    for word in re.split(r"[^\w]+", fold(name)):
         if len(word) >= 4 and not word.isdigit() and word not in _STOP_WORDS and word not in words:
             words.append(word)
     return sorted(words, key=len, reverse=True)

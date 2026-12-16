@@ -107,3 +107,29 @@ async def test_poll_remembers_first_then_reminds_new(monkeypatch):
     assert await coach.poll_sales_group(now=now, userbot=None, bot=Bot(), db=db) == 1
     assert sent[0]["reply_to_message_id"] == 101 and sent[0]["text"].startswith("Shahnoza,")
     assert await coach.poll_sales_group(now=now, userbot=None, bot=Bot(), db=db) == 0
+
+
+def test_fold_matches_diacritics():
+    from src.services.core.name_checks.models import fold, name_tokens
+
+    assert name_tokens("òzboğ") == ["ozbog"]
+    assert "ozbog" in fold("ÖZBOĞ | Jon Branding")
+
+
+@pytest.mark.asyncio
+async def test_dialogs_include_common_chats_with_hasanboy(monkeypatch):
+    text = ("Chat ID: -1004470088019, Title: Kokandskiy restorant | Jon Branding, Type: Supergroup\n"
+            "Chat ID: -5510494186, Title: ÖZBOĞ | Jon Branding, Type: Group (Basic)")
+
+    class Up:
+        async def call_tool(self, name, args):
+            if name == "get_common_chats":
+                assert args["user_id"] == 8090679294
+                return SimpleNamespace(isError=False, content=[SimpleNamespace(text=text)])
+            return _result([{"chat_id": -5510494186, "title": "ÖZBOĞ | Jon Branding"}, {"chat_id": -7, "title": "Yangi"}])
+
+    monkeypatch.setattr(mcp_reader, "_hasan_id", lambda: 8090679294)
+    dialogs = [d async for d in mcp_reader.McpTelegramReader(Up()).iter_dialogs()]
+    assert [(d.id, d.name) for d in dialogs] == [
+        (-1004470088019, "Kokandskiy restorant | Jon Branding"), (-5510494186, "ÖZBOĞ | Jon Branding"), (-7, "Yangi"),
+    ]

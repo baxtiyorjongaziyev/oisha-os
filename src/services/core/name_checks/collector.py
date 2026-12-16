@@ -25,6 +25,7 @@ from src.services.core.name_checks.models import (
     GENERAL,
     NameCheck,
     expert_card,
+    fold,
     name_tokens,
     request_name,
     sales_link,
@@ -157,7 +158,7 @@ async def expert_answered(
     if not tokens:
         return False
     for dialog in dialogs:
-        title = (getattr(dialog, "name", "") or "").casefold()
+        title = fold(getattr(dialog, "name", "") or "")
         if getattr(dialog, "id", None) in skip_ids or not any(t in title for t in tokens):
             continue
         try:

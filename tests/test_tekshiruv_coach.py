@@ -100,3 +100,23 @@ async def test_failed_reminder_releases_daily_claim(monkeypatch):
     assert not await coach.maybe_remind(_event("Surfa nomini tekshiring", msg_id=1), db=db, send=flaky, now=now)
     assert await coach.maybe_remind(_event("Delpin nomini tekshiring", msg_id=2), db=db, send=flaky, now=now)
     assert calls == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_intro_goes_to_hasanboy_topic_and_retries_stale_claim(monkeypatch):
+    import src.services.core.crm.team_roster as roster
+    from src.services.core.name_checks.digest import HASANBOY_TOPIC_ID
+
+    monkeypatch.setattr(roster, "get_active_staff", lambda **kw: [SHAHNOZA])
+    calls = []
+
+    class Bot:
+        async def send_message(self, **kw):
+            calls.append(kw)
+            return SimpleNamespace(message_id=7)
+
+    db = FakeDB()
+    db.state[coach.INTRO_KEY] = {"status": "sending"}  # kechagi xatodan qolgan, vaqtsiz belgi
+    assert await coach.run_intro(now=datetime(2026, 12, 16, 11, 5), bot=Bot(), db=db)
+    assert calls[0]["message_thread_id"] == HASANBOY_TOPIC_ID
+    assert not await coach.run_intro(now=datetime(2026, 12, 16, 19, 0), bot=Bot(), db=FakeDB())

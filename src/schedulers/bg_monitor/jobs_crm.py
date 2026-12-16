@@ -56,7 +56,7 @@ class JobsCrmMixin:
             logger.error("[NAME_CHECK] Error: %s", exc)
 
     async def _job_tekshiruv_intro(self, now: datetime) -> None:
-        """Sotuvchilarga #tekshiruv yoʻriqnomasi (bir marta, 10:00)."""
+        """Sotuvchilarga #tekshiruv yoʻriqnomasi (bir marta, 10:00–18:59 oraligʻida yuborilguncha)."""
         try:
             from src.services.core.name_checks.coach import run_intro
 

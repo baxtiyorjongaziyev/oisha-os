@@ -74,7 +74,7 @@ class BackgroundMonitor(BaseMonitorHelpersMixin, JobsCrmMixin, JobsAnalyticsMixi
 
         if now.hour == 9 and 30 <= now.minute < 45:
             await self._job_name_check_digest(now)
-        if now.hour == 10 and now.minute < 15:
+        if 10 <= now.hour <= 18:
             await self._job_tekshiruv_intro(now)
         if 9 <= now.hour < 21:
             await self._job_tekshiruv_poll(now)
