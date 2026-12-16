@@ -30,6 +30,14 @@ class SQLitePool:
         self.conn.commit()
 
 
+SELLER = 1559389  # synthetic stand-in for the "Sotuvchi" field id
+
+
+def seller(enum_id):
+    return [{"field_id": SELLER, "field_name": "Sotuvchi", "field_type": "select",
+             "values": [{"value": "S" + str(enum_id), "enum_id": enum_id}]}]
+
+
 def lead(entity_id=101, **changes):
     return RemoteLead.model_validate({
         "id": entity_id, "name": "SYNTHETIC QA lead", "updated_at": 100,
@@ -232,12 +240,14 @@ async def test_only_one_active_edit_per_lead(store):
 
 @pytest.mark.asyncio
 async def test_search_escapes_wildcards_and_scopes_seller(store):
-    await store.upsert("leads", lead(name="SYNTHETIC 100%"), 100)
-    await store.upsert("leads", lead(102, name="SYNTHETIC other", responsible_user_id=8), 100)
+    await store.upsert("leads", lead(name="SYNTHETIC 100%", custom_fields_values=seller(5)), 100)
+    await store.upsert("leads", lead(102, name="SYNTHETIC other", custom_fields_values=seller(6)), 100)
     rows, count = await store.entities("leads", query="%")
     assert count == 1 and rows[0]["id"] == 101
-    rows, count = await store.entities("leads", owner=8)
+    rows, count = await store.entities("leads", field_enum=(SELLER, 6))
     assert count == 1 and rows[0]["id"] == 102
+    rows, count = await store.entities("leads", field_enum=(SELLER, 7))
+    assert count == 0 and rows == []
 
 
 @pytest.mark.asyncio
@@ -277,7 +287,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
 
     current = [Principal("seller-a", Role.SELLER, "test")]
     monkeypatch.setattr(security, "authorize_connection", lambda request: current[0])
-    monkeypatch.setenv("OISHA_CRM_SELLER_MAP_JSON", '{"seller-a":7}')
+    monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", '{"seller-a":5,"seller-b":6}')
     monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
     monkeypatch.setenv("OISHA_CRM_PARALLEL_WRITEBACK", "1")
 
@@ -287,15 +297,24 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     monkeypatch.setattr(api.runtime, "wake", lambda: None)
     remote = FakeRemote()
     monkeypatch.setattr(api.runtime, "get_remote", lambda: remote)
-    asyncio.run(store.upsert("leads", lead(), 100))
-    asyncio.run(store.upsert("leads", lead(102, responsible_user_id=8), 100))
+    # Both leads have the same amoCRM responsible user, as in production.
+    asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(5)), 100))
+    asyncio.run(store.upsert("leads", lead(102, custom_fields_values=seller(6)), 100))
     app = FastAPI()
     app.include_router(api.router)
     client = TestClient(app)
     path = "/api/crm/parallel"
-    assert [r["id"] for r in client.get(path+"/snapshot").json()["leads"]] == [101]
+    snap = client.get(path+"/snapshot").json()
+    assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
-    body = {"request_id": str(uuid4()), "revision": revision(lead()),
+    current[0] = Principal("seller-b", Role.SELLER, "test")
+    assert [r["id"] for r in client.get(path+"/snapshot").json()["leads"]] == [102]
+    assert client.get(path+"/leads/101").status_code == 404
+    current[0] = Principal("owner", Role.OWNER, "test")
+    snap = client.get(path+"/snapshot").json()
+    assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
+    current[0] = Principal("seller-a", Role.SELLER, "test")
+    body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
             "patch": {"name": "SYNTHETIC renamed"}}
     assert client.patch(path+"/leads/101", json=body).status_code == 403
     headers = {"Origin": "http://testserver", "X-Oisha-CRM": "1"}
@@ -350,7 +369,7 @@ async def test_update_during_page_scan_does_not_drop_unchanged_lead(store):
         async def _request_with_auth(self, fn, url, **kwargs):
             params = kwargs["params"]
             assert params.get("order[id]") == "asc"
-            lower = params["filter[updated_at][from]"]
+            lower = params.get("filter[updated_at][from]", 0)
             upper = params.get("filter[updated_at][to]", float("inf"))
             eligible = [row for row in items if lower <= row["updated_at"] <= upper]
             page = params["page"]
@@ -373,10 +392,10 @@ async def test_update_during_page_scan_does_not_drop_unchanged_lead(store):
 async def test_daily_full_reconciliation_revisits_old_records(store):
     remote = FakeRemote()
     await store.set_meta("cursor_leads", 200)
-    await store.set_meta("full_leads", 200)
+    await store.set_meta("full_v2_leads", 200)
     await Sync(store, remote, clock=lambda: 90000).pull("leads")
     assert remote.calls[0][2] == 0
-    assert await store.meta("full_leads") == 90000
+    assert await store.meta("full_v2_leads") == 90000
 
 
 @pytest.mark.asyncio
@@ -404,3 +423,89 @@ async def test_quiet_hours_defer_writes_but_allow_inbound_sync(store):
     actual = await store.operation(op["id"])
     assert actual["state"] == "queued"
     assert actual["reason"] == "quiet_hours_deferred"
+
+
+
+def test_worker_start_follows_flags(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "0")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    assert runtime.start_worker() is None
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "0")
+    assert runtime.start_worker() is None
+
+
+def test_worker_interval_has_safe_floor(monkeypatch):
+    from src.services.core.crm.parallel import runtime
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", raising=False)
+    assert runtime.interval_seconds() == 900
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "5")
+    assert runtime.interval_seconds() == 60
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "abc")
+    assert runtime.interval_seconds() == 900
+
+
+def _composed_app_runs(monkeypatch, enabled):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from src.api.routes import parallel_crm as api
+    from src.services.core.crm.parallel import runtime
+    calls = []
+
+    async def fake_store():
+        return None
+
+    async def fake_run():
+        calls.append(1)
+
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1" if enabled else "0")
+    monkeypatch.delenv("OISHA_CRM_PARALLEL_WORKER", raising=False)
+    monkeypatch.setattr(runtime, "get_store", fake_store)
+    monkeypatch.setattr(runtime, "run_once", fake_run)
+    app = FastAPI()
+    app.include_router(api.router)
+    with TestClient(app):
+        import time
+        time.sleep(0.2)
+    return calls
+
+
+def test_composed_app_starts_exactly_one_worker(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=True) == [1]
+
+
+def test_composed_app_starts_no_worker_when_disabled(monkeypatch):
+    assert _composed_app_runs(monkeypatch, enabled=False) == []
+
+
+@pytest.mark.asyncio
+async def test_page_is_written_in_few_statements_not_per_row(store):
+    """On Turso each statement is a network round trip: a 250-row page must not cost 500."""
+    remote = FakeRemote()
+    remote.pages = {("contacts", 1): ([{"id": n, "name": "SYNTHETIC " + str(n)}
+                                       for n in range(1, 251)], False)}
+    writes = []
+    original = store.pool.execute
+
+    async def counting(query, params=None):
+        if "INSERT INTO parallel_crm_entities" in query:
+            writes.append(len(params or []))
+        return await original(query, params)
+
+    store.pool.execute = counting
+    assert await Sync(store, remote, clock=lambda: 1000).pull("contacts") is True
+    assert len(writes) == 5  # 250 rows in chunks of 50
+    rows = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind='contacts'")
+    assert rows[0]["n"] == 250
+
+
+@pytest.mark.asyncio
+async def test_batched_upsert_updates_existing_and_last_duplicate_wins(store):
+    await store.upsert("contacts", {"id": 1, "name": "SYNTHETIC old"}, 1)
+    await store.upsert_many("contacts", [{"id": 1, "name": "SYNTHETIC first"},
+                                         {"id": 2, "name": "SYNTHETIC two"},
+                                         {"id": 1, "name": "SYNTHETIC last"}], 5)
+    assert (await store.get("contacts", 1))["name"] == "SYNTHETIC last"
+    assert (await store.get("contacts", 2))["name"] == "SYNTHETIC two"

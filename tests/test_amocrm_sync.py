@@ -30,7 +30,7 @@ async def test_check_connection_uses_env_token(monkeypatch):
     def fake_get(url, headers=None, timeout=None):
         seen_headers.update(headers or {})
         assert url == "https://jonbranding.amocrm.ru/api/v4/account"
-        assert timeout == 15
+        assert timeout == (3, 4)
         return _Response(200, {"id": 1})
 
     monkeypatch.setattr("requests.get", fake_get)

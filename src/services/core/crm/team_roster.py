@@ -169,6 +169,7 @@ def get_active_staff(
     role_filter = {r.lower() for r in roles} if roles else None
     db_overrides = _read_db_overrides(db_path)
     changes = _read_staff_changes(db_path)
+    seen = _read_live_usernames(db_path)
 
     members: List[StaffMember] = []
     for m in (*CANONICAL_STAFF, *_hired_members(changes)):
@@ -195,8 +196,19 @@ def get_active_staff(
                 aliases=m.aliases,
                 active=m.active,
             )
+        live = seen.get(m.tg_user_id) if m.tg_user_id else None
+        if live and live.lower() != m.tg_username.lstrip("@").lower():
+            # Xodim usernameni oʻzgartirgan: guruhda koʻrilgani ustun
+            m = replace(m, tg_username=f"@{live}",
+                        aliases=(*m.aliases, m.tg_username.lstrip("@").lower()) if m.tg_username else m.aliases)
         members.append(m)
     return members
+
+
+def _read_live_usernames(db_path: str = DEFAULT_DB_PATH) -> Dict[int, str]:
+    from src.services.core.crm.live_usernames import read_seen
+
+    return read_seen(db_path)
 
 
 def _read_staff_changes(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, Any]]:

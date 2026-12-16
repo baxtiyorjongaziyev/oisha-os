@@ -272,7 +272,7 @@ section{background:var(--card);border:1px solid var(--line);border-radius:14px;p
 .warn{color:var(--warn);font-weight:600}progress{width:100%;height:10px}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
 </style></head><body>
-<header><h1>Sotuvchi paneli</h1><select id="who" hidden></select><input id="month" type="month"></header>
+<header><h1>Sotuvchi paneli</h1><a href="/api/crm/parallel/console">Mijozlarim (CRM)</a><select id="who" hidden></select><input id="month" type="month"></header>
 <main id="root"><p>Yuklanmoqda…</p></main>
 <script>
 const $=id=>document.getElementById(id);

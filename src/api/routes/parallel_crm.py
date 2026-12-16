@@ -9,10 +9,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from src.api.rbac import (
-    Permission, Principal, has_permission, require_any_permission, require_permissions,
+    Permission,
+    Principal,
+    has_permission,
+    require_any_permission,
+    require_permissions,
 )
 from src.services.core.crm.parallel import runtime
+from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
+from src.services.core.crm.seller_field import SELLER_FIELD_ID
 
 router = APIRouter(prefix="/api/crm/parallel", tags=["Parallel CRM"],
                    lifespan=runtime.lifespan)
@@ -34,6 +40,22 @@ def same_origin(request: Request):
             raise HTTPException(403, "Cross-origin operation denied")
     elif not request.headers.get("authorization"):
         raise HTTPException(403, "Origin header required")
+
+
+def _scope(principal):
+    enum = runtime.seller_scope(principal)
+    return None if enum is None else (SELLER_FIELD_ID, enum)
+
+
+def public_note(note):
+    params = note.get("params") or {}
+    item = {"id": note.get("id"), "created_at": note.get("created_at"),
+            "type": note.get("note_type"), "text": params.get("text", "")}
+    if note.get("note_type") in {"call_in", "call_out"}:
+        duration = params.get("duration")
+        item["call"] = {"direction": "in" if note["note_type"] == "call_in" else "out",
+                        "duration": duration if isinstance(duration, int) else None}
+    return item
 
 
 def public_operation(operation):
@@ -63,8 +85,9 @@ async def asset(asset: str):
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
                    q: str = Query("", max_length=100)):
     store = await runtime.get_store()
-    owner = runtime.seller_id(principal)
-    leads, total = await store.entities("leads", owner=owner, limit=200, offset=offset, query=q)
+    scope = _scope(principal)
+    leads, total = await store.entities("leads", field_enum=scope, limit=200,
+                                        offset=offset, query=q)
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
     sync = await store.meta("sync", {"state": "never_synced"})
@@ -76,11 +99,14 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "sync": sync, "account": account,
         "source_url": (account or {}).get("source_url"),
         "leads_checked_at": await store.meta("checked_leads"),
-        "leads": [{**lead, "revision": revision(lead)} for lead in leads],
+        "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead)}
+                  for lead in leads],
         "loaded_total": total, "offset": offset, "limit": 200,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
-        "operations": [public_operation(op) for op in await store.operations(owner=owner)],
+        "operations": [public_operation(op)
+                       for op in await store.operations(field_enum=scope)],
+        "seller_view": scope is not None,
     }, headers=HEADERS)
 
 
@@ -93,9 +119,15 @@ async def detail(lead_id: int, principal: Principal = read_access):
         contact = await store.get("contacts", ref["id"])
         if contact:
             contacts.append(contact)
+    companies = []
+    for ref in lead.get("_embedded", {}).get("companies") or []:
+        company = await store.get("companies", ref.get("id")) if isinstance(ref, dict) else None
+        if company:
+            companies.append({"id": company["id"], "name": company.get("name")})
     tasks = await store.tasks_for(lead_id)
     return JSONResponse({"lead": {**lead, "revision": revision(lead)},
-                         "contacts": contacts, "tasks": tasks,
+                         "fields": lead_fields(lead),
+                         "contacts": contacts, "companies": companies, "tasks": tasks,
                          "tasks_total": await store.task_count(lead_id)}, headers=HEADERS)
 
 
@@ -103,12 +135,21 @@ async def detail(lead_id: int, principal: Principal = read_access):
 async def notes(lead_id: int, principal: Principal = read_access):
     store = await runtime.get_store()
     await runtime.owned_lead(store, lead_id, principal)
+    scope = runtime.seller_scope(principal)
+    mirrored = await store.meta("checked_notes")
     remote = runtime.get_remote()
     try:
-        current = await remote.lead(lead_id)
-        owner = runtime.seller_id(principal)
-        if owner is not None and current["responsible_user_id"] != owner:
-            raise HTTPException(404, "Bitim topilmadi")
+        if scope is not None or not mirrored:
+            # A seller is re-checked against amoCRM: a lead reassigned since the
+            # last pull must stop showing its history at once. Fails closed.
+            current = await remote.lead(lead_id)
+            if not runtime.visible_to(current, scope):
+                raise HTTPException(404, "Bitim topilmadi")
+        if mirrored:
+            # The mirror holds every note and call since the first full pull.
+            return JSONResponse({"notes": [public_note(n)
+                                           for n in await store.notes_for(lead_id)],
+                                 "scope": "mirror"}, headers=HEADERS)
         return JSONResponse({"notes": await remote.notes(lead_id),
                              "scope": "latest_50"}, headers=HEADERS)
     except HTTPException:

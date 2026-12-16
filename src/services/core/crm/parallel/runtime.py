@@ -1,15 +1,12 @@
-"""Runtime wiring, feature controls and seller identity mapping."""
+"""Runtime wiring, feature controls and seller scoping."""
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import HTTPException
-
-from src.api.rbac import Permission, Role, has_permission
 
 from .remote import AmoRemote
 from .store import Store
@@ -28,6 +25,28 @@ def enabled():
 
 def writable():
     return enabled() and os.getenv("OISHA_CRM_PARALLEL_WRITEBACK", "0") == "1"
+
+
+def worker_enabled():
+    """Davriy nusxa ENABLED=1 boʻlsa ishlaydi; WORKER=0 uni alohida oʻchiradi."""
+    return enabled() and os.getenv("OISHA_CRM_PARALLEL_WORKER", "1") != "0"
+
+
+def interval_seconds():
+    try:
+        value = int(os.getenv("OISHA_CRM_PARALLEL_INTERVAL_SEC", "900"))
+    except ValueError:
+        value = 900
+    return max(60, value)
+
+
+def wake_delay_seconds():
+    """Pause after a webhook so a burst of amoCRM events becomes one pull."""
+    try:
+        value = int(os.getenv("OISHA_CRM_PARALLEL_WAKE_DELAY_SEC", "10"))
+    except ValueError:
+        value = 10
+    return min(max(1, value), 120)
 
 
 async def get_store():
@@ -54,25 +73,26 @@ def get_remote():
     return AmoRemote(client)
 
 
-def seller_id(principal):
-    if has_permission(principal, Permission.LEAD_READ_ALL):
-        return None
-    if principal.role != Role.SELLER:
-        raise HTTPException(403, "CRM ruxsati yo'q")
-    try:
-        mapping = json.loads(os.getenv("OISHA_CRM_SELLER_MAP_JSON", "{}"))
-        value = mapping.get(principal.subject)
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-            raise ValueError("unmapped")
-        return value
-    except (ValueError, TypeError, AttributeError):
-        raise HTTPException(403, "Sotuvchi amoCRM foydalanuvchisiga bog'lanmagan")
+def seller_scope(principal):
+    """The seller's "Sotuvchi" enum ID, or None for staff who may see every lead.
+
+    All sellers share one paid amoCRM user, so the responsible user cannot tell
+    them apart. The "Sotuvchi" field can. The mapping is the same one the seller
+    panel uses (``OISHA_CRM_SELLER_ENUM_MAP_JSON``) and fails closed.
+    """
+    from src.services.core.crm.seller_field import seller_enum
+    return seller_enum(principal)
+
+
+def visible_to(lead, enum):
+    from src.services.core.crm.seller_field import lead_seller_enum
+    return enum is None or lead_seller_enum(lead) == enum
 
 
 async def owned_lead(store, lead_id, principal):
-    owner = seller_id(principal)
+    enum = seller_scope(principal)
     lead = await store.get("leads", lead_id)
-    if lead is None or (owner is not None and lead["responsible_user_id"] != owner):
+    if lead is None or not visible_to(lead, enum):
         raise HTTPException(404, "Bitim topilmadi")
     return lead
 
@@ -85,17 +105,26 @@ async def run_once():
         return await Sync(store, get_remote(), writeback=writable()).run()
 
 
-async def worker():
+async def worker(interval=None, delay=None):
     while True:
+        # Cleared before the run: an event that arrives during a pull still
+        # triggers the next one instead of being lost.
+        _wake.clear()
         try:
             if enabled():
                 await get_store()
                 await run_once()
         except Exception as exc:
             logger.warning("Parallel CRM sync unavailable: %s", type(exc).__name__)
-        _wake.clear()
         try:
-            await asyncio.wait_for(_wake.wait(), timeout=60)
+            if enabled():
+                from .watch import check
+                await check(await get_store())
+        except Exception as exc:
+            logger.warning("Parallel CRM watch failed: %s", type(exc).__name__)
+        try:
+            await asyncio.wait_for(_wake.wait(), timeout=interval or interval_seconds())
+            await asyncio.sleep(wake_delay_seconds() if delay is None else delay)
         except TimeoutError:
             pass
 
@@ -104,14 +133,41 @@ def wake():
     _wake.set()
 
 
+NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks"}
+
+
+def nudge(event) -> bool:
+    """An amoCRM webhook arrived: pull changes now instead of at the next tick.
+
+    The payload is never trusted or stored; it only says that something
+    changed. The worker then reads amoCRM itself with the usual checkpoints.
+    """
+    if not worker_enabled() or not isinstance(event, dict):
+        return False
+    if not any(isinstance(key, str) and key.split("[", 1)[0] in NUDGE_KINDS for key in event):
+        return False
+    wake()
+    return True
+
+
+def start_worker():
+    """Flag oʻchiq boʻlsa hech narsa ishga tushmaydi."""
+    if not worker_enabled():
+        return None
+    logger.info("Parallel CRM worker started (every %ss)", interval_seconds())
+    return asyncio.create_task(worker(), name="parallel-crm")
+
+
 @asynccontextmanager
 async def lifespan(app):
-    task = asyncio.create_task(worker(), name="parallel-crm")
+    """Yagona ishga tushirish joyi: `parallel_crm` routeri orqali app lifespanʼiga qoʻshiladi."""
+    task = start_worker()
     try:
         yield
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass

@@ -205,6 +205,7 @@ FORBIDDEN = (
     "Sotuv o'sishiga va'da berish ('sotuvingiz 2x oshadi' kabi)",
     "Savdo ustiga savdo qurish (mijoz rozı bo'lmagan qo'shimcha xizmatni tiqishtirish)",
     "Narxni bitta aniq raqam qilib aytish — narx faqat vilka (dan-gacha oraliq) usulida",
+    "Mijoz soʻramasidan va ehtiyoj aniqlanmasidan narx aytish — narx faqat ehtiyoj va qiymatdan keyin",
 )
 
 
@@ -230,6 +231,9 @@ def rubric_prompt_uz() -> str:
         "qaysi variant ma'qul kelgani va mijozda qanday ochiq savollar borligini aniqlashi shart.\n\n"
         "3. Qiymat taqdimoti (og'irlik 1.5x):\n"
         "   - Taklifni mijoz ehtiyojiga bog'lash, keyslar va yechim afzalligini ko'rsatish.\n"
+        "   - Narx vaqti: menejer narxni mijoz soʻramasidan, ehtiyoj savollari va qiymat taqdimotidan OLDIN aytsa — JIDDIY XATO, "
+        "ball keskin kamaytiriladi va weaknesses roʻyxatiga «narx erta aytildi» deb yoziladi. Toʻgʻri tartib: ehtiyoj → qiymat → narx. "
+        "Agar mijoz oʻzi erta soʻrasa: qisqa vilka aytib, darhol ehtiyoj savollariga qaytishi kerak (bu xato EMAS).\n"
         "   - Narx aytilganda: FAQAT vilka usulida ('20 mln dan 50 mln gacha') aytilishi shart. Bitta qat'iy raqam aytsa — ball kamaytiriladi.\n"
         "   - Patent narxida: 1-bosqich to'lovi boshida yaxlit holda 'davlat ro'yxatidan o'tkazish va ariza topshirish uchun 6.76 mln so'm (MCHJga 7.64 mln so'm)' deb taqdim qilinadi. Agar mijoz narx tarkibini so'rasa yoki solishtirsa, agentlik xizmati boshqa firmalardan ancha arzonligi (bizda bor-yo'g'i 5 mln so'm, boshqalar 10-15 mln olishi) afzallik sifatida ochiladi; 2-bosqich davlat boji faqat 7 oydan keyin guvohnoma chiqqanda to'lanishi tushuntirilishi kerak.\n"
         "   - Portfolio/keys: uchrashuvda ko'rsatish yoki Telegram orqali yuborishni taklif qilish.\n"

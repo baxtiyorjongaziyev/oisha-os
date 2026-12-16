@@ -257,7 +257,8 @@ def authorize_connection(connection: HTTPConnection) -> Principal | None:
     )
     if principal is not None and principal.path_prefix:
         path = connection.scope.get("path", "")
-        if path != principal.path_prefix and not path.startswith(f"{principal.path_prefix}/"):
+        prefixes = [p for p in (x.strip() for x in principal.path_prefix.split(",")) if p]
+        if not any(path == p or path.startswith(f"{p}/") for p in prefixes):
             return None
     return principal
 
