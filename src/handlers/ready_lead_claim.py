@@ -15,8 +15,10 @@ from src.settings import settings
 logger = logging.getLogger("ReadyLeadClaim")
 
 _SOURCE_CARD = re.compile(
-    r"INSTAGRAM.*?Foydalanuvchi:\s*(?P<name>[^\n]+)\n.*?ID:\s*(?P<id>\d+).*?Xabar:\s*(?P<text>[^\n]*)",
-    re.DOTALL,
+    r"INSTAGRAM[^\n]*(?:\n[^\n]*){0,4}?"
+    r"Foydalanuvchi:[ \t]*(?P<name>[^\n]+)"
+    r"(?:\n[^\n]*){0,4}?ID:[ \t]*(?P<id>\d+)[^\n]*"
+    r"(?:\n[^\n]*){0,5}?Xabar:[ \t]*(?P<text>[^\n]*)",
 )
 
 

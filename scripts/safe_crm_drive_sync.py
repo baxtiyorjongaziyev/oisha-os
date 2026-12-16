@@ -67,6 +67,15 @@ async def fetch_all_leads(
                 requests.get, f"{amo.base_url}/api/v4/leads",
                 params=params, timeout=35,
             )
+        for attempt in range(6):
+            if response.status_code != 429:
+                break
+            # amoCRM rate limit: back off instead of aborting the whole scan.
+            await asyncio.sleep(min(60, 5 * 2 ** attempt))
+            response = await amo._request_with_auth(
+                requests.get, f"{amo.base_url}/api/v4/leads",
+                params=params, timeout=35,
+            )
         if response.status_code == 204:
             return
         if response.status_code != 200:
@@ -129,6 +138,8 @@ async def main() -> None:
     source.add_argument("--all-existing", action="store_true", help="Paginated complete CRM scan")
     source.add_argument("--preflight", action="store_true", help="Read-only Drive permissions check")
     parser.add_argument("--stage-existing", action="store_true", help="Copy/verify files, never delete originals")
+    parser.add_argument("--auto-delete-verified", action="store_true",
+                        help="Delete CRM originals whose Drive copy re-verifies byte-for-byte")
     parser.add_argument("--active-only", action="store_true", help="Skip won/lost leads")
     parser.add_argument("--dry-run", action="store_true", help="No CRM/Drive writes")
     parser.add_argument("--telegram-report", action="store_true")
@@ -186,7 +197,19 @@ async def main() -> None:
     amo = AmoCRMSync()
     automation = SafeCRMDriveAutomation(amo, drive, root)
     stats = {"scanned": 0, "folders": 0, "files_found": 0,
-             "copied": 0, "skipped": 0, "missing": 0, "errors": 0}
+             "copied": 0, "skipped": 0, "missing": 0, "errors": 0,
+             "deleted": 0, "freed": 0}
+
+    async def offload(identifier: int) -> None:
+        from src.services.core.crm.drive_delete_approvals import verified_records
+        for record in await verified_records(amo, identifier):
+            try:
+                if await automation.delete_verified_original(record):
+                    stats["deleted"] += 1
+                    stats["freed"] += record.size
+            except Exception:
+                LOG.exception("Auto-offload failed: lead=%s note=%s", identifier, record.note_id)
+                stats["errors"] += 1
 
     async def process(lead: dict) -> None:
         identifier = int(lead["id"])
@@ -210,6 +233,8 @@ async def main() -> None:
                 stats[key] += result[key]
             stats["files_found"] += sum(result.values())
             stats["folders"] += bool(result["copied"] or result["skipped"])
+            if args.auto_delete_verified and (result["copied"] or result["skipped"]):
+                await offload(identifier)
         except Exception:
             LOG.exception("Lead sync failed: %s", identifier)
             stats["errors"] += 1
@@ -247,8 +272,8 @@ async def main() -> None:
         f"Nusxalangan: {stats['copied']}\n"
         f"Oldin ishlangan: {stats['skipped']}\n"
         f"amoCRM da fayl yoʻq: {stats['missing']}\n"
-        f"Xatolar: {stats['errors']}\n"
-        "Original CRM fayllari oʼchirilmadi."
+        f"amoCRM dan oʼchirildi: {stats['deleted']} ({stats['freed'] / 1_048_576:.1f} MB)\n"
+        f"Xatolar: {stats['errors']}"
     )
     LOG.info(message)
     if args.telegram_report:

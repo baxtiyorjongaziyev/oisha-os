@@ -47,7 +47,20 @@ ACCOUNT_MAP: dict[str, tuple[str, str]] = {
 
 _SPACES = re.compile(r"[\s    ]+")
 _DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
-_LINE_RE = re.compile(r"^\s*(P2P|Bank|Naqd\s+UZS|Naqd\s+USD)\s*[—–:\-]+\s*(.+?)\s*$", re.IGNORECASE)
+
+
+def _parse_balance_line(line: str) -> Optional[tuple[str, float]]:
+    norm = _SPACES.sub(" ", line or "").strip()
+    low = norm.lower()
+    matched_key = next((key for key in ACCOUNT_MAP if low.startswith(key.lower())), None)
+    if not matched_key:
+        return None
+    rest = norm[len(matched_key):].lstrip(" \t")
+    if not rest or rest[0] not in "—–:-":
+        return None
+    sep_chars = "-" if rest[0] == "-" else "—–:"
+    amount = parse_amount(rest.lstrip(sep_chars).lstrip(" \t"))
+    return (matched_key, amount) if amount is not None else None
 
 
 @dataclass
@@ -59,7 +72,7 @@ class DailyReport:
 # Sarlavha xabar boshida boʻlishi shart: "📊 Kunlik moliya — DD.MM.YYYY".
 # Qoida/pin xabarlarida ibora matn ichida uchraydi — ular eʼtiborsiz qoladi.
 _HEADER_RE = re.compile(
-    r"^\W*kunlik\s+moliya\s*[—–:\-]*\s*\d{1,2}\.\d{1,2}\.\d{4}",
+    r"^[^\w\r\n]{0,16}kunlik[ \t]+moliya[ \t—–:\-]{0,16}\d{1,2}\.\d{1,2}\.\d{4}",
     re.IGNORECASE,
 )
 
@@ -81,14 +94,6 @@ def parse_amount(raw: str) -> Optional[float]:
         return float(s)
     except ValueError:
         return None
-
-
-def _canon(name: str) -> str:
-    n = _SPACES.sub(" ", name).strip().lower()
-    for key in ACCOUNT_MAP:
-        if key.lower() == n:
-            return key
-    return name
 
 
 def parse_daily_report(text: str) -> DailyReport:
@@ -115,12 +120,10 @@ def parse_daily_report(text: str) -> DailyReport:
             continue
         if low.startswith("nazorat"):
             break
-        lm = _LINE_RE.match(line)
-        if not lm:
-            continue
-        amount = parse_amount(lm.group(2))
-        if amount is not None:
-            balances[_canon(lm.group(1))] = amount
+        parsed = _parse_balance_line(line)
+        if parsed is not None:
+            key, amount = parsed
+            balances[key] = amount
     return DailyReport(report_date=report_date, balances=balances)
 
 

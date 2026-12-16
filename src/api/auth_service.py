@@ -78,6 +78,9 @@ def _strong_session_secret(secret: str) -> str:
     return candidate
 
 
+SELLER_PATH_PREFIXES = "/api/seller-panel,/api/crm/parallel"
+
+
 def issue_session_jwt(
     *,
     user_id: int,
@@ -101,8 +104,9 @@ def issue_session_jwt(
     }
     if payload["role"] == "seller":
         # Baʼzi eski /api/* yoʼllarda rol tekshiruvi yoʼq: sotuvchi sessiyasi
-        # faqat oʼz paneliga yetadi.
-        payload["path_prefix"] = "/api/seller-panel"
+        # faqat oʼz paneliga va CRM nusxasi konsoliga yetadi (ikkalasi ham
+        # sotuvchini «Sotuvchi» maydoni boʼyicha ajratadi).
+        payload["path_prefix"] = SELLER_PATH_PREFIXES
     return jwt.encode(payload, clean_secret, algorithm="HS256")
 
 

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
 
 import uvicorn
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.services.core.telegram_mcp.approval_ui import TelegramApprovalNotifier
 from src.services.core.telegram_mcp.gateway import GatewayService, build_http_app

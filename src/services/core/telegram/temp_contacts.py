@@ -10,11 +10,23 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
-from typing import Any, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 TEMP_CONTACT_NAME = "Oisha Lookup"
+
+
+async def _find_saved_contact(client: Any, phone: str) -> Any:
+    """Return the saved contact with this phone, or None."""
+    from telethon.tl import functions
+
+    digits = phone.replace("+", "")
+    book = await client(functions.contacts.GetContactsRequest(hash=0))
+    for user in getattr(book, "users", None) or []:
+        if (getattr(user, "phone", "") or "").replace("+", "") == digits:
+            return user
+    return None
 
 
 async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
@@ -36,6 +48,16 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
         if "flood" in text or "wait of" in text:
             raise
 
+    # get_entity can miss a saved contact (empty entity cache after restart).
+    # Check the real address book so an existing name is never overwritten.
+    try:
+        saved = await _find_saved_contact(client, phone)
+    except Exception as exc:
+        logger.warning("[TEMP_CONTACT] Address book check failed: %s", exc)
+        return None, False
+    if saved is not None:
+        return saved, False
+
     contact = types.InputPhoneContact(
         client_id=random.randrange(-(2**63), 2**63),
         phone=phone.replace("+", ""),
@@ -53,7 +75,7 @@ async def import_temp_contact(client: Any, phone: str) -> tuple[Any, bool]:
 
 
 async def delete_temp_contact(
-    client: Any, user_id: Optional[int], *, attempts: int = 3, delay: float = 1.0
+    client: Any, user_id: int | None, *, attempts: int = 3, delay: float = 1.0
 ) -> bool:
     """Delete a temporary contact, retrying transient failures."""
     if not user_id:

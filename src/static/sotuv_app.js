@@ -10,6 +10,7 @@ let leadsQueue = [];
 let queueIndex = 0;
 let currentLead = null;
 let activeDrawerLead = null;
+window.activeDrawerLead = null;
 let draggedLeadId = null;
 let searchDebounceTimer = null;
 

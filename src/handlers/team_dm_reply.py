@@ -44,6 +44,14 @@ def register_team_dm_handlers(
         user = message.from_user
         text = _text_of(message).strip()
         try:
+            from src.services.core import reminder_requests
+            from src.utils.telegram_text import answer_formatted
+
+            req = reminder_requests.request_from_message(message, user.first_name or "Jamoa", text)
+            reminder_reply = await reminder_requests.handle(req)
+            if reminder_reply:
+                await answer_formatted(message, reminder_reply)
+                return
             answer = await msg_controller.get_response(
                 user_id=user.id,
                 user_name=user.first_name or "Jamoa",
@@ -57,8 +65,6 @@ def register_team_dm_handlers(
                 },
             )
             if answer:
-                from src.utils.telegram_text import answer_formatted
-
                 await answer_formatted(message, answer)
         except Exception:
             logger.error("[TEAM-DM] Javob berishda xato.", exc_info=True)

@@ -146,6 +146,19 @@ async def process_message_logic(
         # Strip bot mention from message so agents don't see "@jonairobot" prefix
         clean_message = text_content.replace(bot_username, "").strip()
 
+        # Jamoa "menga eslat" desa — AI karta emas, haqiqiy eslatma qoʻyiladi.
+        if chat_type == "private" and not is_business:
+            from src.services.core import reminder_requests
+
+            if reminder_requests.is_staff(user_id):
+                req = reminder_requests.request_from_message(message, first_name, clean_message or text_content)
+                reminder_reply = await reminder_requests.handle(req)
+                if reminder_reply:
+                    from src.utils.telegram_text import to_telegram_html
+
+                    await message.reply_text(to_telegram_html(reminder_reply), parse_mode="HTML")
+                    return
+
         ai_response = await msg_controller.get_response(
             user_id=user_id,
             user_name=first_name,

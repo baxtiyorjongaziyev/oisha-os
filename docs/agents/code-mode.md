@@ -59,3 +59,29 @@ Agar operatsiya ketma-ket 3+ bosqichdan iborat boʻlsa:
 - Lokal userbot sessiyasi Hetzner prod VPSʼga tegishli (2.29.198.0; `ALLOW_LOCAL_RUN=0`).
 - `.env` yoki sirlarni kod orqali ekranga chiqarish qatʼiyan taqiqlanadi.
 - Skriptlar `AGENTS.md` dagi xavfsizlik chegaralari va `.claude/hooks/guard.py` qoidalariga toʻliq mos boʻlishi shart.
+
+---
+
+## 5. Oisha ichida: `analyze_leads` (amoCRM MCP, 2026-12-14)
+
+Code Mode gʻoyasining birinchi, xavfsiz qadami — "manbada filtrlash":
+
+- `src/services/core/amocrm_mcp/analytics.py` + `tools.py` dagi `analyze_leads` vositasi
+  "oxirgi N kun, sotuvchi/status/voronka/kun/hafta/oy boʻyicha" hisobotni **bitta chaqiruvda** beradi.
+  Sana oynasi amoCRMʼning oʻzida (`filter[created_at|updated_at|closed_at][from/to]`) filtrlanadi,
+  sahifalash va sanash serverda, modelga faqat ixcham raqamlar qaytadi.
+- Avval bu savolga javob yoʻq edi: `count_leads` sana filtrini bilmaydi, `search_leads` esa 50 ta
+  lid bilan cheklangan (bir sahifa ~16 000 belgi JSON, sotuvchi maydonisiz).
+- Faqat oʻqiydi: `GET /api/v4/leads` (allow-list), yozuv yoʻq, model yozgan kod ishga tushmaydi.
+
+### Keyingi bosqich (hali qilinmagan, owner qarori kerak)
+
+Toʻliq Code Mode — model yozgan kodni yopiq qutida (sandbox) ishga tushirish:
+1. **Cloudflare:** `@cloudflare/codemode` (`codeMcpServer` / `DynamicWorkerExecutor`) bilan
+   alohida Worker, u Oisha MCPʼni secret bilan chaqiradi. Worker Loader binding va Cloudflare
+   tarifi kerak (narxi tekshirilmagan).
+2. **Claude API:** programmatic tool calling (`code_execution_20260120` + `allowed_callers`).
+   Oishada hozir `ANTHROPIC_API_KEY` yoʻq (`claude_max` obuna CLI orqali, vositasiz), demak alohida
+   pullik API kalit kerak boʻladi.
+3. Gemini agentlari (`src/agents/core.py`) har tsiklda 20 ta vosita sxemasini (~10 450 belgi)
+   qayta yuboradi, 5 tsiklgacha — bu ham keyingi optimallashtirish nomzodi.

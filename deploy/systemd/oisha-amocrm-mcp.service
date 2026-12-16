@@ -1,4 +1,6 @@
 [Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
 Description=Oisha amoCRM MCP server (streamable HTTP, bearer auth)
 After=network-online.target
 Wants=network-online.target

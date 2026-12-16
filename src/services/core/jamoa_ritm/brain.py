@@ -42,7 +42,7 @@ def _clip(text: str, limit: int = TELEGRAM_LIMIT) -> str:
 
 
 _TRANSCRIPT_LINE_RE = re.compile(
-    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Du|Se|Chor|Pay|Jum|Shan|Yak)\s+\d{1,2}:\d{2}\s+[^:\n]+:",
+    r"^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Du|Se|Chor|Pay|Jum|Shan|Yak)[ \t]+\d{1,2}:\d{2}[ \t]+\S[^:\n]*:",
     re.IGNORECASE | re.MULTILINE,
 )
 

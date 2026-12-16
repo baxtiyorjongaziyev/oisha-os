@@ -290,6 +290,24 @@ class TestSyncAgentsRuntime(unittest.TestCase):
         with self.assertRaises(ValueError):
             sync_agents_runtime.normalize_bot_target("unknown_bot")
 
+    def test_update_openclaw_config_preserves_anthropic_primary(self) -> None:
+        """Test Hetzner Claude primary model is preserved when anthropic:manual profile exists."""
+        tmp_dir = Path("tmp_test_openclaw_claude")
+        tmp_dir.mkdir(exist_ok=True)
+        cfg_file = tmp_dir / "openclaw.json"
+        try:
+            initial_data = {
+                "agents": {"defaults": {"model": {"primary": "anthropic/claude-sonnet-5"}}},
+                "auth": {"profiles": {"anthropic:manual": {"provider": "anthropic", "mode": "token"}}},
+            }
+            cfg_file.write_text(json.dumps(initial_data), encoding="utf-8")
+            self.assertTrue(sync_agents_runtime.update_openclaw_config_file(cfg_file))
+            updated = json.loads(cfg_file.read_text(encoding="utf-8"))
+            self.assertEqual(updated["agents"]["defaults"]["model"]["primary"], "anthropic/claude-sonnet-5")
+            self.assertIn("google/gemini-3.5-flash", updated["agents"]["defaults"]["model"]["fallbacks"])
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

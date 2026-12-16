@@ -44,12 +44,14 @@ tekshirilgan subdomaindan tuziladi.
 ## Xavfsizlik va rollar
 
 - Eski API autentifikatsiyasi va RBAC qayta ishlatiladi.
-- Owner/Admin: barcha ruxsat etilgan bitimlar; seller: faqat aniq
-  mappingdagi amoCRM responsible_user_id yozuvlari.
-- Sotuvchining Telegram/email subject'i amoCRM raqami deb taxmin qilinmaydi.
-  Mapping bo'lmasa kirish 403 bilan to'xtaydi.
-- Mapping bir nechta sotuvchini bir xil responsible ID'ga bog'lasa ular bir xil
-  bitimlar to'plamini ko'radi. Alohida ko'rinish uchun aniq alohida assignment kerak.
+- Owner/Admin: barcha bitimlar; seller: faqat «Sotuvchi» maydoni (field
+  `SELLER_FIELD_ID`) uning enum qiymatiga teng bitimlar. Hamma sotuvchi bitta pullik
+  amoCRM userʼda ishlagani uchun responsible_user_id ajratmaydi.
+- Xarita sotuvchi paneli bilan bir xil: `OISHA_CRM_SELLER_ENUM_MAP_JSON`
+  (`{"<Telegram ID>": <enum ID>}`). Xaritada boʻlmasa yoki enum takrorlansa 403.
+- Sotuvchi sessiyasi faqat `/api/seller-panel` va `/api/crm/parallel` ostiga yetadi
+  (`auth_service.SELLER_PATH_PREFIXES`). Eski sessiya (bitta prefiks) yana kirguncha
+  faqat panelga yetadi.
 - Browser mutatsiyalari Origin hamda X-Oisha-CRM headerini talab qiladi.
   Service bearer uchun Origin bo'lmasligi mumkin; autentifikatsiya baribir majburiy.
 - API javoblari no-store. HTML CSP inline scriptni, tashqi scriptni va framingni bloklaydi.
@@ -65,10 +67,11 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
 1. Testdan o'tgan kodni mavjud API release jarayoni orqali joylash.
 2. Avval `OISHA_CRM_PARALLEL_ENABLED=1`,
    `OISHA_CRM_PARALLEL_WRITEBACK=0` bilan faqat o'qishni yoqish.
-3. `OISHA_CRM_SELLER_MAP_JSON` ni haqiqiy Oisha subject → amoCRM user ID
-   mappingi bilan sozlash. Besh sotuvchining identifikatorlari tasdiqlanmaguncha
-   mappingni taxminan to'ldirmaslik.
-4. API service'ni restart qilib startup/lifespan workerini tekshirish.
+3. Sotuvchilar xaritasi sotuvchi paneli bilan umumiy: `OISHA_CRM_SELLER_ENUM_MAP_JSON`.
+   Yangi sozlama kerak emas.
+4. API service'ni restart qilib `parallel_crm` router lifespan workerini tekshirish (logda
+   `Parallel CRM worker started`). Oraliq: `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900, eng kami 60).
+   Faqat nusxani toʻxtatish kerak boʻlsa: `OISHA_CRM_PARALLEL_WORKER=0`.
    Lokal userbot ishga tushirilmaydi.
 5. Source/ichki yozuvlar, kontakt aloqalari, vazifalar, voronkalarni solishtirish.
    UI'dagi loaded_total source jami degani emas; joriy nusxadagi mos yozuvlar soni.
@@ -88,7 +91,24 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
   qo'shilmaguncha barcha o'chirishlar aks etdi deb bo'lmaydi.
 - Qo'ng'iroq audiosi va to'liq chat tarixi bu versiyada ko'chirilmaydi.
   Instagram, Telegram/WhatsApp, telefon, Meta, sayt va CAPI mavjud amoCRM oqimida qoladi.
-- Izohlar source'dan so'nggi 50 ta qilib o'qiladi. Ular to'liq tarix eksporti emas.
+- amoCRM webhook (`/webhook/amocrm`) bitim, kontakt, kompaniya, vazifa yoki izoh
+  haqida kelsa, `runtime.nudge()` worker'ni darhol uyg'otadi (15 daqiqani kutmaydi).
+  Webhook mazmuni saqlanmaydi: u faqat "o'zgarish bor" degan signal, worker amoCRM'ni
+  odatdagi checkpoint bilan o'qiydi. Hodisalar `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC`
+  (default 10, 1–120) ichida bitta tortishga birlashadi. Faqat amoCRM yuborayotgan
+  hodisalar ishlaydi; yangi hodisa turi amoCRM sozlamasidan yoqiladi.
+- `watch.check()` har worker aylanishidan keyin ishlaydi: nusxa
+  `OISHA_CRM_PARALLEL_STALE_SEC` (default 3600, 900–86400) dan ko'p yangilanmasa
+  (`ready`/`partial` holat bo'lmasa), egasiga (`CRM_MIRROR_REPORT_CHAT_ID` yoki `OWNER_ID`)
+  bitta Telegram ogohlantirish, tiklanganda bitta xabar ketadi. 23:00–07:00 da kutadi.
+  Jarayonning o'zi to'xtasa bu xabar ketmaydi: u holatni watchdog va kunlik hisobot ushlaydi.
+- Izoh va qo'ng'iroqlar (`/api/v4/leads/notes`) va kompaniyalar (`/api/v4/companies`)
+  ham nusxalanadi. Izohdan faqat matn, qo'ng'iroq davomiyligi va holati saqlanadi
+  (`remote.safe_note`): yozuv havolasi, telefon va widget ma'lumoti tashlanadi.
+  Kartada nusxadagi so'nggi 50 ta izoh ko'rsatiladi; birinchi to'liq tortishgacha
+  (`checked_notes` yo'q) amoCRM'dan jonli o'qiladi.
+  Sotuvchi uchun izohdan oldin bitim egasi amoCRM'da qayta tekshiriladi: bitim
+  boshqa sotuvchiga o'tgan bo'lsa 404, amoCRM javob bermasa 503.
   Vazifalarda ochiqlar birinchi; 100 dan ortiq bo'lsa cheklov ko'rsatiladi.
 - API'da remote atomic compare-and-swap yo'q. GET va PATCH orasida boshqa
   tizim tahrir kiritsa tor race qoladi. Shu sababli pul, responsible va murakkab

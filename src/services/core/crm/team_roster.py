@@ -8,7 +8,7 @@ former employees (e.g., Farangiz, Oydin) from being treated as active staff.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 import os
 import re
@@ -25,6 +25,15 @@ EXCLUDED_NON_STAFF_SLUGS: Set[str] = {
     "oydin",
     "dilnoza",
     "dilnoza_muminova",
+}
+
+
+# Ishdan ketgan xodimlarning Telegram ID lari (2026-12-11). Ular jamoa roʻyxatida yoʻq;
+# bu yerda faqat ularning chati mijoz deb CRM ga tushmasligi va davomatda
+# nofaol qilinishi uchun turadi.
+FORMER_STAFF_TG_IDS: Dict[int, str] = {
+    1704424936: "Ahroriy Abdulloh",
+    7005708460: "Beslan",
 }
 
 
@@ -136,23 +145,6 @@ CANONICAL_STAFF: Tuple[StaffMember, ...] = (
         aliases=("ifora",),
     ),
     StaffMember(
-        slug="ahroriy",
-        name="Ahroriy Abdulloh",
-        role="marketing",
-        title="Targetolog va marketing mutaxassisi",
-        tg_user_id=1704424936,
-        airtable_record_id="recp8ClrBsXi6G0Km",
-        aliases=("ahroriy", "ahrorbek", "ahror", "abdulloh"),
-    ),
-    StaffMember(
-        slug="beslan",
-        name="Beslan",
-        role="designer",
-        title="Dizayner",
-        tg_user_id=7005708460,
-        aliases=("beslan", "беслан"),
-    ),
-    StaffMember(
         slug="dilbar",
         name="Dilbar",
         role="finance",
@@ -176,11 +168,14 @@ def get_active_staff(
     """Return active staff members merged with any dynamic updates in `crm_seller_accounts`."""
     role_filter = {r.lower() for r in roles} if roles else None
     db_overrides = _read_db_overrides(db_path)
+    changes = _read_staff_changes(db_path)
+    seen = _read_live_usernames(db_path)
 
     members: List[StaffMember] = []
-    for m in CANONICAL_STAFF:
-        if not m.active:
+    for m in (*CANONICAL_STAFF, *_hired_members(changes)):
+        if not m.active or (changes.get(m.slug) or {}).get("action") == "left":
             continue
+        m = _apply_rehire(m, changes.get(m.slug))
         if not include_owner and m.role == "admin":
             continue
         if role_filter and m.role.lower() not in role_filter:
@@ -201,8 +196,78 @@ def get_active_staff(
                 aliases=m.aliases,
                 active=m.active,
             )
+        live = seen.get(m.tg_user_id) if m.tg_user_id else None
+        if live and live.lower() != m.tg_username.lstrip("@").lower():
+            # Xodim usernameni oʻzgartirgan: guruhda koʻrilgani ustun
+            m = replace(m, tg_username=f"@{live}",
+                        aliases=(*m.aliases, m.tg_username.lstrip("@").lower()) if m.tg_username else m.aliases)
         members.append(m)
     return members
+
+
+def _read_live_usernames(db_path: str = DEFAULT_DB_PATH) -> Dict[int, str]:
+    from src.services.core.crm.live_usernames import read_seen
+
+    return read_seen(db_path)
+
+
+def _read_staff_changes(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, Any]]:
+    from src.services.core.crm.staff_changes import read_changes
+
+    return read_changes(db_path)
+
+
+def _hired_members(changes: Dict[str, Dict[str, Any]]) -> List[StaffMember]:
+    """Oisha orqali ishga olingan (kodda yoʻq) xodimlar."""
+    hired: List[StaffMember] = []
+    for slug, row in changes.items():
+        if row.get("action") != "hired" or slug in _BY_SLUG or slug in EXCLUDED_NON_STAFF_SLUGS:
+            continue
+        hired.append(StaffMember(
+            slug=slug,
+            name=str(row.get("name") or slug),
+            role=str(row.get("role") or "specialist"),
+            title=str(row.get("title") or ""),
+            tg_user_id=int(row["tg_user_id"]) if row.get("tg_user_id") else None,
+            tg_username=str(row.get("tg_username") or ""),
+            phone=str(row.get("phone") or ""),
+            aliases=tuple(row.get("aliases") or ()) or (slug,),
+        ))
+    return hired
+
+
+def _apply_rehire(m: StaffMember, row: Optional[Dict[str, Any]]) -> StaffMember:
+    """Qayta ishga olingan koddagi xodim: yangi lavozim, rol va Telegram maʼlumoti ustun."""
+    if not row or row.get("action") != "hired" or m.slug not in _BY_SLUG:
+        return m
+    return replace(
+        m,
+        role=str(row.get("role") or m.role),
+        title=str(row.get("title") or m.title),
+        tg_user_id=int(row["tg_user_id"]) if row.get("tg_user_id") else m.tg_user_id,
+        tg_username=str(row.get("tg_username") or m.tg_username),
+        phone=str(row.get("phone") or m.phone),
+    )
+
+
+def all_known_staff(db_path: str = DEFAULT_DB_PATH) -> List[StaffMember]:
+    """Koddagi va Oisha orqali ishga olingan barcha xodimlar (ketganlar ham)."""
+    return [*CANONICAL_STAFF, *_hired_members(_read_staff_changes(db_path))]
+
+
+def former_staff_tg_ids(db_path: str = DEFAULT_DB_PATH) -> Dict[int, str]:
+    """Ishdan ketganlar: koddagi roʻyxat + Oisha orqali boʻshatilganlar."""
+    changes = _read_staff_changes(db_path)
+    result = dict(FORMER_STAFF_TG_IDS)
+    for row in changes.values():
+        uid = int(row["tg_user_id"]) if row.get("tg_user_id") else None
+        if uid is None:
+            continue
+        if row.get("action") == "left":
+            result[uid] = str(row.get("name") or "")
+        else:  # qayta ishga olingan
+            result.pop(uid, None)
+    return result
 
 
 def _read_db_overrides(db_path: str = DEFAULT_DB_PATH) -> Dict[str, Dict[str, Any]]:
