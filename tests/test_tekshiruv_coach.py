@@ -120,3 +120,31 @@ async def test_intro_goes_to_hasanboy_topic_and_retries_stale_claim(monkeypatch)
     assert await coach.run_intro(now=datetime(2026, 12, 16, 11, 5), bot=Bot(), db=db)
     assert calls[0]["message_thread_id"] == HASANBOY_TOPIC_ID
     assert not await coach.run_intro(now=datetime(2026, 12, 16, 19, 0), bot=Bot(), db=FakeDB())
+
+
+async def test_poll_remembers_usernames_seen_in_group(monkeypatch, tmp_path):
+    import src.services.core.crm.team_roster as roster
+    from src.services.core.crm.live_usernames import read_seen
+    from src.services.core.name_checks import mcp_reader
+
+    db_path = str(tmp_path / "crm.db")
+    monkeypatch.setattr(roster, "DEFAULT_DB_PATH", db_path)
+    reader = mcp_reader.McpTelegramReader.__new__(mcp_reader.McpTelegramReader)
+
+    async def history(chat, limit):
+        return [mcp_reader.to_message({"id": 5, "sender_id": 8878762085, "username": "RayxonMenejer",
+                                       "text": "salom"})]
+
+    reader.history = history
+
+    async def pick(userbot):
+        return reader
+
+    monkeypatch.setattr(mcp_reader, "pick_reader", pick)
+
+    class Bot:
+        async def send_message(self, **kw):
+            return SimpleNamespace(message_id=1)
+
+    await coach.poll_sales_group(now=datetime(2026, 12, 16, 11, 0), userbot=None, bot=Bot(), db=FakeDB())
+    assert read_seen(db_path) == {8878762085: "RayxonMenejer"}
