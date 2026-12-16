@@ -155,3 +155,38 @@ def test_reassigned_lead_hides_mirrored_notes_from_former_seller(store, monkeypa
             raise RuntimeError("synthetic outage")
     monkeypatch.setattr(api.runtime, "get_remote", lambda: Down())
     assert client.get("/api/crm/parallel/leads/101/notes").status_code == 503
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["tasks", "notes", "leads"])
+async def test_full_scan_sends_no_date_filter(kind):
+    """amoCRM answers filter[updated_at][from]=0 on tasks/notes with an empty 204."""
+    from types import SimpleNamespace
+    from src.services.core.crm.parallel.remote import AmoRemote
+    seen = {}
+
+    class Client:
+        base_url = "https://synthetic-qa.amocrm.ru"
+        async def _request_with_auth(self, fn, url, **kwargs):
+            seen["params"] = kwargs["params"]
+            return SimpleNamespace(status_code=200, json=lambda: {"_embedded": {kind: []}, "_links": {}})
+
+    await AmoRemote(Client()).page(kind, 1, 0, 900)
+    assert "filter[updated_at][from]" not in seen["params"]
+    assert seen["params"]["order[id]"] == "asc"
+
+
+@pytest.mark.asyncio
+async def test_empty_amocrm_answer_is_not_reported_as_zero(store):
+    from src.services.core.crm.parallel import reconcile
+
+    class Empty:
+        async def page(self, kind, page, start, end):
+            return [], False
+
+    await store.upsert("tasks", {"id": 1, "updated_at": 10}, 10)
+    report = await reconcile.reconcile(store, Empty(), kinds=["tasks"])
+    row = report["kinds"]["tasks"]
+    assert row["empty_source"] is True and row["complete"] is False
+    assert report["ok"] is False
+    assert "oʻqib boʻlmadi" in reconcile.format_uz(report)

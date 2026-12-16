@@ -79,7 +79,11 @@ class AmoRemote:
         if kind in {"leads", "contacts", "tasks", "companies", "notes"}:
             # No upper bound: edits during pagination must not remove rows from
             # the current collection. The checkpoint remains the scan START.
-            params["filter[updated_at][from]"] = max(0, start - 120)
+            # A full scan (start == 0) sends no date filter: amoCRM answers
+            # filter[updated_at][from]=0 on tasks and notes with an empty 204,
+            # which looked like "amoCRM has 0 rows".
+            if start > 0:
+                params["filter[updated_at][from]"] = max(0, start - 120)
             params["order[id]"] = "asc"
         if kind == "leads":
             params["with"] = "contacts"

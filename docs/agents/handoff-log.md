@@ -4344,6 +4344,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/api/routes/amocrm_integration.py`, `tests/test_parallel_crm_webhook.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
   - **Tekshiruv dalili:** CRM, sotuvchi va amoCRM test fayllari 624 passed (3 tasi mainʼda ham yiqiladi: sandbox amoCRMʼga chiqa olmaydi). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
   - **Qolgan ish:** amoCRM qaysi hodisalarni yuborayotgani serverda tekshirilmagan; deploy logida `[Webhook] AmoCRM event received` qatorlari koʻrinishi kerak.
+
+## 2026-12-16 — CRM mirror: full scan of tasks/notes came back empty
+
+- Symptom: daily mirror report said "amoCRMʼda 0 ta" for tasks and notes (mirror 5 and 8), while amoCRM has them (checked one lead live).
+- Cause: the daily full scan sent `filter[updated_at][from]=0`; amoCRM answers that on tasks/notes with an empty 204, so the mirror only held recently changed rows.
+- Fix: `remote.page` sends no date filter when `start == 0`. Full-scan meta key is now `full_v2_<kind>`, so every kind is fully re-read once after deploy.
+- Reconcile: amoCRM returning 0 rows while the mirror has rows is marked `empty_source`, `complete=False`; the report says "oʻqib boʻlmadi" instead of "0 ta".
+- Still read-only. WRITEBACK untouched.
 - **2026-12-16 — Claude — “Umumiy tekshiruv” guruhi ham kuzatiladi:**
   - **Bajarilgan ish:** Sotuvchilar nom soʻrovini asosan “Umumiy tekshiruv” guruhiga (-1002450888212, boʻlim 870) yozadi, ertalabki roʻyxat esa faqat Sotuv guruhini oʻqirdi. Endi bu guruh ham oʻqiladi: `#tekshiruv`/`#tekshiruv:` yoki @hasan_yahyo belgilangan xodim xabari soʻrov; bir kishining oʻz xabariga 15 daqiqa ichidagi davomi bitta soʻrov; Hasanboy reply zanjiri orqali javob topiladi; bir xil nom ikki guruhda boʻlsa eskisi qoladi. Ikki xabarga boʻlingan soʻrovga Oisha sotuvchiga kuniga bir marta “bitta xabarda yozing” deb eslatadi (MCP poll).
   - **Oʻzgargan fayllar:** `src/services/core/name_checks/tekshiruv_group.py` (yangi), `src/services/core/name_checks/job.py`, `src/services/core/name_checks/coach.py`, `src/schedulers/bg_monitor/jobs_crm.py`, `tests/test_tekshiruv_group.py`, `tests/test_name_check_digest.py`.
