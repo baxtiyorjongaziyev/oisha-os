@@ -151,6 +151,8 @@ class McpTelegramReader:
             match = _COMMON_CHAT_RE.match(line.strip())
             if match:
                 dialogs.append(SimpleNamespace(id=int(match.group(1)), name=match.group(2), entity=int(match.group(1))))
+        if not dialogs and raw.strip() and not raw.strip().startswith("No "):
+            raise McpReadError("Telegram MCP get_common_chats answer not recognized")
         return dialogs
 
     async def iter_dialogs(self, limit: int = 500) -> AsyncIterator[Any]:
