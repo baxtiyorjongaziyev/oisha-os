@@ -24,27 +24,35 @@ from src.services.core.telegram.phone_lookup import (
 )
 
 logger = logging.getLogger("OishaSalesPhoneLookup")
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
 
 # Whole message = optional name + one phone + optional name. Anything else
 # (questions, reports, "998... kimning lidi") belongs to other handlers.
-_BARE_PHONE_RE = re.compile(
-    r"^\s*(?P<pre>[^\d+@#/]{0,40}?)[\s,:;-]*(?P<phone>\+?\d[\d\s\-()]{7,18}\d)[\s,:;-]*(?P<post>[^\d@#/]{0,40})\s*$"
-)
-_STOP_WORDS = {"tel", "telefon", "raqam", "raqami", "mijoz", "ism", "kimning", "lidi", "lid"}
+_PHONE_TOKEN_RE = re.compile(r"[+\d()\-]+")
+_MAX_TEXT_LEN = 80
+_STOP_WORDS = {"tel", "telefon", "raqam", "raqami", "mijoz", "ism"}
+_REJECT_WORDS = {"kimning", "lidi"}
 
 
 def parse_bare_phone(text: str) -> tuple[str, str]:
     """Return ``(phone, name)`` when the message is only a phone (+ name)."""
-    match = _BARE_PHONE_RE.match(text or "")
-    if not match:
+    text = (text or "").strip()
+    if not text or len(text) > _MAX_TEXT_LEN:
         return "", ""
-    words = f"{match.group('pre')} {match.group('post')}".replace(",", " ").split()
-    if any(w.lower().strip(".:;") in {"kimning", "lidi"} for w in words):
+    tokens = text.replace(",", " ").replace(":", " ").replace(";", " ").split()
+    phone_idx = [i for i, t in enumerate(tokens) if _PHONE_TOKEN_RE.fullmatch(t) and any(c.isdigit() for c in t)]
+    if not phone_idx or phone_idx != list(range(phone_idx[0], phone_idx[-1] + 1)):
         return "", ""
-    name_words = [w for w in words if w.lower().strip(".:;") not in _STOP_WORDS and w.isalpha()]
+    phone = " ".join(tokens[i] for i in phone_idx)
+    if not 9 <= sum(c.isdigit() for c in phone) <= 15:
+        return "", ""
+    words = [t.strip(".") for i, t in enumerate(tokens) if i not in set(phone_idx)]
+    if any(w.lower() in _REJECT_WORDS or not w.isalpha() for w in words if w and w != "-"):
+        return "", ""
+    name_words = [w for w in words if w and w != "-" and w.lower() not in _STOP_WORDS]
     if len(name_words) > 3:
         return "", ""
-    return match.group("phone"), " ".join(name_words)
+    return phone, " ".join(name_words)
 
 
 def _contact_names(result: LookupResult, typed_name: str) -> tuple[str, str]:
@@ -108,7 +116,9 @@ async def answer_phone_lookup(
         message_thread_id=thread_id, reply_to_message_id=message.message_id,
     )
     if not result.cached and get_amocrm_client is not None:
-        asyncio.create_task(_note_on_lead(get_amocrm_client, result))
+        task = asyncio.create_task(_note_on_lead(get_amocrm_client, result))
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_BACKGROUND_TASKS.discard)
     return result
 
 
