@@ -4373,3 +4373,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - If the last `ready`/`partial` sync is older than `OISHA_CRM_PARALLEL_STALE_SEC` (default 3600), one plain-Uzbek alert goes to `CRM_MIRROR_REPORT_CHAT_ID` or `OWNER_ID`; one "recovered" message when it is fresh again. Quiet hours 23:00–07:00 defer the message.
 - Meta keys: `last_alive`, `watch_started`, `stale_alerted_at`. A failed send is retried on the next loop.
 - Does not cover the whole process being down (watchdog + daily report cover that). Still read-only; WRITEBACK untouched.
+
+## 2026-12-16 — Claude (thread "amoCRM o'rniga o'z CRM"): nusxa sahifani bir necha so'rovda yozadi
+
+- Prodda topildi (faqat o'qib): #1453 dan keyin to'liq qayta o'qish ~1 soatda faqat leads 12-sahifaga yetgan, `sync` meta 12:07 dan beri yangilanmagan. Sabab: `Store.upsert` har qator uchun alohida `execute` + `commit` (Turso'da 2 ta tarmoq so'rovi), 250 qatorli sahifa = 500 so'rov.
+- Tuzatish: `Store.upsert_many` (50 qatorli multi-row `INSERT ... ON CONFLICT`, bitta commit), `Sync.pull` avval butun sahifani tekshiradi, keyin bir yo'la yozadi. Writeback yo'llari (`dispatch_one`) o'zgarmadi.
+- Testlar: sahifa 5 ta statementda yoziladi; mavjud qator yangilanadi, takror id da oxirgisi yutadi.
+- Deploydan keyin tekshirish: `progress_*` va `sync.checked_at` 15 daqiqada siljishi kerak.
