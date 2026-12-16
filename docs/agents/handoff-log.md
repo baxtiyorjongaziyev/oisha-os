@@ -4395,3 +4395,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Silent on success; one plain Telegram message to `CRM_MIRROR_REPORT_CHAT_ID`/`OWNER_ID` on failure.
 - Copies live on the Hetzner disk only: if the server itself is lost, they go too. An off-server copy (e.g. Google Drive) is a possible next step.
 - Restore: `gunzip` the file and open it with `sqlite3`, or load it into a new Turso database with `turso db create <name> --from-file`.
+
+## 2026-12-16 — Claude — Kechki baza zaxirasi Google Drive'ga ham
+- **Ish:** `scripts/db_backup.py` serverdagi nusxadan keyin uni egasining Drive'idagi `GDRIVE_OFFLOAD_FOLDER_ID` ichidagi "Oisha baza zaxirasi" papkasiga yuklaydi (mavjud `GoogleDriveSync` OAuth ulanishi, yangi ruxsat yoʻq). Yuklangan faylning SHA-256'i serverdagisi bilan solishtiriladi. Bir kunda qayta ishga tushsa bir xil fayl qayta yuklanmaydi, yangisi eskisini savatga oladi. Drive'da oxirgi `OISHA_DB_BACKUP_DRIVE_KEEP` (standart 30, 7–365) nusxa qoladi, eskilari savatga tushadi (oʻchirilmaydi).
+- **Xabar:** Drive'ga yuklanmasa egasiga alohida bitta oddiy xabar ("Serverdagi nusxa joyida"). `OISHA_DB_BACKUP_DRIVE=0` Drive qismini oʻchiradi.
+- **Testlar:** `tests/test_db_backup.py` — papka bir marta yaratiladi, 30/7 nusxa saqlanadi, SHA-256 mos kelmasa xato, Drive xatosida bitta xabar, oʻchirib qoʻyish.
+- **Qolgan ish:** birinchi kechki ishga tushishda (03:30 Toshkent) Drive'da fayl paydo boʻlganini tasdiqlash.

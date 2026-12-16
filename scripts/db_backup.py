@@ -8,12 +8,20 @@ koʻchiradi, qator sonini solishtiradi, ``.sqlite.gz`` qilib siqadi va oxirgi
 Faqat oʻqiydi: Turso bazasiga hech narsa yozilmaydi.
 Muvaffaqiyatda jim; xato boʻlsa egasiga bitta Telegram xabari.
 
+Serverdagi nusxadan keyin u egasining Google Driveʼidagi "Oisha baza
+zaxirasi" papkasiga ham yuklanadi (Oishaʼning mavjud Drive ulanishi orqali),
+SHA-256 bilan tekshiriladi va Driveʼda oxirgi ``OISHA_DB_BACKUP_DRIVE_KEEP``
+(standart 30) nusxa qoladi; eskilari Drive savatiga tushadi.
+
 Muhit: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, OISHA_DB_BACKUP_DIR,
+GDRIVE_OFFLOAD_FOLDER_ID (+ GDRIVE_AUTH_MODE/GDRIVE_OAUTH_TOKEN_FILE),
+OISHA_DB_BACKUP_DRIVE=0 Driveʼni oʻchiradi,
 BOT_TOKEN va CRM_MIRROR_REPORT_CHAT_ID yoki OWNER_ID.
 """
 from __future__ import annotations
 
 import gzip
+import hashlib
 import os
 import shutil
 import sqlite3
@@ -27,6 +35,8 @@ BATCH = 1000
 SKIP_PREFIXES = ("sqlite_", "libsql_", "_litestream")
 DEFAULT_DIR = "/home/deploy/oisha-backups/db"
 MIN_FREE_BYTES = 1024 ** 3
+DRIVE_FOLDER_NAME = "Oisha baza zaxirasi"
+FOLDER_MIME = "application/vnd.google-apps.folder"
 
 
 def keep_count() -> int:
@@ -171,19 +181,135 @@ def run(connect_fn=connect, folder: Path | None = None, clock=time.time) -> Path
     return final
 
 
-def notify_failure(reason: str) -> None:
+def drive_keep() -> int:
+    try:
+        return max(7, min(int(os.environ.get("OISHA_DB_BACKUP_DRIVE_KEEP", "30")), 365))
+    except ValueError:
+        return 30
+
+
+def drive_enabled() -> bool:
+    return os.environ.get("OISHA_DB_BACKUP_DRIVE", "1").strip() != "0"
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _same(meta: dict, sha256: str, size: int) -> bool:
+    """Drive javobi serverdagi fayl bilan bir xilmi (SHA-256, boʻlmasa hajm)."""
+    if meta.get("sha256Checksum"):
+        return meta["sha256Checksum"] == sha256
+    return str(meta.get("size", "")) == str(size)
+
+
+def _q(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _list(service, query: str) -> list[dict]:
+    files, token = [], None
+    while True:
+        resp = service.files().list(
+            q=query, fields="nextPageToken, files(id, name, size, sha256Checksum)",
+            pageSize=200, pageToken=token,
+            supportsAllDrives=True, includeItemsFromAllDrives=True,
+        ).execute()
+        files.extend(resp.get("files", []))
+        token = resp.get("nextPageToken")
+        if not token:
+            return files
+
+
+def drive_folder(service, root: str) -> str:
+    found = _list(service, f"'{_q(root)}' in parents and name = '{DRIVE_FOLDER_NAME}' "
+                           f"and mimeType = '{FOLDER_MIME}' and trashed = false")
+    if found:
+        return found[0]["id"]
+    made = service.files().create(
+        body={"name": DRIVE_FOLDER_NAME, "mimeType": FOLDER_MIME, "parents": [root]},
+        fields="id", supportsAllDrives=True,
+    ).execute()
+    return made["id"]
+
+
+def drive_upload(service, path: Path, root: str, keep: int | None = None) -> str:
+    """Nusxani Drive papkasiga yuklaydi, SHA-256 ni tekshiradi, eskilarini savatga oladi."""
+    from googleapiclient.http import MediaFileUpload
+
+    folder = drive_folder(service, root)
+    local_sum, local_size = _sha256(path), path.stat().st_size
+    same = _list(service, f"'{folder}' in parents and name = '{_q(path.name)}' and trashed = false")
+    match = next((f for f in same if _same(f, local_sum, local_size)), None)
+    if match:
+        file_id = match["id"]
+    else:
+        made = service.files().create(
+            body={"name": path.name, "parents": [folder]},
+            media_body=MediaFileUpload(str(path), mimetype="application/gzip", resumable=True),
+            fields="id, size, sha256Checksum", supportsAllDrives=True,
+        ).execute()
+        if not made.get("sha256Checksum"):
+            made = service.files().get(fileId=made["id"], fields="id, size, sha256Checksum",
+                                       supportsAllDrives=True).execute()
+        if not _same(made, local_sum, local_size):
+            raise RuntimeError("Driveʼga yuklangan nusxa serverdagisiga mos kelmadi")
+        file_id = made["id"]
+        for old in same:
+            service.files().update(fileId=old["id"], body={"trashed": True},
+                                   supportsAllDrives=True).execute()
+    copies = sorted(
+        (f for f in _list(service, f"'{folder}' in parents and trashed = false")
+         if f["name"].startswith("oisha-db-") and f["name"].endswith(".sqlite.gz")),
+        key=lambda f: f["name"], reverse=True,
+    )
+    for old in copies[keep or drive_keep():]:
+        service.files().update(fileId=old["id"], body={"trashed": True},
+                               supportsAllDrives=True).execute()
+    return file_id
+
+
+def drive_service():
+    from src.services.core.gdrive import GoogleDriveSync
+
+    return GoogleDriveSync(os.environ.get("GSHEET_CREDS_FILE", "service_account.json")).service
+
+
+def send_to_drive(path: Path, service_fn=None) -> None:
+    root = os.environ.get("GDRIVE_OFFLOAD_FOLDER_ID", "").strip()
+    if not drive_enabled():
+        return
+    if not root:
+        raise RuntimeError("Drive papkasi sozlanmagan")
+    drive_upload((service_fn or drive_service)(), path, root)
+
+
+def _send(text: str) -> None:
     token = os.environ.get("BOT_TOKEN")
     chat = os.environ.get("CRM_MIRROR_REPORT_CHAT_ID") or os.environ.get("OWNER_ID")
     if not token or not chat:
         return
-    text = ("⚠️ Oisha bazasining kechagi zaxira nusxasi olinmadi\n"
-            f"Sabab: {reason}\n"
-            "Baza oʻzi ishlayapti, faqat bugungi nusxa yoʻq. Ertaga yana urinadi.")
     try:
         requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
                       json={"chat_id": chat, "text": text}, timeout=30)
     except requests.RequestException:
         pass
+
+
+def notify_failure(reason: str) -> None:
+    _send("⚠️ Oisha bazasining kechagi zaxira nusxasi olinmadi\n"
+          f"Sabab: {reason}\n"
+          "Baza oʻzi ishlayapti, faqat bugungi nusxa yoʻq. Ertaga yana urinadi.")
+
+
+def notify_drive_failure(reason: str) -> None:
+    _send("⚠️ Kechagi baza nusxasi Google Driveʼga yuklanmadi\n"
+          f"Sabab: {reason}\n"
+          "Serverdagi nusxa joyida. Ertaga yana urinadi.")
 
 
 def main() -> int:
@@ -195,6 +321,13 @@ def main() -> int:
         notify_failure(reason)
         return 1
     print(f"DB backup ok: {path.name} ({path.stat().st_size} bytes)")
+    try:
+        send_to_drive(path)
+    except Exception as exc:  # noqa: BLE001 - one plain alert for any failure
+        reason = str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__
+        print(f"DB backup Drive upload failed: {reason}", file=sys.stderr)
+        notify_drive_failure(reason)
+        return 1
     return 0
 
 
