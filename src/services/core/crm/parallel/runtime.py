@@ -92,7 +92,7 @@ def visible_to(lead, enum):
 async def owned_lead(store, lead_id, principal):
     enum = seller_scope(principal)
     lead = await store.get("leads", lead_id)
-    if lead is None or not visible_to(lead, enum):
+    if lead is None or lead.get("is_deleted") or not visible_to(lead, enum):
         raise HTTPException(404, "Bitim topilmadi")
     return lead
 

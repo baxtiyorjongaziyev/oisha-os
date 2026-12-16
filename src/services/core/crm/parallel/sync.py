@@ -14,6 +14,8 @@ from .remote import RemoteMissing
 # v2: before Dec 16, 2026 full scans of tasks/notes came back empty (204),
 # so every kind is fully re-read once after this change.
 FULL_KEY = "full_v2_"
+# Kinds whose deletions are detected by a complete full scan.
+TOMBSTONE_KINDS = ("leads", "contacts", "companies", "tasks", "notes")
 
 
 class Sync:
@@ -69,6 +71,12 @@ class Sync:
                 await self.store.set_meta("checked_" + kind, int(self.clock()))
                 if progress["start"] == 0:
                     await self.store.set_meta(FULL_KEY + kind, int(self.clock()))
+                    if kind in TOMBSTONE_KINDS:
+                        # Every live row was re-read since the scan began; what
+                        # was not is gone from amoCRM.
+                        result = await self.store.mark_missing(kind, progress["end"])
+                        await self.store.set_meta("deleted_" + kind, {
+                            **result, "at": int(self.clock())})
                 return True
             if not rows:
                 raise ValueError("empty_page_with_next")

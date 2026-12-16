@@ -95,6 +95,30 @@ class Store:
                 params,
             )
 
+    async def mark_missing(self, kind, seen_since, max_share=0.05):
+        """After a complete full scan, flag rows amoCRM no longer returned as deleted.
+
+        Rows are kept (``is_deleted`` in the payload), never removed, and the next
+        upsert from amoCRM clears the flag. If more than ``max_share`` of the live
+        rows would be flagged, the scan is distrusted and nothing changes.
+        """
+        live = await self.sql(
+            "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind=? AND "
+            "COALESCE(json_extract(payload,'$.is_deleted'),0)=0", [kind])
+        gone = await self.sql(
+            "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind=? AND observed_at<? "
+            "AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0", [kind, seen_since])
+        total, missing = live[0]["n"] or 0, gone[0]["n"] or 0
+        if not missing:
+            return {"marked": 0}
+        if missing > max(1, int(total * max_share)):
+            return {"marked": 0, "skipped": missing}
+        await self.sql(
+            """UPDATE parallel_crm_entities SET payload=json_set(payload,'$.is_deleted',json('true'))
+            WHERE kind=? AND observed_at<?
+            AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0""", [kind, seen_since])
+        return {"marked": missing}
+
     async def get(self, kind, entity_id):
         rows = await self.sql(
             "SELECT payload FROM parallel_crm_entities WHERE kind=? AND id=?",
@@ -117,7 +141,8 @@ class Store:
     async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query=""):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         clause, extra = self._field_clause("payload", field_enum)
-        where = ("""kind=? AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
+        where = ("""kind=? AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
+            AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
             LIKE ? ESCAPE '\\'""" + clause)
         params = [kind, "%" + escaped + "%"] + extra
         # ``where`` is built only from fixed SQL fragments; every value is a bound parameter.
@@ -149,6 +174,7 @@ class Store:
         rows = await self.sql(
             """SELECT payload FROM parallel_crm_entities
             WHERE kind='tasks' AND json_extract(payload,'$.entity_type')='leads'
+            AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
             AND json_extract(payload,'$.entity_id')=?
             ORDER BY COALESCE(json_extract(payload,'$.is_completed'),0),
             json_extract(payload,'$.complete_till') LIMIT 100""", [lead_id],
@@ -159,6 +185,7 @@ class Store:
         rows = await self.sql(
             """SELECT payload FROM parallel_crm_entities
             WHERE kind='notes' AND json_extract(payload,'$.entity_id')=?
+            AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
             ORDER BY json_extract(payload,'$.created_at') DESC, id DESC LIMIT ?""",
             [lead_id, limit],
         )
@@ -168,6 +195,7 @@ class Store:
         rows = await self.sql(
             """SELECT COUNT(*) AS n FROM parallel_crm_entities
             WHERE kind='tasks' AND json_extract(payload,'$.entity_type')='leads'
+            AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
             AND json_extract(payload,'$.entity_id')=?""", [lead_id],
         )
         return rows[0]["n"]

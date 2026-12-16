@@ -77,7 +77,8 @@ async def remote_index(remote, kind: str, *, max_pages: int = 400,
 
 async def mirror_index(store, kind: str) -> dict[int, tuple[int, str]]:
     rows = await store.sql(
-        "SELECT id, payload FROM parallel_crm_entities WHERE kind=?", [kind],
+        "SELECT id, payload FROM parallel_crm_entities WHERE kind=? "
+        "AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0", [kind],
     )
     index = {}
     for row in rows:

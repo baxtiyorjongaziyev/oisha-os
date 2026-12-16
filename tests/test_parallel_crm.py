@@ -509,3 +509,42 @@ async def test_batched_upsert_updates_existing_and_last_duplicate_wins(store):
                                          {"id": 1, "name": "SYNTHETIC last"}], 5)
     assert (await store.get("contacts", 1))["name"] == "SYNTHETIC last"
     assert (await store.get("contacts", 2))["name"] == "SYNTHETIC two"
+
+
+@pytest.mark.asyncio
+async def test_full_scan_flags_rows_amocrm_no_longer_returns(store):
+    """A deleted amoCRM contact is kept but flagged, hidden from lists, and revived if it returns."""
+    for n in range(1, 41):
+        await store.upsert("contacts", {"id": n, "name": "SYNTHETIC " + str(n)}, 1)
+    remote = FakeRemote()
+    remote.pages = {("contacts", 1): ([{"id": n, "name": "SYNTHETIC " + str(n)}
+                                       for n in range(1, 40)], False)}  # 40 is gone
+    assert await Sync(store, remote, clock=lambda: 100_000).pull("contacts") is True
+    assert (await store.get("contacts", 40))["is_deleted"] is True
+    assert (await store.meta("deleted_contacts"))["marked"] == 1
+    rows, total = await store.entities("contacts")
+    assert total == 39 and all(row["id"] != 40 for row in rows)
+    await store.upsert("contacts", {"id": 40, "name": "SYNTHETIC 40"}, 100_001)
+    assert "is_deleted" not in await store.get("contacts", 40)
+
+
+@pytest.mark.asyncio
+async def test_suspicious_full_scan_flags_nothing(store):
+    """If a scan misses many rows it is distrusted: nothing is flagged."""
+    for n in range(1, 11):
+        await store.upsert("contacts", {"id": n, "name": "SYNTHETIC " + str(n)}, 1)
+    remote = FakeRemote()
+    remote.pages = {("contacts", 1): ([{"id": 1, "name": "SYNTHETIC 1"}], False)}
+    assert await Sync(store, remote, clock=lambda: 100_000).pull("contacts") is True
+    assert (await store.meta("deleted_contacts"))["skipped"] == 9
+    assert "is_deleted" not in await store.get("contacts", 5)
+
+
+@pytest.mark.asyncio
+async def test_incremental_pull_never_flags_deletions(store):
+    await store.upsert("contacts", {"id": 1, "name": "SYNTHETIC 1"}, 1)
+    await store.set_meta("full_v2_contacts", 99_000)
+    await store.set_meta("cursor_contacts", 99_000)
+    remote = FakeRemote()
+    assert await Sync(store, remote, clock=lambda: 100_000).pull("contacts") is True
+    assert "is_deleted" not in await store.get("contacts", 1)

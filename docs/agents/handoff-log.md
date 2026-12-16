@@ -4424,3 +4424,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Egasi: "Mumtozmaxalni ham hech qaysi botimiz Mumtozaxon demasin toʻliq Mumtozmaxal ismini aytsin". Kodda qisqartma topilmadi: LLM oʻzi qoʻshgan boʻlishi mumkin.
 - `staff_address.ADDRESS_NAMES` ga "Mumtozmaxal" (Telegram ismidan ustun), Oisha/Hermes/OpenClaw SOUL.md ga qoida, kunlik ustuvorlik promptiga "ismni aynan yoz, -xon/-jon/-oy qoʻshma".
 - Himoya testi: `tests/test_staff_address.py` (qisqartma shakllar src/ va deploy/ da boʻlmasin). amoCRM teg va moslash soʻzlari oʻzgarmadi.
+
+## 2026-12-16 — Claude (thread "amoCRM o'rniga o'z CRM"): amoCRMʼda o'chirilganlar nusxada belgilanadi
+
+- `Sync.pull`: to'liq skan (`start == 0`) tugaganda `Store.mark_missing(kind, progress["end"])` — skan boshidan beri qayta o'qilmagan qatorlar payloadiga `is_deleted: true` (qator o'chirilmaydi, keyingi upsert belgini olib tashlaydi). Turlar: leads, contacts, companies, tasks, notes. Natija `deleted_<kind>` metada.
+- Himoya: tirik qatorlarning 5% dan ko'pi yo'qolsa skanga ishonilmaydi (`skipped`).
+- Ro'yxatlar (`entities`, `tasks_for`, `notes_for`, `task_count`), `owned_lead` va farq hisoboti (`mirror_index`) belgilangan qatorlarni ko'rsatmaydi. Twenty projector allaqachon `is_deleted` ni hisobga oladi.
+- Deploydan keyin: `deleted_*` metani va hisobotdagi `ortiqcha` 0 ga tushganini tekshirish.
