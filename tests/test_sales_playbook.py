@@ -22,6 +22,8 @@ def test_rubric_contains_agreed_rules():
     # Narx mijoz soʻramasidan aytilmaydi
     assert "narx erta aytildi" in text
     assert "Mijoz soʻramasidan" in text
+    # Umumiy "faoliyatingiz haqida" savoli taqiqlangan
+    assert "umumiy savol berildi" in text
     # Byudjet birinchi qo'ng'iroqda jazolanmaydi
     assert "KAMAYTIRILMAYDI" in text
     # "O'ylab ko'raman" — muddat + qayta qo'ng'iroq majburiy

@@ -206,6 +206,7 @@ FORBIDDEN = (
     "Savdo ustiga savdo qurish (mijoz rozı bo'lmagan qo'shimcha xizmatni tiqishtirish)",
     "Narxni bitta aniq raqam qilib aytish — narx faqat vilka (dan-gacha oraliq) usulida",
     "Mijoz soʻramasidan va ehtiyoj aniqlanmasidan narx aytish — narx faqat ehtiyoj va qiymatdan keyin",
+    "«Faoliyatingiz haqida qisqacha maʼlumot berib yuborolasizmi?» kabi umumiy savol berish — faqat aniq savollar",
 )
 
 
@@ -226,6 +227,9 @@ def rubric_prompt_uz() -> str:
         "Avvalgi kelishuvni eslatsa va kontekstni saqlasa — 90-100 ball!\n\n"
         "2. Ehtiyojlar (og'irlik 1.5x):\n"
         "   - Agar BIRINCHI qo'ng'iroqda bo'lsa: Biznes turini, mijoz maqsadini, muddatni, qaror qabul qiluvchini va mos xizmatni aniqlash.\n"
+        "   - Savol shakli: «Faoliyatingiz haqida qisqacha maʼlumot berib yuborolasizmi?» kabi umumiy savol BERILMAYDI — "
+        "u ishni mijozga yuklaydi. Oʻrniga aniq savollar: «Nima sotasiz?», «Nomingiz qanday?», «Qachondan beri ishlaysiz?». "
+        "Umumiy savol berilsa — ball kamaytiriladi va weaknesses roʻyxatiga «umumiy savol berildi» deb yoziladi.\n"
         "   - Byudjet: so'ragan bo'lsa plus, lekin BIRINCHI qo'ng'iroqda so'ramagani uchun ball KAMAYTIRILMAYDI.\n"
         "   - Agar QAYTA ALOQA bo'lsa: Noldan 'biznesingiz nima' deb so'ramaslik! Avvalgi taklif/smeta o'rganilgani, "
         "qaysi variant ma'qul kelgani va mijozda qanday ochiq savollar borligini aniqlashi shart.\n\n"
