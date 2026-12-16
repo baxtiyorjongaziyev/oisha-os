@@ -1,7 +1,7 @@
 """Eat That Frog AI Logic.
 Identifies the most profitable task for the day.
 """
-from typing import Dict, Any, List
+from typing import Any, Dict, List, Optional
 import structlog
 import os
 from google import genai
@@ -29,12 +29,16 @@ class FrogAgent:
             self.api_key = api_key
         self.client = genai.Client(api_key=self.api_key)
         
-    async def identify_frog(self, tasks: List[Dict[str, Any]]) -> TaskPriorityAnalysis:
+    async def identify_frog(
+        self, tasks: List[Dict[str, Any]], context: Optional[str] = None
+    ) -> TaskPriorityAnalysis:
         if not tasks:
             return None
             
         prompt = "Siz Oisha-OS ning 'Eat That Frog' (Qurbaqani Yeyish) agentisiz.\n"
         prompt += "Vazifalar ro'yxatini ko'rib chiqing va eng katta foyda olib keladigan bitta vazifani tanlang.\n\n"
+        if context:
+            prompt += f"Biznes konteksti:\n{context[:1500]}\n\n"
         
         for t in tasks:
             prompt += f"ID: {t.get('id')} | Sarlavha: {t.get('title')} | Izoh: {t.get('description')} | Ustuvorlik: {t.get('priority')} | Kutilayotgan foyda: ${t.get('profit_estimate', 0)}\n"

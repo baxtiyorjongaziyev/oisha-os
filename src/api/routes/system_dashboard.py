@@ -123,18 +123,28 @@ async def _check_finance_signal() -> Dict[str, Any]:
 
 
 async def _check_frog_signal() -> Dict[str, Any]:
+    from src.services.core.notification_quality import is_demo_task
+
     task_count = 0
     if api_state.db_instance:
         try:
             conn = await api_state.db_instance.get_connection()
-            r = await conn.execute("SELECT COUNT(*) FROM tasks WHERE status NOT IN ('Done', 'Completed')")
-            row = await r.fetchone() if hasattr(r, "fetchone") else r.fetchone()
-            task_count = row[0] if row else 0
+            r = await conn.execute("SELECT title, description FROM tasks WHERE status NOT IN ('Done', 'Completed')")
+            rows = await r.fetchall() if hasattr(r, "fetchall") else r.fetchall()
+            task_count = sum(
+                1 for row in (rows or [])
+                if not is_demo_task(
+                    row.get("title") if isinstance(row, dict) else row[0],
+                    row.get("description") if isinstance(row, dict) else row[1],
+                )
+            )
         except Exception:
             pass
     if task_count > 0:
-        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": f"Kunlik {task_count} ta operatsion vazifa faol ijroda.", "action": None}
-    return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "warning", "severity": "warning", "message": "Hozirda ijro etilayotgan faol Frog vazifalari mavjud emas.", "action": "Telegramda /frog orqali bugungi 1-raqamli vazifani belgilang."}
+        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": f"Kunlik {task_count} ta real operatsion vazifa faol ijroda.", "action": None}
+    if api_state.amocrm_instance is not None:
+        return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "healthy", "severity": "info", "message": "Kunlik Frog amoCRM jonli bitimlariga ulangan.", "action": None}
+    return {"pipeline": "frog_agent", "name": "FrogAgent ROI Vazifalar", "status": "warning", "severity": "warning", "message": "Hozirda ijro etilayotgan faol vazifalar mavjud emas.", "action": "Telegramda /task orqali vazifa qoʻshing yoki amoCRM integratsiyasini tekshiring."}
 
 
 async def _check_salescoach_signal() -> Dict[str, Any]:
@@ -190,13 +200,11 @@ def _get_legacy_runtime_inventory() -> List[Dict[str, Any]]:
     return list(api_state.legacy_runtime_inventory_cache)
 
 
-async def build_health_snapshot(
-    include_inventory: bool = False, include_traces: bool = False
-) -> Dict[str, Any]:
-    """Helper to build health snapshot for dashboard."""
-    from src.services.core.agent_runtime import get_runtime_context, get_storage_health
+async def _load_storage_snapshot_data(
+    runtime: Dict[str, Any], include_traces: bool
+) -> tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    from src.services.core.agent_runtime import get_storage_health
 
-    runtime = get_runtime_context()
     db_path = runtime.get("state_db_path") or getattr(api_state.db_instance, "db_path", None)
     recent_job_runs: List[Dict[str, Any]] = []
     recent_agent_actions: List[Dict[str, Any]] = []
@@ -213,18 +221,14 @@ async def build_health_snapshot(
                 }
 
             api_state._health_db_snapshot_cache = await asyncio.wait_for(
-                load_storage_snapshot(),
-                timeout=api_state._HEALTH_DB_TIMEOUT_SECONDS,
+                load_storage_snapshot(), timeout=api_state._HEALTH_DB_TIMEOUT_SECONDS
             )
             recent_job_runs = list(api_state._health_db_snapshot_cache["recent_job_runs"])
             storage_counts = dict(api_state._health_db_snapshot_cache["storage_counts"])
-        except asyncio.TimeoutError:
+        except (asyncio.TimeoutError, Exception) as exc:
             storage_cache_used = True
-        except Exception as exc:
-            storage_cache_used = True
-            logger.warning("[API] Could not fetch storage health: %s", exc)
-
-        if storage_cache_used:
+            if not isinstance(exc, asyncio.TimeoutError):
+                logger.warning("[API] Could not fetch storage health: %s", exc)
             recent_job_runs = list(api_state._health_db_snapshot_cache.get("recent_job_runs", []))
             storage_counts = dict(api_state._health_db_snapshot_cache.get("storage_counts", {}))
 
@@ -245,7 +249,17 @@ async def build_health_snapshot(
     )
     storage_health["cached"] = storage_cache_used
     storage_health["cache_updated_at"] = api_state._health_db_snapshot_cache.get("updated_at")
+    return storage_health, recent_agent_actions
 
+
+async def build_health_snapshot(
+    include_inventory: bool = False, include_traces: bool = False
+) -> Dict[str, Any]:
+    """Helper to build health snapshot for dashboard."""
+    from src.services.core.agent_runtime import get_runtime_context
+
+    runtime = get_runtime_context()
+    storage_health, recent_agent_actions = await _load_storage_snapshot_data(runtime, include_traces)
     signals_res = await get_system_signals()
     snapshot = {
         "timestamp": get_local_now().isoformat(),

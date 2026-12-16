@@ -3,8 +3,13 @@
 claude.ai adds the connector with the plain URL (no secret in it). When it
 asks for access, Oisha sends the owner a Telegram message with a one-time
 link; the owner opens it and presses "Tasdiqlash". Only then does claude.ai
-get a token. Tokens are stored hashed, expire, and can be revoked with
+get a token. Tokens are stored hashed and can be revoked with
 ``scripts/run_amocrm_mcp.py --revoke-all``.
+
+One approval is meant to last: the grant and its refresh tokens slide forward
+on every refresh, so a connector in use never expires. A rotated refresh
+token stays valid until the client shows it holds a newer one, so two
+refreshes at once, or a reply lost in a restart, no longer disconnect it.
 
 The old static secret (``AMOCRM_MCP_TOKEN``) keeps working as a bearer token
 and in the ``/k/<secret>/mcp`` path, so existing clients do not break.
@@ -31,13 +36,21 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
+from src.services.core.amocrm_mcp.clients import (
+    CLAUDE_CALLBACKS as CALLBACKS,
+    callback_platform,
+    valid_callback,
+)
+from src.services.core.amocrm_mcp.oauth_http import BearerAuth, SecretPath  # noqa: F401
+
 SCOPE = "amocrm"
-ACCESS_TTL = 3600
-REFRESH_TTL = 60 * 86400
+ACCESS_TTL = 86400
+REFRESH_TTL = 365 * 86400  # sliding: renewed on every refresh
+REFRESH_KEEP = 4           # refresh tokens of one grant that stay valid at once
 CLIENT_TTL = 86400
 PENDING_TTL = 10 * 60
 MAX_PENDING = 5
-CALLBACKS = {"https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"}
+
 
 def portable_callbacks(value: str, *, allow_empty: bool = False) -> frozenset[str]:
     """Require operator-verified, exact callbacks; never accept host wildcards."""
@@ -105,7 +118,8 @@ class OwnerApprovedOAuth:
                  loopback_ports: frozenset[int] = frozenset()) -> None:
         self.path = path
         self.loopback_ports = codex_loopback_ports(",".join(map(str, loopback_ports)))
-        self.callbacks = (frozenset(CALLBACKS) if callbacks is None
+        self._default_callbacks = callbacks is None
+        self.callbacks = (frozenset() if callbacks is None
                           else portable_callbacks(",".join(callbacks),
                                                   allow_empty=bool(self.loopback_ports)))
         self.extra_origins = sorted({f"{uri.scheme}://{uri.netloc}"
@@ -127,7 +141,7 @@ class OwnerApprovedOAuth:
     # ---- storage ------------------------------------------------------------
     @contextmanager
     def db(self):
-        conn = sqlite3.connect(self.path)
+        conn = sqlite3.connect(self.path, timeout=30)
         try:
             with conn:
                 yield conn
@@ -164,6 +178,8 @@ class OwnerApprovedOAuth:
         return OAuthClientInformationFull.model_validate(value) if value else None
 
     def _callback_allowed(self, value: str) -> bool:
+        if self._default_callbacks and valid_callback(value):
+            return True
         if value in self.callbacks:
             return True
         if not self.loopback_ports:
@@ -181,13 +197,20 @@ class OwnerApprovedOAuth:
         uris = [str(u) for u in client_info.redirect_uris or []]
         if not uris or any(not self._callback_allowed(u) for u in uris):
             raise RegistrationError("invalid_redirect_uri", "OAuth redirect URI is not registered")
-        self.put("client", client_info.client_id, client_info.model_dump(mode="json"), CLIENT_TTL)
+        scope_parts = (client_info.scope or self.scope).split()
+        for needed in (self.scope, "offline_access"):
+            if needed not in scope_parts:
+                scope_parts.append(needed)
+        stored = client_info.model_copy(update={"scope": " ".join(scope_parts)})
+        self.put("client", client_info.client_id, stored.model_dump(mode="json"), CLIENT_TTL)
 
     # ---- authorization ----------------------------------------------------------
     async def authorize(self, client: OAuthClientInformationFull, params: Any) -> str:
         callback = str(params.redirect_uri)
+        platform = callback_platform(callback)
+        client_uris = {str(u) for u in client.redirect_uris or []}
         if (not self._callback_allowed(callback)
-                or callback not in {str(uri) for uri in client.redirect_uris or []}
+                or not client_uris or callback not in client_uris
                 or params.resource not in (None, self.resource)):
             raise AuthorizeError("invalid_request", "Invalid callback or resource")
         with self.db() as conn:
@@ -197,14 +220,21 @@ class OwnerApprovedOAuth:
             raise AuthorizeError("temporarily_unavailable", "Too many pending requests")
         request_key, approve_key = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         data = {"client_id": client.client_id, "client_name": client.client_name or "",
-                **params.model_dump(mode="json")}
+                "platform": platform, **params.model_dump(mode="json")}
         self.put("pending", request_key, data, PENDING_TTL)
-        callback_host = urlsplit(str(params.redirect_uri)).netloc
-        self.put("approve", approve_key, {"request": request_key, "callback_host": callback_host,
+        callback_host = urlsplit(callback).netloc
+        self.put("approve", approve_key, {"request": request_key, "platform": platform,
+                                          "callback_host": callback_host,
                                           "client_name": client.client_name or ""}, PENDING_TTL)
-        text = (f"{self.service} ulagichiga {callback_host} orqali kirish soʻraldi. "
-                "Agar shu ulanishni hozir oʻzingiz boshlagan boʻlsangiz, tasdiqlang. "
-                "Havola 10 daqiqa amal qiladi.")
+        if platform:
+            text = (f"{platform} {self.service} ulagichiga kirish soʻrayapti"
+                    f"{' (' + client.client_name + ')' if client.client_name else ''}. "
+                    f"Agar hozir {platform} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz, tasdiqlang. "
+                    "Havola 10 daqiqa amal qiladi.")
+        else:
+            text = (f"{self.service} ulagichiga {callback_host} orqali kirish soʻraldi. "
+                    "Agar shu ulanishni hozir oʻzingiz boshlagan boʻlsangiz, tasdiqlang. "
+                    "Havola 10 daqiqa amal qiladi.")
         if not self._notify(text, "Koʻrish va tasdiqlash", f"{self.base}/oauth/approve?a={approve_key}"):
             raise AuthorizeError("server_error", "Owner could not be notified")
         return f"{self.base}/oauth/wait?{urlencode({'request': request_key})}"
@@ -234,7 +264,7 @@ class OwnerApprovedOAuth:
             if error is None:
                 code = secrets.token_urlsafe(32)
                 self.put("code", code, {
-                    "scopes": [self.scope], "expires_at": time.time() + 60,
+                    "scopes": self._granted_scopes(done.get("scopes")), "expires_at": time.time() + 60,
                     "client_id": done["client_id"], "redirect_uri": done["redirect_uri"],
                     "redirect_uri_provided_explicitly": done["redirect_uri_provided_explicitly"],
                     "code_challenge": done["code_challenge"], "resource": self.resource,
@@ -255,15 +285,26 @@ class OwnerApprovedOAuth:
             return AuthorizationCode(code=code, **value)
         return None
 
-    def _token_data(self, client_id: str, subject: str, ttl: int) -> Dict[str, Any]:
-        return {"client_id": client_id, "scopes": [self.scope], "subject": subject,
+    def _refresh_scopes(self) -> list[str]:
+        return [self.scope, "offline_access"]
+
+    def _granted_scopes(self, raw_scopes: Any) -> list[str]:
+        scopes = [self.scope]
+        if "offline_access" in (raw_scopes or ()):
+            scopes.append("offline_access")
+        return scopes
+
+    def _token_data(self, client_id: str, subject: str, ttl: int,
+                    scopes: Optional[list[str]] = None) -> Dict[str, Any]:
+        return {"client_id": client_id, "scopes": self._granted_scopes(scopes), "subject": subject,
                 "expires_at": int(time.time()) + ttl, "resource": self.resource}
 
-    def _issue(self, client_id: str, subject: str, refresh: str, conn) -> OAuthToken:
+    def _issue(self, client_id: str, subject: str, refresh: str, conn,
+               scopes: Optional[list[str]] = None) -> OAuthToken:
         token = secrets.token_urlsafe(32)
         self.put("token", token, self._token_data(client_id, subject, ACCESS_TTL), ACCESS_TTL, conn)
         return OAuthToken(access_token=token, expires_in=ACCESS_TTL, refresh_token=refresh,
-                          scope=self.scope)
+                          scope=" ".join(self._granted_scopes(scopes)))
 
     def _keep_client(self, client_id: str, conn) -> None:
         conn.execute("UPDATE oauth SET expires=? WHERE kind='client' AND key=?",
@@ -274,12 +315,14 @@ class OwnerApprovedOAuth:
             value = self.read("code", code.code, consume=True, conn=conn)
             if not value or value["client_id"] != client.client_id:
                 raise TokenError("invalid_grant")
+            granted = self._granted_scopes(value.get("scopes"))
             refresh, subject = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
-            self.put("grant", subject, {"client_id": client.client_id}, REFRESH_TTL, conn)
-            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
-                     REFRESH_TTL, conn)
+            self.put("grant", subject, {"client_id": client.client_id,
+                                        "chain": [_key(self.salt, refresh)]}, REFRESH_TTL, conn)
+            self.put("refresh", refresh, self._token_data(client.client_id, subject, REFRESH_TTL,
+                                                          self._refresh_scopes()), REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
-            return self._issue(client.client_id, subject, refresh, conn)
+            return self._issue(client.client_id, subject, refresh, conn, granted)
 
     async def load_access_token(self, token: str) -> Optional[AccessToken]:
         if self._static and hmac.compare_digest(token.encode(), self._static):
@@ -300,23 +343,35 @@ class OwnerApprovedOAuth:
             value = self.read("refresh", refresh_token, conn=conn)
             if (value and value["client_id"] == client.client_id
                     and self.read("grant", value["subject"], conn=conn)):
-                return RefreshToken(token=refresh_token, **value)
+                # Any subset of these may be asked for on refresh (MCP SDK check).
+                return RefreshToken(token=refresh_token, **{**value, "scopes": self._refresh_scopes()})
         return None
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes) -> OAuthToken:
-        if scopes and set(scopes) != {self.scope}:
-            raise TokenError("invalid_scope")
         with self.db() as conn:
-            value = self.read("refresh", refresh_token.token, consume=True, conn=conn)
-            if (not value or value["client_id"] != client.client_id
-                    or not self.read("grant", value["subject"], conn=conn)):
+            conn.execute("BEGIN IMMEDIATE")  # hold the write lock so --revoke-all cannot interleave
+            value = self.read("refresh", refresh_token.token, conn=conn)
+            grant = value and self.read("grant", value["subject"], conn=conn)
+            presented = _key(self.salt, refresh_token.token)
+            chain = (grant or {}).get("chain") or [presented]  # grants made before chains
+            if not value or value["client_id"] != client.client_id or not grant or presented not in chain:
                 raise TokenError("invalid_grant")
             subject, new_refresh = value["subject"], secrets.token_urlsafe(32)
-            self.put("refresh", new_refresh, self._token_data(client.client_id, subject, REFRESH_TTL),
-                     REFRESH_TTL, conn)
+            # The client holds the presented token, so older ones are done; newer ones
+            # (answers to parallel refreshes it may still be holding) stay valid.
+            older, newer = chain[:chain.index(presented)], chain[chain.index(presented) + 1:]
+            keep_newer = newer[max(0, len(newer) - (REFRESH_KEEP - 2)):]
+            dropped = older + newer[:len(newer) - len(keep_newer)]
+            conn.executemany("DELETE FROM oauth WHERE kind='refresh' AND key=?", [(k,) for k in dropped])
+            self.put("refresh", new_refresh, self._token_data(client.client_id, subject, REFRESH_TTL,
+                                                              self._refresh_scopes()), REFRESH_TTL, conn)
+            chain = [presented, *keep_newer, _key(self.salt, new_refresh)]
+            self.put("grant", subject, {**grant, "chain": chain}, REFRESH_TTL, conn)
+            self.put("refresh", refresh_token.token,
+                     {**value, "expires_at": int(time.time()) + REFRESH_TTL}, REFRESH_TTL, conn)
             self._keep_client(client.client_id, conn)
-            return self._issue(client.client_id, subject, new_refresh, conn)
-
+            return self._issue(client.client_id, subject, new_refresh, conn,
+                               list(scopes or ()) + ["offline_access"])
 
 def auth_settings(auth: OwnerApprovedOAuth) -> Any:
     from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
@@ -325,78 +380,9 @@ def auth_settings(auth: OwnerApprovedOAuth) -> Any:
         issuer_url=auth.base, resource_server_url=auth.resource, required_scopes=[auth.scope],
         validate_token_resource=True,
         client_registration_options=ClientRegistrationOptions(
-            enabled=True, valid_scopes=[auth.scope], default_scopes=[auth.scope]),
+            enabled=True, valid_scopes=[auth.scope, "offline_access"], default_scopes=[auth.scope]),
         revocation_options=RevocationOptions(enabled=True),
     )
-
-
-class BearerAuth:
-    """ASGI guard: ``Authorization: Bearer <secret>`` or ``/k/<secret>/mcp`` path.
-
-    The path form exists for clients that cannot send custom headers
-    (claude.ai custom connectors). nginx must not log those URLs.
-    """
-
-    def __init__(self, app: Any, secret: str) -> None:
-        if len(secret) < 32:
-            raise RuntimeError("AMOCRM_MCP_TOKEN must be at least 32 characters")
-        self.app = app
-        self._secret = secret.encode()
-
-    def _ok(self, candidate: str) -> bool:
-        return hmac.compare_digest(candidate.encode(), self._secret)
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            return await self.app(scope, receive, send)
-        path = scope.get("path", "")
-        if path == "/healthz":
-            return await _plain(send, 200, b"ok")
-        authorized = False
-        if path.startswith("/k/"):
-            parts = path.split("/", 3)
-            if len(parts) == 4 and self._ok(parts[2]) and parts[3] == "mcp":
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", oisha_auth="path")
-                authorized = True
-        else:
-            headers = dict(scope.get("headers") or [])
-            auth = headers.get(b"authorization", b"").decode("latin-1")
-            if auth.lower().startswith("bearer ") and self._ok(auth[7:].strip()):
-                scope = dict(scope, oisha_auth="header")
-                authorized = True
-        if not authorized:
-            return await _plain(send, 401, b"unauthorized")
-        await self.app(scope, receive, send)
-
-
-class SecretPath:
-    """ASGI wrapper: /healthz, and the legacy /k/<secret>/mcp path as a bearer token."""
-
-    def __init__(self, app: Any, secret: str) -> None:
-        self.app = app
-        self._secret = secret.encode()
-
-    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] == "http":
-            path = scope.get("path", "")
-            if path == "/healthz":
-                return await _plain(send, 200, b"ok")
-            if path.startswith("/k/"):
-                parts = path.split("/", 3)
-                if not (len(parts) == 4 and parts[3] == "mcp" and len(self._secret) >= 32
-                        and hmac.compare_digest(parts[2].encode(), self._secret)):
-                    return await _plain(send, 401, b"unauthorized")
-                headers = [(k, v) for k, v in scope.get("headers") or [] if k != b"authorization"]
-                headers.append((b"authorization", b"Bearer " + self._secret))
-                scope = dict(scope, path="/mcp", raw_path=b"/mcp", headers=headers,
-                             oisha_auth="path")
-        await self.app(scope, receive, send)
-
-
-async def _plain(send: Any, status: int, body: bytes) -> None:
-    await send({"type": "http.response.start", "status": status,
-                "headers": [(b"content-type", b"text/plain"), (b"cache-control", b"no-store")]})
-    await send({"type": "http.response.body", "body": body})
 
 
 _HEAD_TPL = ('<!doctype html><meta charset="utf-8"><meta name="viewport" '
@@ -440,14 +426,27 @@ def register_routes(mcp: Any, auth: OwnerApprovedOAuth) -> None:
         if not ticket:
             return HTMLResponse(_HEAD + "<h2>Bu havola eskirgan yoki ishlatilgan.</h2>",
                                 status_code=404, headers=_NO_STORE)
-        who = escape(ticket.get("client_name") or "MCP mijoz")
+        platform = ticket.get("platform")
         button = ('<button name="decision" value="{v}" style="font-size:1.1rem;padding:.7rem '
                   '1.2rem;margin:.3rem">{t}</button>')
+        if platform:
+            who = escape(ticket.get("client_name") or platform)
+            label = who if who == platform else f"{who} ({escape(platform)})"
+            body = (
+                f"<h2>{label} {escape(auth.service)}ʼga toʻliq kirish soʻrayapti</h2>"
+                f"<p>{escape(auth.consent)} "
+                f"Faqat hozir {escape(platform)} da ulagichni oʻzingiz qoʻshayotgan boʻlsangiz tasdiqlang.</p>"
+            )
+        else:
+            who = escape(ticket.get("client_name") or "MCP mijoz")
+            body = (
+                f"<h2>{who} {escape(auth.service)}ʼga kirish soʻrayapti</h2>"
+                f"<p>Qaytish manzili: {escape(ticket.get('callback_host') or '')}</p>"
+                f"<p>{escape(auth.consent)} "
+                "Faqat hozir shu ulanishni oʻzingiz boshlagan boʻlsangiz tasdiqlang.</p>"
+            )
         return HTMLResponse(
-            _HEAD + f"<h2>{who} {escape(auth.service)}ʼga kirish soʻrayapti</h2>"
-            f"<p>Qaytish manzili: {escape(ticket.get('callback_host') or '')}</p>"
-            f"<p>{escape(auth.consent)} "
-            "Faqat hozir shu ulanishni oʻzingiz boshlagan boʻlsangiz tasdiqlang.</p>"
-            f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
+            _HEAD + body
+            + f'<form method="post"><input type="hidden" name="a" value="{escape(key)}">'
             + button.format(v="allow", t="Tasdiqlash") + button.format(v="deny", t="Rad etish")
             + "</form>", headers=_NO_STORE)

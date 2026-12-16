@@ -4055,3 +4055,354 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - **Oʻzgargan fayllar:** `src/services/core/telegram_mcp/policy.py`, `tests/telegram_mcp/test_team_automation.py`.
 - **Tekshiruv:** test_team_automation lokal oʻtdi.
 - **Qolgan ish:** `team_roster`, davomat jadvali (`attendance/team_schedules.py`), `ai_agent_orchestrator` dagi jamoa roʻyxati hali ularni koʻrsatadi; egasi bilan alohida.
+
+## 2026-12-11 — Antigravity — Remote MCP OAuth: ChatGPT / DOT va Gemini Pro uchun toʻliq ruxsat
+- **Sabab:** egasi ChatGPT, DOT va Gemini Pro uchun Oisha MCP ga toʻliq ulanish imkoniyatini tayyorlashni soʻradi.
+- **Bajarilgan ish:**
+  - `src/services/core/amocrm_mcp/clients.py` yaratildi: Claude, ChatGPT (`https://chatgpt.com/connector_platform_oauth_redirect` va `/connector/oauth/<id>`) hamda Google/Gemini (`oauth-redirect*.googleusercontent.com` `/r/...` va `/a/...`) callback URL lari va `allowed_origins()` (`https://claude.ai`, `https://claude.com`, `https://chatgpt.com`, `https://gemini.google.com`, `http://127.0.0.1:*`, `https://<public_host>`) bir modulga jamlandi; `callback_platform()` platforma nomini aniqlaydi.
+  - `src/services/core/amocrm_mcp/oauth.py` yangilandi va `oauth_http.py` (`BearerAuth`, `SecretPath`, `_plain`) alohida modulga ajratildi (`oauth.py` ≤ 400 qator talabiga keltirildi). `register_client()` saqlangan `client_info.scope` ga `offline_access` ni ham qoʻshadi, `_granted_scopes()` esa `finish()`, `exchange_authorization_code()` va `exchange_refresh_token()` zanjirida berilgan `offline_access` scope ni saqlab qoladi; Telegram tasdiq xabari va `/oauth/approve` sahifasi haqiqiy platformani (`Claude`, `ChatGPT`, `Gemini`) koʻrsatadi.
+  - `src/services/core/amocrm_mcp/tools.py` ajratildi (`register_read_tools`, `register_write_tools`); `server.py` va `src/services/core/telegram_mcp/remote.py` da `allowed_origins(PUBLIC_HOST)` ishlatildi.
+  - `tests/test_amocrm_mcp_oauth.py` va `tests/telegram_mcp/test_remote_connector.py` ga ChatGPT, Gemini, soxta callback/origin va `offline_access` (jumladan takroriy refresh) testlari qoʻshildi.
+- **Oʻzgargan fayllar:** `src/services/core/amocrm_mcp/clients.py`, `src/services/core/amocrm_mcp/oauth_http.py`, `src/services/core/amocrm_mcp/oauth.py`, `src/services/core/amocrm_mcp/server.py`, `src/services/core/amocrm_mcp/tools.py`, `src/services/core/telegram_mcp/remote.py`, `tests/test_amocrm_mcp_oauth.py`, `tests/telegram_mcp/test_remote_connector.py`.
+- **Tekshiruv:** oxirgi tuzatishdan keyin `verify_standards.py` 10 ta faylda 0 xato; maqsadli MCP/OAuth testlar 1431 passed + 46 subtests passed; `compileall` toza; `check_uzbek_text.py --base origin/main` toza (6 fayl); `bandit` (`src/services/core/amocrm_mcp/` + `remote.py`) 0 muammo. Avvalgi toʻliq lokal pytest (tuzatishdan oldin, `--ignore=tests/test_telegram_mcp_add_contact_by_id.py`, `.venv` da `telegram_mcp` fork paketi yoʻq): 5940 passed, 18 skipped, 9 failed (8 `jq` yoʻqligi, 1 Windows chmod `438 == 384`). Mahalliy `.venv` da `ruff` yoʻq; PR #1384 CI tekshiradi.
+- **Qolgan ish / bloker:** GitHub MCP orqali PR #1384 ochildi (`https://github.com/baxtiyorjongaziyev/oisha-os/pull/1384`), barcha CI checklar va merge holati tekshirilmoqda (`hetzner-deploy.yml` `main` ga merge dan keyin deploy qiladi).
+
+- **Qolgan ish:** Branch `chore/trim-claude-md` push qilinadi, PR ochilib CI oʻtgach `main` ga merge qilinadi.
+
+## 2026-12-12 — Antigravity — Frog scheduler takroriy demo-xabar spamini toʻxtatish (`fix/frog-stop-demo-repeat`)
+- **Sabab:** Egasi har kuni 09:00 da `🐸 Qurbaqani yeymiz! / Sotuvchilar uchun qo'llanma yozish / Daromad prognozi: $500` xabari takrorlanayotganini xabar qildi. Sabab: (1) `notification_quality.py` va `frog_scheduler.py` demo vazifalardan faqat `buyurtmachi a` ni bloklagan, `cloud_brain_synthesizer.py` (#817/#825) dagi `dastur xatolarini tuzatish` va `sotuvchilar uchun qoʻllanma` demo shablonlari hamda tavsif tekshiruvi yetishmagan; (2) `frog_scheduler.py` kunlik va oʻzgarmagan vazifa takroriga qarshi holat saqlamagan (kun davomida restart boʻlsa yoki bir xil vazifa `Pending` qolsa har kuni qayta yuborgan).
+- **Bajarilgan ish:**
+  - `src/services/core/notification_quality.py`: barcha turdagi apostroflarni normallashtiruvchi `is_demo_task(title, description)` va `DEMO_TASK_PATTERNS` (`buyurtmachi a`, `dastur xatolarini tuzatish`, `sotuvchilar uchun qoʻllanma`) umumlashtirildi; `notification_is_publishable()` ham barcha demo shablonlarni rad etadi (soʻz chegarasi bilan — `Buyurtmachi Ali` kabi real nomlar oʻtadi).
+  - `src/schedulers/cloud_brain_synthesizer.py`: mahalliy nusxa oʻrniga `notification_quality.is_demo_task` ishlatildi.
+  - `src/schedulers/frog_scheduler.py`: `notification_is_publishable` va `is_demo_task` ikkisi ham qoʻllanildi; `data/frog_brief_state.json` (`.gitignore` ga qoʻshildi) orqali `last_sent_date` (bir kunda restartdan keyin qayta yubormaslik) va `last_signature` (oʻzgarmagan frog vazifani har kuni takrorlamaslik) saqlanadi — faqat Telegramga muvaffaqiyatli yuborilgandan keyin yoziladi.
+  - `src/services/core/rnp_research.py`, `src/services/core/vilgood_engine.py`, `src/api/routes/crm_dashboard.py`: demo vazifalar RNP frog nomzodlaridan, Vilgood `get_next_best_task` va `/api/crm/tasks` dan ham filtrlandi.
+  - `tests/test_notification_quality.py`, `tests/test_frog_scheduler.py`, `tests/test_rnp_research.py`: demo vazifalar filtri, kunlararo va restart takrori himoyasi, xato holatida qayta urinish, Vilgood/CRM filtr testlari qoʻshildi.
+- **Oʻzgargan fayllar:** `.gitignore`, `src/services/core/notification_quality.py`, `src/schedulers/frog_scheduler.py`, `src/schedulers/cloud_brain_synthesizer.py`, `src/services/core/rnp_research.py`, `src/services/core/vilgood_engine.py`, `src/api/routes/crm_dashboard.py`, `tests/test_notification_quality.py`, `tests/test_frog_scheduler.py`, `tests/test_rnp_research.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `py_compile` toza; `ruff` (`F821,F822,ASYNC210,ASYNC221`) toza; `bandit -r src/ -ll` 0 muammo; `check_uzbek_text.py --all --baseline config/uzbek_text_baseline.txt` toza (1933 fayl); maqsadli pytest (`test_notification_quality`, `test_frog_scheduler`, `test_cloud_brain_synthesizer`, `test_rnp_research`, `test_syntax_guard`) 1375 passed; toʻliq pytest (`--ignore=tests/test_telegram_mcp_add_contact_by_id.py`) 5948 passed, 19 skipped, 50 subtests passed, 11 pre-existing Windows/hermes-venv muhit xatosi (`test_auto_merge_reconcile.py` 8 `jq`, `test_drive_oauth_onboarding.py` 1 Windows chmod, `test_gemini_telegram_mcp.py` 2 eski `mcp` paketi).
+- **Qolgan ish / bloker:** GitHub PR va Hetzner prod deploy (`hetzner-deploy.yml` / `/readyz`) tekshiruvi. Bazadagi stale demo yozuvlarni (`tasks` jadvalidan) jimgina oʻchirish oʻrniga barcha oʻquvchi oqimlar himoyalandi.
+
+## 2026-12-12 — Antigravity — Barcha demo va mockup qismlarni real maʻlumotlarga oʻtkazish (`fix/frog-real-data-no-mockups`)
+- **Sabab:** Egasi "hech narsa demo mockup boʻlmasin real maʻlumotlar faktlarga asoslanib ishlasin" talabini qoʻydi. Tizimdagi qolgan demo fallback lar (`$500` prognoz, fake CRM voronka qiymati, fake enforcer jamoasi, `FALLBACK_SIGNALS_REPORT`, simulyatsiya qilingan chat, `analytics`, `daily-summary` va `calls` sahifalaridagi statik raqamlar) olib tashlandi.
+- **Bajarilgan ish:**
+  - `src/schedulers/frog_scheduler.py`: DB da real non-demo vazifa boʻlmasa `daily_priority.gatherer` orqali jonli amoCRM closing/payment bitimlarini (`SALES_STAGES` + `FINANCE_STAGES`) oladi (`SKIP_LIVE=1` da boʻsh qaytadi); real UZS (`soʻm`) formatlaydi va fake `$` / DB `is_frog` yozuvini amoCRM nomzodlari uchun bajarmaydi; LLM ning `profit` taxminini ishlatmaydi (faqat manbadagi real qiymat).
+  - `src/api/routes/crm_dashboard.py`, `src/api/routes/system_dashboard.py`: `total_l * 500` fake qiymat va `pending`/`completed_today` ichidagi demo vazifalar olib tashlandi; `_check_frog_signal` demo vazifalarni hisoblamaydi va mavjud boʻlmagan `/frog` oʻrniga `/task` hamda jonli amoCRM holatini koʻrsatadi.
+  - `src/services/core/enforcer/engine.py`: `setup_jon_branding_team()` ichidagi fake jamoa (`Diyor`, `Malika`, `Jasur`, `Dilshod`, `Nilufar`) `src.services.core.crm.team_roster.get_active_staff()` haqiqiy roʻyxati bilan almashtirildi (`Role.PROJECT_MANAGER`).
+  - `apps/web`: `FALLBACK_SIGNALS_REPORT` endi soxta `100% healthy` oʻrniga halol `disconnected` xatosini qaytaradi (`apiClient.ts`); `dashboards/home/page.tsx` da `totalLeads * 500` olib tashlandi; `tasks/page.tsx` da `"100% oʻz vaqtida"` / `"Yuqori ROI"` olib tashlanib real kechikish/UZS koʻrsatkichi qoʻyildi; `calls/page.tsx` da fake `"03:42"` / `"88%"` fallback lar `"—"` ga almashtirildi; `chat/page.tsx` yangi `apps/web/src/app/api/oisha/sales-chat/route.ts` orqali backend `POST /api/dashboard/sales-chat/ask` ga ulandi; `analytics/page.tsx` va `daily-summary/page.tsx` barcha statik SVG va oʻylab topilgan sonlardan tozalanib real `crm-reports`, `sales-quality`, `weak-stages` va `training-advice` API lariga ulandi.
+  - `tests/test_frog_scheduler.py`, `tests/test_daily_enforcer.py`: amoCRM fallback (UZS formati, DB update yoʻqligi), `SKIP_LIVE=1`, `crm_dashboard`, `system_dashboard._check_frog_signal` va `setup_jon_branding_team` testlari qoʻshildi.
+- **Oʻzgargan fayllar:** `src/schedulers/frog_scheduler.py`, `src/api/routes/crm_dashboard.py`, `src/api/routes/system_dashboard.py`, `src/services/core/enforcer/engine.py`, `tests/test_frog_scheduler.py`, `tests/test_daily_enforcer.py`, `apps/web/src/lib/apiClient.ts`, `apps/web/src/app/api/oisha/sales-chat/route.ts`, `apps/web/src/app/chat/page.tsx`, `apps/web/src/app/(dashboard)/dashboards/home/page.tsx`, `apps/web/src/app/(dashboard)/tasks/page.tsx`, `apps/web/src/app/(dashboard)/calls/page.tsx`, `apps/web/src/app/(dashboard)/analytics/page.tsx`, `apps/web/src/app/(dashboard)/daily-summary/page.tsx`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** Python statik tekshiruvlari (`py_compile`, `compileall`, `ruff`, `bandit` 0 muammo) toza; maqsadli pytest (`1389 passed`); toʻliq pytest (`--ignore=tests/test_telegram_mcp_add_contact_by_id.py`) `5953 passed, 19 skipped, 50 subtests passed` (+11 oldindan mavjud Windows/env xatosi: `jq`/`chmod`/`mcp`); oxirgi `tasks/page.tsx` tuzatishidan keyin `check_uzbek_text.py --all --baseline` (`1933 fayl` toza), `node scripts/check_braces_security.cjs`, `pnpm run typecheck` (`8/8`), `pnpm run lint` (`7/7`), `pnpm run test` va `pnpm run build` (`7/7`, `@salescoach/web` Next.js 16.4.6) barchasi yashil oʻtdi.
+- **Qolgan ish / bloker:** Clean branch `fix/frog-real-data-no-mockups` push qilinadi, PR #1389 yopilib yangi PR ochiladi, CI yashil boʻlgach `main` ga merge va prod `/readyz` tekshiriladi.
+
+## 2026-12-12 — Antigravity — PR #1390 SonarCloud, Codex va reverse-proxy tuzatishlari (`fix/codex-sonar-followups`)
+- **Sabab:** PR #1390 (`e47747a2`) merge boʻlgach, SonarCloud Quality Gate (`typescript:S9383`), Codex Review (1 ta P1 reverse-proxy BFF marshruti, 4 ta P2) va `crm_guard.py` dagi demo/placeholder izoh aniqlandi.
+- **Bajarilgan ish:**
+  - `apps/web/src/app/(dashboard)/daily-summary/page.tsx`: `Promise.all` ga `.catch` + `void` qoʻshildi (`S9383`), `combinedManagers` da CRM ulanmaganida `0` oʻrniga `null` / `"—"` saqlandi, `sales-quality` qoʻngʻiroqlari CRM davr sanalari boʻyicha filtrlandi (yoki umumiy oyna belgilandi), oʻzgarmagan davr tugmasi bosilganda qayta yuklanish qotishi tuzatildi.
+  - `apps/web/src/app/chat/page.tsx`: `void handleSend(...)` (`S9383`), `maxLength={1000}`, FastAPI `422` `detail` massivini stringga oʻgirish (`formatErrorDetail`), hamda `/api/oisha/sales-chat` `404` qaytarganda `/api/dashboard/sales-chat/ask` ga zaxira ulanish qoʻshildi.
+  - `deploy/Caddyfile`, `deploy/Caddyfile.fixed`, `deploy/nginx-oisha.conf`: Next.js BFF `/api/oisha/(sales-chat|sales-quality|crm-reports|dashboard-overview|weak-stages|training-advice|feedback)` marshrutlari umumiy `/api/*` FastAPI proxy dan oldin `127.0.0.1:3000` ga yoʻnaltirildi.
+  - `apps/web/src/app/api/oisha/sales-quality/route.ts`, `[callId]/route.ts`, `sales-chat/route.ts`: umumiy `apps/web/src/lib/oishaProxy.ts` helperga chiqarildi (duplikatsiya va anonim/cheklangan soʻrovlarga `OISHA_API_SECRET` qoʻshilishi olib tashlandi; faqat `cookie` va `authorization` uzatiladi); `daily-summary/page.tsx` da `sales-quality` xato qaytarganda `null` (`"—"`) saqlandi.
+  - `src/services/core/crm/crm_guard.py`: `Menejer_{id}` oʻrniga `team_roster.get_active_staff()` orqali haqiqiy menejer ismlari olindi; `tests/test_daily_enforcer.py` ga test qoʻshildi.
+- **Oʻzgargan fayllar:** `apps/web/src/app/(dashboard)/daily-summary/page.tsx`, `apps/web/src/app/chat/page.tsx`, `apps/web/src/app/api/oisha/sales-chat/route.ts`, `apps/web/src/app/api/oisha/sales-quality/route.ts`, `apps/web/src/app/api/oisha/sales-quality/[callId]/route.ts`, `deploy/Caddyfile`, `deploy/Caddyfile.fixed`, `deploy/nginx-oisha.conf`, `src/services/core/crm/crm_guard.py`, `tests/test_daily_enforcer.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `py_compile`, `ruff` (`All checks passed!`), `bandit` (`0`), `check_uzbek_text.py --staged` & `--all --baseline` (`1934 fayl` toza), maqsadli `pytest` (`1361 passed`), `check_braces_security.cjs`, `pnpm run typecheck` (`8/8`), `pnpm run lint` (`7/7`), `pnpm run test` va `pnpm run build` (`7/7`) yashil oʻtdi.
+- **Qolgan ish / bloker:** Follow-up PR ochish, CI va `main` merge/deploy holatini tasdiqlash.
+
+## 2026-12-12 — Antigravity — 1–3-bandlar: prod web routing, DB demo-tozalash va SonarCloud/modullik tuzatishlari (`fix/ideal-state-routing-cleanup`)
+- **Sabab:** PR #1390, #1391 va #1393 (`4a3faa88`) dan keyin qolgan 3 ta asosiy boʻshliqni yopish: (1) Hetzner Nginx'da `/chat`, `/analytics`, `/daily-summary` va `/_next/` marshrutlari `oisha-web` (`127.0.0.1:3000`) ga yetib bormay 404 qaytarishi; (2) prod SQLite `tasks` jadvalidagi eski demo yozuvlarni arxivlash va dry-run Frog tekshiruvi (`verify_frog_prod.py`) ni deployga ulash; (3) `auto_execution.py` dagi `rec_mock_` qoldigʻi, uzun fayl/funksiyalar hamda SonarCloud `BUG`/`VULNERABILITY`/`S8786`/`S930` topilmalarini bartaraf etish.
+- **Bajarilgan ish:**
+  - **1-band (Hetzner Web Routing):** `deploy/nginx-oisha-web.conf` yaratildi (`/_next/`, `/api/oisha/*` BFF va Next.js sahifa marshrutlarini `127.0.0.1:3000` ga yoʻnaltiradi); `deploy/install_web.sh`, `.github/workflows/oisha-web.yml` va `.github/workflows/hetzner-deploy.yml` ga zaxira nusxa va `nginx -t` rollback bilan `/etc/nginx/snippets/oisha-web.conf` ni `oisha.conf`/`oisha` saytlariga ulash, `/chat` smoke tekshiruvi hamda `/readyz` dan keyin dry-run `scripts/verify_frog_prod.py` qoʻshildi.
+  - **2-band (DB Demo Tozalash va Frog Dry-Run):** `src/schedulers/frog_scheduler.py` ga `archive_demo_tasks()`, `_pick_frog_for_brief()`, `preview_daily_frog_brief()` qoʻshildi; `scripts/verify_frog_prod.py` yaratildi; `tests/test_frog_scheduler.py` ga `test_archive_demo_tasks_and_preview_brief` qoʻshildi.
+  - **3-band (Stublarni olib tashlash, Modullik va SonarCloud tuzatishlari):**
+    - `src/services/core/auto_execution.py`: `create_airtable_project_map` endi `"rec_mock_..."` oʻrniga `None` (fail-closed) qaytaradi (`tests/test_auto_execution.py` da test qoʻshildi).
+    - `apps/web/src/components/AnalyticsTabs.tsx` va `apps/web/src/app/(dashboard)/analytics/page.tsx`: `AnalyticsCrmReport.tsx` (`217L`) va `AnalyticsCoreTabs.tsx` (`242L`) ga ajratilib barchasi `<= 400L` standartiga keltirildi.
+    - `src/api/routes/crm_dashboard.py`, `src/api/routes/system_dashboard.py`, `src/bootstrap/orchestration/schedulers.py`: uzun funksiyalar `<= 60L` helperlarga boʻlindi; `schedulers.py` da barcha `create_task` chaqiruvlari `_spawn(...)` orqali `_BACKGROUND_TASKS` ga bogʻlandi (`S7502`).
+    - `src/services/ai/frog_agent.py` va `src/services/core/rnp_research.py`: `FrogAgent.identify_frog(..., context: Optional[str] = None)` qoʻshilib `S930` (`TypeError`) va `_load_rnp_frog` hamda oʻzbekcha matn apostroflari tuzatildi.
+    - `src/services/core/instagram/follow_gate_store.py`: `_flow_row` da `dict(row)` (`S6663`) va `save_flow` da qatʼiy oʻsib boruvchi `updated_at` hamda indeksli oʻqish (`ConflictError` barqarorligi) qoʻshildi.
+    - `.github/workflows/harness-preflight.yml` (`S7637`), `src/handlers/group_lead_assign.py` (`S5855`), `src/services/core/crm/tg_amo_bridge/merge_locks.py` (`S7493`), `src/utils/telegram_text.py`, `src/handlers/ready_lead_claim.py`, `src/handlers/non_crm_payment_intake.py`, `src/services/core/business_reply/llm.py`, `src/services/core/jamoa_ritm/brain.py`, `src/services/core/finance/daily_report_ingest.py` (`S8786` ReDoS tuzatishlari) va `src/static/sotuv_app.js` / `sotuv_drawer.js` (`S2703`, `S9383`) tuzatildi.
+- **Oʻzgargan fayllar:** `.github/workflows/harness-preflight.yml`, `.github/workflows/hetzner-deploy.yml`, `.github/workflows/oisha-web.yml`, `apps/web/src/app/(dashboard)/analytics/page.tsx`, `apps/web/src/components/AnalyticsCoreTabs.tsx`, `apps/web/src/components/AnalyticsCrmReport.tsx`, `apps/web/src/components/AnalyticsTabs.tsx`, `deploy/install_web.sh`, `deploy/nginx-oisha-web.conf`, `scripts/verify_frog_prod.py`, `src/api/routes/crm_dashboard.py`, `src/api/routes/system_dashboard.py`, `src/bootstrap/orchestration/schedulers.py`, `src/handlers/group_lead_assign.py`, `src/handlers/non_crm_payment_intake.py`, `src/handlers/ready_lead_claim.py`, `src/schedulers/frog_scheduler.py`, `src/services/ai/frog_agent.py`, `src/services/core/auto_execution.py`, `src/services/core/business_reply/llm.py`, `src/services/core/crm/tg_amo_bridge/merge_locks.py`, `src/services/core/finance/daily_report_ingest.py`, `src/services/core/instagram/follow_gate_store.py`, `src/services/core/jamoa_ritm/brain.py`, `src/services/core/rnp_research.py`, `src/static/sotuv_app.js`, `src/static/sotuv_drawer.js`, `src/utils/telegram_text.py`, `tests/test_auto_execution.py`, `tests/test_frog_scheduler.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `check_uzbek_text.py --all --baseline` (`1937 fayl` toza) va `--base origin/main` (`20 fayl` toza); `compileall` toza; `ruff check --select F821,F822,ASYNC210,ASYNC221` (`All checks passed!`); `bandit -r src/ -ll -q` (`0` xato); maqsadli `pytest` (`1594 passed, 0 failed`); `node scripts/check_braces_security.cjs`, `pnpm run typecheck`, `pnpm run lint`, `pnpm run test`, `pnpm run build` (`@salescoach/web` Next.js 16.4.6) barchasi yashil.
+- **Qolgan ish / bloker:** Branch push qilinadi, PR ochiladi, CI/SonarCloud/Codex tekshiruvlaridan soʻng `main` ga merge va live `/readyz` hamda `/chat` tekshiriladi.
+
+## 2026-12-12 — Antigravity — PR #1394 deploy tasdigʻi va SonarCloud qoldiq tuzatishlari (`fix/sonar-0-issues-followup`)
+- **Sabab:** PR #1394 (`bec63c1c`) `main` ga merge boʻlib `Hetzner VPS healthy deploy` (`run 49007752792`) va `Oisha Web Ops` yashil yakunlangach, `https://oisha.jonbranding.uz` da `/readyz` (`ready: true`), `/`, `/chat`, `/analytics`, `/daily-summary`, `/tasks` va `/calls` sahifalari jonli 200 javob qaytarishi tasdiqlandi; PR #1394 da SonarCloud Quality Gate oʻtganiga qaramay koʻrsatilgan qolgan 4 ta topilmani (`deploy/install_web.sh:40-41`, `daily_report_ingest.py:51`, `sotuv_drawer.js:59`) ham toʻliq yopish.
+- **Bajarilgan ish:**
+  - `deploy/install_web.sh`: `[` -> `[[` (`shell:S7688` x2).
+  - `src/services/core/finance/daily_report_ingest.py`: `_LINE_RE` va foydalanilmagan `_canon` olib tashlanib regex-siz `_parse_balance_line()` yozildi (`python:S8786`).
+  - `src/static/sotuv_drawer.js`: `activeDrawerLead` yozish/oʻqishlari `globalThis.activeDrawerLead` ga oʻtkazildi (`javascript:S2703`).
+- **Oʻzgargan fayllar:** `deploy/install_web.sh`, `src/services/core/finance/daily_report_ingest.py`, `src/static/sotuv_drawer.js`, `docs/agents/handoff-log.md`.
+- **Tekshiruv:** `check_uzbek_text.py --all --baseline` (`1937 fayl` toza), `ruff`, `node --check src/static/sotuv_drawer.js`, `pytest tests/test_daily_report_ingest.py` (`16 passed`), hamda jonli prod endpointlar (`/readyz`, `/`, `/chat`, `/analytics`, `/daily-summary`, `/tasks`, `/calls`) tekshirildi.
+- **Qolgan ish / bloker:** Follow-up PR ochiladi va SonarCloud `0` yangi topilma hamda deploy holati tasdiqlanadi.
+
+## 2026-12-11 — Claude (thread): ishdan ketgan Ahroriy va Beslan tizimdan butunlay olib tashlandi
+
+- Ish: owner "Butunlay olib tashla" dedi. `team_roster.CANONICAL_STAFF`, kechki sarhisob (18:00) roʻyxati, davomat grafigi, onboarding bilimi, unowned_lead_alert va Telegram MCP dagi `FORMER_STAFF_SLUGS` dan olib tashlandi. Faqat `FORMER_STAFF_TG_IDS` qoldi: ularning chati mijoz deb CRM ga tushmasligi (analyzer, repetition_advisor) va davomat bootstrap ularni `employees.is_active=0` qilishi uchun (audit `employee_left`, yozuv oʻchirilmaydi). Moliya `income_supervisor` dagi eski tushum aliaslari tarix uchun qoldirildi.
+- Fayllar: team_roster.py, ai_agent_orchestrator.py, attendance/bootstrap.py, attendance/team_schedules.py, onboarding/knowledge_source.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, schedulers/unowned_lead_alert.py, telegram_mcp/policy.py, testlar.
+- Tekshiruv: lokal roster/davomat/MCP/repetition testlari oʻtdi; CI asosiy dalil.
+- Qolgan: serverga chiqarish owner "Chiqar" deganidan keyin. Owner "ishga olish va boʻshatish funksiyasi" ni ham soʻradi, alohida vazifa.
+
+## 2026-12-13 — Claude (thread): Oisha orqali xodimni ishga olish va boʻshatish
+
+- Ish: owner soʻrovi (2026-12-11). @jonairobot da faqat rahbar, shaxsiy chatda: "X ishga kirdi, lavozimi Y, @username" darhol qoʻshadi; "X ishdan ketdi" avval nima oʻzgarishini koʻrsatib ✅/❌ tasdiq soʻraydi (owner: "Avval tasdiq soʻrasin"), 30 daqiqa amal qiladi. Oʻzgarish `data/crm_dialer.db` dagi yangi `team_staff_changes` jadvaliga yoziladi (oʻchirilmaydi); `team_roster.get_active_staff` uni oʻqiydi, shu sabab jamoa chatlari (MCP tasdiqsiz yozish), CRM/teg roʻyxatlari, kunlik ustuvorlik roʻyxati bir yoʻla yangilanadi. Boʻshatishda yana: davomat `employees.is_active=0` (audit), web-CRM sotuvchi akkaunti va sessiyalari oʻchiriladi, Hermes `kechki-sarhisob-18-00` prompti roʻyxatidan chiqariladi. `FORMER_STAFF_TG_IDS` iste'molchilari `former_staff_tg_ids()` ga oʻtdi. Rahbarni boʻshatib boʻlmaydi; ism bir nechta xodimga mos kelsa yoki topilmasa taxmin qilinmaydi.
+- Fayllar: crm/staff_changes.py (yangi), crm/staff_lifecycle.py (yangi), dispatcher/handlers_staff.py (yangi), dispatcher/builder.py, crm/team_roster.py, daily_priority/team.py, attendance/bootstrap.py, tg_amo_bridge/analyzer.py, systematizer/repetition_advisor.py, tests/test_staff_lifecycle.py.
+- Tekshiruv: lokal (tashqi paketlar stub bilan) test_staff_lifecycle 17 passed, roster/davomat/tg_amo testlari oʻtdi; `check_uzbek_text.py --staged` toza. CI asosiy dalil.
+- Qolgan: #1382 ustiga qurilgan (stacked). Deploy faqat owner "Chiqar" deganidan keyin. Yangi xodim davomati uchun /ulanish, web-CRM PIN alohida.
+## 2026-12-13 — Claude — amoCRM fayllari: bitta tugma bilan ommaviy tasdiq (Drive nusxasi bor fayllar)
+- **Ish:** amoCRM disk limiti (291/200 MB). Drive'da tekshirilgan nusxasi bor 84 fayl (34 bitim, 135 MB) originalini o'chirish uchun har fayl alohida bosilardi. Yangi `/crm_drive_review_all` (faqat egasining shaxsiy chati): offload papkadagi `amoCRM_Lead_<id>` papkalardan bitimlarni topadi, tasdiqlangan nusxalarni sanaydi, bitta "✅ N ta faylni o'chirish" tugmasi. Tugma bir martalik, 12 soat, faqat egasi. Har fayl o'z qatori bilan mavjud `delete_approved_original` orqali (Drive qayta yuklab tekshiriladi) o'chiriladi.
+- **Fayllar:** `src/services/core/crm/drive_delete_approvals.py`, `tests/test_crm_drive_backfill_and_approval.py`.
+- **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 25 passed; bandit toza.
+- **Qolgan / bloker:** egasi 11-dek "O'chir" dedi, lekin ish 2 kun to'xtadi; deploy va o'chirish egasining yangi tasdig'ini kutadi (no-automerge).
+
+## 2026-12-13 — Claude (thread): Oisha ulagichlari (amoCRM, Telegram) qayta-qayta uzilmasin
+
+- Sabab: `OwnerApprovedOAuth.exchange_refresh_token` refresh tokenni bir martalik qilardi (eski token darhol oʻchardi). claude.ai bir vaqtda ikki marta yangilasa yoki javob deploy qayta ishga tushishida yoʻqolsa, keyingi soʻrov `invalid_grant` olardi va ulagich "Needs attention" ga tushardi. Yana: authorize `scope` siz boʻlsa, refresh tokenda `offline_access` yoʻq edi va `scope="amocrm offline_access"` bilan yangilash `invalid_scope` berardi. Grant 60 kunda, yangilansa ham, tugardi.
+- Ish: grant ichida refresh tokenlar zanjiri (`chain`, eng koʻpi `REFRESH_KEEP=4`): taqdim etilgan tokendan eskilari oʻchadi, yangilari qoladi. Grant, klient va refresh tokenlar har yangilashda 365 kunga suriladi (sliding). Refresh token har doim `[scope, offline_access]`. Access token 24 soat (grant oʻchsa baribir rad etiladi). SQLite `timeout=30`. Eski formatdagi grantlar ham ishlaydi. `--revoke-all` oʻzgarmadi.
+- Fayllar: src/services/core/amocrm_mcp/oauth.py, tests/test_amocrm_mcp_oauth_lasting.py (yangi).
+- Tekshiruv: yangi testlar (9 ta) eski kodda yiqiladi, yangisida oʻtadi; Codex topgan ikki holat (saqlangan tokenning ichki muddati, `--revoke-all` bilan poyga — `BEGIN IMMEDIATE`) ham test bilan yopildi. amoCRM MCP + telegram_mcp remote testlari 75 passed (lokal, --noconftest). CI asosiy dalil.
+- Qolgan: deploy faqat owner "Chiqar" deganidan keyin. Hozir uzilgan ikkala ulagichni owner bir marta "Переподключить" qilishi kerak (claude.ai uzilgan ulagichni oʻzi tiklamaydi).
+
+## 2026-12-14 — feat/task-digest-reply-followup
+- Muammo: sotuvchi "Eng muhim vazifalaringiz" xabariga javob yozardi, javob amoCRM'ga yetmasdi; vazifalar muddati o'tgan holda qolardi.
+- Yechim: digest xabar ID -> vazifalar ro'yxati `amocrm_seller_digest_msg:{chat}:{mid}` state'da saqlanadi. Reply `src/handlers/task_digest_reply.py` da ushlanadi, `task_notifier/reply_followup.py` LLM bilan qatorlarni lidga moslaydi: izoh yoziladi, vazifa suriladi (koʻtarmadi +1, jarayonda +2, keyinroq aytilgan sana yoki +7) yoki yopiladi (rad/bajarildi). Lid bosqichi avtomatik oʻzgarmaydi. Moslanmagan va javobsiz lidlar menejerga qaytariladi.
+- Yangi: `AmoCRM.update_task_async`. Test: `tests/test_task_digest_reply.py`.
+- Qolgan: rad etgan lidni "Yoʻqotilgan"ga oʻtkazish tugmasi; javob kelmasa eslatma.
+
+## 2026-12-14 - Shahnoza -> "Shaxnozabonu" murojaati
+- Oisha/Amina/Mr.Jon SOUL.md ga ism qoidasi; tabrik (`_warm_seller_name`), kechki standup va advisor matni yangilandi.
+- amoCRM teg/maydon, slug, email "Shahnoza" boʻlib qoldi (moslash buzilmasin).
+## 2026-12-14 — Claude Code — Mijoz javob promptiga balogʻat va adab (`feat/reply-prompt-balogat-adab`)
+- `src/services/core/business_reply/llm.py` `STYLE_RULES`: farosatga 6-band (aytilmagan ehtiyojni sezish), yangi "BALOGʻAT" (muqtazoyi hol, muhim gap birinchi, sodda soʻz, bitta fikr) va "ADAB" (hurmat, bahslashmaslik, shaxsiy/din/siyosatdan chetlanish, hazil chegarasi, vaʼda bermaslik) boʻlimlari.
+- Manba: vault `30-Resources/Farosat va mumtoz ilmlar.md`.
+- Tekshiruv: `tests/test_business_reply.py` + dispatch 79 passed, uzbek guard toza.
+- **Qoʻshimcha (koʻnikma sikli, egasi slaydi "Bilim → Malaka → Koʻnikma"):** yangi `business_reply/lessons.py`. Har qoralama = sinab koʻrish (`remember_draft`); egasi 12 soat ichida oʻzi javob yozsa solishtiriladi (`on_owner_reply`, difflib ≥0.85 = hit, aks holda "xato" `mrjon_reply_lessons` jadvaliga dars). Oʻxshash yangi xabarda 3 ta dars promptga "Oldingi xatolarim" boʻlimi boʻlib qaytadi; `STYLE_RULES` 7-band farqdan oʻrganishni buyuradi. `stats` (tries/hits/misses) xotirada. Testlar: `tests/test_business_reply_lessons.py` + business_reply/dispatch 83 passed.
+
+## 2026-12-14 — Claude (thread): xodim oʻzgarishini Oisha odamdek aniqlaydi
+
+- Ish: owner "Automation odamga oʻxshab aniqlab olsin", keyin "Ikkalasi ham". (1) @jonairobot shaxsiy chatida rahbarning erkin gapi (`crm/staff_intent.py`: kalit-soʻz filtri + `free_ai_router` JSON) ishga olish/boʻshatishni tushunadi va har doim "Tushundim: ..." deb ✅/❌ tasdiq soʻraydi; LLM bergan ism matnda boʻlmasa rad etiladi. (2) Jamoa guruhlarida (`telegram_mcp.policy` jamoa guruhlari) `new_chat_members` kelsa, roʻyxatda yoʻq odam uchun rahbarga lavozim tugmalari (Sotuvchi/Dizayner/Marketing/Boshqa/Xodim emas) yuboriladi; `left_chat_member` faol xodim boʻlsa "ishdan ketdimi?" tasdiq bilan. Bir odam 24 soatda bir marta soʻraladi. Xodim aniq Telegram ID/slug boʻyicha topiladi.
+- Fayllar: crm/staff_intent.py (yangi), dispatcher/handlers_staff.py, tests/test_staff_smart.py.
+- Tekshiruv: lokal (stub) test_staff_smart + test_staff_lifecycle 40 passed; CI asosiy dalil.
+- Qolgan: bot har bir jamoa guruhida boʻlishi va kirish/chiqish xabarlari yashirilmagan boʻlishi kerak (tekshirilmagan). Deploy owner "Chiqar" deganidan keyin.
+
+## 2026-12-14 — CRM → Drive toʻliq avtomatik offload
+- **Muammo:** amoCRM disk 301/200 MB. Kechki `--all-existing` skan 8-sahifada `HTTP 429` bilan toʻxtardi; asl fayllar faqat `/crm_drive_review_all` tugmasi bilan oʻchardi.
+- **Ish:** `fetch_all_leads` 429 da 5s→60s backoff bilan 6 marta qayta urinadi. Yangi `--auto-delete-verified`: Drive nusxasi qayta yuklab olinib SHA-256 kvitansiyaga mos kelsa, amoCRM asli avtomatik oʻchiriladi (`SafeCRMDriveAutomation.delete_verified_original`). Daily va 5 daqiqalik poll servislariga qoʻshildi. Egasi koʻrsatmasi: "buyruqlar orqali emas hamma narsa automation boʻlsin".
+- **Dalil:** `pytest tests/test_crm_drive_backfill_and_approval.py tests/test_safe_crm_drive_automation.py --noconftest` 28 passed; bandit toza.
+
+## 2026-12-14 — Academy kanali tasdiqsiz
+- `telegram_mcp/policy.py`: Jon.Branding Academy kanali (-1004293342842) `DEFAULT_TEAM_GROUPS` ga qoʻshildi — matnli postlar egasi tasdigʻisiz (notice bilan) chiqadi. Egasi tasdiqdan charchagani uchun.
+
+## 2026-12-14 — Sotuv guruhida raqam → Telegram kontakt (GetLid oʻrnida)
+- **Ish:** owner getlid.uz ni koʻrsatdi, "kengaytir" dedi. Sotuv guruhida xodim faqat raqam (+ ism) yozsa (`src/handlers/sales_phone_lookup.py`), Oisha shu topicʼga Telegram kontakt kartasini (`send_contact`) qaytaradi; topilmasa sababini yozadi. Topilgani ochiq amoCRM sdelkasiga eslatma boʻladi. Replyʼlar missing-phone handleriga qoladi, "kimning lidi" tegmaydi.
+- **Himoya:** `phone_lookup/store.py` — topilgan raqam 30 kun, topilmagan 3 kun keshda; kunlik limit (Toshkent kuni). `SCOUT_SESSION_STRING` boʻlsa qidiruv alohida akkauntda (limit 150), yoʻq boʻlsa prod userbot `resolvePhone` orqali (limit 20). Env: `SCOUT_LOOKUP_DAILY_LIMIT`, `PROD_LOOKUP_DAILY_LIMIT`.
+- **Dalil:** `tests/test_sales_phone_lookup.py` 14 passed; toʻliq suite lokal 6055 passed, 13 failed + 1 collection error — barchasi aloqasiz modullar (auto-merge, drive oauth, gemini mcp, metasell, add_contact_by_id), CI asosiy dalil.
+- **Qolgan:** owner skaut raqam ochib `SCOUT_SESSION_STRING` ni Hetzner `.env` ga qoʻyishi kerak. Kontakt kartasidagi "Xabar yozish" tugmasi Telegram serverining raqamni userga bogʻlashiga bogʻliq — jonli tekshirilmagan.
+
+2026-12-12 / Codex. Kechki savdo va moliya nazorati. CRM va Telegram o‘qish chegaralari Obsidian qaydiga yozildi. Yangi aniq to‘lov va’dasi topilmadi. Kod o‘zgarmadi. Task 555 tarixi va bank ko‘chirmasi ochiq.
+2026-12-12 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 13 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-12 Codex finance heartbeat: Telegram DM first page restored; older coverage pending. Liquidity error documented in Obsidian; bank reconciliation pending.
+2026-12-13 / Codex. Reaktivatsiya kechki nazorati. CRMda 5 karta va 11 vazifa tekshirildi. Reyestr yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. Kechki savdo va moliya nazorati. CRMda 24 izoh va 11 vazifa, Telegram va Airtable yozuvlari tekshirildi. Obsidian qaydi yangilandi. Task 555 tarixi va bank dalili ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:16 savdo nazorati. CRM, Sotuv, Finans va Airtable tekshirildi. CRM chegarasi Obsidian notasida yangilandi. Yangi to'lov dalili topilmadi. Bank va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-13 / Codex. 18:18 reaktivatsiya nazorati. CRM vazifa chegarasi reyestrda yangilandi. Tasdiqlangan paket topilmadi. Task 555 tarixi ochiq. Kod tahrirlanmadi.
+- 2026-12-13 Codex Dilbar heartbeat: DM page 2 metadata read; next page 3. Liquidity gap unchanged, bank confirmation pending. Obsidian evidence recorded.
+2026-12-14 / Codex. Savdo va tushum nazorati. Obsidian yangilandi. Oil City kirimida 22 000 som farq, Master Stroy kirimi mos. Bank dalili va Task 555 tarixi ochiq. Kod tahrirlanmadi.
+2026-12-14 / Codex. Reaktivatsiya kvotasi tekshirildi. CRMda 53 karta va 12 vazifa, Telegramda Task 555 mavzu holati tekshirildi. Reyestr yangilandi. Bugungi paket tasdiqlanmadi. Kod tahrirlanmadi.
+2026-12-14 / Codex. 13:04 savdo nazorati. Oil City CRM holati va Brandbook kartasi Obsidian qaydiga yozildi. Airtable va Finans tafovuti ochiq. Kod tahrirlanmadi.
+- 2026-12-14 | Codex | Oil City logo refund reported by owner. Finance Telegram and Airtable searches found original receipt only. Refund amount and evidence unverified. Owner update appended to Obsidian prospect monitoring note. No CRM or Airtable changes.
+- 2026-12-14 | Codex | Recalculated 14 Dec receipts after owner confirmed full Oil City refund. Finance messages 4011, 4016, 4017 support 880,000 UZS service revenue after refund and duty exclusion. Finance reply 4018 sent and read back. Refund receipt, date and 22,000 UZS discrepancy pending. Obsidian monitor updated.
+
+- 2026-12-14 | Claude | Lokal main'dagi commit qilinmagan fayllar tekshirildi: 3 ta hujjat/skript origin/main bilan bir xil (lokal nusxa olib tashlandi), Codex heartbeat qatorlari shu yerga ko'chirildi. `src/handlers/team_companion.py` va `tests/test_attendance_handlers.py` eskirgan WIP: main'da yo'q `collect_jonbranding_pulse` (#1194 da olib tashlangan) va `ensure_attendance_tables` ga tayanadi; commit qilinmadi, untracked qoldirildi.
+
+## 2026-12-14 — Trial reels hisoboti oddiy tilda
+- **Muammo:** owner: hisobot "reach", "shovqin", SJ-05 kabi kodlar va qoida qatori bilan tushunarsiz; havolalar yoʻq.
+- **Ish:** `scripts/reels_trial_insights.py` hisobot matni qayta yozildi: guruh nomidan ichki kod olib tashlanadi, har guruhda bitta oddiy xulosa gapi ("B yutdi: odamlar uni oʻrtacha 11 soniya koʻrdi…" yoki "Hali erta…"), har variant Instagram havolasi bilan (permalink yoki `instagram.com/reel/<shortcode>`), avto-guruhlarda A/B/C harflari. Uzun hisobot guruh oʻrtasidan emas, guruhlar orasidan boʻlinadi (HTML buzilmaydi). Gʻolib tanlash qoidasi oʻzgarmadi.
+- **Dalil:** `tests/test_reels_trial_report.py` 5 passed (ownerʼning 14-dek hisobot raqamlari bilan).
+
+## 2026-12-14 — amoCRM MCP: `analyze_leads` (Code Mode, manbada filtrlash)
+- **Ish:** owner Cloudflare Code Mode gʻoyasini Oishaga qoʻllashni soʻradi. Birinchi xavfsiz qadam: `src/services/core/amocrm_mcp/analytics.py` (yangi) va `tools.py` dagi `analyze_leads` vositasi — oxirgi N kun (created/updated/closed) boʻyicha lidlarni sotuvchi/status/voronka/kun/hafta/oy kesimida bitta chaqiruvda sanaydi (count, open, won, lost, price_sum, won_sum, stale_14d, won_pct). Sana amoCRM filtrida, natija 5 daqiqa keshda. Faqat oʻqish.
+- **Dalil:** `tests/test_amocrm_mcp_analytics.py` 10 passed, `tests/test_amocrm_mcp.py` + `_sellers.py` 27 passed (lokal; `mcp<2` oʻrnatilmagani uchun FastMCP roʻyxat testi va importlar stub bilan — CI asosiy dalil). `check_uzbek_text.py` toza.
+- **Qolgan:** deploy owner tasdigʻidan keyin. Toʻliq Code Mode (Cloudflare Worker yoki Claude API PTC) — `docs/agents/code-mode.md` 5-boʻlim.
+
+## 2026-12-15 — Knowledge layer 1-bosqich (feat/knowledge-learning-layer)
+- Yangi `src/services/core/knowledge/`: models (domain, sensitivity, secret filtri), store (`knowledge_facts`, `knowledge_cursors`, confirm/conflict), extractor (free_ai_router), source_amocrm (faqat oʻqish, inkremental), runner `run_amocrm_ingest`.
+- Shadow: promptga ulanmagan, cron ulanmagan (`KNOWLEDGE_INGEST_ENABLED=0`). Dizayn: `docs/superpowers/specs/2026-12-15-knowledge-learning-layer-design.md`.
+- Keyingi: cron + kunlik ziddiyat digesti, Airtable moliya, Telegram guruhlar, vault, Instagram, promptga ulash.
+
+## 2026-12-09 — Claude: Mr.Jon uslub oʻrganishi va eslatma zaxira yoʻli
+- `business_reply/style_memory.py`: userbot ulanishi uzilsa oʻrganish jim toʻxtaydi (ConnectionError/CancelledError), keyingi xabarda qaytadan boshlanadi; yakunlanganini `mrjon_style_meta.harvest_done` belgilaydi (oldin 50 ta namunadan keyin qayta urinmasdi).
+- `proactive/reminders.py`: `ToolRegistry.get` KeyError berganda `telegram` zaxira adapteri ishlatiladi ("Tool adapter not registered: telegram_notifications").
+- Testlar: `tests/test_business_reply.py`, `tests/test_reminders_registry_fallback.py` (tuzatishsiz yiqiladi).
+- Prod eslatma: live rejim deployda GitHub `vars.MRJON_BUSINESS_MODE` (hozir "draft") bilan ustidan yoziladi — egasi uni `live` qilishi kerak.
+
+
+## 2026-12-15 — Antigravity — GitHub BOT_TOKEN yangilash + Hetzner Mr.Jon va Amina tiklash konfiguratsiyalari
+- **Bajarilgan ish:**
+  1. Hetzner `/home/deploy/oisha-os/.env` dagi jonli `@jonairobot` (`8343217526`, `getMe: ok=true`) `BOT_TOKEN` GitHub Actions `BOT_TOKEN` maxfiy kalitiga yangilandi (`HTTP 204`, `updated_at: 2026-12-15T11:35:28Z`); eski `ORACLE_HOST` va `ORACLE_SSH_KEY` secret kalitlari oʻchirildi (`HETZNER_*` kalitlari faol).
+  2. Serverda faol ishlayotgan Mr.Jon (`openclaw-gateway.service`) va Amina (`hermes-gateway.service`) konfiguratsiyalari sirlarsiz shablon koʻrinishida repoga kiritildi: `deploy/systemd/openclaw-gateway.service`, `deploy/systemd/hermes-gateway.service`, `deploy/openclaw/openclaw.hetzner.json`, `deploy/openclaw/.env.example`, `deploy/openclaw/mrjon-kalit-yangilash.sh`, `deploy/hermes/config.yaml`, `deploy/hermes/.env.example`, `deploy/hermes/setup.sh`, `deploy/HETZNER_THREE_BOTS_RECOVERY.md`.
+  3. `scripts/sync_agents_runtime.py`: Hetzner prod da `anthropic:manual` / `provider: anthropic` yoqilgan boʻlsa `claude-sonnet-5` asosiy modelini Gemini bilan ustidan yozib yubormaslik himoyasi hamda `deploy` foydalanuvchisi tekshiruvi qoʻshildi.
+- **Oʻzgargan fayllar:** `.gitignore`, `deploy/HETZNER_THREE_BOTS_RECOVERY.md`, `deploy/hermes/.env.example`, `deploy/hermes/config.yaml`, `deploy/hermes/setup.sh`, `deploy/openclaw/.env.example`, `deploy/openclaw/mrjon-kalit-yangilash.sh`, `deploy/openclaw/openclaw.hetzner.json`, `deploy/systemd/hermes-gateway.service`, `deploy/systemd/openclaw-gateway.service`, `scripts/sync_agents_runtime.py`, `tests/test_sync_agents_runtime.py`, `tests/test_three_bots_deploy_configs.py`, `docs/agents/handoff-log.md`.
+- **Tekshiruv dalili:** `pytest tests/test_three_bots_deploy_configs.py tests/test_sync_agents_runtime.py tests/test_openclaw_bridge_contract.py`, `bandit`, `check_uzbek_text.py` toza; sirlarsiz shablon tekshiruvi oʻtdi.
+- **Qolgan ish / bloker:** Agar egasi Mr.Jon uchun yangi maxsus kalit kiritmoqchi boʻlsa, serverda `deploy/openclaw/mrjon-kalit-yangilash.sh` skripti tayyor (joriy 3 ta kalit — `@jon_clawbot`, `CLAUDE_CODE_OAUTH_TOKEN` va `GEMINI_API_KEY` jonli `200 OK` ishlayapti; `OPENCLAW_SECRET` gateway token tafovuti skript orqali bir buyruqda tenglashtiriladi).
+
+## 2026-12-15 — Claude: @jonairobot shaxsiy chatida eslatmalar haqiqatan yuborilsin
+- **Sabab:** xodim botga shaxsan "2 soatdan keyin ... eslat" yozsa, xabar `team_dm_reply` / `messages.py` orqali AI agentga (ops) ketardi; agent faqat "Eslatma oʻrnatish" kartasini yozardi, `sales_reminders` ga hech narsa saqlanmasdi. `sales_reminder_loop` ishlaydi, lekin unga faqat userbot guruh xabarlari (`_capture_sales_reminders`, `event.is_private` da qaytadi) tushardi.
+- **Tuzatish:** yangi `src/services/core/reminder_requests.py` — soʻrovni AI dan oldin ushlaydi, vaqtni oʻzi aniqlaydi (nisbiy/soat; boʻlmasa LLM), `sales_reminders.save_reminders` ga yozadi, lid havolasi boʻlsa amoCRM vazifa, aniq vaqt bilan tasdiq; "eslatmalarim qani" va "eslatmani bekor qil". `_send` topic/reply rad etilsa oddiy xabar bilan qayta yuboradi.
+- **Qoʻshimcha:** `telegram_text` tayyor `<b>/<i>/<a>` teglarini escape qilmaydi; `checklist_agent` faqat "...imzolandi/bajarildi" kabi gapda belgilaydi ("crm da bor" emas); `search_crm_leads` async fetch coroutine xatosi (doim "texnik xatolik") tuzatildi, amoCRM qidiruvi va "aka/opa" olib tashlash.
+- **Dalil:** `tests/test_reminder_requests.py`, `tests/test_reminder_side_fixes.py`; toʻliq suite 6145 passed lokal. Server loglari tekshirilmadi (bu sessiyadan Hetznerga kirish yoʻq).
+- **Qolgan:** deploy egasining "Chiqar" tasdigʻidan keyin (merge = avtomatik Hetzner deploy). Deploydan keyin: `sales_reminders` da yangi qatorlar va `[REMINDER]` loglari.
+
+## 2026-12-15 — Claude (thread): Mr.Jon narx roʻyxatidan javob beradi, vaʼdada egaga eslatma
+- Sabab: Darya (salon naming) narx soʻraganda Mr.Jon promptdagi "aniq narx aytma" qoidasi va narx roʻyxati yoʻqligi uchun "hisoblab yozaman" deb jonli javob bergan; `sent` holatida egaga hech qanday xabar/vazifa ketmagan.
+- `business_reply/pricing.py`: egasi tasdiqlagan narxlar (naming 10, logo 8, firma uslubi 18, brendbuk 24, qadoq 12+4, patent 5/7, tekshiruv 880k+440k, paketlar 20/55/70, 50/50 yoki 100% oldindan 5%) promptga qoʻshildi; boshqa chegirma yoʻq.
+- `KUZAT:` belgisi yoki "aniqlab aytaman / уточню / напишу вам" kabi vaʼda: jonli yuborilgach egaga bot orqali "Mijoz javobingizni kutyapti" kartasi va birinchi bitimga 1 soatlik amoCRM vazifa.
+- Test: `tests/test_business_reply_pricing.py`.
+
+## 2026-12-15 — Claude (thread): kechikkan mijoz sotuv guruhiga, sotuvchiga murabbiylik (doimiy qoida)
+- Egasi qoidasi: ish vaqti 10:00–19:00; Oisha keyinga qoldirsa / egaga qoldirsa / model javob bermasa va 5 daqiqada egasi yozmasa, sotuv guruhiga (NEW_LEAD_GROUP_ID) «🙋 Men olaman» kartasi. Birinchi bosgan ishxonadagi sotuvchi (/keldim) oladi; 5 daqiqada birinchi xabar yozilmasa karta qaytadi. Ish vaqtidan tashqari: mijozga "10:00 da menejer yozadi" (live, tungi soatdan tashqari), karta 10:00 da.
+- `business_reply/handoff.py`: jadval `biz_handoffs` (pending→open→claimed→done), `handoff_loop` (schedulers.py), `bizlead:` callback, amoCRM masʼul, sotuvchiga botda maslahat (`MRJON_COACH_PROVIDERS`, standart claude_max birinchi). Mijoz olingach Oisha javob yozmaydi; sotuvchi 3 xabar yozgach murabbiylik toʻxtaydi.
+- Chiquvchi xabar: webhooks `business_owner` yangilanishi (sender_business_bot boʻlmasa) va qoralama "Yuborish" navbatni yopadi/hisoblaydi. O'chirish: `MRJON_HANDOFF_ENABLED=0`.
+- Tekshirilmagan: amoCRM chatidan userbot orqali yuborilgan xabar Business `business_message` yangilanishi boʻlib kelishi jonli sinalmagan.
+- Test: `tests/test_business_reply_handoff.py`.
+## 2026-12-15 — Claude: amoCRM nusxasi davriy yangilanishi (amoCRM dan chiqish, 1-bosqich 2-qism)
+- **Sabab:** egasi amoCRM oʻrniga Oisha ichidagi oʻz CRM yoʻlini tanladi (2026-12-15), hozircha amoCRM asosiy, Oisha faqat nusxa.
+- **Topilma:** `worker()` aslida `src/api/routes/parallel_crm.py` routeri `lifespan=runtime.lifespan` orqali ishga tushardi (FastAPI router lifespanʼini qoʻshadi), lekin flagsiz va har 60 s. Rejadagi "hech qayerda ishga tushmaydi" degan gap notoʻgʻri edi (Codex review topdi).
+- **Oʻzgarish:** `runtime.lifespan` endi `start_worker()` orqali ishlaydi — `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa ishga tushadi, `OISHA_CRM_PARALLEL_WORKER=0` alohida oʻchiradi; oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900, eng kami 60). `api_server/core.py` oʻzgarmadi (ikkinchi worker boʻlmasin). Writeback flagi oʻzgarmadi (default 0, faqat oʻqish).
+- **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `tests/test_parallel_crm.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/crm-parallel.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_parallel_crm.py tests/test_parallel_crm_reconcile.py` — 41 passed lokal (yigʻilgan FastAPI app bitta worker ishga tushirishi testi bilan).
+- **Qolgan:** prodda `OISHA_CRM_PARALLEL_ENABLED` holati tekshirilmagan (serverga kirish yoʻq).
+
+## 2026-12-15 — Claude: deploy amoCRM nusxasi flagini oʻzi qoʻyadi
+- **Sabab:** egasi serverdagi sozlamani oʻzi qoʻymasdan Claude qilishini soʻradi; Claudeʼda SSH yoʻq, yagona yoʻl — deploy workflow.
+- **Oʻzgarish:** `hetzner-deploy.yml`: `.env` da `OISHA_CRM_PARALLEL_ENABLED` qatori boʻlmasa `vars.OISHA_CRM_PARALLEL_ENABLED || '1'` qiymati qoʻshiladi (mavjud qiymatga tegilmaydi). Uchta flag holati logga chiqadi, `WRITEBACK=1` boʻlsa warning. Restartdan keyin logda `Parallel CRM worker started` qatori chiqariladi. WRITEBACK hech qachon avtomatik yoqilmaydi.
+- **Dalil:** YAML parse ok; `tests/test_deployment_configs.py tests/test_runner_workflow_contract.py` — 17 passed; bash bloki soxta `.env` da sinab koʻrildi.
+- **Rollback:** repo variable `OISHA_CRM_PARALLEL_ENABLED=0` yetarli emas (mavjud qatorga tegilmaydi) — serverda `.env` dagi qatorni `0` qilish yoki `OISHA_CRM_PARALLEL_WORKER=0`.
+
+## 2026-12-15 — Claude: amoCRM nusxasi kunlik hisoboti (amoCRM dan chiqish, 1-bosqich 3-qism)
+- **Oʻzgarish:** `scripts/crm_mirror_daily_report.py` — `crm_mirror_reconcile` natijasini oddiy oʻzbekchada (kodlarsiz, bitim/kontakt havolalari bilan, koʻpi 3 ta) egasiga Telegramga yuboradi (`CRM_MIRROR_REPORT_CHAT_ID` yoki `OWNER_ID`, `BOT_TOKEN`). `--dry-run` faqat chiqaradi. Systemd `oisha-crm-mirror-report.timer` har kuni 08:30 Toshkent; deploy uni oʻrnatadi. Hech narsa yozmaydi.
+- **Oʻzgargan fayllar:** `scripts/crm_mirror_daily_report.py`, `deploy/systemd/oisha-crm-mirror-report.{service,timer}`, `.github/workflows/hetzner-deploy.yml`, `tests/test_crm_mirror_daily_report.py`, `docs/crm/amocrm-dan-chiqish.md`, `docs/agents/handoff-log.md`.
+- **Dalil:** `pytest tests/test_crm_mirror_daily_report.py tests/test_parallel_crm_reconcile.py tests/test_deployment_configs.py` — 16 passed lokal.
+- **Qolgan:** serverda birinchi haqiqiy hisobot (ertalab 08:30) tekshirilmagan.
+
+## 2026-12-15 — Claude: Second brain ulagichi Hetzner serverga (Jonbranding MCP oʻrnini bosadi)
+- **Sabab:** claude.ai'dagi "Jonbranding MCP" egasining kompyuterida (Cloudflare tunnel) ishlardi va tez-tez uzilardi; egasi serverga koʻchirish rejasini tasdiqlab "Boshla" dedi.
+- **Oʻzgarish:** yangi `src/services/core/brain_mcp/` (vault + server), `scripts/run_brain_mcp.py`, `deploy/systemd/oisha-brain-mcp.service` (8796, loopback), `deploy/nginx-brain-mcp.conf` (`/brain/`), deploy blok (server kaliti yaratadi, ochiq qismini logga chiqaradi, servis/nginx/health), watchdog roʻyxati, `.gitignore`, `docs/claude-brain-mcp.md`. Kirish `OwnerApprovedOAuth` (scope `brain`). Bulut faqat `00-Inbox/Bulut AI/`, `(bulut)` log/proposal fayllariga yozadi — kompyuterdagi obsidian-git bilan toʻqnashmaydi.
+- **Dalil:** `tests/test_brain_mcp.py` 11 passed (ikki tomonlama git sinovi, OAuth toʻliq oqimi, maxfiy matn rad etilishi); deploy shartnoma testlari oʻtdi; ruff/bandit toza.
+- **Qolgan:** egasining "Chiqar"i; deploy logidagi deploy key'ni second-brain'ga yozish huquqi bilan qoʻshish; claude.ai'da eski ulagichni oʻchirib `https://oisha.jonbranding.uz/brain/mcp` qoʻshish va @jonairobot'da tasdiqlash.
+
+- **2026-12-15 — claude — CRM mirror: lead custom fields in the console:**
+  - **Bajarilgan ish:** `src/services/core/crm/parallel/fields.py` mirrored lead payloadʼdagi `custom_fields_values`ni oʻqiydi (amoCRM nomini oʻzi yuboradi, qoʻshimcha soʻrov yoʻq). `/leads/{id}` endi `fields` (asosiy va reklama izlari) qaytaradi, `/snapshot` har bitimga `seller` ("Sotuvchi" maydoni) qoʻshadi. Konsol kartasida "Mijoz maʼlumotlari" boʻlimi, taxtada sotuvchi nomi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/fields.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.{html,js,css}`, `tests/test_parallel_crm_fields.py`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** pytest 51 passed (fields, parallel_crm, reconcile, daily report). amoCRMʼga hech narsa yozilmaydi, WRITEBACK tegilmagan.
+  - **Qolgan ish:** Sotuvchilarni "Sotuvchi" maydoni boʻyicha ajratish panelda (alohida qadam).
+
+- **2026-12-15 — claude — CRM konsoli: sotuvchi faqat oʻz bitimlarini koʻradi:**
+  - **Bajarilgan ish:** `crm/parallel/runtime.py` endi sotuvchini amoCRM responsible_user_id emas, «Sotuvchi» maydoni boʻyicha ajratadi (`seller_field.seller_enum`, fail-closed). `Store.entities/operations` `field_enum` filtri (SQL `json_each`). Izohlar yoʻli ham shu tekshiruvdan oʻtadi. Sotuvchi sessiyasi `/api/crm/parallel` ga ham yetadi (`auth_service.SELLER_PATH_PREFIXES`, `security` vergul bilan prefikslar). Konsol filtri «Sotuvchi» boʻyicha, sotuvchi panelida «Mijozlarim (CRM)» havolasi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{runtime,store}.py`, `src/api/routes/{parallel_crm,seller_panel}.py`, `src/api/{auth_service,security}.py`, `src/api/templates/parallel_crm.js`, `tests/test_parallel_crm.py`, `tests/test_seller_panel_login.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** auth/security/seller/CRM testlari 410 passed; 2 tasi muhitda `google-genai` yoʻqligidan (bu PRga aloqasiz). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** sotuvchilar qayta kirishi kerak (eski sessiya faqat panelga yetadi); jonli sinov sotuvchining oʻzi bilan.
+  - **Codex P2 tuzatish:** egasi tanlagan sotuvchi sahifa yoki qidiruv almashganda ham filtrda qoladi (`parallel_crm.js`, tanlangan qiymat roʻyxatda saqlanadi).
+
+- **2026-12-15 — claude — CRM nusxasi: izohlar, qoʻngʻiroqlar va kompaniyalar:**
+  - **Bajarilgan ish:** `crm/parallel/remote.py` `companies` va `notes` (`/api/v4/leads/notes`) turlarini oʻqiydi; `safe_note` yozuv havolasi, telefon va widget maʼlumotini tashlaydi. `Sync.run` ularni ham tortadi, `reconcile.KINDS` va kunlik hisobotga qoʻshildi. `Store.notes_for` + `parallel_crm_entity_ref` indeksi. `/leads/{id}/notes` `checked_notes` boʻlsa nusxadan beradi (sotuvchi cheklovi oʻsha), aks holda avvalgidek amoCRMʼdan. Kartada kompaniya nomi va qoʻngʻiroq (yoʻnalish, davomiylik).
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/{remote,sync,store,reconcile}.py`, `src/api/routes/parallel_crm.py`, `src/api/templates/parallel_crm.js`, `scripts/crm_mirror_daily_report.py`, `tests/test_parallel_crm_notes.py`, `tests/test_parallel_crm_reconcile.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** CRM nusxa, hisobot, maydon va sotuvchi testlari 70 passed. amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** birinchi toʻliq izoh tortishi bir necha 15 daqiqalik aylanishga choʻzilishi mumkin; shu vaqtda kunlik hisobotda izohlar «toʻliq emas» chiqishi kutiladi.
+  - **Codex P2 tuzatish:** nusxadagi izohlarni berishdan oldin sotuvchi uchun bitim egasi amoCRMʼda qayta tekshiriladi (boshqa sotuvchiga oʻtgan boʻlsa 404, amoCRM javob bermasa 503).
+## 2026-12-15 — Claude: Hasanboyga har kuni ertalab tekshiruv kutayotgan nomlar roʻyxati
+- **Sabab:** egasi sotuvchilar Hasanboyga bergan nomlar (ekspert va umumiy tekshiruv) javobsiz qolayotganini koʻrib, roʻyxat har kuni ertalab Oisha orqali Hasanboyga kelishini soʻradi ("Ha, sozla").
+- **Oʻzgarish:** yangi `src/services/core/name_checks/` (models, collector, digest, job). Har kuni 09:30–09:44 (Toshkent) Oisha bot Sotuv guruhidagi "Hasanboy leads" mavzusiga @hasan_yahyo belgilab bitta xabar yuboradi: ekspert tekshiruvi (TOʻLOV TASDIQLASH kartalari, "ekspert" turi) va umumiy tekshiruv (`#tekshiruv Nom` xabarlari + `config/name_checks_seed.json`). Javob berilgani: mijoz guruhida xodimdan xulosa PDF yoki "xulosa" matni, yoki Hasanboyning reply'i. Hasanboy xabarga raqam yozib belgilaydi (`src/handlers/name_check_digest_reply.py`). Kuniga bir marta (db kaliti), xato boʻlsa qayta urinadi. Oʻchirish: `NAME_CHECK_DIGEST_ENABLED=0`.
+- **Dalil:** `SKIP_LIVE=1 pytest -q` — 6226 passed, 14 skipped; `tests/test_name_check_digest.py` 9 passed; oʻzbekcha matn guard toza; CI ruff qoidalari toza.
+- **Qolgan:** birinchi haqiqiy yuborish ertalab 09:30 da serverda koʻrilmagan; eski umumiy soʻrovlar seed faylda qoʻlda, yangilari `#tekshiruv` orqali.
+
+## 2026-12-15 — Claude: Oisha sotuvchilarga "#tekshiruv Nom" yozishni oʻrgatadi
+- **Sabab:** egasi sotuvchilar nom tekshiruvini hashtag bilan yozishini Oisha oʻzi oʻrgatsin dedi (ertalabki Hasanboy roʻyxati faqat `#tekshiruv` xabarlarini oladi).
+- **Oʻzgarish:** `src/services/core/name_checks/coach.py`, `src/handlers/tekshiruv_coach.py`. Sotuv guruhida sotuvchi (roster role=seller) nomni tekshiruvga hashtagsiz bersa ("tekshir" + "nom/brend/patent/baza/hasan"), Oisha uning xabariga javob qilib toʻgʻri shaklni eslatadi: har sotuvchiga kuniga koʻpi 1 marta, tungi soatlarda yoʻq. Bir martalik yoʻriqnoma 10:00–10:14 da guruhga (db kaliti `tekshiruv_coach_intro_sent`). Oʻchirish: `TEKSHIRUV_COACH_ENABLED=0`.
+- **Dalil:** `tests/test_tekshiruv_coach.py` 5 passed; toʻliq pytest pastda.
+- **Qolgan:** eslatma qoidasi soddaroq (soʻz boʻyicha), haqiqiy guruhda koʻrib sozlash kerak boʻlishi mumkin.
+
+## 2026-12-15 — Claude: nom tekshiruvi roʻyxati va #tekshiruv eslatmasi userbot ulanmaganda ham ishlaydi
+- **Sabab:** deploy logida `/readyz` → `userbot_unauthorized` (uzoq vaqtdan beri). Roʻyxat Telegram tarixini userbot orqali oʻqirdi, eslatma Telethon hodisasiga ulangan edi — ikkalasi ham jim qolardi.
+- **Oʻzgarish:** `src/services/core/name_checks/mcp_reader.py` — `McpTelegramReader` serverdagi Telegram MCP upstream (127.0.0.1:8765, egasining akkaunti) orqali faqat `get_history`/`search_messages`/`list_chats` chaqiradi va collector kutgan `iter_messages`/`iter_dialogs` ni beradi. `pick_reader`: userbot ulangan boʻlsa uni, aks holda MCP. Eslatma uchun `coach.poll_sales_group` har 5 daqiqada (09–21) Sotuv guruhining oxirgi 60 xabarini oʻqiydi; birinchi aylanishda faqat oxirgi raqamni eslaydi. Eslatmani Oisha boti reply qilib yuboradi.
+- **Dalil:** `tests/test_name_check_mcp_reader.py` 5 passed, nom tekshiruvi testlari 19 passed; toʻliq pytest pastda.
+- **Qolgan:** ertalab 09:30 da serverda birinchi haqiqiy roʻyxat koʻrilishi kerak.
+
+## 2026-12-15 — Claude: nom tekshiruvi — Codex review topilmalari tuzatildi (#1445, #1446, #1448)
+- **Oʻzgarish:** collector `#tekshiruv` ni faqat jamoa aʼzolaridan oladi (Oisha botining yoʻriqnoma/eslatmasidagi "#tekshiruv Nom" soʻrov boʻlib qolmaydi); "xulosa" matni faqat Hasanboydan va savol boʻlmasa javob hisoblanadi; MCP oʻqigich xato/tushunarsiz javobda `McpReadError` koʻtaradi (boʻsh deb hisoblamaydi), Hasanboy reply'lari `list_messages` bilan 30 kunlik oraliqdan oʻqiladi; roʻyxat koʻpi 30 ta nom (4096 belgidan oshmaydi); "collecting" belgisi 10 daqiqadan keyin eskiradi; eslatma yuborilmasa kunlik belgi bekor qilinadi.
+- **Qoldirildi:** `mark_done` parallel yozuv (ehtimoli juda past, Hasanboy bitta odam).
+- **Dalil:** nom tekshiruvi testlari 22 passed; toʻliq pytest pastda.
+
+## 2026-12-16 — Claude: #tekshiruv yoʻriqnomasi "Hasanboy leads" boʻlimiga; ekspert javobini topish tuzatildi
+- **Sabab:** 16.12 10:00 dagi yoʻriqnoma guruhga chiqmadi (topic koʻrsatilmagan, umumiy boʻlimga yozib boʻlmaydi; xatodan keyin bugun qayta urinmasdi). 09:33 roʻyxatida Kokandskiy, Avenza, Özboğ "javobsiz" chiqdi, holbuki xulosa PDF'lari mijoz guruhlarida bor: eski jim guruhlar `list_chats(500)` ga sigʻmagan, "òzboğ" va "ÖZBOĞ" esa harf belgisi tufayli mos kelmagan.
+- **Oʻzgarish:** yoʻriqnoma `message_thread_id=17141` bilan, 10:00–18:59 oraligʻida yuborilguncha urinadi, eski "sending" belgisi 10 daqiqada eskiradi. MCP oʻqigich mijoz guruhlarini `get_common_chats(Hasanboy)` + `list_chats` dan oladi. `models.fold()` — diakritikasiz solishtirish.
+- **Dalil:** nom tekshiruvi testlari 25 passed; toʻliq pytest pastda.
+
+- **2026-12-16 — Claude — Xodimlar username'i guruhdan oʻzi aniqlanadi:**
+  - **Bajarilgan ish:** Rayxona usernameni @RayxonJonbranding dan @RayxonMenejer ga oʻzgartirgan, shuning uchun yoʻriqnomadagi belgi unga bormagan. Endi Oisha Sotuv guruhini kuzatayotganda (MCP poll va Telethon handler) har xabar egasining Telegram ID si va usernameʼini `staff_tg_usernames` jadvaliga yozadi; `get_active_staff` ID boʻyicha eng soʻnggi usernameni oladi, eskisi alias boʻlib qoladi. Qoʻngʻiroq hisobotidagi belgi ham roʻyxatdan oladi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
+  - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
+  - **Qolgan ish:** yoʻq.
+
+- **2026-12-16 — claude — CRM nusxasi amoCRM webhookʼidan darhol yangilanadi:**
+  - **Bajarilgan ish:** `crm/parallel/runtime.nudge()` mavjud `/webhook/amocrm` qabul qilgichidan chaqiriladi; `leads/contacts/companies/customers/notes/task(s)/talks` kalitli hodisa kelsa worker uygʻonadi. Worker endi `_wake`ni tortishdan oldin tozalaydi (tortish paytida kelgan hodisa yoʻqolmaydi) va uygʻongach `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC` (10 s) kutib hodisalarni birlashtiradi. Webhook mazmuni saqlanmaydi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/api/routes/amocrm_integration.py`, `tests/test_parallel_crm_webhook.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** CRM, sotuvchi va amoCRM test fayllari 624 passed (3 tasi mainʼda ham yiqiladi: sandbox amoCRMʼga chiqa olmaydi). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** amoCRM qaysi hodisalarni yuborayotgani serverda tekshirilmagan; deploy logida `[Webhook] AmoCRM event received` qatorlari koʻrinishi kerak.
+
+## 2026-12-16 — CRM mirror: full scan of tasks/notes came back empty
+
+- Symptom: daily mirror report said "amoCRMʼda 0 ta" for tasks and notes (mirror 5 and 8), while amoCRM has them (checked one lead live).
+- Cause: the daily full scan sent `filter[updated_at][from]=0`; amoCRM answers that on tasks/notes with an empty 204, so the mirror only held recently changed rows.
+- Fix: `remote.page` sends no date filter when `start == 0`. Full-scan meta key is now `full_v2_<kind>`, so every kind is fully re-read once after deploy.
+- Reconcile: amoCRM returning 0 rows while the mirror has rows is marked `empty_source`, `complete=False`; the report says "oʻqib boʻlmadi" instead of "0 ta".
+- Still read-only. WRITEBACK untouched.
+- **2026-12-16 — Claude — “Umumiy tekshiruv” guruhi ham kuzatiladi:**
+  - **Bajarilgan ish:** Sotuvchilar nom soʻrovini asosan “Umumiy tekshiruv” guruhiga (-1002450888212, boʻlim 870) yozadi, ertalabki roʻyxat esa faqat Sotuv guruhini oʻqirdi. Endi bu guruh ham oʻqiladi: `#tekshiruv`/`#tekshiruv:` yoki @hasan_yahyo belgilangan xodim xabari soʻrov; bir kishining oʻz xabariga 15 daqiqa ichidagi davomi bitta soʻrov; Hasanboy reply zanjiri orqali javob topiladi; bir xil nom ikki guruhda boʻlsa eskisi qoladi. Ikki xabarga boʻlingan soʻrovga Oisha sotuvchiga kuniga bir marta “bitta xabarda yozing” deb eslatadi (MCP poll).
+  - **Oʻzgargan fayllar:** `src/services/core/name_checks/tekshiruv_group.py` (yangi), `src/services/core/name_checks/job.py`, `src/services/core/name_checks/coach.py`, `src/schedulers/bg_monitor/jobs_crm.py`, `tests/test_tekshiruv_group.py`, `tests/test_name_check_digest.py`.
+  - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite PR da.
+  - **Qolgan ish:** yoʻq.
+
+## 2026-12-16 — Sotuv rubrikasi: narx mijoz soʻramasidan aytilmaydi
+
+- Sabab: egasi kuzatuvi — menejerlar mijoz soʻramasidan narxga oʻtib ketyapti.
+- `src/services/core/sales_playbook.py`: `FORBIDDEN` ga yangi taqiq; 3-bosqichga "Narx vaqti" qoidasi
+  (ehtiyoj → qiymat → narx; mijoz oʻzi erta soʻrasa qisqa vilka + ehtiyojga qaytish xato emas).
+- Taʼsir: qoʻngʻiroq tahlili (`call_analyzer`, `quality` promptlari, `sales_quality_coach`) endi buni
+  «narx erta aytildi» deb zaif tomonga yozadi va ballni kamaytiradi.
+- Test: `tests/test_sales_playbook.py`.
+
+## 2026-12-16 — CRM mirror: instant Telegram alert when the mirror goes stale
+
+- New `src/services/core/crm/parallel/watch.py`, called after every worker loop.
+- If the last `ready`/`partial` sync is older than `OISHA_CRM_PARALLEL_STALE_SEC` (default 3600), one plain-Uzbek alert goes to `CRM_MIRROR_REPORT_CHAT_ID` or `OWNER_ID`; one "recovered" message when it is fresh again. Quiet hours 23:00–07:00 defer the message.
+- Meta keys: `last_alive`, `watch_started`, `stale_alerted_at`. A failed send is retried on the next loop.
+- Does not cover the whole process being down (watchdog + daily report cover that). Still read-only; WRITEBACK untouched.
+
+## 2026-12-16 — amoCRM readiness probe: "probe_timeout" was a false alarm at startup
+
+- Evidence: in the last 16 Hetzner deploys, 8 reported `amocrm_unavailable(probe_timeout)` and others in the same hour reported healthy; the detail was always a timeout, never an HTTP error, while the CRM mirror and webhooks kept reading amoCRM normally.
+- Cause: `/readyz` is read once ~20 s after start. `check_connection()` ran in the shared default thread pool (4 CPUs), which is busy with DB calls at boot, so the 4 s probe ceiling expired in the queue.
+- Fix: the probe has its own 2-thread pool (`_PROBE_EXECUTOR`), request timeout `(3, 4)` s, probe ceiling 8 s (curl waits 10 s). The deploy step re-reads `/readyz` for up to 60 s and reports only warnings that stay.
+- `userbot_unauthorized` is unchanged here: it showed on 11 of 16 deploys but not on the other 5, so it may also be partly timing; worth a separate look.
+## 2026-12-16 — Claude (thread "amoCRM o'rniga o'z CRM"): nusxa sahifani bir necha so'rovda yozadi
+
+- Prodda topildi (faqat o'qib): #1453 dan keyin to'liq qayta o'qish ~1 soatda faqat leads 12-sahifaga yetgan, `sync` meta 12:07 dan beri yangilanmagan. Sabab: `Store.upsert` har qator uchun alohida `execute` + `commit` (Turso'da 2 ta tarmoq so'rovi), 250 qatorli sahifa = 500 so'rov.
+- Tuzatish: `Store.upsert_many` (50 qatorli multi-row `INSERT ... ON CONFLICT`, bitta commit), `Sync.pull` avval butun sahifani tekshiradi, keyin bir yo'la yozadi. Writeback yo'llari (`dispatch_one`) o'zgarmadi.
+- Testlar: sahifa 5 ta statementda yoziladi; mavjud qator yangilanadi, takror id da oxirgisi yutadi.
+- Deploydan keyin tekshirish: `progress_*` va `sync.checked_at` 15 daqiqada siljishi kerak.
+
+## 2026-12-16 — Nightly independent backup of the Turso database
+
+- Owner said the Turso plan is free: Turso itself restores only the last 24 h and cannot bring back a deleted database.
+- New `scripts/db_backup.py` + `deploy/systemd/oisha-db-backup.{service,timer}` (03:30 Asia/Tashkent, `Persistent=true`).
+- Reads every table over libsql (rowid paging, batches of 1000), writes a plain SQLite file, checks row counts and `PRAGMA integrity_check`, gzips to `/home/deploy/oisha-backups/db/oisha-db-YYYY-MM-DD.sqlite.gz`, keeps the last `OISHA_DB_BACKUP_KEEP` (14). Read-only on Turso.
+- Silent on success; one plain Telegram message to `CRM_MIRROR_REPORT_CHAT_ID`/`OWNER_ID` on failure.
+- Copies live on the Hetzner disk only: if the server itself is lost, they go too. An off-server copy (e.g. Google Drive) is a possible next step.
+- Restore: `gunzip` the file and open it with `sqlite3`, or load it into a new Turso database with `turso db create <name> --from-file`.
+
+## 2026-12-16 — Claude — Kechki baza zaxirasi Google Drive'ga ham
+- **Ish:** `scripts/db_backup.py` serverdagi nusxadan keyin uni egasining Drive'idagi `GDRIVE_OFFLOAD_FOLDER_ID` ichidagi "Oisha baza zaxirasi" papkasiga yuklaydi (mavjud `GoogleDriveSync` OAuth ulanishi, yangi ruxsat yoʻq). Yuklangan faylning SHA-256'i serverdagisi bilan solishtiriladi. Bir kunda qayta ishga tushsa bir xil fayl qayta yuklanmaydi, yangisi eskisini savatga oladi. Drive'da oxirgi `OISHA_DB_BACKUP_DRIVE_KEEP` (standart 30, 7–365) nusxa qoladi, eskilari savatga tushadi (oʻchirilmaydi).
+- **Xabar:** Drive'ga yuklanmasa egasiga alohida bitta oddiy xabar ("Serverdagi nusxa joyida"). `OISHA_DB_BACKUP_DRIVE=0` Drive qismini oʻchiradi.
+- **Testlar:** `tests/test_db_backup.py` — papka bir marta yaratiladi, 30/7 nusxa saqlanadi, SHA-256 mos kelmasa xato, Drive xatosida bitta xabar, oʻchirib qoʻyish.
+- **Qolgan ish:** birinchi kechki ishga tushishda (03:30 Toshkent) Drive'da fayl paydo boʻlganini tasdiqlash.
+
+## 2026-12-16 — opencode — #1443 merge konflikti hal qilindi
+- `origin/main` bilan `docs/agents/handoff-log.md` va `tests/test_parallel_crm_notes.py` konflikti qoʻlda hal qilindi: ikkala tomon yozuvlari va testlari saqlandi.
+- Tekshiruv: `tests/test_parallel_crm_notes.py`, `test_parallel_crm_fields.py`, `test_parallel_crm_reconcile.py` — 25 passed.
+

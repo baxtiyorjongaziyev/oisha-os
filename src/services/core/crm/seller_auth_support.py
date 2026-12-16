@@ -188,6 +188,28 @@ def create_seller_schema(conn: sqlite3.Connection) -> None:
 
 
 def seed_or_refresh_sellers(conn: sqlite3.Connection) -> None:
+    _seed_or_refresh(conn)
+    drop_departed_sellers(conn)
+
+
+def drop_departed_sellers(conn: sqlite3.Connection) -> None:
+    """Oisha orqali boʻshatilganlarning kirishi qayta tiklanmasin (``team_staff_changes``)."""
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'team_staff_changes'"
+    ).fetchone()
+    if not has_table:
+        return
+    conn.execute(
+        "DELETE FROM crm_seller_sessions WHERE seller_slug IN"
+        " (SELECT slug FROM team_staff_changes WHERE action = 'left')"
+    )
+    conn.execute(
+        "DELETE FROM crm_seller_accounts WHERE slug IN"
+        " (SELECT slug FROM team_staff_changes WHERE action = 'left')"
+    )
+
+
+def _seed_or_refresh(conn: sqlite3.Connection) -> None:
     insert_sql = """
         INSERT INTO crm_seller_accounts (slug, name, rep_id, phone, tg, role, pin_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?)

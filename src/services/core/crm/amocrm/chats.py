@@ -271,6 +271,34 @@ class AmoCRMChatsMixin:
         logger.warning("[AMOCRM CHATS] reassign_task_to_lead failed (%s): task=%s", code, tid)
         return False
 
+    async def update_task_async(
+        self,
+        task_id: int,
+        *,
+        complete_till: Optional[int] = None,
+        is_completed: Optional[bool] = None,
+        result_text: str = "",
+    ) -> bool:
+        """Vazifa muddatini surish yoki yopish (PATCH /api/v4/tasks/{id})."""
+        tid = int(task_id or 0)
+        if tid <= 0:
+            return False
+        payload: Dict[str, Any] = {}
+        if complete_till:
+            payload["complete_till"] = int(complete_till)
+        if is_completed is not None:
+            payload["is_completed"] = bool(is_completed)
+            if is_completed and result_text:
+                payload["result"] = {"text": result_text[:250]}
+        if not payload:
+            return False
+        url = f"{self.base_url}/api/v4/tasks/{tid}"
+        resp = await self._authed_request(requests.patch, url, json=payload, timeout=30)
+        if resp is not None and resp.status_code in (200, 204):
+            return True
+        logger.warning("[AMOCRM CHATS] update_task failed (%s): task=%s", getattr(resp, "status_code", "err"), tid)
+        return False
+
     async def add_lead_note_async(self, lead_id: int, text: str) -> bool:
         """Async wrapper around add_lead_note so callers stay non-blocking."""
         result = await asyncio.to_thread(self.add_lead_note, int(lead_id), text)

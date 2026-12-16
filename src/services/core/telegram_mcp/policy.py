@@ -204,6 +204,7 @@ DEFAULT_TEAM_GROUPS = frozenset(
         -1003114662117,  # Loyihalar | Jon.Branding
         -1003608624065,  # Jon Branding | Marketing
         -1003967389019,  # Moliya - Jon (Kirim Chiqim)
+        -1004293342842,  # Jon.Branding Academy (ichki oʻquv kanali)
     }
 )
 TEAM_CHATS_ENV = "TELEGRAM_MCP_TEAM_CHATS"
@@ -233,11 +234,6 @@ def parse_team_groups(value: str | None) -> frozenset[int | str]:
     return frozenset(item for item in items if item is not None)
 
 
-# Ishdan ketgan xodimlar: team_roster da hali bor boʻlsa ham jamoa chati
-# hisoblanmaydi, ularga xabar tasdiq bilan ketadi (egasi, 2026-12-11).
-FORMER_STAFF_SLUGS = frozenset({"ahroriy", "beslan"})
-
-
 def team_member_chats() -> frozenset[int | str]:
     """Faol xodimlarning Telegram ID va @username lari (yagona xodimlar roʻyxatidan)."""
     try:
@@ -249,8 +245,6 @@ def team_member_chats() -> frozenset[int | str]:
         return frozenset()
     chats: set[int | str] = set()
     for member in staff:
-        if member.slug in FORMER_STAFF_SLUGS:
-            continue
         if member.tg_user_id:
             chats.add(int(member.tg_user_id))
         handle = (member.tg_username or "").strip()

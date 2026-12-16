@@ -1,4 +1,6 @@
 [Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
 Description=Oisha private Telegram MCP upstream
 After=network-online.target
 Wants=network-online.target
@@ -12,7 +14,7 @@ Environment=MCP_TRANSPORT=http
 Environment=MCP_HOST=127.0.0.1
 Environment=MCP_PORT=8765
 ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/run_telegram_mcp_upstream.py
-Restart=on-failure
+Restart=always
 RestartSec=10
 NoNewPrivileges=true
 PrivateTmp=true

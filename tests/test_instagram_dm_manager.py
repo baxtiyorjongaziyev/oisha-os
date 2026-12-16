@@ -243,6 +243,7 @@ def test_prompt_forbids_prices_and_keeps_order():
     assert "davlat bojlari" in dm.SYSTEM_PROMPT
     assert "mln soʻm" not in dm.SYSTEM_PROMPT
     assert "AVVAL" in dm.SYSTEM_PROMPT
+    assert "Hech qachon oʻzingni tirik odam" in dm.SYSTEM_PROMPT
     assert "raqam" not in dm.FALLBACK_REPLY.lower()
 
 

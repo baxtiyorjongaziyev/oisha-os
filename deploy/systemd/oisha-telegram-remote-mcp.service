@@ -1,4 +1,6 @@
 [Unit]
+# Hech qachon "start-limit-hit" holatida o'lib qolmasin.
+StartLimitIntervalSec=0
 Description=Oisha Telegram connector for claude.ai (OAuth, owner-approved writes)
 After=network-online.target telegram-mcp-upstream.service
 Wants=network-online.target telegram-mcp-upstream.service
