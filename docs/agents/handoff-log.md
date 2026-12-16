@@ -4338,3 +4338,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/crm/live_usernames.py` (yangi), `src/services/core/crm/team_roster.py`, `src/services/core/name_checks/coach.py`, `src/services/core/name_checks/mcp_reader.py`, `src/services/call_analytics/call_report_formatter.py`, `tests/test_live_usernames.py`, `tests/test_tekshiruv_coach.py`.
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
   - **Qolgan ish:** yoʻq.
+
+- **2026-12-16 — Claude — “Umumiy tekshiruv” guruhi ham kuzatiladi:**
+  - **Bajarilgan ish:** Sotuvchilar nom soʻrovini asosan “Umumiy tekshiruv” guruhiga (-1002450888212, boʻlim 870) yozadi, ertalabki roʻyxat esa faqat Sotuv guruhini oʻqirdi. Endi bu guruh ham oʻqiladi: `#tekshiruv`/`#tekshiruv:` yoki @hasan_yahyo belgilangan xodim xabari soʻrov; bir kishining oʻz xabariga 15 daqiqa ichidagi davomi bitta soʻrov; Hasanboy reply zanjiri orqali javob topiladi; bir xil nom ikki guruhda boʻlsa eskisi qoladi. Ikki xabarga boʻlingan soʻrovga Oisha sotuvchiga kuniga bir marta “bitta xabarda yozing” deb eslatadi (MCP poll).
+  - **Oʻzgargan fayllar:** `src/services/core/name_checks/tekshiruv_group.py` (yangi), `src/services/core/name_checks/job.py`, `src/services/core/name_checks/coach.py`, `src/schedulers/bg_monitor/jobs_crm.py`, `tests/test_tekshiruv_group.py`, `tests/test_name_check_digest.py`.
+  - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite PR da.
+  - **Qolgan ish:** yoʻq.

@@ -128,6 +128,10 @@ async def test_pending_checks_filters_answered(monkeypatch):
     assert pending[0].link == "https://t.me/c/3854308552/10"
 
 
+async def _no_group_items(*a, **k):
+    return []
+
+
 async def test_job_sends_once_per_day(monkeypatch):
     items = [NameCheck("exp:10", EXPERT, "Testmax", "Shahnoza", datetime(2026, 12, 14, tzinfo=timezone.utc))]
 
@@ -135,6 +139,7 @@ async def test_job_sends_once_per_day(monkeypatch):
         return items
 
     monkeypatch.setattr(job, "pending_checks", fake_pending)
+    monkeypatch.setattr(job, "group_pending", _no_group_items)
     db, bot = FakeDB(), FakeBot()
     assert await job.run_name_check_digest(now=NOW, userbot=object(), bot=bot, db=db)
     assert not await job.run_name_check_digest(now=NOW, userbot=object(), bot=bot, db=db)
@@ -153,6 +158,7 @@ async def test_job_retries_after_send_failure(monkeypatch):
             raise RuntimeError("network")
 
     monkeypatch.setattr(job, "pending_checks", fake_pending)
+    monkeypatch.setattr(job, "group_pending", _no_group_items)
     db = FakeDB()
     assert not await job.run_name_check_digest(now=NOW, userbot=object(), bot=BrokenBot(), db=db)
     assert await job.run_name_check_digest(now=NOW, userbot=object(), bot=FakeBot(), db=db)
