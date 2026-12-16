@@ -4374,6 +4374,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Meta keys: `last_alive`, `watch_started`, `stale_alerted_at`. A failed send is retried on the next loop.
 - Does not cover the whole process being down (watchdog + daily report cover that). Still read-only; WRITEBACK untouched.
 
+## 2026-12-16 — amoCRM readiness probe: "probe_timeout" was a false alarm at startup
+
+- Evidence: in the last 16 Hetzner deploys, 8 reported `amocrm_unavailable(probe_timeout)` and others in the same hour reported healthy; the detail was always a timeout, never an HTTP error, while the CRM mirror and webhooks kept reading amoCRM normally.
+- Cause: `/readyz` is read once ~20 s after start. `check_connection()` ran in the shared default thread pool (4 CPUs), which is busy with DB calls at boot, so the 4 s probe ceiling expired in the queue.
+- Fix: the probe has its own 2-thread pool (`_PROBE_EXECUTOR`), request timeout `(3, 4)` s, probe ceiling 8 s (curl waits 10 s). The deploy step re-reads `/readyz` for up to 60 s and reports only warnings that stay.
+- `userbot_unauthorized` is unchanged here: it showed on 11 of 16 deploys but not on the other 5, so it may also be partly timing; worth a separate look.
 ## 2026-12-16 — Claude (thread "amoCRM o'rniga o'z CRM"): nusxa sahifani bir necha so'rovda yozadi
 
 - Prodda topildi (faqat o'qib): #1453 dan keyin to'liq qayta o'qish ~1 soatda faqat leads 12-sahifaga yetgan, `sync` meta 12:07 dan beri yangilanmagan. Sabab: `Store.upsert` har qator uchun alohida `execute` + `commit` (Turso'da 2 ta tarmoq so'rovi), 250 qatorli sahifa = 500 so'rov.
