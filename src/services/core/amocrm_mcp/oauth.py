@@ -36,11 +36,7 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from src.services.core.amocrm_mcp.clients import (
-    CLAUDE_CALLBACKS as CALLBACKS,
-    callback_platform,
-    valid_callback,
-)
+from src.services.core.amocrm_mcp.clients import callback_platform, valid_callback
 from src.services.core.amocrm_mcp.oauth_http import BearerAuth, SecretPath  # noqa: F401
 
 SCOPE = "amocrm"

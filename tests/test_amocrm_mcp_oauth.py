@@ -245,6 +245,8 @@ def test_codex_loopback_keeps_registered_redirect_exact(tmp_path):
         params["redirect_uri"] = exact
         r = c.get("/authorize", params=params, follow_redirects=False)
         assert "/oauth/wait" in r.headers.get("location", "") and len(notices) == 1
+
+
 @pytest.mark.parametrize("bad_uri", [
     "https://chatgpt.com/evil",
     "https://chatgpt.com/connector/oauth/",
