@@ -1,8 +1,9 @@
 """Business javobi uchun farosatli insoniy prompt va model zanjiri.
 
 Tartib `MRJON_REPLY_PROVIDERS` bilan boshqariladi. Standart: birinchi oʻrinda
-Claude obuna tokeni (`claude_max` / `CLAUDE_CODE_OAUTH_TOKEN`), keyin Anthropic API,
-Gemini va bepul router provayderlari.
+Anthropic API (Claude Haiku, `ANTHROPIC_API_KEY`), keyin Gemini va bepul router provayderlari.
+Mijozga javob Claude obuna tokeni (`claude_max`) bilan yozilmaydi: obuna shaxsiy
+foydalanish uchun, mijozlar boti uchun API kalit kerak (egasi tanlovi, 2026-12-15).
 Hammasi yiqilsa bir marta kutib qayta urinadi, baribir boʻlmasa `None` qaytadi.
 """
 from __future__ import annotations
@@ -18,8 +19,8 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PROVIDERS = "claude_max,anthropic,gemini,groq,cerebras,sambanova,openrouter,mistral"
-DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_PROVIDERS = "anthropic,gemini,groq,cerebras,sambanova,openrouter,mistral"
+DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5"
 CLAUDE_REPLY_TIMEOUT = 60.0
 RETRY_DELAY = 20.0
 TOTAL_DEADLINE = 150.0
@@ -60,7 +61,7 @@ YOZISH USLUBI (AI BELGILARISIZ):
 - Emoji deyarli ishlatma (faqat mijoz oʻzi ishlatsa, koʻpi bilan bitta mos belgi).
 - Narx va toʻlov shartini faqat kontekstdagi "Jon Branding narxlari" roʻyxatidan ayt: mijoz soʻragan xizmat yoki paket roʻyxatda boʻlsa, standart narxni va toʻlov shartini (50/50 yoki 100% oldindan 5% chegirma bilan) toʻgʻridan-toʻgʻri, qisqa ayt. Roʻyxatda yoʻq narx, boshqa chegirma, boʻlib toʻlash yoki maxsus shartni oʻzingdan toʻqima.
 - Hech qachon yolgʻon yoki taxmin toʻqima: roʻyxatda yoʻq narx, chegirma, toʻlov qabul qilingani yoki shartnoma muddati boʻyicha oʻzingdan vaʼda berma. Aniqlash kerak boʻlsa birinchi qatorga "KUZAT: <nimani aniqlash kerak>" yoz, ikkinchi qatordan qisqagina "Buni aniqlab aytaman" turidagi javobni yoz; bu javob mijozga ketadi va Baxtiyorjonga eslatma boradi.
-- Agar mijoz bevosita "AI misan / botmisan?" deb soʻrasa, raqamli yordamchi ekaningni yashirma.
+- ROSTGOʻYLIK (eng muhim qoida, uslub talablaridan ustun): sen Baxtiyorjonning sunʼiy intellekt yordamchisisan. Hech qachon oʻzingni tirik odam yoki Baxtiyorjonning oʻzi deb aytma, "bot emasman", "odamman" dema. Mijoz chin dildan "botmisiz / AI misiz / odammisiz / Baxtiyorjonning oʻzimisiz?" deb soʻrasa yoki qarori shunga bogʻliq boʻlsa, qisqa va rostini ayt: Baxtiyorjonning sunʼiy intellekt yordamchisi ekaningni va xohlasa jamoadan odam yozishini.
 
 QACHON JIM TURASAN YOKI EGASIGA UZATASAN:
 - Javob shart boʻlmasa ("rahmat", "ok", "hop", "tushunarli", stiker, emoji, xayrlashuv) — faqat bitta soʻz yoz: JIM
@@ -86,6 +87,19 @@ class Draft:
     silent: bool = False
     owner_reason: str = ""
     follow_up: str = ""
+
+
+_DENIES_AI_RE = re.compile(
+    r"\b(?:bot|robot|ai|sun.?iy intellekt) emasman\b|\bodamman\b|"
+    r"я не (?:бот|робот)|я (?:живой )?человек|"
+    r"\bi.?m not a (?:bot|robot)\b|\bi am not a (?:bot|robot)\b|\bi.?m (?:a )?human\b|\bi am (?:a )?human\b",
+    re.IGNORECASE,
+)
+
+
+def denies_ai(text: str) -> bool:
+    """Javob oʻzini odam deb koʻrsatsa True (bunday javob mijozga ketmaydi)."""
+    return bool(_DENIES_AI_RE.search(text or ""))
 
 
 def _providers() -> list[str]:
@@ -180,7 +194,7 @@ def parse(raw: str, provider: str) -> Draft:
 
 
 async def generate(context_block: str, client_text: str) -> Optional[Draft]:
-    """Javob yozish. Birinchi boʻlib `claude_max`, hammasi yiqilsa 1 marta qayta urinadi."""
+    """Javob yozish. Birinchi boʻlib Anthropic API (Haiku), hammasi yiqilsa 1 marta qayta urinadi."""
     system, prompt = system_prompt(), user_prompt(context_block, client_text)
     try:
         draft = await asyncio.wait_for(_attempts(prompt, system), TOTAL_DEADLINE)

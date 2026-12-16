@@ -251,14 +251,20 @@ async def test_live_deferral_queues_client_for_sales_group(wired, pool, sent, mo
 
 
 @pytest.mark.asyncio
-async def test_coach_uses_claude_max_first(monkeypatch):
+async def test_coach_uses_anthropic_api_first(monkeypatch):
     seen = []
+
+    async def _anthropic(prompt, system):
+        seen.append("anthropic")
+        return "Holat: narx soʻrayapti.\nYozing: Нейминг 10 млн сум.\nKeyingi qadam: shartnoma taklif qiling."
 
     async def _router(provider, prompt, system, probe=False):
         seen.append(provider)
-        return "Holat: narx soʻrayapti.\nYozing: Нейминг 10 млн сум.\nKeyingi qadam: shartnoma taklif qiling."
+        return None
 
     monkeypatch.delenv("MRJON_COACH_PROVIDERS", raising=False)
+    monkeypatch.setattr(llm, "_anthropic", _anthropic)
     monkeypatch.setattr(llm, "_router", _router)
     text = await handoff.coach_text("kontekst", "Цена?")
-    assert seen == ["claude_max"] and text.startswith("Holat:")
+    assert seen == ["anthropic"] and text.startswith("Holat:")
+    assert "claude_max" not in handoff._coach_providers()
