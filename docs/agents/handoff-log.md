@@ -4431,3 +4431,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Himoya: tirik qatorlarning 5% dan ko'pi yo'qolsa skanga ishonilmaydi (`skipped`).
 - Ro'yxatlar (`entities`, `tasks_for`, `notes_for`, `task_count`), `owned_lead` va farq hisoboti (`mirror_index`) belgilangan qatorlarni ko'rsatmaydi. Twenty projector allaqachon `is_deleted` ni hisobga oladi.
 - Deploydan keyin: `deleted_*` metani va hisobotdagi `ortiqcha` 0 ga tushganini tekshirish.
+
+## 2026-12-16 — Sotuv rubrikasi: umumiy "faoliyatingiz haqida" savoli taqiqlandi
+
+- Egasi qoidasi: «Faoliyatingiz haqida qisqacha maʼlumot berib yuborolasizmi?» savoli berilmaydi.
+- `src/services/core/sales_playbook.py`: `FORBIDDEN` ga taqiq, 2-bosqichga "Savol shakli" qoidasi.
+  Oʻrniga aniq savollar misoli agent talqini (egasi aytmagan).
+- Test: `tests/test_sales_playbook.py`.
