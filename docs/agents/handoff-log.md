@@ -4419,3 +4419,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Telegram ismi: guruh xabarlaridan (faqat xodimlar) va har 6 soatda userbot `get_entity` orqali (`main_loop/coaching_and_mindset.py`). Tozalanadi: emoji/belgisiz, birinchi soʻz; "Jon", "Branding" kabi ish akkaunti soʻzlari ism emas.
 - "Menga X deb murojaat qil" (uz/ru/en): `dispatcher/handlers_address.py`, shaxsiy chatda yoki guruhda botga javob/«Oisha» deb yozilsa; faqat jamoa roʻyxatidagilar.
 - Testlar: `tests/test_staff_tg_names.py`. Deploy egasi "Chiqar" deganda.
+
+## 2026-12-16 — Claude (thread): Mumtozmaxal — faqat toʻliq ism
+- Egasi: "Mumtozmaxalni ham hech qaysi botimiz Mumtozaxon demasin toʻliq Mumtozmaxal ismini aytsin". Kodda qisqartma topilmadi: LLM oʻzi qoʻshgan boʻlishi mumkin.
+- `staff_address.ADDRESS_NAMES` ga "Mumtozmaxal" (Telegram ismidan ustun), Oisha/Hermes/OpenClaw SOUL.md ga qoida, kunlik ustuvorlik promptiga "ismni aynan yoz, -xon/-jon/-oy qoʻshma".
+- Himoya testi: `tests/test_staff_address.py` (qisqartma shakllar src/ va deploy/ da boʻlmasin). amoCRM teg va moslash soʻzlari oʻzgarmadi.

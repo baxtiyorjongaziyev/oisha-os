@@ -2,7 +2,8 @@
 
 Tartib (egasi, 2026-12-16):
 1. Xodim Oishaga "menga X deb murojaat qil" degan boʻlsa — X (bazada saqlanadi).
-2. Oldindan saqlangan ism: Shahnozaga "Shahnozabonu" (x harfli shakl hech qayerda yozilmaydi).
+2. Oldindan saqlangan ism: Shahnozaga "Shahnozabonu" (x harfli shakl hech qayerda yozilmaydi),
+   Mumtozmaxalga toʻliq "Mumtozmaxal" (qisqartma ism emas).
 3. Xodimning Telegramʼdagi ismi (oʻzi oʻzgartirsa, Oisha ham avtomatik oʻzgaradi).
 4. Jamoa roʻyxatidagi ismning birinchi soʻzi.
 
@@ -16,14 +17,17 @@ from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# Xodim oʻzi boshqa ism soʻramaguncha shu ism ishlatiladi.
-ADDRESS_NAMES: Dict[str, str] = {"shahnoza": "Shahnozabonu"}
+# Xodim oʻzi boshqa ism soʻramaguncha shu ism ishlatiladi (Telegram ismidan ustun).
+# Egasi (2026-12-16): Mumtozmaxalga hech qaysi bot qisqartma ism bilan murojaat qilmasin.
+ADDRESS_NAMES: Dict[str, str] = {"shahnoza": "Shahnozabonu", "mumtozmaxal": "Mumtozmaxal"}
 
 # Slug yoʻq joylarda ism boʻyicha ham topiladi (kichik harfda).
 _NAME_TO_SLUG: Dict[str, str] = {
     "shahnoza": "shahnoza",
     "shaxnoza": "shahnoza",
     "shahnoza abdijabborova": "shahnoza",
+    "mumtozmaxal": "mumtozmaxal",
+    "mumtoz": "mumtozmaxal",
 }
 
 
