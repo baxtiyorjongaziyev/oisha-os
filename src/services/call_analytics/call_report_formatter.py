@@ -88,7 +88,13 @@ REP_TG_USERNAMES: Dict[str, str] = {
 
 def _tg_mention(rep_name: str) -> str:
     key = (rep_name or "").strip().split(" ")[0].lower()
-    return REP_TG_USERNAMES.get(key, "")
+    try:  # jamoa roʻyxati: guruhda koʻrilgan hozirgi username ustun
+        from src.services.core.crm.team_roster import get_rep_tg_usernames
+
+        live = get_rep_tg_usernames().get(key)
+    except Exception:
+        live = None
+    return live or REP_TG_USERNAMES.get(key, "")
 
 
 def _personal_feedback(r: any, rep_name: str, team_avg_rate: float) -> str:

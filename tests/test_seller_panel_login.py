@@ -108,3 +108,28 @@ def test_active_otp_is_not_overwritten(monkeypatch):
     assert [store.issue_tg_otp_code(i, "u", "U") for i in (1, 2)] == ["100007", "100008"]
     assert store.poll_tg_login_state("otp_100007")["user_id"] == 1
     store.poll_tg_login_state("otp_100008")
+
+
+def test_seller_session_reaches_crm_console_only_for_own_leads(monkeypatch):
+    """The CRM console is the one other place a seller session may go."""
+    from src.api.routes import parallel_crm as crm
+
+    async def get_store():
+        class Empty:
+            async def entities(self, kind, **_):
+                return [], 0
+
+            async def meta(self, key, default=None):
+                return default
+
+            async def operations(self, **kwargs):
+                assert kwargs["field_enum"][1] == ENUMS["rayxona"]
+                return []
+        return Empty()
+
+    monkeypatch.setattr(crm.runtime, "get_store", get_store)
+    client = _client(IDS["rayxona"])
+    res = client.get("/api/crm/parallel/snapshot")
+    assert res.status_code == 200, res.text
+    assert res.json()["seller_view"] is True
+    assert client.get("/api/crm/parallel-x").status_code == 401

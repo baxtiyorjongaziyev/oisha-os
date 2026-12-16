@@ -48,6 +48,8 @@ def _spawn_core_loops(bot_runtime: Any) -> None:
     _spawn(lead_follow_up_loop(), "lead_follow_up_loop")
     from src.services.core.leads.ready_leads import ready_leads_loop
     _spawn(ready_leads_loop(), "ready_leads_loop")
+    from src.services.core.business_reply.handoff import handoff_loop
+    _spawn(handoff_loop(), "biz_handoff_loop")
     from src.schedulers.chat_manager_scheduler import chat_manager_extract_loop
     _spawn(chat_manager_extract_loop(), "chat_manager_extract_loop")
     from src.schedulers.attendance_summary_scheduler import attendance_summary_loop

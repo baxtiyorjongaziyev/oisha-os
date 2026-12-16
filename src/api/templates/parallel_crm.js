@@ -33,7 +33,9 @@ async function load() {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
     data=next;
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
-    options($("seller"),data.users,"Barcha sotuvchilar");
+    const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
+    $("seller").parentElement.hidden=data.seller_view;
     $("sync").hidden=!data.can_manage;
     const status=data.sync.state;
     const messages={ready:"amoCRM bilan oxirgi tekshiruv: "+time(data.leads_checked_at),
@@ -66,7 +68,7 @@ function renderBoard() {
   if(!data)return;
   const pipeline=$("pipeline").value, seller=$("seller").value;
   const leads=data.leads.filter(l=>(!pipeline || String(l.pipeline_id)===pipeline) &&
-    (!seller || String(l.responsible_user_id)===seller) && !l.is_deleted);
+    (!seller || l.seller===seller) && !l.is_deleted);
   $("count").textContent=leads.length+" ta ko‘rsatilmoqda";
   const stages=[];
   for(const p of data.pipelines.filter(p=>!pipeline||String(p.id)===pipeline))
@@ -86,7 +88,7 @@ function renderBoard() {
     for(const lead of items){
       const card=el("button",undefined,"lead-card");card.type="button";
       card.append(el("strong",lead.name),el("span",money(lead),"amount"));
-      const meta=el("div",undefined,"card-meta");meta.append(el("span",ownerName(lead.responsible_user_id)),el("span","#"+lead.id));card.append(meta);
+      const meta=el("div",undefined,"card-meta");meta.append(el("span",lead.seller?"Sotuvchi: "+lead.seller:ownerName(lead.responsible_user_id)),el("span","#"+lead.id));card.append(meta);
       const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
       card.addEventListener("click",()=>openLead(lead.id));col.append(card);
     }
@@ -112,6 +114,24 @@ function renderOperations() {
 }
 function phones(contact) {return (contact.custom_fields_values || []).filter(f=>f.field_code==="PHONE")
   .flatMap(f=>f.values || []).map(v=>v.value).filter(Boolean);}
+function fieldRow(f) {const row=el("div",undefined,"field-row");row.append(el("span",f.name,"field-name"),el("span",f.value,"field-value"));return row;}
+function renderFields(fields) {
+  const root=$("fields");root.replaceChildren(...fields.main.map(fieldRow));
+  if(!fields.main.length)root.append(el("p","Qoʻshimcha maʼlumot kiritilmagan.","subtle"));
+  if(fields.tracking.length){
+    const more=el("details",undefined,"tracking");more.append(el("summary","Reklama izlari ("+fields.tracking.length+")"),...fields.tracking.map(fieldRow));
+    root.append(more);
+  }
+}
+const noteKinds={sms_in:"Kiruvchi SMS",sms_out:"Chiquvchi SMS",attachment:"Fayl biriktirilgan",
+  service_message:"Tizim xabari",extended_service_message:"Tizim xabari",geolocation:"Joylashuv"};
+function duration(sec){if(!Number.isFinite(sec))return "davomiyligi nomaʼlum";
+  const m=Math.floor(sec/60),s=sec%60;return (m?m+" daq ":"")+s+" s";}
+function noteText(n){
+  if(n.call){const head="Qoʻngʻiroq ("+(n.call.direction==="in"?"kiruvchi":"chiquvchi")+"), "+duration(n.call.duration);
+    return n.text?head+"\n"+n.text:head;}
+  return n.text || noteKinds[n.type] || "Hodisa";
+}
 async function openLead(id) {
   const version=++detailVersion;
   try {
@@ -127,9 +147,11 @@ async function openLead(id) {
     $("name").readOnly=!editable;$("stage").disabled=!editable;$("save").disabled=!editable;
     $("edit-status").textContent=activeOp(id)?"Avval kutilayotgan o‘zgarish holatini tekshiring.":editable?
       "Saqlash amoCRM’dagi shu bitimni ham o‘zgartiradi.":"Hozir ko‘rish rejimi.";
+    renderFields(result.fields || {main:[],tracking:[]});
     const contactRoot=$("contacts");contactRoot.replaceChildren();
     for(const c of result.contacts)contactRoot.append(el("div",(c.name || "Kontakt #"+c.id)+"\n"+(phones(c).join(", ")||"Telefon kiritilmagan"),"contact"));
-    if(!result.contacts.length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
+    for(const co of result.companies || [])contactRoot.append(el("div","Kompaniya: "+(co.name || "#"+co.id),"contact"));
+    if(!result.contacts.length && !(result.companies || []).length)contactRoot.append(el("p","Kontakt ma’lumoti hali yuklanmagan.","subtle"));
     const taskRoot=$("tasks");taskRoot.replaceChildren();
     for(const t of result.tasks)taskRoot.append(el("div",t.text+"\n"+(t.is_completed?"Bajarilgan":"Muddat: "+time(t.complete_till)),"task"));
     if(result.tasks_total>result.tasks.length)taskRoot.append(el("p",result.tasks.length+" / "+result.tasks_total+" ta vazifa ko‘rsatilgan. Qolgan tarix amoCRM’da.","subtle"));
@@ -143,7 +165,7 @@ async function openLead(id) {
     try {
       const notes=await request("/leads/"+id+"/notes");
       if(version!==detailVersion)return;
-      $("notes").replaceChildren(...notes.notes.map(n=>el("div",time(n.created_at)+"\n"+(n.text||"Hodisa: "+n.type),"note")));
+      $("notes").replaceChildren(...notes.notes.map(n=>el("div",time(n.created_at)+"\n"+noteText(n),"note")));
       if(!notes.notes.length)$("notes").append(el("p","So‘nggi izohlar yo‘q.","subtle"));
     }catch(e){if(version===detailVersion)$("notes").replaceChildren(el("p",e.message,"subtle"));}
   }catch(e){error(e.message);}

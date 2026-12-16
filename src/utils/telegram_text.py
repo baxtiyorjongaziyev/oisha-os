@@ -31,6 +31,12 @@ _HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+)$", re.MULTILINE)
 _BULLET_RE = re.compile(r"^([ \t]*)[*+][ \t]+", re.MULTILINE)
 _HR_RE = re.compile(r"^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$", re.MULTILINE)
 _BLANK_RUN_RE = re.compile(r"\n{3,}")
+# Agentlar baʼzan tayyor Telegram HTML yozadi (<b>, <i>, <a href>). Ular escape qilinmasin,
+# aks holda foydalanuvchiga xom "<b>...</b>" koʻrinadi.
+_SAFE_TAG_RE = re.compile(
+    r"</?(?:b|i|u|s|code|pre|blockquote)>|<a href=\"(?:https?|tg)://[^\"<>\s]+\">|</a>",
+    re.IGNORECASE,
+)
 
 
 def _strip_heading_hashes(match: re.Match) -> str:
@@ -45,7 +51,7 @@ def _tidy(text: str) -> str:
 
 def strip_markdown(text: str) -> str:
     """Markdown belgilarini olib tashlaydi, matnni oʻzgartirmaydi."""
-    out = text or ""
+    out = _SAFE_TAG_RE.sub("", text or "")
     out = _CODE_RE.sub(r"\1", out)
     out = _HEADING_RE.sub(_strip_heading_hashes, out)
     out = _BULLET_RE.sub(r"\1• ", out)
@@ -64,7 +70,14 @@ def to_telegram_html(text: str) -> str:
         codes.append(match.group(1))
         return f"\x00{len(codes) - 1}\x00"
 
+    tags: list[str] = []
+
+    def _stash_tag(match: re.Match) -> str:
+        tags.append(match.group(0))
+        return f"\x01{len(tags) - 1}\x01"
+
     out = _CODE_RE.sub(_stash, text or "")
+    out = _SAFE_TAG_RE.sub(_stash_tag, out)
     out = html.escape(out, quote=False)
     out = _HEADING_RE.sub(r"<b>\1</b>", out)
     out = _BULLET_RE.sub(r"\1• ", out)
@@ -77,6 +90,7 @@ def to_telegram_html(text: str) -> str:
         lambda m: f"<code>{html.escape(codes[int(m.group(1))], quote=False)}</code>",
         out,
     )
+    out = re.sub(r"\x01(\d+)\x01", lambda m: tags[int(m.group(1))], out)
     return _tidy(out)
 
 

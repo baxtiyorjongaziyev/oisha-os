@@ -1,5 +1,6 @@
 """ChecklistAgent — Mijoz cheklisti monitoring va jamoa baholash agenti."""
 
+import re
 from typing import Optional, Dict, Any
 
 import structlog
@@ -64,7 +65,7 @@ nps/feedback → ret_nps
 """
 
 ITEM_KEY_MAP = {
-    "crm": "intake_crm", "kiritildi": "intake_crm",
+    "crm ga kiritildi": "intake_crm", "crmga kiritildi": "intake_crm",
     "javob": "intake_reply",
     "kanal": "intake_channel",
     "menejer tayinlandi": "intake_manager",
@@ -94,6 +95,21 @@ ITEM_KEY_MAP = {
     "referral": "ret_referral",
     "follow-up": "ret_followup", "followup": "ret_followup",
 }
+
+
+_DONE_VERB_RE = re.compile(
+    r"(toldirildi|tayyorlandi|yuborildi|imzolandi|kiritildi|tayinlandi|"
+    r"tasdiqlandi|topshirildi|bajarildi|kelishildi|olindi|tolandi|berildi)",
+    re.IGNORECASE,
+)
+
+
+def _is_completion_statement(text: str) -> bool:
+    """Faqat "...bajarildi/imzolandi" kabi aniq tugallash gapi boʻlsa belgilaymiz.
+
+    "Sevara Kenjayeva bor crm da" — bu maʼlumot, bajarilgan ish emas.
+    """
+    return bool(_DONE_VERB_RE.search(re.sub(r"['ʻʼ’‘`]", "", text or "")))
 
 
 def _guess_item_key(text: str) -> Optional[str]:
@@ -150,7 +166,7 @@ class ChecklistAgent(BaseAgent):
 
         # ── ELEMENT BELGILASH ─────────────────────────
         # Pattern: "Nike brief to'ldirildi"
-        item_key = _guess_item_key(task_description)
+        item_key = _guess_item_key(task_description) if _is_completion_statement(task_description) else None
         if item_key and svc:
             # Extract lead name — everything before the action phrase
             for phrase in sorted(ITEM_KEY_MAP.keys(), key=lambda x: -len(x)):

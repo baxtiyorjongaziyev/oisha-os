@@ -1,0 +1,19 @@
+[Unit]
+Description=Oisha: Turso bazasining kunlik zaxira nusxasi (faqat oqish)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+Environment=OISHA_DB_BACKUP_DIR=/home/deploy/oisha-backups/db
+ExecStart=/home/deploy/oisha-os/venv/bin/python scripts/db_backup.py
+TimeoutStartSec=3600
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/deploy/oisha-backups

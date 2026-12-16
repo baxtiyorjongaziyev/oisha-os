@@ -93,3 +93,8 @@ dialog{padding:20px}
 .drawer-actions{bottom:-20px}
 .paging{justify-content:center;font-size:12px}
 }
+.field-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.field-name{color:var(--muted)}
+.field-value{text-align:right;overflow-wrap:anywhere}
+.tracking{margin-top:10px;font-size:12px}
+.tracking summary{cursor:pointer;color:var(--muted)}

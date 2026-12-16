@@ -173,6 +173,10 @@ async def init_aiogram_bot_head(
     register_task_digest_reply_handlers(
         dispatcher, get_amocrm_client=_get_amocrm_client, is_admin=access_manager.is_admin, db=db
     )
+    from src.handlers.name_check_digest_reply import register_name_check_reply_handlers
+
+    # Hasanboy ertalabki nom tekshiruvlari roʻyxatiga raqam bilan reply qiladi.
+    register_name_check_reply_handlers(dispatcher, is_admin=access_manager.is_admin, db=db)
     register_missing_phone_reply_handlers(
         dispatcher,
         get_amocrm_client=_get_amocrm_client,

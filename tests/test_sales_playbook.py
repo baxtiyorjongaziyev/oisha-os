@@ -19,6 +19,9 @@ def test_rubric_contains_agreed_rules():
     assert "BIRINCHI qo'ng'iroqda" in text
     # Narx faqat vilka
     assert "vilka" in text
+    # Narx mijoz soʻramasidan aytilmaydi
+    assert "narx erta aytildi" in text
+    assert "Mijoz soʻramasidan" in text
     # Byudjet birinchi qo'ng'iroqda jazolanmaydi
     assert "KAMAYTIRILMAYDI" in text
     # "O'ylab ko'raman" — muddat + qayta qo'ng'iroq majburiy

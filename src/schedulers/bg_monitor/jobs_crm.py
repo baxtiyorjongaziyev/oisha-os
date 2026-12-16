@@ -46,6 +46,34 @@ class JobsCrmMixin:
         except Exception as exc:
             logger.error("[TASK_NOTIFIER] Error checking due tasks: %s", exc)
 
+    async def _job_name_check_digest(self, now: datetime) -> None:
+        """Hasanboyga javob kutayotgan nom tekshiruvlari roʻyxati (09:30, kuniga bir marta)."""
+        try:
+            from src.services.core.name_checks.job import run_name_check_digest
+
+            await run_name_check_digest(now=now, userbot=self.client, bot=self.bot_client, db=self._get_db())
+        except Exception as exc:
+            logger.error("[NAME_CHECK] Error: %s", exc)
+
+    async def _job_tekshiruv_intro(self, now: datetime) -> None:
+        """Sotuvchilarga #tekshiruv yoʻriqnomasi (bir marta, 10:00–18:59 oraligʻida yuborilguncha)."""
+        try:
+            from src.services.core.name_checks.coach import run_intro
+
+            await run_intro(now=now, bot=self.bot_client, db=self._get_db())
+        except Exception as exc:
+            logger.error("[TEKSHIRUV_COACH] Error: %s", exc)
+
+    async def _job_tekshiruv_poll(self, now: datetime) -> None:
+        """Userbot ulanmagan boʻlsa Sotuv guruhini Telegram MCP orqali kuzatib, #tekshiruv eslatadi."""
+        try:
+            from src.services.core.name_checks.coach import poll_sales_group, poll_tekshiruv_group
+
+            await poll_sales_group(now=now, userbot=self.client, bot=self.bot_client, db=self._get_db())
+            await poll_tekshiruv_group(now=now, userbot=self.client, bot=self.bot_client, db=self._get_db())
+        except Exception as exc:
+            logger.error("[TEKSHIRUV_COACH] poll error: %s", exc)
+
     async def _job_lead_os_cycle(self, now: datetime) -> None:
         from src.services.core.leads.lead_operating_system import LeadOperatingSystem
 
