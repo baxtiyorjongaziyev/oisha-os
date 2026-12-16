@@ -785,7 +785,8 @@ jobs:
               | grep "Parallel CRM worker started" | tail -n 1 || true)"
             echo "crm mirror: ${CRM_LINE:-worker ishga tushgani logda koʻrinmadi}"
 
-            DEGRADED="$(python3 -c "
+            degraded_items() {
+              DEGRADED="$(python3 -c "
             import json
             try:
                 data = json.load(open('/tmp/oisha-health.json'))
@@ -796,7 +797,18 @@ jobs:
             if detail and 'amocrm_unavailable' in items:
                 items[items.index('amocrm_unavailable')] = f'amocrm_unavailable({detail})'
             print(','.join(items))
-            " 2>/dev/null || echo "")"
+              " 2>/dev/null || echo "")"
+              echo "$DEGRADED"
+            }
+            # One snapshot right after start can catch a dependency that is merely slow
+            # to answer while Oisha boots. Re-check for up to 60s and report only what stays.
+            DEGRADED="$(degraded_items)"
+            for _ in $(seq 1 6); do
+              [ -z "$DEGRADED" ] && break
+              sleep 10
+              curl -s -o /tmp/oisha-health.json --max-time 10 http://127.0.0.1:8080/readyz/ || true
+              DEGRADED="$(degraded_items)"
+            done
             echo "degraded=${DEGRADED}" >> "$GITHUB_OUTPUT"
 
             if [ -n "$DEGRADED" ]; then
