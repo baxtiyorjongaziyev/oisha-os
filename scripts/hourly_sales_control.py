@@ -17,6 +17,7 @@ from src.services.call_analytics.sales_control import (
     FIRST_CONTACT_MIN, UNASSIGNED, SellerCrm, fetch_crm_outcomes, phone_summary,
 )
 from src.services.call_analytics.seller_ownership import OWNERSHIP_DAYS, ownership_mode, run_ownership
+from src.services.call_analytics.stale_leads import run_stale
 import requests
 
 
@@ -102,7 +103,7 @@ def ownership_lines(items, display):
     for it in items[:limit]:
         lead = _lead(it.lead_id, it.lead_name)
         if it.kind in ("assigned", "reassigned"):
-            was = "boʻsh edi" if it.kind == "assigned" else f"{who(it.previous)} edi, {OWNERSHIP_DAYS} kundan ortiq aloqa yoʻq"
+            was = ("boʻsh edi" + ("" if it.answered else ", qoʻngʻiroq qildi, mijoz koʻtarmadi")) if it.kind == "assigned" else f"{who(it.previous)} edi, {OWNERSHIP_DAYS} kundan ortiq aloqa yoʻq"
             if it.applied:
                 lines.append(f"✅ {lead} → {who(it.seller)} ({was}).")
             elif it.failed:
@@ -118,6 +119,48 @@ def ownership_lines(items, display):
     if len(items) > limit:
         lines.append(f"… yana {len(items) - limit} ta")
     return lines
+
+
+STALE_HOUR = 10  # 15 kun aloqasiz lidlar kuniga bir marta, ertalabki hisobot bilan
+
+
+def _mention(slug, display):
+    """Sotuvchini Telegramda belgilash; roster mos kelmasa oddiy ism."""
+    try:
+        from src.services.core.crm.team_roster import find_staff
+
+        staff = find_staff(slug)
+        if staff and staff.slug == slug:
+            return staff.tg_html_mention()
+    except Exception:  # noqa: BLE001 - ism yetarli
+        pass
+    return escape(display.get(slug, slug))
+
+
+def stale_messages(p, display):
+    """15 kun aloqasiz lidlar: har sotuvchiga eslatma va guruhga "kim oladi?". p=None -> []."""
+    if p is None:
+        return []
+    note = "" if p.applied else "\n(amoCRM izohi yozilmadi: faqat roʻyxat.)"
+    out = []
+    for slug, rows in sorted(p.remind.items()):
+        lines = [f"<b>Eslatma: {OWNERSHIP_DAYS} kun aloqasiz lidlar</b>",
+                 f"{_mention(slug, display)}, bu lidlaringiz bilan {OWNERSHIP_DAYS} kundan beri hech kim bogʻlanmadi. "
+                 "Bugun qoʻngʻiroq qiling. Ertagacha qoʻngʻiroq boʻlmasa, lid guruhga «kim oladi?» deb tashlanadi."]
+        lines += [f"• {_lead(lid, name)}" for lid, name in rows]
+        if p.backlog.get(slug):
+            lines.append(f"Yana {p.backlog[slug]} ta shunday lid bor, keyingi kunlarda eslatiladi.")
+        out.append("\n".join(lines) + note)
+    if p.offer:
+        limit = MAX_PENDING * 2
+        lines = ["<b>Kim oladi? 🙋</b>",
+                 f"Bu lidlar bilan {OWNERSHIP_DAYS} kundan ortiq aloqa yoʻq, egasi eslatmadan keyin ham qoʻngʻiroq qilmadi. "
+                 "Birinchi qoʻngʻiroq qilib mijoz bilan gaplashgan sotuvchiga lid oʻtadi (Oisha «Sotuvchi»ni oʻzi oʻzgartiradi)."]
+        lines += [f"• {_lead(lid, name)} — avval {escape(display.get(owner, owner))}" for lid, name, owner in p.offer[:limit]]
+        if len(p.offer) > limit:
+            lines.append(f"… yana {len(p.offer) - limit} ta")
+        out.append("\n".join(lines) + note)
+    return out
 
 
 def render(calls, names, end, unmapped=None, crm=None, ownership=()):
@@ -196,11 +239,17 @@ def main():
         ownership = run_ownership(calls, account_slugs, int(ownership_window_start(end).timestamp()),
                                   int(end.timestamp()), display=display, mode=mode)
     text = render(calls, names, end, unmapped_accounts(calls, names, exclude), crm, ownership)
+    extra = []
+    if end.hour == STALE_HOUR and ownership_mode() != 'off':
+        display = {a.split('@')[0]: n for a, n in names.items()}
+        mode = ownership_mode() if not args.dry_run else 'report'
+        extra = stale_messages(run_stale(int(end.timestamp()), display=display, mode=mode), display)
     if args.dry_run:
-        print(text)
+        print('\n\n'.join([text, *extra]))
         return
-    for part in split_message(text):
-        send_telegram(os.environ['BOT_TOKEN'], '-1003854308552', part, '115')
+    for msg in [text, *extra]:
+        for part in split_message(msg):
+            send_telegram(os.environ['BOT_TOKEN'], '-1003854308552', part, '115')
     print('Hourly report sent')
 
 

@@ -4438,3 +4438,14 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - `src/services/core/sales_playbook.py`: `FORBIDDEN` ga taqiq, 2-bosqichga "Savol shakli" qoidasi.
   Oʻrniga aniq savollar misoli agent talqini (egasi aytmagan).
 - Test: `tests/test_sales_playbook.py`.
+
+## 2026-12-16 — Claude (thread "Lidlarni qoʻngʻiroq va 15 kun qoidasi"): javobsiz qoʻngʻiroq va 15 kun eslatmasi
+
+- Egasi qoidasi: «Sotuvchi» boʻsh lidga sotuvchi qoʻngʻiroq qilsa (mijoz koʻtarmasa ham), lid oʻsha sotuvchiga yoziladi.
+  `seller_ownership.hour_attempts` (chiquvchi, javobsiz, oraliqda hech kim gaplashmagan raqam; birinchi qoʻngʻiroq qilgan oladi).
+  Band lidni javobsiz qoʻngʻiroq oʻtkazmaydi (15 kun qoidasi faqat gaplashilganda).
+- Yangi `src/services/call_analytics/stale_leads.py`: 15 kun aloqasiz (qoʻngʻiroq/odam xabari yoʻq) ochiq Sotuv lidlari.
+  10:05 soatlik ishida: egasi-sotuvchiga eslatma (Telegram guruh 115-mavzu, sotuvchi belgilanadi), lidga `Oisha: 15 kun eslatma` izohi.
+  ≥20 soatdan keyin ham aloqa boʻlmasa — "Kim oladi?" xabari va `Oisha: kim oladi` izohi. Kim gaplashsa, mavjud 15 kun qoidasi lidni oʻtkazadi.
+  Kuniga har sotuvchiga ≤ `STALE_REMIND_LIMIT` (10) ta eng eski lid. `SELLER_OWNERSHIP_MODE=report` — izoh yozilmaydi.
+- Testlar: `tests/test_seller_ownership.py`, `tests/test_stale_leads.py`.
