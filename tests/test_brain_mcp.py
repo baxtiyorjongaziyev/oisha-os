@@ -234,3 +234,30 @@ def test_deploy_exposes_only_loopback_oauth_port_and_never_the_private_key():
     block = workflow[workflow.index("Second brain (Obsidian) ulagichi"):workflow.index("brain mcp public:")]
     assert "cat data/brain_vault_key.pub" in block
     assert "cat data/brain_vault_key)" not in block and "cat data/brain_vault_key " not in block
+
+
+def test_review_fixes_secret_paths_links_and_names(vault):
+    token = "ghp_" + "a" * 36
+    with pytest.raises(VaultError):
+        run(vault.write_new(f"{CLOUD_DIR}/{token}.md", "oddiy matn"))
+    with pytest.raises(VaultError):
+        run(vault.memory_proposal("mavzu", "taklif", target=token))
+    # Two different notes never share one companion note.
+    assert vault.additions_path("10-Projects/A - B.md") != vault.additions_path("10-Projects - A/B.md")
+    # A link in the cloud folder cannot reach a protected note.
+    link = vault.root / CLOUD_DIR / "ctx.md"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(vault.root / "90-AI/Context.md")
+    with pytest.raises(VaultError):
+        run(vault.append(f"{CLOUD_DIR}/ctx.md", "yangi qator"))
+    assert all(h["path"] != f"{CLOUD_DIR}/ctx.md" for h in vault.search("Jon Branding"))
+    assert "yangi qator" not in (vault.root / "90-AI/Context.md").read_text(encoding="utf-8")
+
+
+def test_git_timeout_is_a_refusal_not_a_crash(tmp_path, monkeypatch):
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(cmd="git", timeout=180)
+
+    git = GitSync(root=tmp_path / "v", remote=str(tmp_path / "none.git"))
+    monkeypatch.setattr(subprocess, "run", slow)
+    assert git.sync() is False and "timed out" in git.last_error

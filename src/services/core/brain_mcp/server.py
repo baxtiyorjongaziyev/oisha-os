@@ -129,7 +129,11 @@ async def sync_loop(vault: BrainVault, every: int) -> None:
     """Keep the server copy fresh: clone when the key appears, then pull/push."""
     while True:
         if vault.git is not None:
-            ok = await asyncio.to_thread(vault.git.sync)
+            try:
+                ok = await asyncio.to_thread(vault.git.sync)
+            except Exception as exc:  # noqa: BLE001 - one bad round must not stop the loop
+                ok = False
+                vault.git.last_error = type(exc).__name__
             if not ok:
                 logger.warning("brain vault sync: %s", vault.git.last_error or "not ready")
         await asyncio.sleep(every)
