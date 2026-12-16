@@ -43,7 +43,7 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | 5 | Izohlar (notes), qoʻngʻiroqlar va kompaniyalarni nusxalash; kartada nusxadan koʻrsatish. Yozuv havolasi va telefon saqlanmaydi | PR |
 | 6 | Maxsus maydonlar bitim kartasida (`crm/parallel/fields.py`): amoCRM maydon nomini qiymat bilan birga yuboradi, nusxa toʻliq payloadni saqlaydi. Reklama izlari (UTM, Meta ID) alohida. Taxtada "Sotuvchi" qiymati koʻrinadi. Kompaniyalar keyinroq | PR |
 | 6a | Sotuvchi CRM konsolida faqat oʻz bitimlarini koʻradi («Sotuvchi» maydoni, `OISHA_CRM_SELLER_ENUM_MAP_JSON`); sotuvchi panelidan «Mijozlarim (CRM)» havolasi | PR |
-| 7 | amoCRMʼda oʻchirilgan yozuvlarni nusxada belgilash (hozir `ortiqcha` boʻlib qoladi) | — |
+| 7 | amoCRMʼda oʻchirilgan yozuvlarni nusxada belgilash: toʻliq qayta oʻqish tugaganda amoCRM qaytarmagan bitim, kontakt, kompaniya, vazifa va izoh `is_deleted` deb belgilanadi (oʻchirilmaydi, qaytsa belgi olinadi). 5% dan koʻp yoʻqolsa skanga ishonilmaydi, hech narsa belgilanmaydi (`deleted_<tur>` meta) | PR |
 | 8 | Twenty va native engine ni oʻchirish (kod tozalash) | — |
 
 Farq hisoboti nusxalanadigan 7 turni tekshiradi (voronka, xodim, bitim, kontakt,
