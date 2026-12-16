@@ -4449,3 +4449,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   ≥20 soatdan keyin ham aloqa boʻlmasa — "Kim oladi?" xabari va `Oisha: kim oladi` izohi. Kim gaplashsa, mavjud 15 kun qoidasi lidni oʻtkazadi.
   Kuniga har sotuvchiga ≤ `STALE_REMIND_LIMIT` (10) ta eng eski lid. `SELLER_OWNERSHIP_MODE=report` — izoh yozilmaydi.
 - Testlar: `tests/test_seller_ownership.py`, `tests/test_stale_leads.py`.
+
+## 2026-12-16 — opencode — PR va release full automation qoidasi
+
+- Egasi talabi: barcha AI agentlar PR self-review, merge, deploy, `/readyz` va release tekshiruvini toʻliq avtomatik bajaradi; yashil PR yoki oddiy ish owner reviewiga qoldirilmaydi.
+- Yangilandi: `AGENTS.md` (4, 11, 14-qoidalar), `CLAUDE.md`, `docs/agents/three-agent-workflow.md`, `docs/agents/golden-principles.md`, `.github/pull_request_template.md`, `.agents/skills/harness-loop/SKILL.md` va uning `.claude` mirrori.
+- Owner faqat agent texnik jihatdan bajara olmaydigan tashqi autentifikatsiya/2FA/parol/huquqiy imzo uchun jalb qilinadi; sirlar logga chiqarilmaydi.
+- Tekshiruv: `python scripts/sync_agent_skills.py --check` exit 0; `python scripts/check_uzbek_text.py --staged` toza; `git diff --check` toza.

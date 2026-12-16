@@ -45,26 +45,29 @@ python scripts/check_uzbek_text.py --base origin/main
 
 ### 5. PR
 - `.github/pull_request_template.md` boʻyicha; "Tekshiruv" da faqat haqiqatan bajarilganini belgilang.
-- **Gate:** PR body da tekshirilmagan narsa "TEKSHIRILMAGAN" deb yozilgan.
+- Draft faqat ish hali tugamaganda ishlatiladi; tayyor va gate yashil boʻlishi bilan AI agent `gh pr ready <pr>` qiladi.
+- **Gate:** PR body da tekshirilmagan narsa "TEKSHIRILMAGAN" deb yozilgan va PR draftda qolib ketmagan.
 
-### 6. CI / Review loop
+### 6. AI self-review / CI loop
 - Yiqilgan check → log oʻqing (`gh run view <id> --log-failed`) → sabab sizdanmi yoki `main` danmi aniqlang.
-- Review sharhi → tuzating → thread ga bir qatorli javob → resolve.
+- Har PR'da AI self-review majburiy: diffni xavfsizlik, regressiya, test qamrovi va dataloss boʻyicha tekshiring; topilgan muammoni tuzatib, tegishli tekshiruvni qayta yugurtiring.
+- Review sharhi (avtomatik botlar ham) → tuzating → thread ga bir qatorli javob → resolve.
 - **Har push dan oldin PR holatini tekshiring:**
   ```bash
   gh pr view --json state -q .state   # MERGED yoki CLOSED bo'lsa — PUSH QILMANG
   ```
   `MERGED` boʻlsa: `git switch -c feat/<nom>-followup origin/main && git cherry-pick <sha>` va yangi PR.
-- **Gate:** barcha check yashil, ochiq thread yoʻq.
+- **Gate:** barcha check yashil, ochiq review thread yoʻq, AI self-review natijasi PR body yoki izohida qayd etilgan. Owner review kutilmaydi.
 
 ### 7. Merge
-- Faqat **oxirgi commit** CI dan oʻtgan boʻlsa: `gh pr view --json headRefOid,statusCheckRollup`.
+- AI agent o'zi merge qiladi: oxirgi commit CI dan oʻtgan, konflikt yoʻq va pre-flight yashil bo'lsa `gh pr merge <pr> --squash` yoki avtomatik merge ishlatiladi.
 - Merge dan oldin branchga push davom etmayotganiga ishonch hosil qiling (agent hali ishlayotgan boʻlsa — kuting).
+- **Gate:** PR draft/review kutilmoqda holatida qoldirilmaydi; merge natijasi `MERGED` bo'lishi tekshiriladi.
 
 ### 8. Post-merge
-- `main` dagi CI va deploy (`hetzner-deploy.yml`, `/readyz`) natijasini tekshiring.
+- `main` dagi CI va deploy (`hetzner-deploy.yml`, `/readyz`) natijasini tekshiring; deploy avtomatik boshlanmasa, agent workflow'ni o'zi ishga tushiradi va natijani tasdiqlaydi.
 - Merge boʻlgan branchga keyin commit tushsa, `.github/workflows/followup-pr.yml` avtomatik
-  `followup/<branch>-<sha>` PR ochadi (konflikt boʻlsa eski PR ga izoh qoldiradi). Uni koʻrib chiqing.
+  `followup/<branch>-<sha>` PR ochadi (konflikt boʻlsa eski PR ga izoh qoldiradi). Uni agent oʻzi review→merge→deploy qiladi.
 - **Gate:** ish `main` da va prod da (yoki "deploy qilinmagan" deb ochiq yozilgan).
 
 ### 9. Handoff
@@ -81,5 +84,5 @@ python scripts/check_uzbek_text.py --base origin/main
 | Deploy + `/readyz` | `hetzner-deploy.yml` |
 
 **Eslatma:** `GITHUB_TOKEN` bilan ochilgan PR CI ni ishga tushirmaydi. Follow-up PR larda CI ham
-ishlashi uchun repo secretlariga `AUTOMATION_PAT` (fine-grained, faqat shu repo: contents +
-pull requests write) qoʻshing — Owner bosadi.
+ishlashi uchun repo secretlarida `AUTOMATION_PAT` (fine-grained, faqat shu repo: contents +
+pull requests write) bo'lishi kerak; agent mavjud ruxsat bilan tekshiradi va sozlaydi, sir qiymatlari logga chiqarilmaydi.
