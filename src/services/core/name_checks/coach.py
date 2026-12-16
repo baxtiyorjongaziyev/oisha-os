@@ -241,15 +241,19 @@ async def poll_tekshiruv_group(*, now: datetime, userbot: Any, bot: Any, db: Any
         return 0
     from src.services.core.name_checks import tekshiruv_group as tg
     from src.services.core.name_checks.collector import _staff_ids
-    from src.services.core.name_checks.mcp_reader import McpTelegramReader, pick_reader
+    from src.services.core.name_checks.mcp_reader import pick_reader
 
+    # Telethon (userbot) yoki Telegram MCP: ikkalasida ham iter_messages bor
     reader = await pick_reader(userbot)
-    if not isinstance(reader, McpTelegramReader):
+    if reader is None:
         return 0
-    messages = await reader.history(tg.TEKSHIRUV_GROUP_ID, 60)
+    messages = [m async for m in reader.iter_messages(tg.TEKSHIRUV_GROUP_ID, limit=60)]
     if not messages:
         return 0
-    remember_usernames((m.sender_id, getattr(m, "username", None)) for m in messages)
+    remember_usernames(
+        (m.sender_id, getattr(m, "username", None) or getattr(getattr(m, "sender", None), "username", None))
+        for m in messages
+    )
     last_seen = int(await db.get_state(GROUP_POLL_KEY) or 0)
     await db.set_state(GROUP_POLL_KEY, max(max(m.id for m in messages), last_seen))
     if not last_seen:

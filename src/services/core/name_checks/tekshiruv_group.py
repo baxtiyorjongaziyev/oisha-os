@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Set
 
@@ -116,15 +117,18 @@ def build_requests(
     requests: Dict[int, Dict[str, Any]] = {}
     member_of: Dict[int, int] = {}
     for msg in sorted(by_id.values(), key=lambda m: m.id):
-        if not is_request(msg, staff, hasan_id, mention):
-            continue
         parent = by_id.get(reply_id(msg) or 0)
         split = _same_split(msg, parent)
-        if split and parent.id in member_of:  # davomi: oldingi soʻrovga qoʻshiladi
+        sender = getattr(msg, "sender_id", None)
+        # davomi: oldingi soʻrovga qoʻshiladi (hashtag yoki belgisiz boʻlsa ham)
+        continues = split and parent.id in member_of and sender in staff and sender != hasan_id
+        if not continues and not is_request(msg, staff, hasan_id, mention):
+            continue
+        if continues:
             req = requests[member_of[parent.id]]
             req["members"].add(msg.id)
             member_of[msg.id] = req["anchor"]
-            req["name"] = req["name"] or tagged_name(_text(msg))
+            req["name"] = req["name"] or tagged_name(_text(msg)) or first_line(_text(msg))
             continue
         name = tagged_name(_text(msg))
         if not name and split:
@@ -186,9 +190,14 @@ async def group_pending(client: Any, hasan_id: Optional[int], now: datetime, don
 
 
 def merge_unique(*lists: Iterable[NameCheck]) -> List[NameCheck]:
-    """Bir xil nom ikki guruhda boʻlsa, eng eskisi qoladi."""
+    """Bir xil nom ikki guruhda boʻlsa, eng eskisi qoladi.
+
+    Tashlangan nusxaning kaliti qolganiga `|` bilan qoʻshiladi, shunda Hasanboy raqamini
+    yozib “bajarildi” desa ikkalasi ham belgilanadi (`digest.mark_done` boʻlib saqlaydi).
+    """
     best: Dict[str, NameCheck] = {}
     for item in sorted((i for lst in lists for i in lst), key=lambda i: i.since):
         same = item.key if item.name == UNNAMED else f"{item.kind}:{fold(item.name)}"
-        best.setdefault(same, item)
+        kept = best.get(same)
+        best[same] = replace(kept, key=f"{kept.key}|{item.key}") if kept else item
     return list(best.values())

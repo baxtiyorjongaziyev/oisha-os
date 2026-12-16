@@ -87,7 +87,7 @@ def test_merge_keeps_oldest_of_same_name():
     d = NameCheck("treq:4", GENERAL, tg.UNNAMED, "R", T0)
     e = NameCheck("exp:5", EXPERT, "Nora Lux", "R", T0)
     keys = {i.key for i in tg.merge_unique([a, e], [b, c, d])}
-    assert keys == {"req:1", "treq:3", "treq:4", "exp:5"}
+    assert keys == {"req:1|treq:2", "treq:3", "treq:4", "exp:5"}
 
 
 async def test_split_request_gets_one_reminder_per_day(monkeypatch, tmp_path):
@@ -106,12 +106,13 @@ async def test_split_request_gets_one_reminder_per_day(monkeypatch, tmp_path):
         [m(2660, RAYXONA, "#tekshiruv Delpin", minutes=3),
          m(2661, RAYXONA, "@hasan_yahyo", reply=2660, minutes=4)],
     ]
-    reader = mcp_reader.McpTelegramReader.__new__(mcp_reader.McpTelegramReader)
+    class Reader:  # Telethon ham, MCP ham: iter_messages
+        async def iter_messages(self, chat, limit):
+            assert chat == tg.TEKSHIRUV_GROUP_ID
+            for msg in batches.pop(0):
+                yield msg
 
-    async def history(chat, limit):
-        return batches.pop(0)
-
-    reader.history = history
+    reader = Reader()
 
     async def pick(userbot):
         return reader
@@ -139,3 +140,38 @@ async def test_split_request_gets_one_reminder_per_day(monkeypatch, tmp_path):
     assert sent[0]["chat_id"] == tg.TEKSHIRUV_GROUP_ID and sent[0]["reply_to_message_id"] == 2659
     assert "bitta xabarda" in sent[0]["text"] and sent[0]["text"].startswith("Rayxona,")
     assert await coach.poll_tekshiruv_group(now=now, userbot=None, bot=Bot(), db=db) == 0  # bugun yana emas
+
+
+def test_untagged_continuation_fills_name():
+    msgs = [
+        m(10, RAYXONA, "@hasan_yahyo"),
+        m(11, RAYXONA, "Nom: Nora Lux\nFaoliyat: savdo", reply=10, minutes=2),
+        m(12, HASAN, "Bo'sh", reply=11, minutes=20),
+    ]
+    reqs = tg.build_requests(msgs, STAFF, HASAN, "hasan_yahyo")
+    assert names(reqs) == {10: "Nora Lux"} and reqs[0]["members"] == {10, 11}
+    assert tg.answered_anchors(msgs, reqs, HASAN) == {10}
+
+
+async def test_marking_merged_item_done_covers_both_groups():
+    from src.services.core.name_checks import digest as nd
+
+    a = NameCheck("req:1", GENERAL, "Nora Lux", "R", T0)
+    b = NameCheck("treq:2", GENERAL, "nora lux", "R", T0 + timedelta(hours=1))
+    merged = tg.merge_unique([a], [b])
+    assert [i.key for i in merged] == ["req:1|treq:2"]
+
+    class DB:
+        def __init__(self):
+            self.state = {}
+
+        async def get_state(self, key):
+            return self.state.get(key)
+
+        async def set_state(self, key, value):
+            self.state[key] = value
+
+    db = DB()
+    await nd.mark_done(db, [merged[0].key], "Hasanboy", T0)
+    done = await nd.get_done(db)
+    assert "req:1" in done and "treq:2" in done
