@@ -18,9 +18,10 @@ Rollar model sifati reytingi emas; taskga qarab almashtiriladi. Uchala agent avt
 4. Bir checkoutda faqat bitta implementer yozadi. Ikkinchi mustaqil implementer kerak bo'lsa, alohida Git worktree va branch yarat; har worktree alohida VS Code oynasida ochiladi. Worktree'ga .env va Telegram session ko'chirma.
 5. Eng kichik yetarli o'zgarishni qil. Tegishli test/lint/build o'tkaz; PR uchun repo pre-flight'ini ham bajar. Lokal test production ishlashini isbotlamaydi.
 6. Reviewer aniq file/line, muammo va ta'sir bilan qaytadi. Implementer tuzatadi va zarur tekshiruvni takrorlaydi.
-7. docs/agents/handoff-log.md oxiriga task, branch, o'zgargan fayllar, buyruqlar/natija va ochiq ishlarni yoz. Lock'ni bo'shat.
+7. AI agent (implementer yoki reviewer) PR'ni mustaqil AI self-review qiladi; CI va review threadlar yashil bo'lgach avtomatik merge qiladi, `main` deploy va `/readyz` tekshiruvini yakunlaydi. Yashil PR yoki oddiy release ishi owner reviewiga qoldirilmaydi.
+8. docs/agents/handoff-log.md oxiriga task, branch, o'zgargan fayllar, buyruqlar/natija va ochiq ishlarni yoz. Lock'ni bo'shat.
 
-RTK bilan shell buyruqlarini boshlang. Sirlarni o'qimang va chat/logga yozmang. Lokal userbotni ishga tushirmang. Deploy, merge va tashqi tizim mutatsiyalarida repo owner qoidalariga amal qiling.
+RTK bilan shell buyruqlarini boshlang. Sirlarni o'qimang va chat/logga yozmang. Lokal userbotni ishga tushirmang. PR merge, deploy va release QA to'liq AI agentlar tomonidan avtomatik bajariladi; owner faqat agent texnik jihatdan bajara olmaydigan tashqi autentifikatsiya/2FA yoki huquqiy imzo uchun jalb qilinadi.
 
 ## Boshlang'ich promptlar
 

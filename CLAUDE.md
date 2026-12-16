@@ -85,7 +85,7 @@ make up          # postgres + redis + minio; make python-test
   Graf eskirganda toza `main` checkoutda `graphify update . --force` (0 LLM token) bilan yangilang.
 - **Handoff & Harness Loop (MAJBURIY):** Har ish yakunida `docs/agents/handoff-log.md` oxiriga yozing.
   Har kod ishi `.agents/skills/harness-loop/SKILL.md` siklidan oʻtadi (`origin/main` → branch → gate → PR →
-  CI/review → merge → deploy → handoff); push dan oldin `gh pr view --json state` (`MERGED` boʻlsa yangi branch).
+  AI self-review/CI → avtomatik merge → Hetzner deploy → `/readyz` → handoff); push dan oldin `gh pr view --json state` (`MERGED` boʻlsa yangi branch). Yashil PR owner reviewiga qoldirilmaydi.
 - **Operational Skills & Coding Standards:** `.agents/skills/community-lead-sync/SKILL.md`,
   `.agents/skills/soliq-ops/SKILL.md`, `docs/agents/code-standards.md` (≤ 400 lines/file, ≤ 60 lines/fn),
   `gemini-3.8-flash` (`2.5-flash` retired). Branch: `feat/<desc>` or `fix/<desc>`.

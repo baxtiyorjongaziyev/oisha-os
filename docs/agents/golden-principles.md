@@ -35,3 +35,7 @@ Qoida muhim bo'lsa → hook yoki test bilan majburlanadi (so'z — iltimos, hook
 14. `AGENTS.md` va `CLAUDE.md` — xarita. Tafsilot `docs/` ga, xaritada faqat havola.
 15. Root papkaga yangi `.md` hisobot qo'yilmaydi → `docs/` yoki `docs/archive/`.
 16. **Code Mode (kontekstni asrash):** Koʻp qadamli API, MCP yoki katta maʼlumotlar tahlilida xom JSONʼni kontekstga tiqmang. Buning oʻrniga ixcham skript orqali lokal filtrlab faqat yakuniy natijani oling (`.agents/skills/code-mode/SKILL.md`).
+
+## PR va release
+
+17. **Full automation:** AI agent PR diffini mustaqil self-review qiladi, CI/review threadlarini yashil qiladi, `merge → deploy → /readyz` zanjirini o'zi yakunlaydi. Yashil PR yoki oddiy release ishini owner reviewiga qoldirish taqiqlanadi; owner faqat texnik jihatdan agent bajara olmaydigan tashqi autentifikatsiya/2FA/huquqiy imzo uchun jalb qilinadi.
