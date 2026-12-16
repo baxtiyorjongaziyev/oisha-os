@@ -478,3 +478,34 @@ def test_composed_app_starts_exactly_one_worker(monkeypatch):
 
 def test_composed_app_starts_no_worker_when_disabled(monkeypatch):
     assert _composed_app_runs(monkeypatch, enabled=False) == []
+
+
+@pytest.mark.asyncio
+async def test_page_is_written_in_few_statements_not_per_row(store):
+    """On Turso each statement is a network round trip: a 250-row page must not cost 500."""
+    remote = FakeRemote()
+    remote.pages = {("contacts", 1): ([{"id": n, "name": "SYNTHETIC " + str(n)}
+                                       for n in range(1, 251)], False)}
+    writes = []
+    original = store.pool.execute
+
+    async def counting(query, params=None):
+        if "INSERT INTO parallel_crm_entities" in query:
+            writes.append(len(params or []))
+        return await original(query, params)
+
+    store.pool.execute = counting
+    assert await Sync(store, remote, clock=lambda: 1000).pull("contacts") is True
+    assert len(writes) == 5  # 250 rows in chunks of 50
+    rows = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind='contacts'")
+    assert rows[0]["n"] == 250
+
+
+@pytest.mark.asyncio
+async def test_batched_upsert_updates_existing_and_last_duplicate_wins(store):
+    await store.upsert("contacts", {"id": 1, "name": "SYNTHETIC old"}, 1)
+    await store.upsert_many("contacts", [{"id": 1, "name": "SYNTHETIC first"},
+                                         {"id": 2, "name": "SYNTHETIC two"},
+                                         {"id": 1, "name": "SYNTHETIC last"}], 5)
+    assert (await store.get("contacts", 1))["name"] == "SYNTHETIC last"
+    assert (await store.get("contacts", 2))["name"] == "SYNTHETIC two"

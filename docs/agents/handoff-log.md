@@ -4380,3 +4380,9 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Cause: `/readyz` is read once ~20 s after start. `check_connection()` ran in the shared default thread pool (4 CPUs), which is busy with DB calls at boot, so the 4 s probe ceiling expired in the queue.
 - Fix: the probe has its own 2-thread pool (`_PROBE_EXECUTOR`), request timeout `(3, 4)` s, probe ceiling 8 s (curl waits 10 s). The deploy step re-reads `/readyz` for up to 60 s and reports only warnings that stay.
 - `userbot_unauthorized` is unchanged here: it showed on 11 of 16 deploys but not on the other 5, so it may also be partly timing; worth a separate look.
+## 2026-12-16 — Claude (thread "amoCRM o'rniga o'z CRM"): nusxa sahifani bir necha so'rovda yozadi
+
+- Prodda topildi (faqat o'qib): #1453 dan keyin to'liq qayta o'qish ~1 soatda faqat leads 12-sahifaga yetgan, `sync` meta 12:07 dan beri yangilanmagan. Sabab: `Store.upsert` har qator uchun alohida `execute` + `commit` (Turso'da 2 ta tarmoq so'rovi), 250 qatorli sahifa = 500 so'rov.
+- Tuzatish: `Store.upsert_many` (50 qatorli multi-row `INSERT ... ON CONFLICT`, bitta commit), `Sync.pull` avval butun sahifani tekshiradi, keyin bir yo'la yozadi. Writeback yo'llari (`dispatch_one`) o'zgarmadi.
+- Testlar: sahifa 5 ta statementda yoziladi; mavjud qator yangilanadi, takror id da oxirgisi yutadi.
+- Deploydan keyin tekshirish: `progress_*` va `sync.checked_at` 15 daqiqada siljishi kerak.

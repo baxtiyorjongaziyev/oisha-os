@@ -72,6 +72,29 @@ class Store:
              json.dumps(item, ensure_ascii=False), now],
         )
 
+    async def upsert_many(self, kind, items, now, chunk=50):
+        """One statement and one commit per chunk instead of two round trips per row.
+
+        On Turso every execute and commit is a network round trip on the one
+        shared connection, so a 250-row page took minutes row by row.
+        """
+        latest = {item["id"]: item for item in items}  # last copy of an id wins
+        rows = list(latest.values())
+        for start in range(0, len(rows), chunk):
+            part = rows[start:start + chunk]
+            params = []
+            for item in part:
+                params += [kind, item["id"], item.get("responsible_user_id"),
+                           json.dumps(item, ensure_ascii=False), now]
+            # Only "(?,?,?,?,?)" groups are joined; every value is a bound parameter.
+            await self.sql(
+                "INSERT INTO parallel_crm_entities (kind,id,owner_id,payload,observed_at) "
+                "VALUES " + ",".join(["(?,?,?,?,?)"] * len(part))  # nosec B608
+                + """ ON CONFLICT(kind,id) DO UPDATE SET owner_id=excluded.owner_id,
+                payload=excluded.payload,observed_at=excluded.observed_at""",
+                params,
+            )
+
     async def get(self, kind, entity_id):
         rows = await self.sql(
             "SELECT payload FROM parallel_crm_entities WHERE kind=? AND id=?",

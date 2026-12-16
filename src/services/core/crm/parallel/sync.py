@@ -54,12 +54,15 @@ class Sync:
             rows, more = await self.remote.page(
                 kind, progress["page"], progress["start"], progress["end"],
             )
+            items = []
             for item in rows:
                 if kind == "leads":
                     item = RemoteLead.model_validate(item).model_dump()
                 if not isinstance(item, dict) or not isinstance(item.get("id"), int):
                     raise ValueError("invalid_entity")
-                await self.store.upsert(kind, item, int(self.clock()))
+                items.append(item)
+            # Validate the whole page first, then write it in a few statements.
+            await self.store.upsert_many(kind, items, int(self.clock()))
             if not more:
                 await self.store.set_meta("cursor_" + kind, progress["end"])
                 await self.store.set_meta("progress_" + kind, None)
