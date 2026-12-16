@@ -4357,3 +4357,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/name_checks/tekshiruv_group.py` (yangi), `src/services/core/name_checks/job.py`, `src/services/core/name_checks/coach.py`, `src/schedulers/bg_monitor/jobs_crm.py`, `tests/test_tekshiruv_group.py`, `tests/test_name_check_digest.py`.
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite PR da.
   - **Qolgan ish:** yoʻq.
+
+## 2026-12-16 — Sotuv rubrikasi: narx mijoz soʻramasidan aytilmaydi
+
+- Sabab: egasi kuzatuvi — menejerlar mijoz soʻramasidan narxga oʻtib ketyapti.
+- `src/services/core/sales_playbook.py`: `FORBIDDEN` ga yangi taqiq; 3-bosqichga "Narx vaqti" qoidasi
+  (ehtiyoj → qiymat → narx; mijoz oʻzi erta soʻrasa qisqa vilka + ehtiyojga qaytish xato emas).
+- Taʼsir: qoʻngʻiroq tahlili (`call_analyzer`, `quality` promptlari, `sales_quality_coach`) endi buni
+  «narx erta aytildi» deb zaif tomonga yozadi va ballni kamaytiradi.
+- Test: `tests/test_sales_playbook.py`.
