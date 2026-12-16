@@ -4357,3 +4357,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Oʻzgargan fayllar:** `src/services/core/name_checks/tekshiruv_group.py` (yangi), `src/services/core/name_checks/job.py`, `src/services/core/name_checks/coach.py`, `src/schedulers/bg_monitor/jobs_crm.py`, `tests/test_tekshiruv_group.py`, `tests/test_name_check_digest.py`.
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite PR da.
   - **Qolgan ish:** yoʻq.
+
+## 2026-12-16 — CRM mirror: instant Telegram alert when the mirror goes stale
+
+- New `src/services/core/crm/parallel/watch.py`, called after every worker loop.
+- If the last `ready`/`partial` sync is older than `OISHA_CRM_PARALLEL_STALE_SEC` (default 3600), one plain-Uzbek alert goes to `CRM_MIRROR_REPORT_CHAT_ID` or `OWNER_ID`; one "recovered" message when it is fresh again. Quiet hours 23:00–07:00 defer the message.
+- Meta keys: `last_alive`, `watch_started`, `stale_alerted_at`. A failed send is retried on the next loop.
+- Does not cover the whole process being down (watchdog + daily report cover that). Still read-only; WRITEBACK untouched.

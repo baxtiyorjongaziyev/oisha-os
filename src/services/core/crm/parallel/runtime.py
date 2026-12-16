@@ -117,6 +117,12 @@ async def worker(interval=None, delay=None):
         except Exception as exc:
             logger.warning("Parallel CRM sync unavailable: %s", type(exc).__name__)
         try:
+            if enabled():
+                from .watch import check
+                await check(await get_store())
+        except Exception as exc:
+            logger.warning("Parallel CRM watch failed: %s", type(exc).__name__)
+        try:
             await asyncio.wait_for(_wake.wait(), timeout=interval or interval_seconds())
             await asyncio.sleep(wake_delay_seconds() if delay is None else delay)
         except TimeoutError:

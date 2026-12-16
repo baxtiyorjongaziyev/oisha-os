@@ -97,6 +97,11 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
   odatdagi checkpoint bilan o'qiydi. Hodisalar `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC`
   (default 10, 1–120) ichida bitta tortishga birlashadi. Faqat amoCRM yuborayotgan
   hodisalar ishlaydi; yangi hodisa turi amoCRM sozlamasidan yoqiladi.
+- `watch.check()` har worker aylanishidan keyin ishlaydi: nusxa
+  `OISHA_CRM_PARALLEL_STALE_SEC` (default 3600, 900–86400) dan ko'p yangilanmasa
+  (`ready`/`partial` holat bo'lmasa), egasiga (`CRM_MIRROR_REPORT_CHAT_ID` yoki `OWNER_ID`)
+  bitta Telegram ogohlantirish, tiklanganda bitta xabar ketadi. 23:00–07:00 da kutadi.
+  Jarayonning o'zi to'xtasa bu xabar ketmaydi: u holatni watchdog va kunlik hisobot ushlaydi.
 - Izoh va qo'ng'iroqlar (`/api/v4/leads/notes`) va kompaniyalar (`/api/v4/companies`)
   ham nusxalanadi. Izohdan faqat matn, qo'ng'iroq davomiyligi va holati saqlanadi
   (`remote.safe_note`): yozuv havolasi, telefon va widget ma'lumoti tashlanadi.
