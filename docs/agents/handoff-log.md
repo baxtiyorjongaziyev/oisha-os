@@ -4339,6 +4339,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite pastda (PR).
   - **Qolgan ish:** yoʻq.
 
+- **2026-12-16 — claude — CRM nusxasi amoCRM webhookʼidan darhol yangilanadi:**
+  - **Bajarilgan ish:** `crm/parallel/runtime.nudge()` mavjud `/webhook/amocrm` qabul qilgichidan chaqiriladi; `leads/contacts/companies/customers/notes/task(s)/talks` kalitli hodisa kelsa worker uygʻonadi. Worker endi `_wake`ni tortishdan oldin tozalaydi (tortish paytida kelgan hodisa yoʻqolmaydi) va uygʻongach `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC` (10 s) kutib hodisalarni birlashtiradi. Webhook mazmuni saqlanmaydi.
+  - **Oʻzgargan fayllar:** `src/services/core/crm/parallel/runtime.py`, `src/api/routes/amocrm_integration.py`, `tests/test_parallel_crm_webhook.py`, `docs/agents/crm-parallel.md`, `docs/crm/amocrm-dan-chiqish.md`.
+  - **Tekshiruv dalili:** CRM, sotuvchi va amoCRM test fayllari 624 passed (3 tasi mainʼda ham yiqiladi: sandbox amoCRMʼga chiqa olmaydi). amoCRMʼga yozish yoʻq, WRITEBACK tegilmagan.
+  - **Qolgan ish:** amoCRM qaysi hodisalarni yuborayotgani serverda tekshirilmagan; deploy logida `[Webhook] AmoCRM event received` qatorlari koʻrinishi kerak.
+
 ## 2026-12-16 — CRM mirror: full scan of tasks/notes came back empty
 
 - Symptom: daily mirror report said "amoCRMʼda 0 ta" for tasks and notes (mirror 5 and 8), while amoCRM has them (checked one lead live).

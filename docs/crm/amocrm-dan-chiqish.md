@@ -39,7 +39,7 @@ Har bosqich oxirida `scripts/crm_mirror_reconcile.py` farqi 0 boʻlmaguncha keyi
 | 1 | Shu reja + farq hisoboti (`crm/parallel/reconcile.py`, `scripts/crm_mirror_reconcile.py`) | PR |
 | 2 | Davriy `worker()`: yagona ishga tushish joyi `parallel_crm` routeri lifespanʼi; `OISHA_CRM_PARALLEL_ENABLED=1` boʻlsa ishlaydi, `OISHA_CRM_PARALLEL_WORKER=0` oʻchiradi, oraliq `OISHA_CRM_PARALLEL_INTERVAL_SEC` (default 900 s) | PR |
 | 3 | Farq hisobotini har kuni Telegramʼga yuborish (`scripts/crm_mirror_daily_report.py`, 08:30 Toshkent) | PR |
-| 4 | amoCRM webhook → nusxani darhol yangilash | — |
+| 4 | amoCRM webhook → nusxani darhol yangilash: mavjud `/webhook/amocrm` bitim, kontakt, kompaniya, vazifa yoki izoh hodisasi kelganda `runtime.nudge()` worker’ni uyg‘otadi; hodisalar `OISHA_CRM_PARALLEL_WAKE_DELAY_SEC` (default 10 s) ichida bitta tortishga birlashadi. Payload saqlanmaydi, worker amoCRM’dan o‘zi o‘qiydi | PR |
 | 5 | Izohlar (notes), qoʻngʻiroqlar va kompaniyalarni nusxalash; kartada nusxadan koʻrsatish. Yozuv havolasi va telefon saqlanmaydi | PR |
 | 6 | Maxsus maydonlar bitim kartasida (`crm/parallel/fields.py`): amoCRM maydon nomini qiymat bilan birga yuboradi, nusxa toʻliq payloadni saqlaydi. Reklama izlari (UTM, Meta ID) alohida. Taxtada "Sotuvchi" qiymati koʻrinadi. Kompaniyalar keyinroq | PR |
 | 6a | Sotuvchi CRM konsolida faqat oʻz bitimlarini koʻradi («Sotuvchi» maydoni, `OISHA_CRM_SELLER_ENUM_MAP_JSON`); sotuvchi panelidan «Mijozlarim (CRM)» havolasi | PR |
