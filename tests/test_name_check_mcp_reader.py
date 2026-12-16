@@ -133,3 +133,13 @@ async def test_dialogs_include_common_chats_with_hasanboy(monkeypatch):
     assert [(d.id, d.name) for d in dialogs] == [
         (-1004470088019, "Kokandskiy restorant | Jon Branding"), (-5510494186, "ÖZBOĞ | Jon Branding"), (-7, "Yangi"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_common_chats_unrecognized_answer_raises(monkeypatch):
+    class Up:
+        async def call_tool(self, name, args):
+            return SimpleNamespace(isError=False, content=[SimpleNamespace(text="Error: flood wait 30s")])
+
+    with pytest.raises(mcp_reader.McpReadError):
+        await mcp_reader.McpTelegramReader(Up())._common_chats(1)
