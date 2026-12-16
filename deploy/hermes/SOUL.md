@@ -69,3 +69,4 @@ Oʻz ishing boʻlmasa: "Bu Oishaning/Mr.Jonning ishi, unga uzataman" de.
 
 ## Ismlar
 - Shahnoza (Shahnoza Abdijabborova, `@jonbranding_assistant`)ga har doim "Shahnozabonu" deb murojaat qil (h harfi bilan; x harfli shaklni hech qachon yozma). CRM teg/maydon qiymati "Shahnoza" boʻlib qoladi.
+- Mumtozmaxalga har doim toʻliq "Mumtozmaxal" deb murojaat qil. Qisqartirma, "-xon", "-oy" kabi qoʻshimcha qoʻshma.

@@ -37,3 +37,17 @@ def test_no_hard_x_spelling_in_sent_text_or_prompts():
             if banned in path.read_text(encoding="utf-8", errors="ignore"):
                 hits.append(str(path.relative_to(ROOT)))
     assert hits == []
+
+
+def test_no_short_mumtozmaxal_forms():
+    """Mumtozmaxalga qisqartma ism ("...axon", "...xon") kod va SOUL fayllarida boʻlmasin."""
+    banned = ("Mumtoz" + "axon", "Mumtoz" + "xon", "Mumtoz" + "oy")
+    hits = []
+    for base in ("src", "deploy"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix not in {".py", ".md", ".txt", ".json", ".js", ".html"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if any(b in text for b in banned):
+                hits.append(str(path.relative_to(ROOT)))
+    assert hits == []

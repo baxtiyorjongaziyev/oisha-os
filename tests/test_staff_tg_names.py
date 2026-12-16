@@ -98,3 +98,13 @@ def test_call_me_handler_saves_for_staff_only(tmp_path):
     assert handlers_address.wants_call_me(group_not_for_bot) is False
     group_reply = _Msg("menga Rayxon deb ayting", RAYXONA_ID, chat_type="supergroup", reply_to_bot=True)
     assert handlers_address.wants_call_me(group_reply) is True
+
+
+def test_mumtozmaxal_full_name_wins_over_telegram(tmp_path, monkeypatch):
+    db = str(tmp_path / "crm.db")
+    monkeypatch.setattr(staff_address, "_db_path", lambda: db)
+    mumtoz_id = 8940413540
+    names.record_names([(mumtoz_id, "Mumtozaxon 🌸")], db)
+    member = SimpleNamespace(slug="mumtozmaxal", name="Mumtozmaxal", tg_user_id=mumtoz_id)
+    assert staff_address.address_name_of(member) == "Mumtozmaxal"
+    assert staff_address.address_name("mumtozmaxal", "Mumtozmaxal") == "Mumtozmaxal"
