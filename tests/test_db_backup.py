@@ -1,5 +1,6 @@
 """Kunlik baza zaxirasi: toʻliq nusxa, qator soni, eski nusxalarni oʻchirish."""
 import gzip
+import hashlib
 import sqlite3
 import sys
 from pathlib import Path
@@ -66,3 +67,118 @@ def test_failure_sends_one_plain_message(monkeypatch):
     monkeypatch.setattr(db_backup.requests, "post", lambda url, json, timeout: sent.append(json["text"]))
     assert db_backup.main() == 1
     assert len(sent) == 1 and "zaxira nusxasi olinmadi" in sent[0] and "joy kam" in sent[0]
+
+
+class _Exec:
+    def __init__(self, value):
+        self.value = value
+
+    def execute(self):
+        return self.value
+
+
+class FakeFiles:
+    """Drive v3 files() resursining kichik oʻxshashi (faqat testlar uchun)."""
+
+    def __init__(self, corrupt=False):
+        self.items = {}
+        self.n = 0
+        self.corrupt = corrupt
+
+    def _new(self, meta):
+        self.n += 1
+        fid = f"id{self.n}"
+        self.items[fid] = {"id": fid, "trashed": False, **meta}
+        return fid
+
+    def list(self, q, **_):
+        parent = q.split("'")[1]
+        out = [f for f in self.items.values()
+               if parent in f.get("parents", []) and not f["trashed"]]
+        if "name = '" in q:
+            name = q.split("name = '")[1].split("'")[0]
+            out = [f for f in out if f["name"] == name]
+        if "mimeType = " in q:
+            out = [f for f in out if f.get("mimeType") == db_backup.FOLDER_MIME]
+        return _Exec({"files": [dict(f) for f in out]})
+
+    def create(self, body, media_body=None, **_):
+        meta = dict(body)
+        if media_body is not None:
+            data = Path(media_body._filename).read_bytes()
+            meta["md5Checksum"] = "bad" if self.corrupt else hashlib.md5(data).hexdigest()
+        fid = self._new(meta)
+        return _Exec({"id": fid, "md5Checksum": meta.get("md5Checksum")})
+
+    def update(self, fileId, body, **_):
+        self.items[fileId].update(body)
+        return _Exec({"id": fileId})
+
+
+class FakeDrive:
+    def __init__(self, corrupt=False):
+        self._files = FakeFiles(corrupt)
+
+    def files(self):
+        return self._files
+
+
+def _live(drive, folder_name=db_backup.DRIVE_FOLDER_NAME):
+    folders = [f for f in drive._files.items.values() if f["name"] == folder_name]
+    assert len(folders) == 1
+    fid = folders[0]["id"]
+    return sorted(f["name"] for f in drive._files.items.values()
+                  if fid in f.get("parents", []) and not f["trashed"])
+
+
+def test_drive_upload_makes_folder_once_and_keeps_last(tmp_path):
+    drive = FakeDrive()
+    for day in range(1, 11):
+        p = tmp_path / f"oisha-db-2026-12-{day:02d}.sqlite.gz"
+        p.write_bytes(f"nusxa {day}".encode())
+        db_backup.drive_upload(drive, p, "ROOT", keep=7)
+    names = _live(drive)
+    assert len(names) == 7
+    assert names[0] == "oisha-db-2026-12-04.sqlite.gz"
+    assert names[-1] == "oisha-db-2026-12-10.sqlite.gz"
+
+
+def test_drive_upload_same_day_twice_keeps_one(tmp_path):
+    drive = FakeDrive()
+    p = tmp_path / "oisha-db-2026-12-16.sqlite.gz"
+    p.write_bytes(b"birinchi")
+    db_backup.drive_upload(drive, p, "ROOT", keep=7)
+    db_backup.drive_upload(drive, p, "ROOT", keep=7)  # bir xil: qayta yuklanmaydi
+    p.write_bytes(b"ikkinchi")
+    db_backup.drive_upload(drive, p, "ROOT", keep=7)  # yangisi: eskisi savatga
+    assert _live(drive) == ["oisha-db-2026-12-16.sqlite.gz"]
+    assert drive._files.n == 3  # papka + 2 ta yuklash
+
+
+def test_drive_upload_rejects_mismatched_copy(tmp_path):
+    p = tmp_path / "oisha-db-2026-12-16.sqlite.gz"
+    p.write_bytes(b"data")
+    with pytest.raises(RuntimeError, match="mos kelmadi"):
+        db_backup.drive_upload(FakeDrive(corrupt=True), p, "ROOT", keep=7)
+
+
+def test_drive_failure_sends_plain_message(tmp_path, monkeypatch):
+    p = tmp_path / "oisha-db-2026-12-16.sqlite.gz"
+    p.write_bytes(b"data")
+    monkeypatch.setattr(db_backup, "run", lambda: p)
+    monkeypatch.setenv("GDRIVE_OFFLOAD_FOLDER_ID", "ROOT")
+    monkeypatch.setattr(db_backup, "drive_service",
+                        lambda: (_ for _ in ()).throw(RuntimeError("Drive ulanishi ishlamadi")))
+    sent = []
+    monkeypatch.setattr(db_backup, "_send", sent.append)
+    assert db_backup.main() == 1
+    assert len(sent) == 1 and "Google Driveʼga yuklanmadi" in sent[0]
+    assert "Serverdagi nusxa joyida" in sent[0]
+    assert "Drive ulanishi ishlamadi" in sent[0]
+
+
+def test_drive_can_be_switched_off(tmp_path, monkeypatch):
+    p = tmp_path / "x.sqlite.gz"
+    p.write_bytes(b"d")
+    monkeypatch.setenv("OISHA_DB_BACKUP_DRIVE", "0")
+    db_backup.send_to_drive(p, service_fn=lambda: pytest.fail("chaqirilmasligi kerak"))
