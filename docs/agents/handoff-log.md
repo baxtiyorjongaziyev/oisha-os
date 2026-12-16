@@ -4358,6 +4358,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
   - **Tekshiruv dalili:** yangi va bogʻliq testlar oʻtdi; toʻliq suite PR da.
   - **Qolgan ish:** yoʻq.
 
+## 2026-12-16 — Sotuv rubrikasi: narx mijoz soʻramasidan aytilmaydi
+
+- Sabab: egasi kuzatuvi — menejerlar mijoz soʻramasidan narxga oʻtib ketyapti.
+- `src/services/core/sales_playbook.py`: `FORBIDDEN` ga yangi taqiq; 3-bosqichga "Narx vaqti" qoidasi
+  (ehtiyoj → qiymat → narx; mijoz oʻzi erta soʻrasa qisqa vilka + ehtiyojga qaytish xato emas).
+- Taʼsir: qoʻngʻiroq tahlili (`call_analyzer`, `quality` promptlari, `sales_quality_coach`) endi buni
+  «narx erta aytildi» deb zaif tomonga yozadi va ballni kamaytiradi.
+- Test: `tests/test_sales_playbook.py`.
+
 ## 2026-12-16 — CRM mirror: instant Telegram alert when the mirror goes stale
 
 - New `src/services/core/crm/parallel/watch.py`, called after every worker loop.
