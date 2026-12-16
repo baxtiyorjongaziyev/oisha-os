@@ -202,3 +202,31 @@ def test_window_and_render():
     assert ownership_lines([], DISPLAY) == []
     full = render([], {"shahnoza@jonbranding.uz": "Shahnoza"}, END, None, {}, items)
     assert "Lid egaligi (15 kun qoidasi)" in full
+
+
+def out_call(phone, ts, account="shahnoza@jonbranding.uz", answered=0):
+    return {**call(phone, answered, ts, account), "direction": 1}
+
+
+def test_unanswered_call_assigns_empty_lead_to_caller():
+    amo = FakeAmo([contact(50, PHONE, [7])], [lead(7, None)])
+    items = run(amo, [out_call(PHONE, T - 600)])
+    assert [(i.kind, i.seller, i.answered, i.applied) for i in items] == [("assigned", "shahnoza", False, True)]
+    assert "mijoz koʻtarmadi" in amo.posts[0][1][0]["params"]["text"]
+
+
+def test_unanswered_call_never_moves_owned_lead():
+    amo = FakeAmo([contact(50, PHONE, [7])], [lead(7, "Rayxon")], [touch(T - 20 * DAY)])
+    assert run(amo, [out_call(PHONE, T - 600)]) == []
+    assert amo.patches == []
+
+
+def test_hour_attempts_rules():
+    rayx = "rayxona@jonbranding.uz"
+    # Birinchi qoʻngʻiroq qilgan oladi
+    calls = [out_call(PHONE, T - 300, rayx), out_call(PHONE, T - 600)]
+    assert so.hour_attempts(calls, SLUGS, T - 3600, T) == {sc.norm_phone(PHONE): ("shahnoza", T - 600)}
+    # Kimdir gaplashgan raqam, kiruvchi javobsiz va oraliqdan tashqari qoʻngʻiroq hisob emas
+    assert so.hour_attempts([out_call(PHONE, T - 600), call(PHONE, 1, T - 300, rayx)], SLUGS, T - 3600, T) == {}
+    assert so.hour_attempts([{**call(PHONE, 0, T - 600), "direction": 0}], SLUGS, T - 3600, T) == {}
+    assert so.hour_attempts([out_call(PHONE, T - 7200)], SLUGS, T - 3600, T) == {}
