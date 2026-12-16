@@ -4386,3 +4386,12 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Tuzatish: `Store.upsert_many` (50 qatorli multi-row `INSERT ... ON CONFLICT`, bitta commit), `Sync.pull` avval butun sahifani tekshiradi, keyin bir yo'la yozadi. Writeback yo'llari (`dispatch_one`) o'zgarmadi.
 - Testlar: sahifa 5 ta statementda yoziladi; mavjud qator yangilanadi, takror id da oxirgisi yutadi.
 - Deploydan keyin tekshirish: `progress_*` va `sync.checked_at` 15 daqiqada siljishi kerak.
+
+## 2026-12-16 — Nightly independent backup of the Turso database
+
+- Owner said the Turso plan is free: Turso itself restores only the last 24 h and cannot bring back a deleted database.
+- New `scripts/db_backup.py` + `deploy/systemd/oisha-db-backup.{service,timer}` (03:30 Asia/Tashkent, `Persistent=true`).
+- Reads every table over libsql (rowid paging, batches of 1000), writes a plain SQLite file, checks row counts and `PRAGMA integrity_check`, gzips to `/home/deploy/oisha-backups/db/oisha-db-YYYY-MM-DD.sqlite.gz`, keeps the last `OISHA_DB_BACKUP_KEEP` (14). Read-only on Turso.
+- Silent on success; one plain Telegram message to `CRM_MIRROR_REPORT_CHAT_ID`/`OWNER_ID` on failure.
+- Copies live on the Hetzner disk only: if the server itself is lost, they go too. An off-server copy (e.g. Google Drive) is a possible next step.
+- Restore: `gunzip` the file and open it with `sqlite3`, or load it into a new Turso database with `turso db create <name> --from-file`.

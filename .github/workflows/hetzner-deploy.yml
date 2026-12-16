@@ -553,6 +553,13 @@ jobs:
             sudo install -m 0644 deploy/systemd/oisha-crm-mirror-report.service deploy/systemd/oisha-crm-mirror-report.timer /etc/systemd/system/
             sudo systemctl daemon-reload
             sudo systemctl enable --now oisha-crm-mirror-report.timer || echo "crm mirror report timer enable skipped"
+            # Turso bazasining har kechagi alohida nusxasi (03:30 Toshkent, faqat o'qiydi, 14 kun saqlanadi).
+            if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ]; then
+              sudo install -d -o deploy -g deploy -m 0700 /home/deploy/oisha-backups /home/deploy/oisha-backups/db
+              sudo install -m 0644 deploy/systemd/oisha-db-backup.service deploy/systemd/oisha-db-backup.timer /etc/systemd/system/
+              sudo systemctl daemon-reload
+              sudo systemctl enable --now oisha-db-backup.timer || echo "db backup timer enable skipped"
+            fi
             # amoCRM MCP (Claude connector, read + write, delete yoʻq). Faqat AMOCRM_MCP_TOKEN
             # .env da boʻlsa yoqiladi; qiymat oʻqilmaydi va chiqarilmaydi.
             if [ "$OISHA_DIR" = "/home/deploy/oisha-os" ] && grep -q '^AMOCRM_MCP_TOKEN=.\{32,\}' .env 2>/dev/null; then
