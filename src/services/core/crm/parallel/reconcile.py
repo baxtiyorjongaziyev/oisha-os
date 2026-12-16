@@ -141,6 +141,11 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
             result["kinds"][kind] = {"error": type(exc).__name__, "complete": False}
             continue
         row = compare(source, await mirror_index(store, kind))
+        # amoCRM boʻsh javob berdi, lekin nusxada yozuv bor: bu "0 ta" emas,
+        # oʻqib boʻlmagan holat.
+        if not source and row["mirror"]:
+            complete = False
+            row["empty_source"] = True
         row["complete"] = complete
         result["kinds"][kind] = row
     result["ok"] = all(
@@ -164,6 +169,9 @@ def format_uz(report: dict[str, Any]) -> str:
         label = LABELS.get(kind, kind)
         if "error" in row:
             lines.append(f"• {label}: amoCRMʼdan oʻqib boʻlmadi ({row['error']})")
+            continue
+        if row.get("empty_source"):
+            lines.append(f"• {label}: amoCRMʼdan oʻqib boʻlmadi (boʻsh javob), Oisha {row['mirror']}")
             continue
         text = (f"• {label}: amoCRM {row['source']}, Oisha {row['mirror']}; "
                 f"yoʻq {row['missing']}, eski {row['stale']}, ortiqcha {row['extra']}")

@@ -369,7 +369,7 @@ async def test_update_during_page_scan_does_not_drop_unchanged_lead(store):
         async def _request_with_auth(self, fn, url, **kwargs):
             params = kwargs["params"]
             assert params.get("order[id]") == "asc"
-            lower = params["filter[updated_at][from]"]
+            lower = params.get("filter[updated_at][from]", 0)
             upper = params.get("filter[updated_at][to]", float("inf"))
             eligible = [row for row in items if lower <= row["updated_at"] <= upper]
             page = params["page"]
@@ -392,10 +392,10 @@ async def test_update_during_page_scan_does_not_drop_unchanged_lead(store):
 async def test_daily_full_reconciliation_revisits_old_records(store):
     remote = FakeRemote()
     await store.set_meta("cursor_leads", 200)
-    await store.set_meta("full_leads", 200)
+    await store.set_meta("full_v2_leads", 200)
     await Sync(store, remote, clock=lambda: 90000).pull("leads")
     assert remote.calls[0][2] == 0
-    assert await store.meta("full_leads") == 90000
+    assert await store.meta("full_v2_leads") == 90000
 
 
 @pytest.mark.asyncio
