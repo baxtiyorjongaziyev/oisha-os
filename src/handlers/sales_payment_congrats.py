@@ -1,6 +1,6 @@
 """A sales-group payment card is a request for verification, not proof of payment.
 
-Only Dilbar's explicit reply to the same card unlocks a single bot reminder.
+Only Dilbar's button press on the bot's own notice unlocks a single reminder.
 This flow does not verify bank data or write to Airtable or amoCRM.
 """
 from __future__ import annotations
@@ -19,8 +19,6 @@ logger = structlog.get_logger()
 
 _FIELD_RE = re.compile(r"^[^\w]*(?P<label>[^:\n]+?)\s*:\s*(?P<value>.*?)\s*$")
 _LOCKS = tuple(asyncio.Lock() for _ in range(64))
-_APPROVAL_RE = re.compile(r"(?:to'lov )?tasdiqlandi|to'lovni tasdiqlayman|tasdiqlayman|pul tushdi|to'lov tushdi")
-_APPROVAL_NORMALIZE = str.maketrans({char: "'" for char in "‘’ʻʼ`"})
 _CARD_MARKER_RE = re.compile(r"to.?lov tasdiqlash")
 PENDING_MESSAGE = (
     "Tekshiruvda. Toʻlovni tekshirish soʻrovi olindi. "
@@ -62,64 +60,87 @@ CONFIRMED_MESSAGE = (
 )
 
 
-async def _send_as_oisha(chat_id: int, reply_to: int, text: str) -> Optional[int]:
-    """Send as the bot only. Never use the personal Telegram session."""
-    bot_client = getattr(app_ctx, "bot_client", None)
-    if not bot_client:
-        raise RuntimeError("bot_client unavailable")
-    if hasattr(bot_client, "is_connected") and not bot_client.is_connected():
-        await bot_client.connect()
-    sent = await bot_client.send_message(chat_id, text, reply_to=reply_to, link_preview=False)
-    return getattr(sent, "id", None)
+CALLBACK_PREFIX = "salespayok:"
+BUTTON_TEXT = "Toʻlovni tasdiqlaysizmi?"
 
 
-def _is_dilbar(sender: Any) -> bool:
+async def _send_as_oisha(
+    chat_id: int, reply_to: int, text: str, *, original_id: Optional[int] = None,
+) -> Optional[int]:
+    """Use the configured bot-account runtime, never the user session."""
+    runtime = getattr(app_ctx, "bot_runtime", None)
+    if runtime is None:
+        raise RuntimeError("bot runtime unavailable")
+    extra = {}
+    if original_id is not None:
+        extra["buttons"] = [[{"text": BUTTON_TEXT, "callback_data": f"{CALLBACK_PREFIX}{original_id}"}]]
+    sent = await runtime.send_message(
+        chat_id, text, reply_to_message_id=reply_to, disable_web_page_preview=True, **extra,
+    )
+    return sent.message_id
+
+
+def _is_dilbar(sender_id: int) -> bool:
     staff = find_staff("dilbar")
-    return bool(staff and staff.tg_user_id and getattr(sender, "id", None) == staff.tg_user_id)
+    return bool(staff and staff.tg_user_id and sender_id == staff.tg_user_id)
+
+
+def _state_key(chat_id: int, original_id: int) -> str:
+    return f"sales_payment_congrats:{chat_id}:{original_id}"
+
+
+async def confirm_sales_payment(data: str, *, chat_id: int, prompt_id: int, sender_id: int) -> str:
+    """Validate the bot notice and approver before sending the reminder."""
+    match = re.fullmatch(r"salespayok:([1-9][0-9]{0,10})", data)
+    if not match or not chat_id or not prompt_id:
+        return "Tasdiqlash tugmasi yaroqsiz."
+    if not _is_dilbar(sender_id):
+        return "Toʻlovni faqat Dilbar tasdiqlay oladi."
+    original_id = int(match.group(1))
+    db = app_ctx.msg_controller.db if app_ctx.msg_controller else None
+    if not db:
+        return "Hozir tasdiqlab boʻlmadi. Qayta urinib koʻring."
+    key = _state_key(chat_id, original_id)
+    async with _LOCKS[hash(key) % len(_LOCKS)]:
+        state = await db.get_state(key)
+        if state == f"confirmed_button:{prompt_id}":
+            return "Bu toʻlov allaqachon tasdiqlangan."
+        if state != f"pending_button:{prompt_id}":
+            return "Bu tugma aynan shu toʻlov xabariga bogʻlanmagan."
+        try:
+            sent_id = await _send_as_oisha(chat_id, original_id, CONFIRMED_MESSAGE)
+            if not sent_id:
+                return "Bot eslatmani yubora olmadi."
+            await db.set_state(key, f"confirmed_button:{prompt_id}")
+        except Exception as exc:
+            logger.warning("[PAYMENT_REQUEST] Confirmation reply not sent", error_type=type(exc).__name__)
+            return "Bot eslatmani yubora olmadi. Qayta urinib koʻring."
+    return "Toʻlov tasdiqlandi."
 
 
 async def sales_payment_congrats_handler(event: Any) -> None:
-    """Track the request and acknowledge only an explicit, linked Dilbar reply."""
-    text = getattr(event.message, "message", None) or ""
-    card = parse_payment_card(text)
-    normalized = text.casefold().translate(_APPROVAL_NORMALIZE).strip(" ✅☑️.!\n\t")
-    approval = not card and bool(_APPROVAL_RE.fullmatch(normalized))
-    if not card and not approval:
+    """Send a verification request without treating the card as received funds."""
+    if not parse_payment_card(getattr(event.message, "message", None) or ""):
         return
-
     sender = await event.get_sender()
     if not sender or getattr(sender, "bot", False) or is_quiet_hours():
         return
-
-    chat_id = int(event.chat_id)
-    if approval:
-        original_id = getattr(event.message, "reply_to_msg_id", None)
-        if not original_id or not _is_dilbar(sender):
-            return
-    else:
-        original_id = int(event.id)
-
     db = app_ctx.msg_controller.db if app_ctx.msg_controller else None
     if not db:
         logger.warning("[PAYMENT_REQUEST] DB unavailable; skipping acknowledgement.")
         return
-
-    state_key = f"sales_payment_congrats:{chat_id}:{original_id}"
-    async with _LOCKS[hash(state_key) % len(_LOCKS)]:
-        state = await db.get_state(state_key)
-        if approval:
-            if state != "pending_verification":
-                return
-            response = CONFIRMED_MESSAGE
-        else:
-            if state:
-                return
-            # Track the card even if the bot cannot deliver the first notice.
-            await db.set_state(state_key, "pending_verification")
-            response = PENDING_MESSAGE
+    chat_id, original_id = int(event.chat_id), int(event.id)
+    key = _state_key(chat_id, original_id)
+    async with _LOCKS[hash(key) % len(_LOCKS)]:
+        if await db.get_state(key):
+            return
+        await db.set_state(key, "pending_verification")
         try:
-            sent_id = await _send_as_oisha(chat_id, original_id, response)
-            if approval and sent_id:
-                await db.set_state(state_key, "confirmed_notified")
+            prompt_id = await _send_as_oisha(
+                chat_id, original_id, PENDING_MESSAGE + "\n\nDilbar, iltimos, tasdiqlang.",
+                original_id=original_id,
+            )
+            if prompt_id:
+                await db.set_state(key, f"pending_button:{prompt_id}")
         except Exception as exc:
             logger.warning("[PAYMENT_REQUEST] Reply not sent by bot", error_type=type(exc).__name__)
