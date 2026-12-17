@@ -36,6 +36,56 @@ def _format_agreed_time(analysis: Dict[str, Any]) -> str:
     return ""
 
 
+_PRAISE = {
+    "ehtiyojlar": "Mijozga nima kerakligini yaxshi aniqladingiz.",
+    "qiymat": "Xizmatimiz mijozga qanday foyda berishini yaxshi tushuntirdingiz.",
+    "yakunlash": "Suhbatni juda yaxshi yakunladingiz.",
+    "muloqot_sifati": "Mijoz bilan juda yaxshi muloqot qildingiz.",
+    "salomlashish": "Suhbatni juda yaxshi boshladingiz.",
+    "etirozlar": "Mijozning eʼtirozlariga yaxshi javob berdingiz.",
+}
+
+
+def _rating(value: Any) -> float:
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError):
+        return -1
+    return number if 0 <= number <= 100 else -1
+
+
+def seller_praise(manager_name: str, category: str, client_mood: str, analysis: Dict[str, Any]) -> str:
+    from html import escape
+
+    name = (manager_name or "").strip()
+    score = _rating(analysis.get("sifat_bahosi", analysis.get("overall_score")))
+    if category != "Mijoz" or score < 90 or not analysis.get("rubrik_amal_qiladi", True):
+        return ""
+    letters = "".join(ch for ch in name.casefold() if ch.isalpha() and ch not in "ʼʻ")
+    if not letters or letters in {
+        "aniqlanmadi", "sotuvchi", "sotuvmenejeri", "menejer", "manager",
+        "unknown", "na", "nomalum", "userid", "id",
+    }:
+        return ""
+    mood = f"{client_mood} {analysis.get('client_mood') or ''}"
+    if is_problem_call({**analysis, "client_mood": mood}):
+        return ""
+    stages = analysis.get("rubrik_baholar")
+    strengths = {}
+    if isinstance(stages, dict):
+        for key in _PRAISE:
+            if key == "etirozlar" and not (analysis.get("etirozlar") or analysis.get("objections")):
+                continue
+            value = stages.get(key)
+            mark = _rating(value.get("ball") if isinstance(value, dict) else value)
+            if mark >= 90:
+                strengths[key] = mark
+    reason = _PRAISE[max(strengths, key=strengths.get)] if strengths else "Suhbatingiz aʼlo baholandi."
+    if score >= 95:
+        return f"👏 <b>{escape(name)}, ajoyib suhbat!</b> {reason} Jamoaga yaxshi namuna!"
+    return f"👏 <b>{escape(name)}, barakalla!</b> {reason} Shu tarzda davom eting!"
+
+
 def build_call_alert_message(
     *,
     lead_id: int,
@@ -73,6 +123,9 @@ def build_call_alert_message(
     ]
     if score:
         msg_lines.append(f"⭐️ <b>Sifat Bahosi:</b> {score}/100")
+        praise = seller_praise(manager_name, category, client_mood, analysis)
+        if praise:
+            msg_lines.append(praise)
     if outcome:
         msg_lines.append(f"📊 <b>Natija:</b> {outcome}")
     if objections:

@@ -7,6 +7,21 @@ from src.services.core.call_analyzer import CallAnalyzer
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("resolved", ["Test Seller", ""])
+async def test_call_owner_takes_priority_over_lead_owner(resolved):
+    analyzer = CallAnalyzer(amocrm=MagicMock(), db=MagicMock())
+    analyzer._resolve_manager_name = AsyncMock(return_value=resolved)
+    with patch("src.services.core.calls.call_notifier.send_call_analysis_telegram_alert") as send:
+        await analyzer._notify_telegram_call_analysis(
+            lead_id=1, call_id="synthetic", category="Mijoz", summary="Test", client_mood="Ijobiy",
+            next_steps="-", duration_seconds=100, manager_name="Different owner", caller_phone="",
+            analysis={"sifat_bahosi": 94}, call_manager_id=7,
+        )
+        analyzer._resolve_manager_name.assert_awaited_once_with(7)
+        assert send.await_args.kwargs["manager_name"] == resolved
+
+
+@pytest.mark.asyncio
 async def test_notify_telegram_call_analysis_triggers_bot():
     mock_amocrm = MagicMock()
     mock_amocrm.subdomain = "testbrand"

@@ -16,6 +16,46 @@ class FakeBotRuntime:
 
 
 @pytest.mark.asyncio
+async def test_praise_in_one_existing_report(monkeypatch):
+    import src.context as ctx
+
+    bot = FakeBotRuntime()
+    monkeypatch.setattr(ctx, "app_ctx", SimpleNamespace(bot_runtime=bot))
+    await call_notifier.send_call_analysis_telegram_alert(
+        lead_id=1, call_id="synthetic", category="Mijoz", summary="Test",
+        client_mood="Ijobiy", next_steps="-", duration_seconds=120,
+        manager_name="Test", caller_phone="",
+        analysis={"sifat_bahosi": 90, "rubrik_amal_qiladi": True,
+                  "rubrik_baholar": {"qiymat": 91, "ehtiyojlar": 98, "etirozlar": 100}},
+    )
+    assert len(bot.calls) == 1
+    text = bot.calls[0]["text"]
+    assert "Test, barakalla!" in text and "90/100" in text
+    assert "Mijozga nima kerakligini" in text and "eʼtirozlariga" not in text
+
+
+@pytest.mark.parametrize("data", [
+    {"sifat_bahosi": 89, "lead_bahosi": 100}, {"sifat_bahosi": 101},
+    {"sifat_bahosi": None}, {"sifat_bahosi": "no score"}, {"natija": "rad_etdi"},
+    {"rubrik_amal_qiladi": False}, {"client_mood": "salbiy"},
+])
+def test_no_undeserved_praise(data):
+    analysis = {"sifat_bahosi": 98, **data}
+    assert not call_notifier.seller_praise("Test", "Mijoz", "", analysis)
+
+
+def test_praise_only_for_named_seller_and_eligible_call():
+    praise = call_notifier.seller_praise
+    data = {"overall_score": "95", "rubrik_baholar": {"qiymat": {"ball": 97}}}
+    for name in ("", "105", "Menejer #123", "Nomaʼlum", "Sotuv menejeri"):
+        assert not praise(name, "Mijoz", "", data)
+    assert not praise("Test", "Jamoa", "", data)
+    assert not praise("Test", "Mijoz", "Salbiy", data)
+    assert "Test &amp; Co, ajoyib suhbat!" in praise("Test & Co", "Mijoz", "", data)
+    assert "aʼlo baholandi" in praise("Test", "Mijoz", "", {"overall_score": 100})
+
+
+@pytest.mark.asyncio
 async def test_call_alert_uses_dedicated_topic_and_thread_id(monkeypatch):
     bot = FakeBotRuntime()
     monkeypatch.setattr(call_notifier, "app_ctx", SimpleNamespace(bot_runtime=bot), raising=False)

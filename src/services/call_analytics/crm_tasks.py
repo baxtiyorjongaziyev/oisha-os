@@ -144,9 +144,13 @@ class CallCrmTasksMixin:
         caller_phone: str,
         analysis: Dict[str, Any],
         task_id: Optional[str] = None,
+        call_manager_id: Optional[int] = None,
     ) -> None:
         """Sotuv/CRM guruhiga yangi tahlil qilingan qo'ng'iroq hisobotini yuborish."""
         from src.services.core.calls.call_notifier import send_call_analysis_telegram_alert
+
+        if call_manager_id is not None:
+            manager_name = await self._resolve_manager_name(call_manager_id)
 
         subdomain = getattr(self.amocrm, "subdomain", "jonbranding") if self.amocrm else "jonbranding"
         if isinstance(analysis, dict) and getattr(self, "_last_stt_source", None):
