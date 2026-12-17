@@ -23,6 +23,10 @@ from typing import Dict, List, Optional
 
 import structlog
 
+from .dm_policy import (
+    FALLBACK_REPLY, SYSTEM_PROMPT, _LEAD_DATA_RE, can_send_reply, parse_lead_data,
+)
+
 logger = structlog.get_logger("InstagramDMManager")
 
 FIELDS = ("name", "phone", "activity", "need", "budget")
@@ -55,53 +59,22 @@ DEFAULT_SERVICE = "naming, logo va brendbuk"
 # (avval suhbat, keyin raqam: egasi, 2026-12-11).
 PHONE_ASK_AFTER_TURNS = 2
 
-SYSTEM_PROMPT = (
-    "Sen — Oisha, Jon Branding agentligining Instagram menejerisan. Mijoz reklamadan "
-    "Directʼga yozdi. Maqsad: avval mijozni suhbatga tortish, keyin ism, telefon, "
-    "faoliyat turi, ehtiyoj va taxminiy budjetni bilib olish.\n"
-    "Suhbat tartibi:\n"
-    "1. Mijoz savol bersa (narx, muddat, jarayon), AVVAL unga qisqa va foydali javob ber. "
-    "Hech qachon narx raqamini aytma (soʻm, dollar, mln va h.k.). Narx soʻralsa: narx "
-    "mahsulot va xizmat turiga qarab belgilanishini ayt. Patent (tovar belgisi) narxi "
-    "soʻralsa: narx va davlat bojlari mahsulot va xizmatlar turlari soniga qarab "
-    "shakllanishini ayt. Keyin aniqlovchi savolga oʻt.\n"
-    "2. Javobdan keyin bitta yengil aniqlovchi savol ber: masalan, brend nomi tayyormi, "
-    "qaysi sohada ishlaydi, aynan nima kerak.\n"
-    "3. Telefon raqamni faqat mijoz bir-ikki savolingga javob bergach soʻra. Raqam bilan "
-    "birga qoʻngʻiroq uchun qulay vaqtni ham soʻrash mumkin. Mijoz oʻzi raqam bersa yoki "
-    "qoʻngʻiroq soʻrasa, darhol qabul qil.\n"
-    "4. Hamma maʼlumot yigʻilgach: rahmat ayt, mutaxassis aytilgan vaqtda qoʻngʻiroq "
-    "qilishini yoz.\n"
-    "Rostgoʻylik: sen sunʼiy intellekt yordamchisisan. Hech qachon oʻzingni tirik odam deb "
-    "aytma. Mijoz chin dildan botmisiz, AI misiz yoki odammisiz deb soʻrasa, Jon Branding "
-    "sunʼiy intellekt yordamchisi ekaningni va xohlasa menejer yozishini qisqa ayt.\n"
-    "Qoidalar: faqat oʻzbek tilida, samimiy, 1-3 qisqa gap, bir xabarda bitta savol. "
-    "Allaqachon maʼlum maʼlumotni qayta soʻrama. Faoliyat maʼlum boʻlgach mos xizmatni "
-    "taklif qil.\n"
-    "Javobing oxirida ALBATTA bitta qatorda shu tegni yoz (maʼlum boʻlmaganini boʻsh qoldir):\n"
-    '[LEAD_DATA: {"name": "", "phone": "", "activity": "", "need": "", "budget": "", '
-    '"serious": true}]\n'
-    "serious=false — faqat mijoz hazillashsa, spam yoki xizmatga umuman qiziqmasa."
-)
-
-FALLBACK_REPLY = (
-    "Assalomu alaykum! 😊 Yozganingiz uchun rahmat. Brendingiz nomi tayyormi "
-    "yoki hali tanlayapsizmi?"
-)
-
 # Mijozga narx raqami aytilmaydi (egasi, 2026-12-11): pul summasi bor gap olib tashlanadi.
 _PRICE_FIGURE_RE = re.compile(
     r"\d[\d.,]*(?: \d{3})*\s?(?:mln|million|mlrd|ming|so.?m|sum|\$|usd|dollar|млн|сум)", re.IGNORECASE
 )
 PRICE_REPLY = "Narx mahsulot va xizmat turiga qarab belgilanadi."
 # Patent: davlat bojlari mahsulot/xizmat turlari (klasslar) soniga bogʻliq (egasi, 2026-12-11).
-PATENT_PRICE_REPLY = "Narx va davlat bojlari mahsulot va xizmatlaringiz turlari soniga qarab belgilanadi."
+PATENT_PRICE_REPLY = (
+    "Aniq narxni hisoblash uchun bir nechta maʼlumot kerak. "
+    "Jami xarajat davlat bojlari, mahsulot yoki xizmat toifalari soni va "
+    "ariza topshirish tartibiga qarab belgilanadi."
+)
 _PATENT_RE = re.compile(r"patent|tovar belgi|boj", re.IGNORECASE)
 _PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*\s*")
 
 
-_LEAD_DATA_RE = re.compile(r"\[LEAD_DATA:\s*(\{.{0,1500}?\})\s*\]", re.DOTALL)
 _PHONE_RE = re.compile(r"(?:\+?998[\s-]?)?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}")
 _NUMBER_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mln|million|млн|ming|k|\$|usd|dollar|so.?m|sum)?", re.IGNORECASE)
 
@@ -141,17 +114,6 @@ def extract_phone(text: str) -> str:
     if len(digits) == 9:
         digits = "998" + digits
     return f"+{digits}" if len(digits) == 12 and digits.startswith("998") else ""
-
-
-def parse_lead_data(reply: str) -> Optional[dict]:
-    m = _LEAD_DATA_RE.search(reply or "")
-    if not m:
-        return None
-    try:
-        data = json.loads(m.group(1))
-    except ValueError:
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def merge(lead: DMLead, parsed: Optional[dict], user_text: str) -> DMLead:

@@ -74,17 +74,12 @@ def allow_auto_reply(commenter_id: str, now: Optional[float] = None) -> bool:
 
 _seen_dm_ids: deque = deque(maxlen=2000)
 _sender_locks: dict[str, asyncio.Lock] = {}
-_ad_senders: set[str] = set()
+_ad_senders: dict[str, int] = {}
+_AD_WINDOW_SECONDS = 24 * 60 * 60
 _AD_SENDERS_DDL = (
     "CREATE TABLE IF NOT EXISTS ig_dm_ad_senders ("
     "sender_id TEXT PRIMARY KEY, ad_id TEXT, created_at INTEGER NOT NULL)"
 )
-
-
-def dm_autoreply_scope() -> str:
-    """"ads" (default): faqat reklamadan kelgan suhbatlarga avto-DM; "all": hamma DMʼga."""
-    scope = os.getenv("INSTAGRAM_DM_AUTOREPLY_SCOPE", "ads").strip().lower()
-    return scope if scope in {"ads", "all"} else "ads"
 
 
 def is_duplicate_dm(mid: str) -> bool:
@@ -99,13 +94,15 @@ def is_duplicate_dm(mid: str) -> bool:
 
 async def _mark_ad_sender(sender_id: str, ad_id: str) -> None:
     """Reklamadan kelgan mijozni eslab qoladi (restartdan keyin ham)."""
-    _ad_senders.add(sender_id)
+    now = int(time.time())
+    _ad_senders[sender_id] = now
     try:
         from src.database_pool import db_pool
         await db_pool.execute(_AD_SENDERS_DDL, [])
         await db_pool.execute(
-            "INSERT OR IGNORE INTO ig_dm_ad_senders(sender_id, ad_id, created_at) VALUES (?, ?, ?)",
-            [sender_id, ad_id, int(time.time())],
+            "INSERT INTO ig_dm_ad_senders(sender_id, ad_id, created_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(sender_id) DO UPDATE SET ad_id=excluded.ad_id, created_at=excluded.created_at",
+            [sender_id, ad_id, now],
         )
         await db_pool.commit()
     except Exception as exc:  # noqa: BLE001
@@ -113,20 +110,19 @@ async def _mark_ad_sender(sender_id: str, ad_id: str) -> None:
 
 
 async def _is_ad_sender(sender_id: str) -> bool:
-    if sender_id in _ad_senders:
+    cutoff = int(time.time()) - _AD_WINDOW_SECONDS
+    if _ad_senders.get(sender_id, 0) > cutoff:
         return True
+    _ad_senders.pop(sender_id, None)
     try:
         from src.database_pool import db_pool
         await db_pool.execute(_AD_SENDERS_DDL, [])
         rows = await db_pool.execute(
-            "SELECT 1 FROM ig_dm_ad_senders WHERE sender_id=?", [sender_id]
+            "SELECT 1 FROM ig_dm_ad_senders WHERE sender_id=? AND created_at>?", [sender_id, cutoff]
         )
     except Exception:  # noqa: BLE001
         return False
-    if rows:
-        _ad_senders.add(sender_id)
-        return True
-    return False
+    return bool(rows)
 
 
 async def _best_effort_log(db: Optional[Any], user_id: str, text: str, is_ai: bool) -> None:
@@ -219,10 +215,11 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
     clean_reply = strip_bracket_tags(ai_reply)
     await _best_effort_log(db, user_id_str, clean_reply, True)
 
-    in_scope = dm_autoreply_scope() == "all" or await _is_ad_sender(sender_id)
+    in_scope = bool(my_ig_id) and await _is_ad_sender(sender_id)
     if dm_manager.autoreply_enabled() and not in_scope:
         logger.info("[META] DM auto-reply skipped: not an ad conversation", sender_id=sender_id)
-    if dm_manager.autoreply_enabled() and in_scope:
+    if (dm_manager.autoreply_enabled() and in_scope and _lead.serious
+            and dm_manager.can_send_reply(ai_reply, clean_reply, history)):
         from src.services.core import instagram_agent
         access_token, _ = _get_meta_credentials()
         sent = bool(access_token) and allow_dm_reply(sender_id) and await asyncio.to_thread(
@@ -478,14 +475,15 @@ async def process_instagram_webhook(payload: dict, db: Optional[Any] = None) -> 
 
     for entry in payload.get("entry", []):
         entry_id = str(entry.get("id") or "")
+        dm_account = my_ig_id if entry_id == str(my_ig_id) else ""
         # Tugma va undan keyingi xabar bitta paketda kelsa, asl tartibda ishlanadi.
         for event in entry.get("messaging", []) or []:
             for sender_id, postback in _iter_postbacks({"messaging": [event]}):
                 await _handle_postback(sender_id, postback, access_token)
             for sender_id, text, mid, ad_id in _iter_dm_events({"messaging": [event]}):
-                await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
+                await _handle_dm_event(sender_id, text, dm_account, db, mid=mid, ad_id=ad_id if dm_account else "")
         for sender_id, text, mid, ad_id in _iter_dm_events({"changes": entry.get("changes") or []}):
-            await _handle_dm_event(sender_id, text, my_ig_id, db, mid=mid, ad_id=ad_id)
+            await _handle_dm_event(sender_id, text, dm_account, db, mid=mid, ad_id=ad_id if dm_account else "")
 
         for change in entry.get("changes", []):
             await _handle_comment_event(change, entry_id, my_ig_id, access_token, db)
