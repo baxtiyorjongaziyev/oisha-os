@@ -14,7 +14,7 @@ _INTERVAL_SECONDS = 300
 
 async def chat_manager_extract_loop() -> None:
     await asyncio.sleep(30)
-    from src.services.core.chat_manager import extractor, responder
+    from src.services.core.chat_manager import extractor, responder, phone_watch
     from src.services.utils.free_ai_router import get_free_ai_router
 
     router = get_free_ai_router()
@@ -32,4 +32,8 @@ async def chat_manager_extract_loop() -> None:
                 logger.info("[CHAT-MANAGER] %s ta eslatma qoralamasi", drafts)
         except Exception:  # noqa: BLE001
             logger.exception("[CHAT-MANAGER] follow-up cycle failed")
+        try:
+            await phone_watch.run()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(type(exc).__name__)
         await asyncio.sleep(_INTERVAL_SECONDS)

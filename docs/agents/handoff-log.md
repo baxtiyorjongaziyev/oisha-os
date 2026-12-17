@@ -4473,3 +4473,5 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ### 2026-12-17 Codex | Telephony inbox and agent defaults
 - deploy/telephony, scripts/sync_agents_runtime.py, tests/test_call_inbox.py, tests/test_fleet_defaults.py. Hetzner inbox active, both webhook subscriptions read back, invalid key 403 and authenticated empty body 400. No SMS or Twenty replay. 10 API calls matched amoCRM notes across leads and contacts. Real inbox delivery and downstream consumption pending.
 - WSL Python 3.12 suite 6377 passed, 14 skipped. Bandit medium/high 0, text guard clean. Model limits and Telegram E2E open.
+
+2026-12-17 Codex | chat_manager_scheduler.py, phone_watch.py, test_phone_watch.py. Telegram unsorted single peer, one sales contact request, privacy guard, verified blank phone write. WSL 6384 passed, 14 skipped. Bandit and Uzbek checks clean. Windows suite has 18 failures. Deployment and live reply pending. Instagram Meta verification pending and conversations timeout. Desktop monitor retained.
