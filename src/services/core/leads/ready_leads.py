@@ -83,7 +83,7 @@ def _card(row: Any, status: str, show_phone: bool) -> str:
 
 def _bot_api(method: str, payload: dict) -> Optional[dict]:
     token = settings.BOT_TOKEN.get_secret_value() if settings.BOT_TOKEN else ""
-    if not token or not settings.NEW_LEAD_GROUP_ID:
+    if not token or not payload.get("chat_id", settings.NEW_LEAD_GROUP_ID):
         return None
     try:
         resp = requests.post(

@@ -54,6 +54,20 @@ async def submit_phone(message: Any) -> None:
 def register_ready_lead_handlers(dispatcher: Any, *, is_admin: Callable[[int], bool]) -> None:
     from aiogram import F
 
+    from src.services.core.leads import owner_claim
+
+    @dispatcher.callback_query(F.data.startswith(owner_claim.PREFIX))
+    async def _owner_take(callback: Any) -> None:
+        from src.database_pool import db_pool
+        try:
+            text = await owner_claim.take(
+                db_pool, owner_claim.ReadOnlyAmoClient(), int(callback.data.removeprefix(owner_claim.PREFIX)),
+                callback.from_user.id, callback.message.chat.id, callback.message.message_id)
+        except Exception as exc:  # noqa: BLE001 - the reserved claim is reconciled by the scheduler
+            logger.error("Owner claim: %s", type(exc).__name__)
+            text = "Biriktirish tasdiqlanmadi. Karta yangilanishini kuting."
+        await callback.answer(text, show_alert=True)
+
     @dispatcher.callback_query(F.data.startswith(ready_leads.TAKE_PREFIX))
     async def _take(callback: Any) -> None:
         from src.database_pool import db_pool
