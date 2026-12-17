@@ -4506,9 +4506,15 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - PR 1487 deployed successfully. Two sales messages read back via Oisha MCP. Three seller IDs mapped. No real claim simulated.
 - owner_claim, ready_leads and test_owner_claim now cover full phone exclusions, two-way owner-first messages, independent call discovery and explicit send rejection. Unknown delivery remains reserved to avoid duplicates. Linux 6403 passed, 14 skipped, focused 23 passed, Bandit medium/high 0. Pending follow-up deployment and first seller claim.
 
+### 2026-12-17 Codex | Evidence-based seller encouragement
+- scorer, normalizer, recognition, call_notifier and test_call_notifier_topic. Use transcript-supported coaching options from the existing model call. Exclude customer quotes when labeled. Avoid similar lines across 32 recent selections in process. No canned fallback or extra Telegram messages.
+- 15 focused tests passed. Isolated model trials encountered 429 and malformed responses. No production conversation tested yet.
+
 ## 2026-12-17 Codex | Yangi lead routing and five-minute private replies
 - Shared sales_wait topic 1020 for owner_claim and Business handoffs. handler starts grace from Telegram timestamp. Customer, privacy and outgoing checks, night coverage, claim link and CRM confirmation. Two live offers moved to topic 1020 and message IDs verified (20277, 20278).
 - Linux snapshot 6421 passed, 14 skipped. Final focused 127 passed. Bandit medium/high 0. Pending deployment and real unanswered customer event.
+
+2026-12-17 Codex review | Align customer and seller labels in recognition.py with transcript.py. Added mixed Xaridor regression to test_call_notifier_topic.py. CI pending.
 
 ## 2026-12-17 Codex | Handoff recovery
 - PR 1492 deployed successfully. Four old non-sales queue entries closed without a group post. Business handoff, sales_wait, bridge inbound and tests preserve customer intent, distinguish bot replies and transfer only confirmed prior assignments.
