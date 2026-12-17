@@ -201,17 +201,18 @@ def test_full_day_flow():
     assert asyncio.run(engine.run_owner_summary(bot, evening, owner_id=42)) is True
     summary = bot.sent[-1][1]
     assert bot.sent[-1][0] == 42
-    assert "Bajarildi: 1/3" in summary and "Javob bermaganlar: Mumtozmaxal" in summary
+    assert "Bajarildi: 1/2" in summary and "Javob bermaganlar: Mumtozmaxal" in summary
     assert asyncio.run(engine.run_owner_summary(bot, evening, owner_id=42)) is False
 
 
 def test_morning_mentions_yesterday_commitment():
     bot = FakeBot()
     asyncio.run(engine.run_morning(bot, NOW, fetch=fake_fetch, generate=no_ai))
+    asyncio.run(engine.handle_reply(1, "ha", NOW, generate=no_ai))
     captured = {}
 
     async def spy(prompt, **_):
-        captured["prompt"] = prompt
+        captured.setdefault("prompt", prompt)
         raise RuntimeError
 
     tomorrow = NOW + timedelta(days=1)
@@ -225,3 +226,47 @@ def test_schedule_slots():
     assert sched.slot_for(NOW.replace(minute=31)) is None
     sunday = NOW + timedelta(days=5)
     assert sunday.weekday() == 6 and sched.slot_for(sunday) is None
+
+
+@pytest.mark.parametrize("message", ["Rayxonajon emasman man", "ismimga hech qanday qoʻshimcha qoʻshma umuman"])
+def test_address_feedback_preserves_task(message):
+    async def bad_name(*args, **kwargs):
+        return "Rayxona‑jon, bugun shu ishni bajaramizmi?"
+
+    bot = FakeBot()
+    asyncio.run(engine.run_morning(bot, NOW, fetch=fake_fetch, generate=bad_name))
+    assert "Rayxona‑jon" not in bot.sent[0][1]
+    day = NOW.date().isoformat()
+    original = st.load()[day]["rayxona"]["task"]
+    asyncio.run(engine.handle_reply(1, message, NOW, generate=no_ai))
+    entry = st.load()[day]["rayxona"]
+    assert entry["task"] == original and engine.is_awaiting_reply(entry)
+    assert entry["status"] == st.STATUS_PROPOSED
+    assert "Tasdiqlangan vazifa yoʻq" in composer.compose_owner_summary(day, TEAM, st.load()[day])
+    asyncio.run(engine.handle_reply(1, "ha", NOW, generate=no_ai))
+    assert st.load()[day]["rayxona"]["status"] == st.STATUS_ACCEPTED
+
+
+def test_failed_delivery_and_call_record():
+    class MissingChat(FakeBot):
+        async def send_message(self, chat_id, text):
+            if chat_id == 3:
+                raise RuntimeError("chat not found")
+            await super().send_message(chat_id, text)
+
+    async def fetch(*args):
+        leads = await fake_fetch(*args)
+        for lead in leads:
+            if lead["id"] == 13:
+                lead["name"] = "Звонок на +000 (Не дозвонился)"
+        return leads
+
+    assert asyncio.run(engine.run_morning(MissingChat(), NOW, fetch=fetch, generate=no_ai)) == 2
+    day = NOW.date().isoformat()
+    entries = st.load()[day]
+    assert entries["mumtozmaxal"]["lead_id"] == 12
+    assert not engine.is_awaiting_reply(entries["dilbar"])
+    assert "Telegram chatni topmadi" in composer.compose_owner_summary(day, TEAM, entries)
+    assert asyncio.run(engine.run_morning(FakeBot(), NOW, fetch=fetch, generate=no_ai)) == 1
+    assert engine.is_awaiting_reply(st.load()[day]["dilbar"])
+    assert composer.classify_reply("Menga vazifalarimni ber") is None
