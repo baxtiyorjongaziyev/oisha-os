@@ -149,6 +149,14 @@ def register_event_handlers(
         try:
             from src.services.core.hisobchi_approval import handle_callback
             data = event.data.decode("utf-8") if isinstance(event.data, bytes) else event.data
+            if data and data.startswith("salespayok:"):
+                from src.handlers.sales_payment_congrats import confirm_sales_payment
+
+                answer = await confirm_sales_payment(
+                    str(data), chat_id=event.chat_id, prompt_id=event.message_id, sender_id=event.sender_id,
+                )
+                await event.answer(answer, alert=True)
+                raise events.StopPropagation
             if data and data.startswith(("dotok:", "dotno:")):
                 from src.services.core.dot_bridge import handle_callback as dot_callback
                 await dot_callback(str(data), event)
