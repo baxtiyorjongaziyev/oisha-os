@@ -94,20 +94,68 @@ def test_parses_real_card_variants():
     assert spc.parse_payment_card("💰 TO'LOV TASDIQLASH\n💵 Summa (so'm):\n🙋 Sotuvchi:") is None
 
 
-def test_oisha_reconnects_once_after_connection_error():
+def test_oisha_reconnects_before_sending():
     bot = SimpleNamespace(
-        send_message=AsyncMock(side_effect=[ConnectionError("disconnected"), None]),
+        send_message=AsyncMock(return_value=SimpleNamespace(id=2)),
         connect=AsyncMock(),
+        is_connected=lambda: False,
     )
     with patch.object(spc, "app_ctx", SimpleNamespace(bot_client=bot)):
-        asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda"))
+        assert asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda")) == 2
     bot.connect.assert_awaited_once()
-    assert bot.send_message.await_count == 2
+    bot.send_message.assert_awaited_once()
 
 
-def test_oisha_falls_back_to_userbot_when_bot_client_fails():
+def test_oisha_never_falls_back_to_userbot():
+    import pytest
+
     bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("bot dead")))
     user_client = SimpleNamespace(send_message=AsyncMock())
-    with patch.object(spc, "app_ctx", SimpleNamespace(bot_client=bot, client=user_client)):
-        asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda"))
-    user_client.send_message.assert_awaited_once_with(-100, "Tekshiruvda", reply_to=7, link_preview=False)
+    for bot_client in (bot, None):
+        with patch.object(spc, "app_ctx", SimpleNamespace(bot_client=bot_client, client=user_client)):
+            with pytest.raises(RuntimeError):
+                asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda"))
+    user_client.send_message.assert_not_awaited()
+
+
+def test_only_dilbar_explicitly_approving_the_original_card_notifies_once():
+    async def run():
+        db = FakeDb()
+        key = "sales_payment_congrats:-100:77"
+        user_client = SimpleNamespace(send_message=AsyncMock())
+        bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(id=98)))
+        ctx = SimpleNamespace(bot_client=bot, client=user_client, msg_controller=SimpleNamespace(db=db))
+
+        def event(text, sender_id, mid, reply_id=None):
+            return SimpleNamespace(
+                message=SimpleNamespace(message=text, reply_to_msg_id=reply_id),
+                chat_id=-100,
+                id=mid,
+                get_sender=AsyncMock(return_value=SimpleNamespace(id=sender_id, bot=False)),
+            )
+
+        with (
+            patch.object(spc, "app_ctx", ctx),
+            patch.object(spc, "find_staff", return_value=SimpleNamespace(tg_user_id=100)),
+            patch.object(spc, "is_quiet_hours", return_value=False),
+        ):
+            await spc.sales_payment_congrats_handler(event(CASH_CARD, 200, 77))
+            await spc.sales_payment_congrats_handler(event("Tasdiqlandi", 200, 78, 77))
+            await spc.sales_payment_congrats_handler(event("Tasdiqlandi", 100, 79))
+            await spc.sales_payment_congrats_handler(event("Tasdiqlandi", 100, 79, 76))
+            await spc.sales_payment_congrats_handler(event("Hali tasdiqlanmadi", 100, 80, 77))
+            bot.send_message.assert_awaited_once()
+            assert db.state[key] == "pending_verification"
+            await asyncio.gather(*[
+                spc.sales_payment_congrats_handler(event("✅ Toʻlov tasdiqlandi!", 100, mid, 77))
+                for mid in (81, 82)
+            ])
+            assert bot.send_message.await_count == 2
+            args, kwargs = bot.send_message.await_args
+            assert "Tabriklaymiz" in args[1] and "amoCRM" in args[1]
+            assert "Airtable" not in args[1]
+            assert kwargs["reply_to"] == 77
+            assert db.state[key] == "confirmed_notified"
+            user_client.send_message.assert_not_awaited()
+
+    asyncio.run(run())
