@@ -12,6 +12,7 @@ import asyncio
 import logging
 import os
 from collections import OrderedDict
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Set
 
 from src.services.core.business_reply import context as ctx_mod
@@ -301,10 +302,13 @@ async def _queue_handoff(
         return {}
     personal = await _personal_contact_reason(int(ctx.chat_id))
     if personal or _is_private_matter(reason):
+        await handoff.resolve(int(ctx.chat_id))
         return {"status": "skipped", "reason": personal or "shaxsiy masala"}
     try:
         res = await handoff.schedule(
             int(ctx.chat_id), client_name=str(ctx.name or ""), username=str(ctx.username or ""),
+            now=datetime.fromtimestamp(int(message["date"]), timezone.utc).astimezone(
+                handoff._local_now().tzinfo) if message.get("date") else None,
             client_text=text, reason=reason, lead_ids=list(getattr(ctx, "lead_ids", []) or []),
         )
     except Exception:
@@ -409,6 +413,12 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         return {"status": "skipped", "reason": "team_member"}
     if ctx.newer_incoming:
         return {"status": "skipped", "reason": "newer_message_pending"}
+
+    if msg_date and not handoff_state and handoff.enabled() and handoff.sales_wait.customer({
+        "chat_id": chat_id, "username": ctx.username, "client_text": text,
+        "lead_id": next(iter(ctx.lead_ids or []), None),
+    }) and not await _personal_contact_reason(chat_id):
+        await _queue_handoff(client, message, ctx, text, "Mijoz javob kutyapti", "draft", connection)
 
     ctx.style = await _style_examples(text)
     ctx.lessons = await lessons.relevant(text)

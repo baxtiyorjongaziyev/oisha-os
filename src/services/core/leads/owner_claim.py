@@ -25,7 +25,7 @@ from src.services.core.crm.non_client_filter import is_text_marked_as_non_client
 from src.services.core.crm.privacy_exclusions import is_private_contact
 from src.services.core.crm.stage_sla import SALES_GROUP_ID, ST_NEW
 from src.services.core.leads.ready_leads import _bot_api, _fetch_calls, _sql
-from src.settings import settings
+from src.services.core.business_reply.sales_wait import topic
 from src.time_utils import get_local_now, is_quiet_hours
 
 log = logging.getLogger(__name__)
@@ -133,10 +133,8 @@ async def publish(pool, lead, body):
     lid = lead["id"]
     if not await _sql(pool, "INSERT OR IGNORE INTO owner_offers(lid,card) VALUES(?,?) RETURNING lid", [lid, body]):
         return
-    payload = {"chat_id": SALES_GROUP_ID, "text": f"🙋 <b>Kim oladi?</b>\n{body}\nSuhbatni davom ettiring.",
+    payload = {**topic(), "text": f"🙋 <b>Kim oladi?</b>\n{body}\nSuhbatni davom ettiring.",
                "reply_markup": {"inline_keyboard": [[{"text": "Man olaman", "callback_data": f"{PREFIX}{lid}"}]]}}
-    if settings.NEW_LEAD_GROUP_ID == SALES_GROUP_ID and settings.NEW_LEAD_TOPIC_ID not in (None, 1):
-        payload["message_thread_id"] = settings.NEW_LEAD_TOPIC_ID
     sent = await asyncio.to_thread(_bot_api, "sendMessage", payload)
     if sent and sent.get("message_id"):
         await _sql(pool, "UPDATE owner_offers SET mid=? WHERE lid=?", [sent["message_id"], lid])

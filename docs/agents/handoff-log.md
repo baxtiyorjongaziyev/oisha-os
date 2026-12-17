@@ -4506,6 +4506,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - PR 1487 deployed successfully. Two sales messages read back via Oisha MCP. Three seller IDs mapped. No real claim simulated.
 - owner_claim, ready_leads and test_owner_claim now cover full phone exclusions, two-way owner-first messages, independent call discovery and explicit send rejection. Unknown delivery remains reserved to avoid duplicates. Linux 6403 passed, 14 skipped, focused 23 passed, Bandit medium/high 0. Pending follow-up deployment and first seller claim.
 
+## 2026-12-17 Codex | Yangi lead routing and five-minute private replies
+- Shared sales_wait topic 1020 for owner_claim and Business handoffs. handler starts grace from Telegram timestamp. Customer, privacy and outgoing checks, night coverage, claim link and CRM confirmation. Two live offers moved to topic 1020 and message IDs verified (20277, 20278).
+- Linux snapshot 6421 passed, 14 skipped. Final focused 127 passed. Bandit medium/high 0. Pending deployment and real unanswered customer event.
+
 ## 2026-12-17 Codex — Facebook inhouse claim
 - leadgen_router, ready_lead_claim and owner_claim now reuse the seller lock and CRM readback on the original card. Existing links and CAPI buttons remain. No historical sends.
 - test_owner_claim and test_leadgen_capi_recovery cover competing sellers, mismatched IDs and routing. Focused 33 passed. Windows suite 19 failures outside feature. Ubuntu 6415 passed, 14 skipped, four git-ignore tests passed on retry after git init in the exported tree. Ruff, Bandit and Uzbek guard passed.
