@@ -186,12 +186,30 @@ def _leads_by_ids(session: Any, base: str, ids: Iterable[int]) -> List[Dict[str,
     return out
 
 
+def contact_blocked(contact):
+    from src.services.core.crm.non_client_filter import is_text_marked_as_non_client
+    from src.services.core.crm.privacy_exclusions import is_private_contact
+
+    names = [contact.get("name") or "", *[t["name"] for t in contact["_embedded"].get("tags", [])]]
+    return is_private_contact(contact_id=contact["id"]) or is_text_marked_as_non_client(" ".join(names))[0]
+
+
+def tag_seller(name):
+    from src.handlers.group_lead_crm import _SELLER_PREFIX_RE
+    from src.services.core.daily_priority.ownership import SELLER_ALIASES
+
+    raw = _SELLER_PREFIX_RE.sub("", name.strip()).lower().strip()
+    return next((key for key, aliases in SELLER_ALIASES.items() if raw in aliases), raw)
+
+
 def open_leads_by_phone(session: Any, base: str, phone: str) -> List[Dict[str, Any]]:
     contacts = _get_paged(session, base, "/api/v4/contacts", [("query", phone), ("with", "leads"), ("limit", 50)], "contacts", max_pages=2)
     lead_ids = set()
     for c in contacts:
         if phone not in _phones(c):
             continue
+        if contact_blocked(c):
+            return []
         lead_ids |= {_int(ld.get("id")) for ld in (c.get("_embedded") or {}).get("leads") or []}
     lead_ids.discard(0)
     return [ld for ld in _leads_by_ids(session, base, lead_ids) if _is_open_sales_lead(ld)] if lead_ids else []
@@ -218,9 +236,29 @@ def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str
     enum = SELLER_ENUMS.get(item.seller)
     if not enum:
         return False
-    resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json={
+    payload = {
         "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": enum}]}],
-    }, timeout=30)
+    }
+    if item.answered:
+        from src.handlers.group_lead_crm import _is_seller_ownership_tag
+        from src.services.core.crm.privacy_exclusions import is_private_contact
+
+        current = _leads_by_ids(session, base, [item.lead_id])
+        if len(current) != 1 or is_private_contact(lead_id=item.lead_id):
+            return False
+        lead = current[0]
+        if not _is_open_sales_lead(lead) or seller_slug(lead) != item.previous:
+            return False
+        keep = []
+        for tag in lead["_embedded"].get("tags", []):
+            name = tag["name"]
+            if _is_seller_ownership_tag(name):
+                if tag_seller(name) not in (item.previous, item.seller):
+                    return False
+            else:
+                keep.append({"name": name})
+        payload["_embedded"] = {"tags": [*keep, {"name": item.seller.capitalize()}]}
+    resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json=payload, timeout=30)
     resp.raise_for_status()
     try:
         note = session.post(f"{base}/api/v4/leads/{item.lead_id}/notes", json=[

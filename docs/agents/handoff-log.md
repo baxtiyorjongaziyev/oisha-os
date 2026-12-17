@@ -4534,3 +4534,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ### 2026-12-17 Codex | Private owner chat and reminders
 - bot_head, team_dm_reply, sales_reminders and bootstrap/owner DM tests. Owner text now routes to reminder service before Astra. Commands and phone lookup preserved. Wake scheduler for short deadlines.
 - Linux 6433 passed / 14 skipped, focused 35 passed, Bandit and text guard passed. Live bot test pending deployment.
+
+## 2026-12-17 Codex | Moizvonki answered claims
+- Added answered_claim reconciliation, owner_claim polling and seller_ownership tag sync. CRM seller and tag read back for the requested existing conversation. Telegram offer marked done. Read-only replay matched same seller and deal.
+- Tests test_owner_claim and test_seller_ownership extended. Linux snapshot 6434 passed, 14 skipped. Focused 68 passed. Bandit medium/high 0. Pending production deployment and next organic call.

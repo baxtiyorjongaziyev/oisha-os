@@ -94,6 +94,7 @@ def test_silent_15_days_reassigns_to_caller_and_writes_note():
     assert [(i.kind, i.previous, i.seller, i.days, i.applied) for i in items] == [("reassigned", "rayxona", "shahnoza", None, True)]
     url, body = amo.patches[0]
     assert url == "https://x/api/v4/leads/7"
+    assert body["_embedded"]["tags"] == [{"name": "Shahnoza"}]
     assert body["custom_fields_values"][0] == {"field_id": sc.SELLER_FIELD_ID, "values": [{"enum_id": 1390509}]}
     assert amo.posts[0][1][0]["params"]["text"].startswith(so.NOTE_PREFIX)
     assert amo.headers["Authorization"] == "Bearer tok"
