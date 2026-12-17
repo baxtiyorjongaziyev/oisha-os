@@ -4549,3 +4549,7 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 ### 2026-12-17 Codex — Astra private Telegram attachments
 - Updated webhooks.py, business_reply filters/handler/llm, new media/office modules and tests. Inline analysis up to 12 MiB, Office text and cached values, caption retention, unreadable handoff, Gemini model fallback.
 - WSL 6466 passed, 14 skipped, 13 warnings. Bandit no medium/high. Hetzner synthetic PNG/PDF code recognized, Ogg speech and MP4 visuals plus speech recognized. No real Telegram delivery tested. CI/deployment tracked by PR.
+
+### 2026-12-18 Codex — Astra negotiation automation
+- Business reply handler/context/llm/negotiation: eligible inbound sales at night, multimedia history in memory, no additional sending path. MCP upstream + policy + astra_review: read-only for explicitly enrolled sales chats only. No blanket download permission. Tests in test_astra_negotiation and test_business_reply.
+- WSL 6471 passed, 14 skipped. Bandit zero medium/high. Uzbek guard clean. Repo variable MRJON_BUSINESS_MODE=live confirmed. Pending CI, deploy and live read-only check. No customer test send.

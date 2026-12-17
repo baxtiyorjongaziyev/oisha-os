@@ -1248,3 +1248,14 @@ async def test_media_reply_guard(wired, monkeypatch, content):
     else:
         generate.assert_not_called()
         assert result["reason"] == "attachment_unreadable"
+
+
+@pytest.mark.asyncio
+async def test_live_sales_reply_at_night_only(wired, monkeypatch):
+    monkeypatch.setattr("src.time_utils.is_quiet_hours", lambda: True)
+    wired["draft"] = llm.Draft(text="Qaysi hajmda?", provider="gemini")
+    wired["latest"] = True
+    result = await handler.process_business_message(_message("Qadoq dizayni kerak"), client=_FakeBot(), mode="live")
+    assert result["status"] == "sent"
+    result = await handler.process_business_message(_message("Salom"), client=_FakeBot(), mode="live")
+    assert result["status"] == "draft"

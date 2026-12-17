@@ -46,6 +46,7 @@ class ClientContext:
     owner_replied_last: bool = False
     newer_incoming: bool = False
     history_verified: bool = False
+    attachments: list = field(default_factory=list, repr=False)
     sources: List[str] = field(default_factory=list)
 
     def to_prompt(self) -> str:
@@ -172,6 +173,10 @@ async def _load_history(
         _compute_freshness(ctx, msgs[0], message_id, message_date, client_text)
     if client_text and (not rows or client_text[:80] not in rows[-1]):
         rows.append(f"[{_fmt_time(message_date or datetime.now(timezone.utc))}] Mijoz: {client_text[:600]}")
+    if message_date and ctx.history_verified:
+        from .negotiation import candidates
+
+        ctx.attachments = candidates(msgs, ctx.chat_id, message_id)
     ctx.history = rows
     return True
 
