@@ -74,15 +74,16 @@ async def list_tasks(
     owner: Optional[str] = None,
     status: Optional[str] = None,
     limit: int = 50,
+    offset: int = 0,
     bot: str = Depends(current_bot),
 ):
-    return await _run(get_registry().list(owner=owner, status=status, limit=limit))
+    return await _run(get_registry().list(owner=owner, status=status, limit=limit, viewer=bot, offset=offset))
 
 
 @router.get("/{task_id}")
 async def get_task(task_id: str, bot: str = Depends(current_bot)):
     task = await get_registry().get(task_id)
-    if task is None:
+    if task is None or bot not in (task["created_by"], task["owner"]):
         raise HTTPException(status_code=404, detail="task_not_found")
     return task
 
