@@ -192,14 +192,7 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
 
     user_id_str = f"ig_{sender_id}"
     logger.info("[META] Received Instagram DM", sender_id=sender_id, text=text[:50])
-    await _best_effort_log(db, user_id_str, text, False)
-
-    _record_chat_manager(sender_id, text, "in", "client")
-
-    from src.services.core.instagram import follow_gate
-    if await follow_gate.handle_message(sender_id, text, _get_meta_credentials()[0]):
-        return
-
+    # Joriy xabar tarixga yozilishidan oldin oldingi suhbatni oling.
     history: list[dict] = []
     if db:
         try:
@@ -212,6 +205,13 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
                     history.append({"role": role, "content": content})
         except Exception:
             history = []
+
+    await _best_effort_log(db, user_id_str, text, False)
+    _record_chat_manager(sender_id, text, "in", "client")
+
+    from src.services.core.instagram import follow_gate
+    if await follow_gate.handle_message(sender_id, text, _get_meta_credentials()[0]):
+        return
 
     from src.services.core.instagram import dm_manager
     ai_reply, _lead, outcome = await dm_manager.handle_dm(sender_id, text, history)
