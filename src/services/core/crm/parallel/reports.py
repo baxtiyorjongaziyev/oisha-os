@@ -19,6 +19,8 @@ async def period_snapshot(start, end):
         for kind in kinds:
             if not 0 <= now - await store.meta("checked_" + kind, 0) <= 1800:
                 return None
+            if (await store.meta("deleted_" + kind, {})).get("skipped"):
+                return None
             if await store.meta("progress_" + kind):
                 return None
         rows = await store.sql(

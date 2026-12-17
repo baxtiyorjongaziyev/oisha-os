@@ -84,6 +84,9 @@ class AmoCRMLeadsCreateMixin:
                         f"[AMOCRM LEAD CREATED FALLBACK] ID: {lead_id} without custom fields for contact {contact_id}"
                     )
                     return lead_id
+                response = retry_resp
+            from ..parallel.intake import rejected
+            rejected(response.status_code)
             logger.error(
                 f"[AMOCRM LEAD CREATE FAILED] Status: {response.status_code}, Body: {response.text}"
             )
@@ -223,6 +226,9 @@ class AmoCRMLeadsCreateMixin:
                             self.add_lead_note, int(lead_id), str(note)
                         )
                     return lead_id
+                response = retry_resp
+            from ..parallel.intake import rejected
+            rejected(response.status_code)
             logger.error(
                 f"[AMOCRM STANDALONE LEAD FAILED] Status: {response.status_code}, Body: {response.text}"
             )

@@ -1,4 +1,5 @@
 """Persist the accepted lead before any remote contact or deal creation."""
+from contextvars import ContextVar
 import hashlib
 import json
 import logging
@@ -6,6 +7,17 @@ import time
 
 from . import runtime
 from .remote import AmoRemote
+
+
+# asyncio.to_thread copies context, so the synchronous phone writer can
+# report a definite rejection to its caller without sharing unrelated requests.
+_outcome = ContextVar("lead_outcome", default=None)
+
+
+def rejected(status):
+    outcome = _outcome.get()
+    if outcome is not None and status in (400, 401, 403, 404, 422, 429):
+        outcome["rejected"] = True
 
 
 async def reserve(store, payload):
@@ -17,7 +29,7 @@ async def reserve(store, payload):
            VALUES(?,?,'sending',?)
            ON CONFLICT(fingerprint) DO UPDATE SET payload=excluded.payload,
              state='sending',created_at=excluded.created_at,remote_id=NULL
-           WHERE state='verified' AND created_at < ? RETURNING fingerprint""",
+           WHERE state='rejected' OR (state='verified' AND created_at < ?) RETURNING fingerprint""",
         [fingerprint, raw, now, now - 300])
     if rows:
         return fingerprint, None
@@ -35,6 +47,8 @@ async def accept(client, payload, create):
         return existing
     remote_id = None
     state = "uncertain"
+    outcome = {}
+    token = _outcome.set(outcome)
     try:
         remote_id = await create()
         if remote_id:
@@ -48,6 +62,9 @@ async def accept(client, payload, create):
         if not remote_id:
             raise
     finally:
+        _outcome.reset(token)
+        if not remote_id and outcome.get("rejected"):
+            state = "rejected"
         await store.sql(
             """UPDATE parallel_crm_intake SET state=?,remote_id=?,
                payload=CASE WHEN ?='verified' THEN '{}' ELSE payload END

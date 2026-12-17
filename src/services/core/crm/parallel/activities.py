@@ -33,6 +33,16 @@ async def dispatch_activity(sync, operation, lead, patch):
     if operation["state"] != "queued":
         await sync.store.transition(key, "uncertain", "conflict", "manual_review_required")
         return
+    if "task" in patch:
+        from ..non_client_filter import is_lead_marked_as_non_client
+        client = sync.remote.client
+        blocked = lead["status_id"] in client.CLOSED_LEAD_STATUS_IDS
+        if not blocked:
+            blocked, _ = await is_lead_marked_as_non_client(client, lead["id"], lead_data=lead)
+        if blocked:
+            await sync.store.transition(key, "queued", "conflict", "task_not_allowed")
+            return
+        await sync.renew()
     if not await sync.store.transition(key, "queued", "sending"):
         return
     try:

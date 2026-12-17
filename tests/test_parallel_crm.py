@@ -554,7 +554,11 @@ async def test_incremental_pull_never_flags_deletions(store):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["notes", "tasks"])
-async def test_activity_is_read_back_once(store, kind):
+async def test_activity_is_read_back_once(store, kind, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("src.services.core.crm.non_client_filter.is_lead_marked_as_non_client",
+                        AsyncMock(return_value=(False, "")))
     from src.services.core.crm.parallel.schema import LeadPatch
     remote = FakeRemote()
     sent = []
@@ -565,6 +569,7 @@ async def test_activity_is_read_back_once(store, kind):
             return {"_embedded": {kind: [{"id": 99}]}}
         return {"id": 99, "entity_id": 101, **sent[0]}
 
+    remote.client = SimpleNamespace(CLOSED_LEAD_STATUS_IDS={142, 143})
     remote.request = request
     patch = ({"note": "synthetic"} if kind == "notes" else
              {"task": {"text": "synthetic", "complete_till": 2000000000}})
@@ -609,6 +614,9 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
     await store.upsert("leads", lead(102, created_at=10, is_deleted=True), 100)
     snapshot = await reports.period_snapshot(10, 20)
     assert [x["id"] for x in snapshot[1]] == [101]
+    await store.set_meta("deleted_leads", {"skipped": 2})
+    assert await reports.period_snapshot(10, 20) is None
+    await store.set_meta("deleted_leads", {"marked": 0})
     await store.set_meta("checked_notes", 1)
     assert await reports.period_snapshot(10, 20) is None
 
@@ -641,3 +649,36 @@ async def test_ambiguous_phone_intake_preserves_local_record(store, monkeypatch)
     rows = await store.sql("SELECT state,payload FROM parallel_crm_intake")
     assert rows[0]["state"] == "uncertain"
     assert "synthetic timeout" in rows[0]["payload"]
+
+
+@pytest.mark.asyncio
+async def test_explicit_rejection_can_be_retried(store, monkeypatch):
+    from src.services.core.crm.parallel import intake
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(intake.runtime, "writable", lambda: True)
+    monkeypatch.setattr(intake.runtime, "get_store", AsyncMock(return_value=store))
+    monkeypatch.setattr(intake, "AmoRemote", lambda client: FakeRemote())
+
+    async def reject():
+        await asyncio.to_thread(intake.rejected, 429)
+
+    payload = {"name": "synthetic"}
+    assert await intake.accept(None, payload, reject) is None
+    assert await intake.accept(None, payload, AsyncMock(return_value=101)) == 101
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [142, 143, 10])
+async def test_closed_or_private_lead_blocks_task(store, monkeypatch, status):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    remote = FakeRemote()
+    remote.item["status_id"] = status
+    remote.client = SimpleNamespace(CLOSED_LEAD_STATUS_IDS={142, 143})
+    remote.request = AsyncMock()
+    monkeypatch.setattr("src.services.core.crm.non_client_filter.is_lead_marked_as_non_client",
+                        AsyncMock(return_value=(True, "privacy_exclusion")))
+    op = await queue(store, remote, {"task": {"text": "synthetic", "complete_till": 2000000000}})
+    await Sync(store, remote, writeback=True).run()
+    assert (await store.operation(op["id"]))["reason"] == "task_not_allowed"
+    remote.request.assert_not_awaited()
