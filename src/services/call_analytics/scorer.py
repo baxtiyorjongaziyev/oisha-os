@@ -1,6 +1,7 @@
 import asyncio
 from typing import Any, Dict, Optional
 import structlog
+from src.services.call_analytics.recognition import PRAISE_INSTRUCTIONS, PRAISE_SCHEMA
 from src.services.core.sales_playbook import (
     IDEAL_CLIENT_TALK_PCT,
     outcome_prompt_uz,
@@ -86,6 +87,7 @@ class CallScorerMixin:
                 f"  Ideal: mijoz ≥{IDEAL_CLIENT_TALK_PCT}%.\n\n"
                 f"{rubric_prompt_uz()}\n"
                 f"{outcome_prompt_uz()}\n"
+                f"{PRAISE_INSTRUCTIONS}\n"
                 "IMLO VA NOMLAR STANDARTI:\n"
                 "- Hech qachon 'Rayhonajon' yoki 'Rayhona' deb yozmang — doimo 'Rayxon' deb yozilsin (xodim, loyiha va brend nomi uchun).\n\n"
                 "Rubrik faqat Mijoz toifasiga taalluqli. Agar toifa Mijoz emas "
@@ -93,6 +95,7 @@ class CallScorerMixin:
                 "umumiy muloqot sifatiga qarab baholang.\n\n"
                 "Javobni faqat JSON formatida qaytaring:\n"
                 "{\n"
+                f"{PRAISE_SCHEMA}\n"
                 '  "summary": "2-4 gapda O\'zbekcha yaxlit 360° xulosa (telefon suhbati, CRM izohlari/primecheniyalari, Telegram va Instagram yozishmalarini bir-biriga bog\'lagan holda)",\n'
                 '  "category": "Shaxsiy|Oila|Jamoa|Mijoz|Boshqa",\n'
                 '  "client_mood": "Ijobiy|Neytral|Salbiy|Noaniq",\n'
@@ -238,6 +241,9 @@ class CallScorerMixin:
             "Toifalar: Shaxsiy, Oila, Jamoa, Mijoz, Boshqa. "
             "Ishga nomzod bilan suhbat (Headhunter, vakansiya, rezyume, intervyu) = Jamoa.\n"
             "Kayfiyat: Ijobiy, Neytral, Salbiy, Noaniq.\n"
+            f"{rubric_prompt_uz()}\n{PRAISE_INSTRUCTIONS}\n"
+            "JSONga rubrik_baholar bosqichlarini ball (0–100) bilan va ragbat maydonini kiriting.\n"
+            f"{PRAISE_SCHEMA}\n"
             "JSON schema: summary, category, client_mood, next_steps, keyingi_kelishuv, "
             "konversiya_tavsiyalari (array of 1-3 actionable advice), "
             "kelishilgan_vaqt (suhbatda aniq kun/soat kelishilgan bo'lsa "
@@ -300,10 +306,12 @@ class CallScorerMixin:
             "Jamoa = xodimlar, ichki ishlar va ishga nomzodlar (Headhunter, vakansiya, rezyume) bilan suhbat.\n\n"
             f"{rubric_prompt_uz()}\n"
             f"{outcome_prompt_uz()}\n"
+            f"{PRAISE_INSTRUCTIONS}\n"
             "Rubrik faqat Mijoz toifasiga taalluqli. Boshqa toifalarda "
             "rubrik_baholar uchun umumiy muloqot sifatiga qarab baholang.\n\n"
             "Javobni faqat JSON formatida qaytaring:\n"
             "{\n"
+            f"{PRAISE_SCHEMA}\n"
             '  "summary": "2-4 gapda O\'zbekcha yaxlit 360° xulosa",\n'
             '  "category": "Shaxsiy|Oila|Jamoa|Mijoz|Boshqa",\n'
             '  "client_mood": "Ijobiy|Neytral|Salbiy|Noaniq",\n'

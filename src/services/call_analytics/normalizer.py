@@ -1,5 +1,6 @@
 from typing import Any, Dict, List
 import structlog
+from src.services.call_analytics.recognition import grounded_options
 from src.services.core.sales_playbook import (
     MAX_ACCEPTABLE_PAUSE_SECONDS,
     OUTCOME_UNKNOWN,
@@ -144,6 +145,7 @@ class CallNormalizerMixin:
             "rubrik_amal_qiladi": rubrik_amal_qiladi,
             # MetaSell-like extended fields
             "sifat_bahosi": sifat_bahosi,
+            "ragbat": grounded_options(data.get("ragbat"), transcript) if sifat_bahosi >= 90 else [],
             "lead_bahosi": 0 if hr_nomzod else _clamp_score(data.get("lead_bahosi", 0)),
             "suhbat_oilasi": str(data.get("suhbat_oilasi") or "Boshqa"),
             "suhbat_domeni": str(data.get("suhbat_domeni") or "Boshqa"),
