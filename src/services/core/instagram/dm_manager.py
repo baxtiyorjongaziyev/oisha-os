@@ -320,6 +320,7 @@ async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DM
     prompt = (
         f"Maʼlum maʼlumot: {json.dumps(known, ensure_ascii=False)}\n"
         f"Yetishmayapti: {', '.join(lead.missing()) or 'hech narsa'}{hint}{stage}\n\n"
+        "Oldingi avtomatik javob yoki savolni takrorlama. Mijozning yangi savoliga javob ber.\n"
         f"Suhbat:\n{hist}\nMijoz: {user_text}\n\nOisha javobi:"
     )
     try:

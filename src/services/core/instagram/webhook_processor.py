@@ -217,20 +217,38 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
     ai_reply, _lead, outcome = await dm_manager.handle_dm(sender_id, text, history)
 
     clean_reply = strip_bracket_tags(ai_reply)
-    await _best_effort_log(db, user_id_str, clean_reply, True)
-
     in_scope = dm_autoreply_scope() == "all" or await _is_ad_sender(sender_id)
     if dm_manager.autoreply_enabled() and not in_scope:
         logger.info("[META] DM auto-reply skipped: not an ad conversation", sender_id=sender_id)
+    duplicate = False
     if dm_manager.autoreply_enabled() and in_scope:
         from src.services.core import instagram_agent
+        from src.services.core.chat_manager import store as chat_store
+
         access_token, _ = _get_meta_credentials()
-        sent = bool(access_token) and allow_dm_reply(sender_id) and await asyncio.to_thread(
+        claim = None
+        if access_token and clean_reply.strip():
+            try:
+                claim = await asyncio.to_thread(chat_store.reserve_instagram_reply, sender_id, clean_reply)
+                duplicate = claim is None
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[META] DM guard unavailable, kept as draft", error=type(exc).__name__)
+        sent = bool(claim) and allow_dm_reply(sender_id) and await asyncio.to_thread(
             instagram_agent.send_ig_reply, sender_id, clean_reply, access_token
         )
-        _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
+        if sent and claim:
+            try:
+                await asyncio.to_thread(chat_store.confirm_instagram_reply, sender_id, claim)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[META] DM guard could not record confirmation", error=type(exc).__name__)
+        if duplicate:
+            logger.info("[META] Repeated automatic DM skipped", sender_id=sender_id)
+        else:
+            _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
     else:
         _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
+    if not duplicate:
+        await _best_effort_log(db, user_id_str, clean_reply, True)
 
     if outcome is None and not _lead.data:
         # Hali hech narsa yigʻilmagan birinchi xabar: eski "hali tayyor lid emas" xabari.

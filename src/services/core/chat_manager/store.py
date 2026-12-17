@@ -7,11 +7,14 @@ almashtiriladi (testlar uchun).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import time
+import unicodedata
 from typing import Any, Dict, List, Optional
 
 CHANNELS = ("telegram", "instagram")
@@ -98,6 +101,14 @@ def _conn() -> sqlite3.Connection:
         );
         CREATE INDEX IF NOT EXISTS ix_dialog_messages_dialog
             ON dialog_messages(dialog_id, created_at);
+        CREATE TABLE IF NOT EXISTS instagram_reply_guards (
+            external_id TEXT NOT NULL,
+            fingerprint TEXT NOT NULL,
+            expires_at REAL NOT NULL,
+            PRIMARY KEY(external_id, fingerprint)
+        );
+        CREATE INDEX IF NOT EXISTS ix_instagram_reply_guards_expiry
+            ON instagram_reply_guards(expires_at);
         CREATE TABLE IF NOT EXISTS chat_requests (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             dialog_id INTEGER NOT NULL,
@@ -129,6 +140,57 @@ def _conn() -> sqlite3.Connection:
         if "duplicate column" not in str(exc).lower():
             raise
     return conn
+
+
+_IG_REPLY_WINDOW = 24 * 3600
+_IG_SEND_RESERVATION = 120
+_IG_APOSTROPHES = str.maketrans({mark: "'" for mark in "‘’ʻʼ`´"})
+
+
+def _instagram_fingerprint(text: str) -> str:
+    value = unicodedata.normalize("NFKC", text).casefold().translate(_IG_APOSTROPHES)
+    normalized = " ".join(re.findall(r"\w+(?:'\w+)*", value, flags=re.UNICODE)) or value.strip()
+    return hashlib.sha256(normalized.encode()).hexdigest()
+
+
+def reserve_instagram_reply(
+    sender_id: str, text: str, *, now: float | None = None
+) -> tuple[str, float] | None:
+    """Bir mijozga bir xil avtojavobni atomik band qilish; matnni qayta saqlamaydi."""
+    if not sender_id or not text.strip():
+        return None
+    ts = time.time() if now is None else now
+    fingerprint = _instagram_fingerprint(text)
+    expires = ts + _IG_SEND_RESERVATION
+    with _conn() as c:
+        # Boshlang'ich holatda ham jo'natilgan oxirgi xabarlar hisobga olinadi.
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("DELETE FROM instagram_reply_guards WHERE expires_at <= ?", (ts,))
+        recent = c.execute(
+            "SELECT m.text FROM dialog_messages m JOIN dialogs d ON d.id=m.dialog_id "
+            "WHERE d.channel='instagram' AND d.external_id=? AND m.direction='out' "
+            "AND m.author='ai' AND m.created_at>? ORDER BY m.created_at DESC",
+            (sender_id, ts - _IG_REPLY_WINDOW),
+        )
+        if any(_instagram_fingerprint(row["text"]) == fingerprint for row in recent):
+            return None
+        inserted = c.execute(
+            "INSERT OR IGNORE INTO instagram_reply_guards VALUES (?, ?, ?)",
+            (sender_id, fingerprint, expires),
+        )
+        return (fingerprint, expires) if inserted.rowcount else None
+
+
+def confirm_instagram_reply(sender_id: str, claim: tuple[str, float], *, now: float | None = None) -> bool:
+    ts = time.time() if now is None else now
+    fingerprint, expires = claim
+    with _conn() as c:
+        changed = c.execute(
+            "UPDATE instagram_reply_guards SET expires_at=? "
+            "WHERE external_id=? AND fingerprint=? AND expires_at=?",
+            (ts + _IG_REPLY_WINDOW, sender_id, fingerprint, expires),
+        )
+        return bool(changed.rowcount)
 
 
 def _row(row: Optional[sqlite3.Row]) -> Optional[Dict[str, Any]]:
