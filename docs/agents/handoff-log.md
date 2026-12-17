@@ -4530,3 +4530,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Windows 18 failures outside Hamroh. Linux 6421 passed, 14 skipped, 4 git check-ignore failures in archive resolved after git init (30 passed on rerun). Bandit and Uzbek guard passed. Verify deployed handler after merge.
 
 2026-12-17 — jonbranding-web: dedicated website bearer scoped to POST /api/leads only, uses existing ensure_lead and centralized OAuth. Verification pending.
+
+## 2026-12-17 Codex | Moizvonki answered claims
+- Added answered_claim reconciliation, owner_claim polling and seller_ownership tag sync. CRM seller and tag read back for the requested existing conversation. Telegram offer marked done. Read-only replay matched same seller and deal.
+- Tests test_owner_claim and test_seller_ownership extended. Linux snapshot 6434 passed, 14 skipped. Focused 68 passed. Bandit medium/high 0. Pending production deployment and next organic call.
