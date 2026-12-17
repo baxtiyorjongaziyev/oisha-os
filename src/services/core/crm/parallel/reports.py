@@ -1,0 +1,53 @@
+"""Use one fresh Oisha snapshot for the whole period, never mix sources."""
+import json
+import logging
+import time
+
+from . import runtime
+
+
+async def period_snapshot(start, end):
+    if not runtime.enabled():
+        return None
+    try:
+        store = await runtime.get_store()
+        kinds = ("leads", "contacts", "companies", "notes", "tasks", "users")
+        now = time.time()
+        sync = await store.meta("sync", {})
+        if sync.get("state") != "ready":
+            return None
+        for kind in kinds:
+            if not 0 <= now - await store.meta("checked_" + kind, 0) <= 1800:
+                return None
+            if (await store.meta("deleted_" + kind, {})).get("skipped"):
+                return None
+            if await store.meta("progress_" + kind):
+                return None
+        rows = await store.sql(
+            """SELECT kind,payload FROM parallel_crm_entities
+            WHERE COALESCE(json_extract(payload,'$.is_deleted'),0)=0 AND
+            (kind IN ('leads','tasks','users') OR
+             (kind IN ('contacts','companies','notes') AND
+              json_extract(payload,'$.created_at') BETWEEN ? AND ?))""", [start, end])
+        return partition(rows, start, end)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("CRM snapshot unavailable: %s", type(exc).__name__)
+        return None
+
+
+def partition(rows, start, end):
+    data = {k: [] for k in ("leads", "contacts", "companies", "notes", "tasks", "users")}
+    for row in rows:
+        data[row["kind"]].append(json.loads(row["payload"]))
+
+    def within(kind, field="created_at"):
+        return [x for x in data[kind] if start <= (x.get(field) or 0) <= end]
+
+    return (
+        data["leads"], within("leads"), within("leads", "closed_at"),
+        within("contacts"), within("companies"),
+        [x for x in within("notes") if x.get("note_type") in ("call_in", "call_out")],
+        [x for x in data["tasks"] if x.get("is_completed") is False],
+        within("tasks"), [x for x in within("tasks", "updated_at") if x.get("is_completed")],
+        {x["id"]: x["name"] for x in data["users"]},
+    )

@@ -84,6 +84,9 @@ class AmoCRMLeadsCreateMixin:
                         f"[AMOCRM LEAD CREATED FALLBACK] ID: {lead_id} without custom fields for contact {contact_id}"
                     )
                     return lead_id
+                response = retry_resp
+            from ..parallel.intake import rejected
+            rejected(response.status_code)
             logger.error(
                 f"[AMOCRM LEAD CREATE FAILED] Status: {response.status_code}, Body: {response.text}"
             )
@@ -109,6 +112,13 @@ class AmoCRMLeadsCreateMixin:
             return None
 
         formatted_phone = normalize_amocrm_phone(phone)
+        from ..parallel.intake import accept
+        payload = dict(name=name, phone=formatted_phone, price=price, pipeline_id=pipeline_id,
+                       status_id=status_id, custom_fields=custom_fields)
+        return await accept(self, payload, lambda: self._publish_phone_lead(**payload))
+
+    async def _publish_phone_lead(self, name, phone, price, pipeline_id, status_id, custom_fields):
+        formatted_phone = phone
         contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
 
         if not contact:
@@ -142,6 +152,12 @@ class AmoCRMLeadsCreateMixin:
         note: Optional[str] = None,
     ) -> Optional[int]:
         """Kontaktsiz to'g'ridan-to'g'ri mustaqil bitim (lead) ochadi."""
+        from ..parallel.intake import accept
+        payload = dict(name=name, price=price, pipeline_id=pipeline_id, status_id=status_id,
+                       custom_fields=custom_fields, tags=tags, note=note)
+        return await accept(self, payload, lambda: self._publish_standalone(**payload))
+
+    async def _publish_standalone(self, name, price, pipeline_id, status_id, custom_fields, tags, note):
         self._load_token()
         url = f"{self.base_url}/api/v4/leads"
 
@@ -210,6 +226,9 @@ class AmoCRMLeadsCreateMixin:
                             self.add_lead_note, int(lead_id), str(note)
                         )
                     return lead_id
+                response = retry_resp
+            from ..parallel.intake import rejected
+            rejected(response.status_code)
             logger.error(
                 f"[AMOCRM STANDALONE LEAD FAILED] Status: {response.status_code}, Body: {response.text}"
             )

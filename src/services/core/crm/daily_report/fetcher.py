@@ -36,8 +36,13 @@ class AmoFetcherMixin:
         stats = CRMStats()
         stats.date_label = target.strftime("%b %d, %Y")
 
-        leads = await self._get_leads_by_range(t_from, t_to)
-        all_leads = await self._get_all_active_leads()
+        from ..parallel.reports import period_snapshot
+        snapshot = await period_snapshot(t_from, t_to)
+        if snapshot is None:
+            leads = await self._get_leads_by_range(t_from, t_to)
+            all_leads = await self._get_all_active_leads()
+        else:
+            all_leads, leads = snapshot[:2]
 
         stats.total_leads   = len(leads)
         stats.won           = sum(1 for l in leads if l.get("status_id") == self.WON_STATUS)
@@ -83,7 +88,8 @@ class AmoFetcherMixin:
 
         if top_uid:
             try:
-                stats.top_manager = self._crm.get_user_name(top_uid)
+                stats.top_manager = (snapshot[-1].get(top_uid, f"Manager #{top_uid}")
+                                     if snapshot else self._crm.get_user_name(top_uid))
             except Exception:
                 logger.error("Exception handled in %s", __name__, exc_info=True)
                 stats.top_manager = f"Manager #{top_uid}"
@@ -92,7 +98,8 @@ class AmoFetcherMixin:
         stats.avg_response_sec = await self._calc_avg_response(leads)
 
         # Calls — try /api/v4/calls if available
-        stats.incoming_calls = await self._get_calls_count(t_from, t_to)
+        stats.incoming_calls = (sum(c["note_type"] == "call_in" for c in snapshot[5])
+                                if snapshot else await self._get_calls_count(t_from, t_to))
 
         # Cache to history DB (offload sync SQLite off the event loop)
         await asyncio.to_thread(self._save_stats, target, stats)
@@ -128,40 +135,20 @@ class AmoFetcherMixin:
             ).timestamp()
         )
 
-        active_leads = await self._fetch_amocrm_collection("leads")
-        active_leads = [
-            lead
-            for lead in active_leads
-            if lead.get("status_id") not in (self.WON_STATUS, self.LOST_STATUS)
-        ]
-        new_leads = await self._fetch_amocrm_collection(
-            "leads",
-            {
-                "filter[created_at][from]": t_from,
-                "filter[created_at][to]": t_to,
-            },
-        )
-        closed_leads = await self._fetch_amocrm_collection(
-            "leads",
-            {
-                "filter[closed_at][from]": t_from,
-                "filter[closed_at][to]": t_to,
-            },
-        )
-        new_contacts = await self._fetch_amocrm_collection(
-            "contacts",
-            {
-                "filter[created_at][from]": t_from,
-                "filter[created_at][to]": t_to,
-            },
-        )
-        new_companies = await self._fetch_amocrm_collection(
-            "companies",
-            {
-                "filter[created_at][from]": t_from,
-                "filter[created_at][to]": t_to,
-            },
-        )
+        from ..parallel.reports import period_snapshot
+        snapshot = await period_snapshot(t_from, t_to)
+        if snapshot:
+            active_leads, new_leads, closed_leads, new_contacts, new_companies = snapshot[:5]
+        else:
+            created = {"filter[created_at][from]": t_from, "filter[created_at][to]": t_to}
+            closed = {"filter[closed_at][from]": t_from, "filter[closed_at][to]": t_to}
+            active_leads = await self._fetch_amocrm_collection("leads")
+            new_leads = await self._fetch_amocrm_collection("leads", created)
+            closed_leads = await self._fetch_amocrm_collection("leads", closed)
+            new_contacts = await self._fetch_amocrm_collection("contacts", created)
+            new_companies = await self._fetch_amocrm_collection("companies", created)
+        active_leads = [lead for lead in active_leads
+                        if lead.get("status_id") not in (self.WON_STATUS, self.LOST_STATUS)]
 
         won_leads = [
             lead for lead in closed_leads if lead.get("status_id") == self.WON_STATUS
@@ -335,6 +322,15 @@ class AmoFetcherMixin:
         start, end = period_range(ptype, anchor)
         t_from = int(datetime(start.year, start.month, start.day, 0, 0, 0).timestamp())
         t_to = int(datetime(end.year, end.month, end.day, 23, 59, 59).timestamp())
+
+        from ..parallel.reports import period_snapshot
+        snapshot = await period_snapshot(t_from, t_to)
+        if snapshot is not None:
+            keys = ("leads_all", "leads_created", "leads_closed", "contacts_new",
+                    "companies_new", "calls", "tasks_all", "tasks_created",
+                    "tasks_done", "user_names")
+            self._last_fetch_ok = True
+            return self._aggregate_metrics(ptype, start, end, **dict(zip(keys, snapshot)))
 
         async def _safe(coll, extra=None, **kw):
             try:

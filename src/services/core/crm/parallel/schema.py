@@ -21,10 +21,20 @@ class RemoteLead(BaseModel):
     is_deleted: bool = False
 
 
+class NewTask(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    text: str = Field(min_length=1, max_length=1000, pattern=r"\S")
+    complete_till: int = Field(gt=0)
+
+
 class LeadPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str | None = Field(default=None, min_length=1, max_length=256)
     status_id: int | None = Field(default=None, gt=0)
+
+    responsible_user_id: int | None = Field(default=None, gt=0)
+    note: str | None = Field(default=None, min_length=1, max_length=5000, pattern=r"\S")
+    task: NewTask | None = None
 
     @model_validator(mode="after")
     def nonempty(self):
@@ -32,6 +42,8 @@ class LeadPatch(BaseModel):
             getattr(self, key) is None for key in self.model_fields_set
         ):
             raise ValueError("At least one non-null change is required")
+        if (self.note or self.task) and len(self.model_fields_set) != 1:
+            raise ValueError("Send one activity per request")
         if self.name is not None and not self.name.strip():
             raise ValueError("Name cannot be blank")
         return self
