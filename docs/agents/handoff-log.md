@@ -4462,3 +4462,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - `tests/test_telegram_mcp_add_contact_by_id.py`: `pytest.importorskip("telegram_mcp.tools.contacts")` — tashqi paket oʻrnatilmagan lokal muhitda pytest collection yiqilmaydi; CI’da paket bor, testlar avvalgidek bajariladi.
 - Tekshiruv: `python -m pytest -q tests/test_telegram_mcp_add_contact_by_id.py` — `1 skipped`; `python -m pytest --collect-only -q` — 6359 tests collected, exit 0.
 - `#1383` merge va deploy yakunlandi: deploy run `49819372396` success; tashqi uptime run `49825704467` healthz 200. `#1469` policy PR merge boʻldi.
+
+### 2026-12-17 Codex | Instagram ad DM policy
+- dm_manager.py, dm_policy.py, webhook_processor.py and test_instagram_dm_manager.py: require configured account, recent ad (24h), explicit service intent and a non-repeated reply. Owner approved service replies to ad inquiries only.
+- 56 focused tests passed. Windows preflight stopped on auto_merge_reconcile, Linux verification pending. Meta dashboard shows incomplete business verification and unsubmitted instagram_manage_messages. No customer send or production E2E.

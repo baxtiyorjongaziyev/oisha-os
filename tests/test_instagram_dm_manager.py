@@ -117,15 +117,16 @@ async def test_webhook_sends_dm_when_autoreply_on(monkeypatch):
     monkeypatch.setenv("INSTAGRAM_DM_AUTOREPLY", "1")
     from src.services.core.instagram import webhook_processor as wp
 
-    with patch.object(dm, "handle_dm", AsyncMock(return_value=("Salom [LEAD_DATA: {}]", dm.DMLead(), None))), \
+    reply = "Qaysi soha uchun? [LEAD_DATA: {\"service_request\": true}]"
+    with patch.object(dm, "handle_dm", AsyncMock(return_value=(reply, dm.DMLead(), None))), \
          patch.object(wp, "_get_meta_credentials", return_value=("tok", "")), \
-         patch.object(wp, "_mark_ad_sender", AsyncMock(side_effect=lambda s, a: wp._ad_senders.add(s))), \
+         patch.object(wp, "_mark_ad_sender", AsyncMock(side_effect=lambda s, a: wp._ad_senders.update({s: int(wp.time.time())}))), \
          patch("src.services.core.instagram_agent.send_ig_reply", return_value=True) as send, \
          patch("src.services.core.instagram_agent.notify_crm"):
-        await wp._handle_dm_event("9", "salom", "", None, mid="m1", ad_id="120")
-        await wp._handle_dm_event("9", "salom", "", None, mid="m1", ad_id="120")  # Meta qayta yubordi
-    send.assert_called_once_with("9", "Salom", "tok")
-    wp._ad_senders.discard("9")
+        await wp._handle_dm_event("9", "logo kerak", "42", None, mid="m1", ad_id="120")
+        await wp._handle_dm_event("9", "logo kerak", "42", None, mid="m1", ad_id="120")
+    send.assert_called_once_with("9", "Qaysi soha uchun?", "tok")
+    wp._ad_senders.pop("9")
 
 
 @pytest.mark.asyncio
@@ -134,16 +135,46 @@ async def test_webhook_skips_non_ad_dm_in_ads_scope(monkeypatch):
     monkeypatch.delenv("INSTAGRAM_DM_AUTOREPLY_SCOPE", raising=False)
     from src.services.core.instagram import webhook_processor as wp
 
-    with patch.object(dm, "handle_dm", AsyncMock(return_value=("Salom [LEAD_DATA: {}]", dm.DMLead(), None))), \
+    reply = "Qaysi soha uchun? [LEAD_DATA: {\"service_request\": true}]"
+    with patch.object(dm, "handle_dm", AsyncMock(return_value=(reply, dm.DMLead(), None))), \
          patch.object(wp, "_get_meta_credentials", return_value=("tok", "")), \
          patch.object(wp, "_is_ad_sender", AsyncMock(return_value=False)), \
          patch("src.services.core.instagram_agent.send_ig_reply", return_value=True) as send, \
          patch("src.services.core.instagram_agent.notify_crm"):
-        await wp._handle_dm_event("55", "salom doʻstim", "", None)
+        await wp._handle_dm_event("55", "logo kerak", "42", None)
         send.assert_not_called()
         monkeypatch.setenv("INSTAGRAM_DM_AUTOREPLY_SCOPE", "all")
-        await wp._handle_dm_event("55", "salom doʻstim", "", None)
-    send.assert_called_once()
+        await wp._handle_dm_event("55", "logo kerak", "42", None)
+    send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ad_referral_expires_after_one_day(monkeypatch):
+    from src.services.core.instagram import webhook_processor as wp
+    from src.database_pool import db_pool
+
+    now = 200000
+    monkeypatch.setattr(wp.time, "time", lambda: now)
+    monkeypatch.setattr(wp, "_ad_senders", {"sample": now - 86399})
+    with patch.object(db_pool, "execute", AsyncMock(return_value=[])) as execute:
+        assert await wp._is_ad_sender("sample")
+        now += 1
+        assert not await wp._is_ad_sender("sample")
+        assert execute.call_args.args[1] == ["sample", now - 86400]
+
+
+@pytest.mark.parametrize("flag", ["false", "null", "1", '"true"'])
+def test_service_intent_requires_explicit_boolean(flag):
+    reply = "Salom [LEAD_DATA: {\"service_request\": " + flag + "}]"
+    assert not dm.can_send_reply(reply, "Salom", [])
+
+
+def test_dm_fallback_and_repeated_answer_stay_drafts():
+    assert not dm.can_send_reply(dm.FALLBACK_REPLY, dm.FALLBACK_REPLY, [])
+    tagged = "Qaysi soha? [LEAD_DATA: {\"service_request\": true}]"
+    history = [{"role": "assistant", "content": "QAYSI soha 😊"}]
+    assert not dm.can_send_reply(tagged, "Qaysi soha?", history)
+    assert dm.can_send_reply(tagged, "Qaysi soha?", [])
 
 
 def test_iter_dm_events_reads_ad_referral_and_skips_echo():
