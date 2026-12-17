@@ -1228,3 +1228,23 @@ def test_index_ignores_replayed_duplicates(monkeypatch):
     style_memory._add_to_index("narxi qancha", "500 dan boshlanadi")
     style_memory._add_to_index("narxi qancha", "500 dan boshlanadi")
     assert len(style_memory._index) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("content", ["synthetic brief", ""])
+async def test_media_reply_guard(wired, monkeypatch, content):
+    from unittest.mock import AsyncMock
+
+    bot = _FakeBot()
+    msg = dict(_message("caption"), voice={"file_id": "synthetic"})
+    monkeypatch.setattr(handler.media, "read", AsyncMock(return_value=content))
+    generate = AsyncMock(return_value=llm.Draft(text="OK", provider="gemini"))
+    monkeypatch.setattr(llm, "generate", generate)
+    result = await handler.process_business_message(msg, client=bot, mode="draft")
+    if content:
+        assert content in generate.await_args.args[0]
+        assert generate.await_args.args[1] == "caption"
+        assert result["status"] == "draft"
+    else:
+        generate.assert_not_called()
+        assert result["reason"] == "attachment_unreadable"

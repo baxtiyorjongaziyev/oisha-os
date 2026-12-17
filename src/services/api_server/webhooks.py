@@ -124,7 +124,9 @@ async def process_telegram_ai_update(update: Dict[str, Any]):
         connection_id = str(message.get("business_connection_id") or "")
         chat_id = (message.get("chat") or {}).get("id")
         text_content = str(message.get("text") or message.get("caption") or "").strip()
-        if not (connection_id and chat_id and text_content):
+        from src.services.core.business_reply.media import kind
+
+        if not (connection_id and chat_id and (text_content or kind(message))):
             return {"handled": False, "reason": "incomplete_business_message"}
         return await handle_business_message(message)
 
