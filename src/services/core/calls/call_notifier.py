@@ -36,16 +36,6 @@ def _format_agreed_time(analysis: Dict[str, Any]) -> str:
     return ""
 
 
-_PRAISE = {
-    "ehtiyojlar": "Mijozga nima kerakligini yaxshi aniqladingiz.",
-    "qiymat": "Xizmatimiz mijozga qanday foyda berishini yaxshi tushuntirdingiz.",
-    "yakunlash": "Suhbatni juda yaxshi yakunladingiz.",
-    "muloqot_sifati": "Mijoz bilan juda yaxshi muloqot qildingiz.",
-    "salomlashish": "Suhbatni juda yaxshi boshladingiz.",
-    "etirozlar": "Mijozning eʼtirozlariga yaxshi javob berdingiz.",
-}
-
-
 def _rating(value: Any) -> float:
     try:
         number = float(value)
@@ -54,7 +44,9 @@ def _rating(value: Any) -> float:
     return number if 0 <= number <= 100 else -1
 
 
-def seller_praise(manager_name: str, category: str, client_mood: str, analysis: Dict[str, Any]) -> str:
+def seller_praise(
+    manager_name: str, category: str, client_mood: str, analysis: Dict[str, Any], *, reserve: bool = False
+) -> str:
     from html import escape
 
     name = (manager_name or "").strip()
@@ -70,20 +62,14 @@ def seller_praise(manager_name: str, category: str, client_mood: str, analysis: 
     mood = f"{client_mood} {analysis.get('client_mood') or ''}"
     if is_problem_call({**analysis, "client_mood": mood}):
         return ""
-    stages = analysis.get("rubrik_baholar")
-    strengths = {}
-    if isinstance(stages, dict):
-        for key in _PRAISE:
-            if key == "etirozlar" and not (analysis.get("etirozlar") or analysis.get("objections")):
-                continue
-            value = stages.get(key)
-            mark = _rating(value.get("ball") if isinstance(value, dict) else value)
-            if mark >= 90:
-                strengths[key] = mark
-    reason = _PRAISE[max(strengths, key=strengths.get)] if strengths else "Suhbatingiz aʼlo baholandi."
-    if score >= 95:
-        return f"👏 <b>{escape(name)}, ajoyib suhbat!</b> {reason} Jamoaga yaxshi namuna!"
-    return f"👏 <b>{escape(name)}, barakalla!</b> {reason} Shu tarzda davom eting!"
+    from src.services.call_analytics.recognition import choose_praise, remember_praise
+
+    text = choose_praise(analysis.get("ragbat"))
+    if not text:
+        return ""
+    if reserve:
+        remember_praise(text)
+    return f"👏 <b>{escape(name)}</b>, {escape(text[0].lower() + text[1:])}"
 
 
 def build_call_alert_message(
@@ -100,6 +86,7 @@ def build_call_alert_message(
     analysis: Dict[str, Any],
     task_id: Optional[str] = None,
     subdomain: str = "jonbranding",
+    reserve_praise: bool = False,
 ) -> str:
     """Construct HTML formatted message for Telegram call intelligence alerts."""
     dur_m = int(duration_seconds or 0) // 60
@@ -123,7 +110,7 @@ def build_call_alert_message(
     ]
     if score:
         msg_lines.append(f"⭐️ <b>Sifat Bahosi:</b> {score}/100")
-        praise = seller_praise(manager_name, category, client_mood, analysis)
+        praise = seller_praise(manager_name, category, client_mood, analysis, reserve=reserve_praise)
         if praise:
             msg_lines.append(praise)
     if outcome:
@@ -325,6 +312,7 @@ async def send_call_analysis_telegram_alert(
             analysis=analysis,
             task_id=task_id,
             subdomain=subdomain,
+            reserve_praise=True,
         )
 
         await _dispatch_telegram_message(msg_text, target_chat_id, topic_id)
