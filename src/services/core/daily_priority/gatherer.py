@@ -12,6 +12,7 @@ yagona egasi topilganda yuboriladi. Nomaʼlum holatda vazifa taqsimlanmaydi.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
@@ -98,6 +99,8 @@ async def _collect(
             task = _to_task(lead, stage, now_ts)
             if sellers is not None:
                 task["seller_key"] = resolve_seller_key(lead, sellers)
+            if re.search(r"^(?:звонок\b|пропущенный звонок|входящий звонок|исходящий звонок)|не дозвонил", task["name"], re.I):
+                continue
             tasks.append(task)
     return _rank(tasks)
 

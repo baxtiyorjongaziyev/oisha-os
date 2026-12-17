@@ -4486,3 +4486,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Owner conversations to Sales
 - Added owner_claim poller, scheduling, ready_lead_claim callback, explicit sales group routing in ready_leads and test_owner_claim. Atomic reservation, tag and seller read-back, CRM link.
 - Linux snapshot 6388 passed, 14 skipped. Final focused tests 21 passed on Windows and Linux. Windows full suite had 18 unrelated failures. Bandit medium/high 0. Live read-only preview returned two candidates. Pending CI, deployment and first real seller claim.
+
+### 2026-12-17 Codex — daily priority
+- Updated daily_priority composer, engine, gatherer, daily_priority_reply handler and tests/test_daily_priority.py. Preserve task on address feedback, reject generated suffixes, skip CRM call titles, distinguish delivery failure and count confirmed tasks only.
+- Hetzner 17 Dec state corrected and read back with summary timestamp retained. Owner-authorized Start reminder verified in Dilbar DM. Await bot contact.
+- WSL 6383 passed, 14 skipped, four git check-ignore cases passed after git init (64 focused passed). Windows 13 unrelated failures. Bandit medium/high clean, Uzbek guard clean. Pending CI and deployment.
