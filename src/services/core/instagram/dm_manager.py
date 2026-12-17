@@ -273,6 +273,14 @@ async def generate_reply(user_text: str, history: List[Dict[str, str]], lead: DM
         f"Yetishmayapti: {', '.join(lead.missing()) or 'hech narsa'}{hint}{stage}\n\n"
         f"Suhbat:\n{hist}\nMijoz: {user_text}\n\nOisha javobi:"
     )
+    from src.services.core.instagram import astra_sales
+
+    if astra_sales.enabled():
+        text = await astra_sales.direct(prompt, history, user_text)
+        if not text:
+            return FALLBACK_REPLY
+        text = drop_price_figures(text, user_text)
+        return text if allowed else drop_early_phone_ask(text)
     try:
         from src.services.utils.free_ai_router import get_free_ai_router
 

@@ -150,7 +150,7 @@ async def test_webhook_skips_non_ad_dm_in_ads_scope(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_ad_referral_expires_after_one_day(monkeypatch):
-    from src.services.core.instagram import webhook_processor as wp
+    from src.services.core.instagram import webhook_events as wp
     from src.database_pool import db_pool
 
     now = 200000

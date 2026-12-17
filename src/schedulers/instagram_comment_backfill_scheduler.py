@@ -34,13 +34,18 @@ def _enabled() -> bool:
 
 
 async def instagram_comment_backfill_loop(db=None) -> None:
+    from src.services.core.instagram import astra_sales, comment_ai, dm_manager
+    from src.services.core.instagram.lead_dialog import lead_dialog_enabled
+
     check_meta_config()
+    logger.info("[IG-SALES] astra=%s ads=%s comments=%s dialog=%s", astra_sales.enabled(),
+                dm_manager.autoreply_enabled(), comment_ai.comment_ai_enabled(), lead_dialog_enabled())
     if not _enabled():
         logger.info("[IG-BACKFILL] Disabled via IG_COMMENT_BACKFILL_ENABLED")
         return
 
     from src.services.core.instagram.graph_client import InstagramGraphClient
-    from src.services.core.instagram.lead_dialog import lead_dialog_enabled, poll_dialogs
+    from src.services.core.instagram.lead_dialog import poll_dialogs
     from src.services.core.instagram_agent import backfill_unanswered_comments
 
     await asyncio.sleep(_START_DELAY_SEC)
