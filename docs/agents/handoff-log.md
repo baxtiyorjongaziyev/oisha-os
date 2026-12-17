@@ -4487,6 +4487,10 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Added owner_claim poller, scheduling, ready_lead_claim callback, explicit sales group routing in ready_leads and test_owner_claim. Atomic reservation, tag and seller read-back, CRM link.
 - Linux snapshot 6388 passed, 14 skipped. Final focused tests 21 passed on Windows and Linux. Windows full suite had 18 unrelated failures. Bandit medium/high 0. Live read-only preview returned two candidates. Pending CI, deployment and first real seller claim.
 
+### 2026-12-17 Codex — remote office attendance
+- Owner confirmed Aishabonu works remotely. Verified active employee by Telegram ID on live ERP. Attendance repo, bot_flow, reports and summary now exclude remote staff from office reports without editing ERP or events.
+- test_attendance_bot_flow regression. Attendance 185 passed, 1 skipped. Windows full suite 18 failures. WSL Linux pre-rebase 6385 passed, 14 skipped. Bandit -ll and Uzbek guard clean. Pending CI, deploy and live report verification.
+
 ### 2026-12-17 Codex — daily priority
 - Updated daily_priority composer, engine, gatherer, daily_priority_reply handler and tests/test_daily_priority.py. Preserve task on address feedback, reject generated suffixes, skip CRM call titles, distinguish delivery failure and count confirmed tasks only.
 - Hetzner 17 Dec state corrected and read back with summary timestamp retained. Owner-authorized Start reminder verified in Dilbar DM. Await bot contact.
@@ -4497,3 +4501,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - 41 focused tests passed, Bandit medium/high 0, staged Uzbek guard passed. Full Linux run in progress. No synthetic Telegram messages sent. Next qualifying live report remains to be observed.
 - Linux full preflight completed: 6412 passed, 14 skipped. PR #1491.
 - Review: also exclude the actual amoCRM lookup fallback "Sotuv menejeri" from named praise.
+
+## 2026-12-17 Codex | Owner offer follow-up
+- PR 1487 deployed successfully. Two sales messages read back via Oisha MCP. Three seller IDs mapped. No real claim simulated.
+- owner_claim, ready_leads and test_owner_claim now cover full phone exclusions, two-way owner-first messages, independent call discovery and explicit send rejection. Unknown delivery remains reserved to avoid duplicates. Linux 6403 passed, 14 skipped, focused 23 passed, Bandit medium/high 0. Pending follow-up deployment and first seller claim.

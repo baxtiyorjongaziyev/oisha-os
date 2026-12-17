@@ -131,8 +131,19 @@ async def employee_shift(db, employee_id: int, day: str):
     return await one(db, _SHIFT_SQL, [employee_id, day, day])
 
 
+# Remote staff stay active in ERP and are exempt from office attendance.
+REMOTE_STAFF_TG_IDS = frozenset({"8456209413"})  # Aishabonu Dizayner
+
+
+async def office_roster(db) -> list:
+    rows = await db.execute(
+        "SELECT id, name, telegram_id FROM employees WHERE is_active = 1 ORDER BY name", []
+    )
+    return [r for r in rows if str(r["telegram_id"]) not in REMOTE_STAFF_TG_IDS]
+
+
 async def active_employee_ids(db) -> list[int]:
-    return [int(r[0]) for r in await db.execute("SELECT id FROM employees WHERE is_active = 1", [])]
+    return [int(r["id"]) for r in await office_roster(db)]
 
 
 async def employees_active(db) -> list:

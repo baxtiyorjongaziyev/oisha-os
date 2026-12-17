@@ -93,6 +93,8 @@ def _bot_api(method: str, payload: dict) -> Optional[dict]:
         if resp.status_code == 200:
             return resp.json().get("result") or {}
         logger.error("[READY-LEAD] Telegram %s: HTTP %s", method, resp.status_code)
+        if method == "sendMessage" and resp.status_code in (400, 403, 429) and "chat_id" in payload:
+            return {"rejected": True}
     except (requests.RequestException, ValueError) as exc:
         logger.error("[READY-LEAD] Telegram %s: %s", method, type(exc).__name__)
     return None
