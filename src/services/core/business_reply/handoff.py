@@ -156,7 +156,7 @@ async def schedule(
     current = await active_for_chat(chat_id, pool)
     if current:
         await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?",
-                   [client_text[:900], current["id"]])
+                   [sales_wait.followup(current, client_text), current["id"]])
         return {"status": "updated", "id": current["id"], "state": current["state"]}
     return {"status": "skipped"}
 
@@ -319,21 +319,31 @@ async def take(handoff_id: int, telegram_id: int, pool: Any = None) -> str:
         return "Bu mijoz allaqachon olingan."
     row = dict(rows[0])
     status = f"✅ <b>{html.escape(staff.name)}</b> oldi. 5 daqiqa ichida mijozga yozishi kerak."
-    if row.get("lead_id") and not await _save_owner(int(row["lead_id"]), staff.slug):
-        status += "\n⚠️ CRM biriktirishi tasdiqlanmadi. Bitimni tekshiring."
+    if row.get("lead_id"):
+        await _sql(pool, "CREATE TABLE IF NOT EXISTS biz_claim_writes (id INTEGER PRIMARY KEY, slug TEXT)")
+        prior = await _sql(pool, "SELECT slug FROM biz_claim_writes WHERE id=?", [handoff_id])
+        previous = prior[0]["slug"] if prior else None
+        if await _save_owner(int(row["lead_id"]), staff.slug, previous):
+            await _sql(pool, "INSERT OR REPLACE INTO biz_claim_writes(id,slug) VALUES(?,?)", [handoff_id, staff.slug])
+        else:
+            status += "\n⚠️ CRM biriktirishi tasdiqlanmadi. Bitimni tekshiring."
     await _edit_card(row, status)
     _spawn(_coach_safely(row, staff_name=staff.name, first=True))
     return "Mijoz sizda. 5 daqiqa ichida amoCRM chatidan yozing, botda maslahat keladi."
 
 
-async def _save_owner(lead_id: int, slug: str) -> bool:
+async def _save_owner(lead_id: int, slug: str, previous: Optional[str] = None) -> bool:
     try:
         from src.services.core.leads import owner_claim as offers
 
         crm = offers.ReadOnlyAmoClient()
         path = f"/api/v4/leads/{lead_id}"
         lead = await crm.get(path)
-        if offers.eligible(lead) and slug in offers.SELLER_ENUMS:
+        if not sales_wait.transferable(lead, previous) or slug not in offers.SELLER_ENUMS:
+            return False
+        if previous:
+            lead["_embedded"]["tags"] = [t for t in lead["_embedded"]["tags"] if t["name"].lower() != previous]
+        if slug in offers.SELLER_ENUMS:
             await crm.write("PATCH", path, offers.patch(lead, slug))
             lead = await crm.get(path)
         return offers.seller_slug(lead) == slug and any(
@@ -393,7 +403,7 @@ async def on_client_message(chat_id: int, text: str, pool: Any = None) -> Option
     row = await active_for_chat(chat_id, pool)
     if not row:
         return None
-    await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?", [text[:900], row["id"]])
+    await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?", [sales_wait.followup(row, text), row["id"]])
     if row["state"] == "claimed":
         row["client_text"] = text
         _spawn(_coach_safely(row, client_text=text))

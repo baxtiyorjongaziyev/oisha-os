@@ -4509,3 +4509,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Yangi lead routing and five-minute private replies
 - Shared sales_wait topic 1020 for owner_claim and Business handoffs. handler starts grace from Telegram timestamp. Customer, privacy and outgoing checks, night coverage, claim link and CRM confirmation. Two live offers moved to topic 1020 and message IDs verified (20277, 20278).
 - Linux snapshot 6421 passed, 14 skipped. Final focused 127 passed. Bandit medium/high 0. Pending deployment and real unanswered customer event.
+
+## 2026-12-17 Codex | Handoff recovery
+- PR 1492 deployed successfully. Four old non-sales queue entries closed without a group post. Business handoff, sales_wait, bridge inbound and tests preserve customer intent, distinguish bot replies and transfer only confirmed prior assignments.
+- 6425 Linux tests passed, 14 skipped. 129 focused tests passed. Bandit medium/high 0. Pending deployment and genuine seller response.

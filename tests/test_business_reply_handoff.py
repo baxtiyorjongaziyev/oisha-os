@@ -308,3 +308,29 @@ async def test_private_chat_never_posted_even_with_lead(pool, sent, monkeypatch)
                            reason="x", lead_ids=[5], now=_at(21))
     assert await handoff.announce_due(now=_at(21, 5)) == 0
     assert not sent
+
+
+@pytest.mark.asyncio
+async def test_followup_and_business_bot_do_not_cancel_customer_wait(pool, sent):
+    await pool.execute("CREATE TABLE tg_amo_messages(account_key,tg_user_id,direction,created_at)", [])
+    await pool.execute("INSERT INTO tg_amo_messages VALUES('owner',77,'tg_bot_out',datetime(?,'unixepoch'))",
+                       [int(_at(21, 2).timestamp())])
+    await handoff.schedule(77, client_name="Example", username="", client_text="Narxi?", reason="x", now=_at(21))
+    await handoff.on_client_message(77, "?")
+    await handoff.schedule(77, client_name="Example", username="", client_text="?", reason="x", now=_at(21, 4))
+    assert await handoff.announce_due(now=_at(21, 5)) == 1
+    assert "Narxi?" in sent[0][1]["text"]
+
+
+def test_only_verified_prior_owner_can_be_replaced():
+    from src.services.call_analytics.sales_control import PIPELINE_ID, SELLER_FIELD_ID
+    from src.services.core.crm.stage_sla import ST_NEW
+
+    lead = {"id": 12, "status_id": ST_NEW, "pipeline_id": PIPELINE_ID,
+            "_embedded": {"tags": [{"name": "Rayxona"}]},
+            "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"value": "Rayxon"}]}]}
+    assert handoff.sales_wait.transferable(lead, "rayxona")
+    assert not handoff.sales_wait.transferable(lead, None)
+    assert not handoff.sales_wait.transferable(lead, "shahnoza")
+    lead["_embedded"]["tags"].append({"name": "Shahnoza"})
+    assert not handoff.sales_wait.transferable(lead, "rayxona")
