@@ -112,7 +112,7 @@ class HamrohBrain:
         self._generate = generate or _router_generate
         self._tz = tz
 
-    async def _ask(self, prompt: str, *, max_tokens: int, temperature: float) -> str:
+    async def _ask(self, prompt: str, *, max_tokens: int, temperature: float, use_astra: bool = False) -> str:
         soul = load_oisha_soul()
         system = f"[OISHA YADRO]\n{soul}\n\n{HAMROH_SYSTEM}" if soul else HAMROH_SYSTEM
         try:
@@ -123,6 +123,12 @@ class HamrohBrain:
                 system = f"{system}\n\n{learned}"
         except Exception:
             logger.debug("[HAMROH] Adaptive context skipped", exc_info=True)
+        if use_astra and self._generate is _router_generate:
+            from src.services.core.jamoa_ritm.astra import generate_answer
+
+            reply = _sanitize_hamroh_reply(await generate_answer(system, prompt))
+            if reply:
+                return _clip(reply)
         try:
             text = await self._generate(
                 prompt, system=system, max_tokens=max_tokens, temperature=temperature
@@ -175,7 +181,7 @@ class HamrohBrain:
             "Koʻrsatma: Faqat oʻzingning (Oishaning) toʻgʻridan-toʻgʻri javobingni yoz. "
             "Suhbat davomini yoki boshqa xodimlar dialogini aslo toʻqima."
         )
-        raw_answer = await self._ask(prompt, max_tokens=600, temperature=0.3)
+        raw_answer = await self._ask(prompt, max_tokens=600, temperature=0.3, use_astra=True)
         clean = _sanitize_hamroh_reply(raw_answer)
         return clean or ANSWER_FALLBACK
 
