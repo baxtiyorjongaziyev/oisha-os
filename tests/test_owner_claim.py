@@ -193,3 +193,14 @@ async def test_multiple_open_leads_are_not_assigned():
     crm.get.side_effect = [{"_embedded": {"contacts": [contact]}},
                            {"_embedded": {"leads": [sample(), dict(sample(), id=43)]}}]
     assert await unique_lead(crm, "222222222", 100) is None
+
+
+def test_matching_alias_and_private_contact():
+    from src.services.call_analytics.answered_claim import can_assign
+    from src.services.call_analytics.seller_ownership import contact_blocked
+
+    lead = sample()
+    lead["_embedded"]["tags"] = [{"name": "Rayxon"}, {"name": "sotuvchi:Rayxona"}]
+    assert can_assign(lead, "rayxona")
+    assert not can_assign(lead, "mumtozmaxal")
+    assert contact_blocked({"name": "Mijoz emas", "id": 1, "_embedded": {}})

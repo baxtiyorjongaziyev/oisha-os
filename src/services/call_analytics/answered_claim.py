@@ -9,8 +9,10 @@ from src.services.call_analytics.seller_ownership import (
     UNASSIGNED,
     _is_open_sales_lead,
     _phones,
+    contact_blocked,
     ownership_mode,
     seller_slug,
+    tag_seller,
 )
 from src.services.core.crm.privacy_exclusions import is_private_contact
 from src.services.core.leads import owner_claim as offers
@@ -48,7 +50,7 @@ async def unique_lead(crm, phone, stamp):
     for contact in data.get("_embedded", {}).get("contacts", []):
         if phone not in _phones(contact):
             continue
-        if is_private_contact(contact_id=contact["id"]):
+        if contact_blocked(contact):
             return None
         ids.update(l["id"] for l in contact["_embedded"]["leads"])
     if not ids or len(ids) > 50:
@@ -68,7 +70,7 @@ def can_assign(lead, slug):
     tags = [t["name"] for t in lead["_embedded"]["tags"]]
     if offers.is_text_marked_as_non_client(" ".join([lead.get("name") or "", *tags]))[0]:
         return False
-    return all(not offers._is_seller_ownership_tag(t) or t.lower() == slug for t in tags)
+    return all(not offers._is_seller_ownership_tag(t) or tag_seller(t) == slug for t in tags)
 
 
 async def assign(pool, crm, lid, slug, stamp):
