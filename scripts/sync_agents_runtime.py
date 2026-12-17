@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import time
@@ -98,9 +99,11 @@ def sync_yadro_to_deploy(bot: str, vault_dir: pathlib.Path | None = None) -> boo
 def _resolve_openclaw_primary(data: dict[str, Any]) -> str:
     defaults = (data.get("agents") or {}).get("defaults") or {}
     cur = (defaults.get("model") or {}).get("primary") if isinstance(defaults.get("model"), dict) else ""
+    if isinstance(cur, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+/[a-zA-Z0-9_./:-]+", cur):
+        return cur
     has_anthropic = "anthropic:manual" in ((data.get("auth") or {}).get("profiles") or {})
     if has_anthropic or str(cur).startswith("anthropic/"):
-        return str(cur) if str(cur).startswith("anthropic/") else "anthropic/claude-sonnet-5"
+        return "anthropic/claude-sonnet-4-6"
     return "google/gemini-3.5-flash"
 
 
@@ -112,7 +115,12 @@ def update_openclaw_config_file(config_path: pathlib.Path) -> bool:
         fallbacks = ["google/gemini-3.5-flash-lite", "google/gemini-3-flash-preview"]
         if primary.startswith("anthropic/"):
             fallbacks = ["google/gemini-3.5-flash", *fallbacks]
-        data.setdefault("agents", {}).setdefault("defaults", {})["model"] = {"primary": primary, "fallbacks": fallbacks}
+        defaults = data.setdefault("agents", {}).setdefault("defaults", {})
+        current = defaults.get("model")
+        if isinstance(current, dict) and current.get("primary") == primary:
+            current.setdefault("fallbacks", fallbacks)
+        else:
+            defaults["model"] = {"primary": primary, "fallbacks": fallbacks}
 
         if "models" in data and isinstance(data["models"], dict):
             providers = data["models"].get("providers")
