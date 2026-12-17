@@ -47,7 +47,7 @@ def test_no_undeserved_praise(data):
 def test_praise_only_for_named_seller_and_eligible_call():
     praise = call_notifier.seller_praise
     data = {"overall_score": "95", "rubrik_baholar": {"qiymat": {"ball": 97}}}
-    for name in ("", "105", "Menejer #123", "Nomaʼlum"):
+    for name in ("", "105", "Menejer #123", "Nomaʼlum", "Sotuv menejeri"):
         assert not praise(name, "Mijoz", "", data)
     assert not praise("Test", "Jamoa", "", data)
     assert not praise("Test", "Mijoz", "Salbiy", data)

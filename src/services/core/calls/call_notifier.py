@@ -63,7 +63,8 @@ def seller_praise(manager_name: str, category: str, client_mood: str, analysis: 
         return ""
     letters = "".join(ch for ch in name.casefold() if ch.isalpha() and ch not in "ʼʻ")
     if not letters or letters in {
-        "aniqlanmadi", "sotuvchi", "menejer", "manager", "unknown", "na", "nomalum", "userid", "id",
+        "aniqlanmadi", "sotuvchi", "sotuvmenejeri", "menejer", "manager",
+        "unknown", "na", "nomalum", "userid", "id",
     }:
         return ""
     mood = f"{client_mood} {analysis.get('client_mood') or ''}"

@@ -4496,3 +4496,4 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - call_notifier, runner, crm_tasks and Telegram alert tests. Praise inside the existing sales call report for eligible named customer conversations scoring 90–100. Prefer call note owner over lead owner, preserve CRM assignment. Use only scored stages, exclude problem calls.
 - 41 focused tests passed, Bandit medium/high 0, staged Uzbek guard passed. Full Linux run in progress. No synthetic Telegram messages sent. Next qualifying live report remains to be observed.
 - Linux full preflight completed: 6412 passed, 14 skipped. PR #1491.
+- Review: also exclude the actual amoCRM lookup fallback "Sotuv menejeri" from named praise.
