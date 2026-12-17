@@ -4513,3 +4513,5 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Yangi lead routing and five-minute private replies
 - Shared sales_wait topic 1020 for owner_claim and Business handoffs. handler starts grace from Telegram timestamp. Customer, privacy and outgoing checks, night coverage, claim link and CRM confirmation. Two live offers moved to topic 1020 and message IDs verified (20277, 20278).
 - Linux snapshot 6421 passed, 14 skipped. Final focused 127 passed. Bandit medium/high 0. Pending deployment and real unanswered customer event.
+
+2026-12-17 Codex review | Align customer and seller labels in recognition.py with transcript.py. Added mixed Xaridor regression to test_call_notifier_topic.py. CI pending.

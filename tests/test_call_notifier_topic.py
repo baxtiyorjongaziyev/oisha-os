@@ -86,6 +86,7 @@ def test_recognition_is_grounded_and_varies_by_conversation():
     assert not analyze(QUOTE, [other, "Barakalla, qadoq haqida juda yaxshi gapirdingiz!"])
     assert not recognition.grounded_options({"dalil": QUOTE, "variantlar": [FIRST]}, "Boshqa suhbat")
     assert not recognition.grounded_options({"dalil": QUOTE, "variantlar": [FIRST]}, "Mijoz: " + QUOTE)
+    assert not recognition.grounded_options({"dalil": QUOTE, "variantlar": [FIRST]}, "Menejer: Salom.\nXaridor: " + QUOTE)
     assert not analyze(QUOTE, ["Sizning qadoq haqida bergan savolingiz yaxshi."])
     assert not analyze(QUOTE, [FIRST + " @contact", SECOND + " 998901234567"])
     recognition.remember_praise(FIRST)

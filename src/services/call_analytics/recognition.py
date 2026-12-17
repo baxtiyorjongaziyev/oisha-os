@@ -46,10 +46,10 @@ def grounded_options(raw, transcript: str) -> list[str]:
     evidence = _words(quote)
     if not 4 <= len(evidence.split()) <= 18:
         return []
-    turns = re.split(r"(?i)\b(mijoz|klient|client|customer|sotuvchi|menejer|manager|agent)\s*:", transcript or "")
+    turns = re.split(r"(?i)\b(mijoz|xaridor|klient|client|customer|sotuvchi|menejer|manager|agent|xodim|oisha)\s*:", transcript or "")
     segments = [turns[0]] if len(turns) == 1 else [
         turn for speaker, turn in zip(turns[1::2], turns[2::2])
-        if speaker.casefold() in {"sotuvchi", "menejer", "manager", "agent"}
+        if speaker.casefold() in {"sotuvchi", "menejer", "manager", "agent", "xodim", "oisha"}
     ]
     if not any(f" {evidence} " in f" {_words(segment)} " for segment in segments):
         return []
