@@ -218,9 +218,30 @@ def apply_change(session: Any, base: str, item: OwnershipItem, display: Dict[str
     enum = SELLER_ENUMS.get(item.seller)
     if not enum:
         return False
-    resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json={
+    payload = {
         "custom_fields_values": [{"field_id": SELLER_FIELD_ID, "values": [{"enum_id": enum}]}],
-    }, timeout=30)
+    }
+    if item.answered:
+        from src.handlers.group_lead_crm import _is_seller_ownership_tag
+        from src.services.core.crm.privacy_exclusions import is_private_contact
+
+        current = _leads_by_ids(session, base, [item.lead_id])
+        if len(current) != 1 or is_private_contact(lead_id=item.lead_id):
+            return False
+        lead = current[0]
+        if not _is_open_sales_lead(lead) or seller_slug(lead) != item.previous:
+            return False
+        keep = []
+        for tag in lead["_embedded"].get("tags", []):
+            name = tag["name"]
+            if _is_seller_ownership_tag(name):
+                owner = name.lower().split(":")[-1].strip()
+                if ("rayxona" if owner == "rayxon" else owner) not in (item.previous, item.seller):
+                    return False
+            else:
+                keep.append({"name": name})
+        payload["_embedded"] = {"tags": [*keep, {"name": item.seller.capitalize()}]}
+    resp = session.patch(f"{base}/api/v4/leads/{item.lead_id}", json=payload, timeout=30)
     resp.raise_for_status()
     try:
         note = session.post(f"{base}/api/v4/leads/{item.lead_id}/notes", json=[

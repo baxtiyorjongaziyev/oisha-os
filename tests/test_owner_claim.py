@@ -136,3 +136,60 @@ async def test_rejected_can_retry_but_unknown_cannot_duplicate(monkeypatch):
     for _ in range(3):
         await o.publish(pool, sample(), "Example")
     assert api.call_count == 2
+
+
+def test_conversations_only_known_answered_single_seller():
+    from src.services.call_analytics.answered_claim import conversations
+
+    roster = {"mumtozmaxal@example.com": "Mumtozmaxal", "rayxona@example.com": "Rayxon"}
+    call = {"client_number": "222222222", "answered": 1, "start_time": 100,
+            "user_account": "mumtozmaxal@example.com"}
+    assert list(conversations([call], roster, 101)) == [("222222222", "mumtozmaxal", 100)]
+    assert not list(conversations([dict(call, answered=0)], roster, 101))
+    assert not list(conversations([call, dict(call, user_account="rayxona@example.com")], roster, 101))
+    assert not list(conversations([call], {}, 101))
+
+
+@pytest.mark.asyncio
+async def test_answer_without_button_repairs_tag_and_closes_card(monkeypatch):
+    from src.services.call_analytics import answered_claim as ac
+
+    pool = Pool()
+    await o._sql(pool, o.SCHEMA)
+    await o._sql(pool, ac.SCHEMA)
+    api = MagicMock(return_value={"message_id": 7})
+    monkeypatch.setattr(o, "_bot_api", api)
+    lead = sample()
+    await o.publish(pool, lead, "Example")
+    crm = AsyncMock()
+    crm.get.return_value = lead
+
+    async def write(method, path, body):
+        assert method == "PATCH" and path == "/api/v4/leads/42"
+        assert body["_embedded"]["tags"] == [{"name": "Incoming"}, {"name": "Mumtozmaxal"}]
+        field = body["custom_fields_values"][0]
+        assert field["field_id"] == o.SELLER_FIELD_ID
+        assert field["values"][0]["enum_id"] == o.SELLER_ENUMS["mumtozmaxal"]
+        field["values"][0]["value"] = "Mumtozmaxal"
+        lead.update(body)
+
+    crm.write.side_effect = write
+    for _ in range(2):
+        await ac.assign(pool, crm, 42, "mumtozmaxal", 100)
+    crm.write.assert_awaited_once()
+    row = (await o._sql(pool, "SELECT * FROM owner_offers"))[0]
+    assert row["done"] and row["seller"] == "mumtozmaxal"
+    assert not ac.can_assign(lead, "rayxona")
+    assert api.call_args.args[0] == "editMessageText"
+
+
+@pytest.mark.asyncio
+async def test_multiple_open_leads_are_not_assigned():
+    from src.services.call_analytics.answered_claim import unique_lead
+
+    crm = AsyncMock()
+    contact = {"id": 12, "custom_fields_values": [{"field_code": "PHONE", "values": [{"value": "222222222"}]}],
+               "_embedded": {"leads": [{"id": 42}, {"id": 43}]}}
+    crm.get.side_effect = [{"_embedded": {"contacts": [contact]}},
+                           {"_embedded": {"leads": [sample(), dict(sample(), id=43)]}}]
+    assert await unique_lead(crm, "222222222", 100) is None

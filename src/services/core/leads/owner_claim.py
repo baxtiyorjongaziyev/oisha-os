@@ -80,7 +80,7 @@ def owner_calls(calls):
             yield phone, int(call["start_time"]), int(call.get("duration") or 0)
 
 
-async def candidates(pool, crm):
+async def candidates(pool, crm, calls):
     try:
         rows = await _sql(pool, TG)
     except Exception as exc:  # noqa: BLE001 - optional Telegram storage
@@ -89,7 +89,6 @@ async def candidates(pool, crm):
     for row in rows:
         if not is_private_contact(user_id=row["uid"], username=row["username"]):
             yield int(row["lid"]), "Telegram orqali yozishildi", None
-    calls = await asyncio.to_thread(_fetch_calls, int(time.time()) - 86400)
     for phone, stamp, duration in owner_calls(calls or []):
         data = await crm.get("/api/v4/contacts", {"query": phone, "with": "leads", "limit": 50})
         ids = {l["id"] for c in data.get("_embedded", {}).get("contacts", []) if phone in _phones(c)
@@ -146,7 +145,8 @@ async def publish(pool, lead, body):
 
 def patch(lead, slug):
     tags = [{"name": t["name"]} for t in lead["_embedded"]["tags"]]
-    tags.append({"name": slug.capitalize()})
+    if not any(t["name"].lower() == slug for t in tags):
+        tags.append({"name": slug.capitalize()})
     return {"_embedded": {"tags": tags}, "custom_fields_values": [
         {"field_id": SELLER_FIELD_ID, "values": [{"enum_id": SELLER_ENUMS[slug]}]}]}
 
@@ -216,9 +216,16 @@ async def scan(pool, crm):
             await finish(pool, crm, row)
         except Exception as exc:  # noqa: BLE001 - stale CRM records must not block other deals
             log.error("Owner offer retry %s: %s", row["lid"], type(exc).__name__)
+    from src.services.call_analytics.answered_claim import reconcile
+
+    calls = await asyncio.to_thread(_fetch_calls, int(time.time()) - 86400)
+    try:
+        await reconcile(pool, crm, calls)
+    except Exception as exc:  # noqa: BLE001 - keep Telegram discovery independent
+        log.error("Moizvonki claims: %s", type(exc).__name__)
     if is_quiet_hours(get_local_now()):
         return
-    async for lid, source, phone in candidates(pool, crm):
+    async for lid, source, phone in candidates(pool, crm, calls):
         try:
             await offer(pool, crm, lid, source, phone)
         except Exception as exc:  # noqa: BLE001 - isolate an unavailable contact
