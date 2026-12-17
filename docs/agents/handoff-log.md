@@ -4505,3 +4505,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Owner offer follow-up
 - PR 1487 deployed successfully. Two sales messages read back via Oisha MCP. Three seller IDs mapped. No real claim simulated.
 - owner_claim, ready_leads and test_owner_claim now cover full phone exclusions, two-way owner-first messages, independent call discovery and explicit send rejection. Unknown delivery remains reserved to avoid duplicates. Linux 6403 passed, 14 skipped, focused 23 passed, Bandit medium/high 0. Pending follow-up deployment and first seller claim.
+
+### 2026-12-17 Codex | Evidence-based seller encouragement
+- scorer, normalizer, recognition, call_notifier and test_call_notifier_topic. Use transcript-supported coaching options from the existing model call. Exclude customer quotes when labeled. Avoid similar lines across 32 recent selections in process. No canned fallback or extra Telegram messages.
+- 15 focused tests passed. Isolated model trials encountered 429 and malformed responses. No production conversation tested yet.

@@ -4,6 +4,18 @@ from types import SimpleNamespace
 import pytest
 
 from src.services.core.calls import call_notifier
+from src.services.call_analytics import recognition
+
+
+@pytest.fixture(autouse=True)
+def isolate_recognition(monkeypatch):
+    from collections import deque
+    monkeypatch.setattr(recognition, "_RECENT", deque(maxlen=32))
+
+
+QUOTE = "Qadoq qaysi doʻkonlarda sotiladi"
+FIRST = "Qadoq qayerda sotilishini soʻraganingiz menga yoqdi. Dizaynni kim koʻrishini shunday bilib olasiz."
+SECOND = "Doʻkon haqida bergan savolingiz suhbatni narxdan mahsulotga burdi."
 
 
 class FakeBotRuntime:
@@ -25,13 +37,13 @@ async def test_praise_in_one_existing_report(monkeypatch):
         lead_id=1, call_id="synthetic", category="Mijoz", summary="Test",
         client_mood="Ijobiy", next_steps="-", duration_seconds=120,
         manager_name="Test", caller_phone="",
-        analysis={"sifat_bahosi": 90, "rubrik_amal_qiladi": True,
-                  "rubrik_baholar": {"qiymat": 91, "ehtiyojlar": 98, "etirozlar": 100}},
+        analysis={"sifat_bahosi": 90, "rubrik_amal_qiladi": True, "ragbat": [FIRST, SECOND]},
     )
     assert len(bot.calls) == 1
     text = bot.calls[0]["text"]
-    assert "Test, barakalla!" in text and "90/100" in text
-    assert "Mijozga nima kerakligini" in text and "eʼtirozlariga" not in text
+    assert "Test</b>, qadoq" in text and "90/100" in text
+    assert QUOTE not in text and "barakalla" not in text
+    assert recognition.choose_praise([FIRST + "!", SECOND]) == SECOND
 
 
 @pytest.mark.parametrize("data", [
@@ -40,19 +52,45 @@ async def test_praise_in_one_existing_report(monkeypatch):
     {"rubrik_amal_qiladi": False}, {"client_mood": "salbiy"},
 ])
 def test_no_undeserved_praise(data):
-    analysis = {"sifat_bahosi": 98, **data}
+    analysis = {"sifat_bahosi": 98, "ragbat": [FIRST], **data}
     assert not call_notifier.seller_praise("Test", "Mijoz", "", analysis)
 
 
 def test_praise_only_for_named_seller_and_eligible_call():
     praise = call_notifier.seller_praise
-    data = {"overall_score": "95", "rubrik_baholar": {"qiymat": {"ball": 97}}}
+    data = {"overall_score": "95", "ragbat": [FIRST]}
     for name in ("", "105", "Menejer #123", "Nomaʼlum", "Sotuv menejeri"):
         assert not praise(name, "Mijoz", "", data)
     assert not praise("Test", "Jamoa", "", data)
     assert not praise("Test", "Mijoz", "Salbiy", data)
-    assert "Test &amp; Co, ajoyib suhbat!" in praise("Test & Co", "Mijoz", "", data)
-    assert "aʼlo baholandi" in praise("Test", "Mijoz", "", {"overall_score": 100})
+    assert "Test &amp; Co</b>, qadoq" in praise("Test & Co", "Mijoz", "", data)
+    assert not praise("Test", "Mijoz", "", {"overall_score": 100})
+
+
+def test_recognition_is_grounded_and_varies_by_conversation():
+    from src.services.call_analytics.normalizer import CallNormalizerMixin
+
+    def analyze(quote, options):
+        transcript = "Sotuvchi: " + quote + "? Mijoz: " + "mahsulot " * 50
+        data = {
+            "category": "Mijoz",
+            "rubrik_baholar": {key: 95 for key in recognition_test_stages},
+            "ragbat": {"dalil": quote, "variantlar": options},
+        }
+        return CallNormalizerMixin()._normalise_analysis(data, transcript)["ragbat"]
+
+    from src.services.core.sales_playbook import STAGE_WEIGHTS as recognition_test_stages
+    assert analyze(QUOTE, [FIRST, SECOND]) == [FIRST, SECOND]
+    other = "Muddatni avval aniqlab olganingiz mijozga reja tuzishda yordam beradi."
+    assert analyze("Sizga qaysi muddat qulay", [other]) == [other]
+    assert not analyze(QUOTE, [other, "Barakalla, qadoq haqida juda yaxshi gapirdingiz!"])
+    assert not recognition.grounded_options({"dalil": QUOTE, "variantlar": [FIRST]}, "Boshqa suhbat")
+    assert not recognition.grounded_options({"dalil": QUOTE, "variantlar": [FIRST]}, "Mijoz: " + QUOTE)
+    assert not analyze(QUOTE, ["Sizning qadoq haqida bergan savolingiz yaxshi."])
+    assert not analyze(QUOTE, [FIRST + " @contact", SECOND + " 998901234567"])
+    recognition.remember_praise(FIRST)
+    recognition.remember_praise(SECOND)
+    assert not recognition.choose_praise([FIRST, SECOND])
 
 
 @pytest.mark.asyncio
