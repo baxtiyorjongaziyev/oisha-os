@@ -4538,3 +4538,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Moizvonki answered claims
 - Added answered_claim reconciliation, owner_claim polling and seller_ownership tag sync. CRM seller and tag read back for the requested existing conversation. Telegram offer marked done. Read-only replay matched same seller and deal.
 - Tests test_owner_claim and test_seller_ownership extended. Linux snapshot 6434 passed, 14 skipped. Focused 68 passed. Bandit medium/high 0. Pending production deployment and next organic call.
+
+### 2026-12-17 Codex — project SLA server timer
+Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests/test_project_sla.py. Server requires private ~/.local/state/oisha-sla/routing.json and the existing approval gateway. Install both units after release and enable timer. Transient systemd check passed. WSL suite 6434 passed, 14 skipped, five environment failures (Git metadata and subprocess timeout) cleared on 38-test rerun. Bandit 0 medium/high. Pending real approved delivery and additional verified group matches.
