@@ -4530,3 +4530,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 - Windows 18 failures outside Hamroh. Linux 6421 passed, 14 skipped, 4 git check-ignore failures in archive resolved after git init (30 passed on rerun). Bandit and Uzbek guard passed. Verify deployed handler after merge.
 
 2026-12-17 — jonbranding-web: dedicated website bearer scoped to POST /api/leads only, uses existing ensure_lead and centralized OAuth. Verification pending.
+
+### 2026-12-17 Codex | Private owner chat and reminders
+- bot_head, team_dm_reply, sales_reminders and bootstrap/owner DM tests. Owner text now routes to reminder service before Astra. Commands and phone lookup preserved. Wake scheduler for short deadlines.
+- Linux 6433 passed / 14 skipped, focused 35 passed, Bandit and text guard passed. Live bot test pending deployment.
