@@ -31,7 +31,7 @@ function options(node, items, placeholder) {
 async function load() {
   try {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
-    $("add-lead").hidden=!(next.writeback&&next.can_write);
+    $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
