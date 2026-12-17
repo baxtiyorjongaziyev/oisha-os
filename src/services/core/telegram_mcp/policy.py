@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 # before Oisha can invoke it without owner approval.
 READ_ALLOWLIST = frozenset(
     {
+        "astra_sales_review",
         "export_contacts",
         "get_admins",
         "get_banned_users",
