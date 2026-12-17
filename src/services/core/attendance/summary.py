@@ -93,7 +93,7 @@ async def period_summary(db, start: date, end: date, cal: rules.Calendar | None 
     overrides = {(int(r["employee_id"]), r["work_date"]): r["new_status"]
                  for r in await repo.day_corrections(db, start.isoformat(), end.isoformat())}
     out = []
-    for emp in await repo.employees_active(db):
+    for emp in await repo.office_roster(db):
         emp_id = int(emp["id"])
         if employee_id is not None and emp_id != employee_id:
             continue

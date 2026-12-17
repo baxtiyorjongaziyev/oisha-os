@@ -113,9 +113,10 @@ async def has_scheduled_or_present(db, day: date) -> bool:
     """Shu kuni kamida bitta ulangan xodimning ish kuni yoki keldi/ketdi belgisi bormi."""
     await init_attendance_tables(db)
     iso, cal = day.isoformat(), rules.Calendar()
-    if await repo.events_between(db, iso, iso):
+    roster = await repo.office_roster(db)
+    office_ids = {int(r["id"]) for r in roster}
+    if any(int(e["employee_id"]) in office_ids for e in await repo.events_between(db, iso, iso)):
         return True
-    roster = await db.execute("SELECT id, telegram_id FROM employees WHERE is_active = 1", [])
     shifts = await repo.shifts_for_day(db, iso)
     overrides = {
         int(c["employee_id"]): str(c["new_status"])
@@ -140,9 +141,7 @@ async def today_text(db, day: date | None = None) -> str:
     by_emp: dict[int, dict] = {}
     for e in board["events"]:
         by_emp.setdefault(int(e["employee_id"]), {})[e["kind"]] = e
-    roster = await db.execute(
-        "SELECT id, name, telegram_id FROM employees WHERE is_active = 1 ORDER BY name", []
-    )
+    roster = await repo.office_roster(db)
     shifts = await repo.shifts_for_day(db, iso)
     overrides = {
         int(c["employee_id"]): str(c["new_status"])

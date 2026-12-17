@@ -30,7 +30,8 @@ async def dashboard(db, day: date, cal: rules.Calendar) -> dict:
     """Har xodim o'z grafigi bo'yicha: bugun ishlashi kerak bo'lganlar — ``scheduled_today``."""
     iso = day.isoformat()
     rows = await repo.events_between(db, iso, iso)
-    ids = await repo.active_employee_ids(db)
+    ids = set(await repo.active_employee_ids(db))
+    rows = [r for r in rows if int(r["employee_id"]) in ids]
     shifts = await repo.shifts_for_day(db, iso)
     expected = set()
     for emp_id in ids:

@@ -220,3 +220,18 @@ async def test_handle_link_bare_command_does_not_ask_linked_user(db, monkeypatch
     await bot_flow.decide(db, actor="1", data=f"{bot_flow.CB_APPROVE}{req['id']}")
     await h.handle_link(msg(902, "/ulanish"))
     assert "allaqachon" in answers[-1]
+
+
+async def test_remote_staff_exempt_from_office_reports(db):
+    from src.services.core.attendance import repo
+
+    day = date(2026, 12, 17)
+    insert = "INSERT INTO employees (name, telegram_id, role) VALUES (?, ?, 'designer')"
+    db.conn.execute(insert, ("Remote example", 8456209413))
+    assert not await bot_flow.has_scheduled_or_present(db, day)
+    assert len(await repo.employees_active(db)) == 1
+    db.conn.execute(insert, ("Office example", 723))
+    for report in (bot_flow.today_text, bot_flow.month_text):
+        text = await report(db, day)
+        assert "Remote example" not in text
+        assert "Office example" in text
