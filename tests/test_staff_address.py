@@ -1,44 +1,54 @@
-import asyncio
-from datetime import datetime
+"""Shahnozaga murojaat: "Shahnozabonu" (h bilan), x harfli shakl yozilmaydi."""
+from pathlib import Path
+from types import SimpleNamespace
 
-import pytest
+from src.services.core.crm.staff_address import address_name, address_name_of
 
-from src.services.core.staff_address import normalize_staff_address
-
-
-@pytest.mark.parametrize("name", ["Rayxon" + "jon", "RAYHON" + "JON", "\u0420\u0430\u0439\u0445\u043e\u043d" + "\u0436\u043e\u043d"])
-def test_staff_nickname_becomes_rayxon(name):
-    assert normalize_staff_address(f"Salom, {name}!") == "Salom, Rayxon!"
+ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_handles_and_other_names_are_unchanged():
-    text = "Rayxona, Dilbarjon, @Rayxon" + "jon @RayxonJonbranding"
-    assert normalize_staff_address(text) == text
+def test_address_name_by_slug_and_name():
+    assert address_name("shahnoza") == "Shahnozabonu"
+    assert address_name("Shahnoza Abdijabborova") == "Shahnozabonu"
+    assert address_name("rayxona", "Rayxona") == "Rayxon"
+    assert address_name("Rayxona Rahimova") == "Rayxon"
+    assert address_name(None, "sotuvchisiz") == "sotuvchisiz"
 
 
-def test_checkin_drops_model_generated_wrong_greeting():
-    from src.services.core.checkin_composer import compose_checkin
-
-    alias = "Rayxon" + "jon"
-
-    async def generate(prompt, **kwargs):
-        assert "Menejer: Rayxon." in prompt
-        return f"{alias}, Bugun qaysi mijoz bilan gaplashdingiz?"
-
-    assert asyncio.run(compose_checkin(alias, datetime(2026, 12, 17, 12), None,
-                                      context={}, generate=generate)) == "Bugun qaysi mijoz bilan gaplashdingiz?"
+def test_address_name_of_members():
+    staff = SimpleNamespace(slug="shahnoza", name="Shahnoza Abdijabborova")
+    assert address_name_of(staff) == "Shahnozabonu"
+    assert address_name_of({"key": "shahnoza", "name": "Shahnoza"}) == "Shahnozabonu"
+    assert address_name_of({"key": "rayxona", "name": "Rayxona"}) == "Rayxon"
+    assert address_name_of(SimpleNamespace(slug="mumtozmaxal", name="Mumtozmaxal X")) == "Mumtozmaxal"
+    assert address_name_of(None, "Hurmatli hamkasb") == "Hurmatli hamkasb"
 
 
-def test_sales_coach_normalizes_model_and_fallback():
-    from src.services.core.sales_coach_reply import coach_reply
+def test_no_hard_x_spelling_in_sent_text_or_prompts():
+    """Bosh harfli "Shax" + "noza" shakli kod va SOUL fayllarida boʻlmasin.
 
-    alias = "Rayxon" + "jon"
+    Kichik harfli alias (kirgan matnni tanish uchun) ruxsat etiladi.
+    """
+    banned = "Shax" + "noza"
+    hits = []
+    for base in ("src", "deploy"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix not in {".py", ".md", ".txt", ".json", ".js", ".html"} or not path.is_file():
+                continue
+            if banned in path.read_text(encoding="utf-8", errors="ignore"):
+                hits.append(str(path.relative_to(ROOT)))
+    assert hits == []
 
-    async def generate(prompt, **kwargs):
-        return f"{alias}, mijozga qulay vaqtni so'rab ko'ring."
 
-    async def missing(*args, **kwargs):
-        return ""
-
-    assert asyncio.run(coach_reply(alias, "Xabar", "Salom", generate=generate)).startswith("Rayxon,")
-    assert asyncio.run(coach_reply(alias, "Xabar", "Salom", generate=missing)).startswith("Rahmat, Rayxon!")
+def test_no_short_mumtozmaxal_forms():
+    """Mumtozmaxalga qisqartma ism ("...axon", "...xon") kod va SOUL fayllarida boʻlmasin."""
+    banned = ("Mumtoz" + "axon", "Mumtoz" + "xon", "Mumtoz" + "oy")
+    hits = []
+    for base in ("src", "deploy"):
+        for path in (ROOT / base).rglob("*"):
+            if path.suffix not in {".py", ".md", ".txt", ".json", ".js", ".html"} or not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if any(b in text for b in banned):
+                hits.append(str(path.relative_to(ROOT)))
+    assert hits == []
