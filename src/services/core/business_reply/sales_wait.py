@@ -21,6 +21,30 @@ def customer(row):
     return bool(row.get("lead_id") or _REQUEST.search(row.get("client_text") or ""))
 
 
+def followup(row, text):
+    original = row.get("client_text") or ""
+    if not row.get("lead_id") and _REQUEST.search(original) and not _REQUEST.search(text):
+        return original
+    return text[:900]
+
+
+def transferable(lead, previous):
+    from src.services.core.leads import owner_claim as offers
+
+    if offers.eligible(lead):
+        return True
+    if not previous or previous not in offers.SELLER_ENUMS or offers.seller_slug(lead) != previous:
+        return False
+    tags = lead["_embedded"]["tags"]
+    if not any(t["name"].lower() == previous for t in tags):
+        return False
+    clean = {**lead, "_embedded": {**lead["_embedded"], "tags": [
+        t for t in tags if t["name"].lower() != previous]},
+        "custom_fields_values": [f for f in lead.get("custom_fields_values") or []
+                                 if f["field_id"] != offers.SELLER_FIELD_ID]}
+    return offers.eligible(clean)
+
+
 async def answered(pool, row):
     """Catch a reply sent before the model finished or through the CRM bridge."""
     if row.get("claimed_at"):

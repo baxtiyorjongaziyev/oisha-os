@@ -118,6 +118,7 @@ async def _send_and_record(
     source_ext: Optional[str],
     is_manager: bool,
     media: Optional[media_mod.MediaRef] = None,
+    via_business_bot: bool = False,
 ) -> bool:
     amo_msg_id = str(uuid.uuid4())
     event_body = amojo.build_message_event(
@@ -141,7 +142,8 @@ async def _send_and_record(
     if await amojo.send_event(event_body) is None:
         logger.warning("[TG-AMO] amoCRM rejected/failed message from tg msg %s", tg_msg_id)
         return False
-    await store.record(amo_msg_id, tg_msg_id, account.key, peer_id, "tg_out" if is_manager else "tg_in")
+    direction = "tg_bot_out" if via_business_bot else "tg_out" if is_manager else "tg_in"
+    await store.record(amo_msg_id, tg_msg_id, account.key, peer_id, direction)
     # No delivery_status here: amoJo only accepts it for messages amoCRM itself
     # sent (outbound webhook). Imported manager messages get 400 "message not found".
     return True
@@ -225,7 +227,7 @@ async def handle_message(
     return await _send_and_record(
         amojo=amojo, store=store, account=account, peer_id=peer_id, tg_msg_id=message.id,
         client_name=client_name, text=text, phone=resolved_phone, source_ext=source_ext, is_manager=is_manager,
-        media=media_ref,
+        media=media_ref, via_business_bot=is_manager and bool(getattr(message, "via_business_bot_id", None)),
     )
 
 
