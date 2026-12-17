@@ -4553,3 +4553,9 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 ### 2026-12-18 Codex — Astra negotiation automation
 - Business reply handler/context/llm/negotiation: eligible inbound sales at night, multimedia history in memory, no additional sending path. MCP upstream + policy + astra_review: read-only for explicitly enrolled sales chats only. No blanket download permission. Tests in test_astra_negotiation and test_business_reply.
 - WSL 6471 passed, 14 skipped. Bandit zero medium/high. Uzbek guard clean. Repo variable MRJON_BUSINESS_MODE=live confirmed. Pending CI, deploy and live read-only check. No customer test send.
+
+### 2026-12-18 Codex | Oisha CRM cutover
+- Hetzner mirror reconciliation after targeted full pulls matched all seven kinds and 31 pipeline/status groups. No production test leads created.
+- Changed daily_report/fetcher, amocrm/leads_create, parallel reports/intake/activities/schema/store/remote/sync, parallel CRM routes/templates, tests/test_parallel_crm.py and CRM runbook.
+- Oisha period reads with a 30-minute freshness limit, protected assignee changes, queued note/task writes, and local intake before remote publication. Seller field mapping is unchanged.
+- QA: 110 focused tests passed. Synthetic Edge form and note submission passed. Server read-only report probe returned 3214 deals. Live publish and external channel end-to-end verification remain open. Inspect uncertain submissions before replay.

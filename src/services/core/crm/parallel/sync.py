@@ -93,6 +93,13 @@ class Sync:
         if current.get("is_deleted"):
             await self.store.transition(op_id, operation["state"], "conflict", "remote_deleted")
             return
+        if "note" in patch or "task" in patch:
+            from .activities import dispatch_activity
+            if baseline(current) != base:
+                await self.store.transition(op_id, operation["state"], "conflict", "remote_changed")
+                return
+            await self.renew()
+            return await dispatch_activity(self, operation, current, patch)
         if matches(current, patch):
             await self.store.transition(op_id, operation["state"], "applied", "verified_by_readback")
             return

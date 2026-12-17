@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from src.api.routes.simple_crm import NewLead, create_lead
 from src.api.rbac import (
     Permission,
     Principal,
@@ -110,6 +111,14 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     }, headers=HEADERS)
 
 
+@router.post("/leads", status_code=201)
+async def intake(body: NewLead, request: Request, principal: Principal = write_access):
+    same_origin(request)
+    if not runtime.writable():
+        raise HTTPException(409, "CRM read only")
+    return await create_lead(body, principal)
+
+
 @router.get("/leads/{lead_id}")
 async def detail(lead_id: int, principal: Principal = read_access):
     store = await runtime.get_store()
@@ -176,6 +185,12 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
         return public_operation(existing)
     if revision(lead) != body.revision:
         raise HTTPException(409, "Bitim yangilangan. Qayta oching.")
+    if "responsible_user_id" in patch:
+        if not has_permission(principal, Permission.USERS_MANAGE_LIMITED):
+            raise HTTPException(403, "Manager permission required")
+        user = await store.get("users", patch["responsible_user_id"])
+        if not user or not user.get("rights", {}).get("is_active"):
+            raise HTTPException(422, "Inactive or unknown user")
     if "status_id" in patch:
         pipeline = await store.get("pipelines", lead["pipeline_id"])
         stages = (pipeline or {}).get("_embedded", {}).get("statuses", [])

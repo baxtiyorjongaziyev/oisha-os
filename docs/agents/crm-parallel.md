@@ -111,7 +111,7 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
   boshqa sotuvchiga o'tgan bo'lsa 404, amoCRM javob bermasa 503.
   Vazifalarda ochiqlar birinchi; 100 dan ortiq bo'lsa cheklov ko'rsatiladi.
 - API'da remote atomic compare-and-swap yo'q. GET va PATCH orasida boshqa
-  tizim tahrir kiritsa tor race qoladi. Shu sababli pul, responsible va murakkab
+  tizim tahrir kiritsa tor race qoladi. Shu sababli pul va murakkab
   custom field'larni writeback qilish ochilmagan.
 - Kunlik rescan yangi copy yaratadi, lekin backup/restore testi o'rnini bosmaydi.
 - Mustaqil CRMga o'tishdan oldin source jamlari, aloqalar, maxsus maydonlar,
@@ -120,3 +120,22 @@ Mavjud serverning amoCRM runtime autentifikatsiyasi ishlatiladi; yangi token nus
 
 API kontrakti: [amoCRM bitimlar API](https://www.amocrm.ru/developers/content/crm_platform/leads-api),
 [vazifalar API](https://www.amocrm.ru/developers/content/crm_platform/tasks-api).
+
+## CRM cutover checks (2026-12-18)
+
+- Daily, weekly and period reports read the Oisha mirror when all six relevant
+  checkpoints are at most 30 minutes old and sync is ready. Otherwise they use
+  the existing amoCRM reader. Call counts use lead call notes in mirror mode.
+- With parallel writeback on, phone and standalone creation persist intake
+  before publishing. Existing active deals still follow the reuse policy.
+  Identical verified submissions reuse the remote ID for five minutes.
+  New intake is synchronous and separate from the quiet-hours edit queue.
+- Investigate stale sending and uncertain intake with a private DB connection.
+  Group by state and age first. Never replay an ambiguous POST. Check the
+  remote deal and contact before resolving a specific fingerprint. Verified
+  rows drop the payload. Unverified rows can contain personal information.
+- The console supports one note or task per operation. Only user managers
+  can assign an active amoCRM user. This does not change the Sotuvchi field.
+  A failed activity readback requires manual review. No automatic second POST.
+- Roll back the release to revert the report reader. Disabling writeback stops
+  console edits and restores direct publishing in the existing lead clients.

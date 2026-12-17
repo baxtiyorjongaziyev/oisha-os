@@ -16,6 +16,9 @@ class Store:
 
     async def init(self):
         statements = [
+            """CREATE TABLE IF NOT EXISTS parallel_crm_intake (
+                fingerprint TEXT PRIMARY KEY, payload TEXT NOT NULL,
+                state TEXT NOT NULL, remote_id INTEGER, created_at INTEGER NOT NULL)""",
             """CREATE TABLE IF NOT EXISTS parallel_crm_entities (
                 kind TEXT NOT NULL, id INTEGER NOT NULL, owner_id INTEGER,
                 payload TEXT NOT NULL, observed_at INTEGER NOT NULL,

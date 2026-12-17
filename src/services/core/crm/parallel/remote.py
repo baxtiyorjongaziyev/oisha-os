@@ -57,7 +57,7 @@ class AmoRemote:
                 return {"_embedded": {}}
             if response.status_code == 404:
                 raise RemoteMissing("amocrm_not_found")
-            if response.status_code != 200:
+            if response.status_code != 200 and not (method == "post" and response.status_code == 201):
                 raise RemoteUnavailable("amocrm_http_" + str(response.status_code))
             data = response.json()
             if not isinstance(data, dict):

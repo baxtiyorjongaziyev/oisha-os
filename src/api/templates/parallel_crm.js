@@ -31,6 +31,7 @@ function options(node, items, placeholder) {
 async function load() {
   try {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
+    $("add-lead").hidden=!(next.writeback&&next.can_write);
     data=next;
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -139,11 +140,16 @@ async function openLead(id) {
     if(version!==detailVersion)return;
     selected=result.lead;pendingEdit=null;
     $("lead-id").textContent="Bitim #"+id;$("name").value=selected.name;
-    $("owner").value=ownerName(selected.responsible_user_id);$("price").textContent=money(selected);
+    $("owner").replaceChildren(...data.users.map(u=>new Option(u.name,String(u.id))));
+    $("owner").value=String(selected.responsible_user_id);
+    $("price").textContent=money(selected);
     const stages=data.pipelines.find(p=>p.id===selected.pipeline_id)?._embedded?.statuses || [];
     $("stage").replaceChildren(...stages.map(s=>new Option(s.name,String(s.id))));
     $("stage").value=String(selected.status_id);
     const editable=data.writeback&&data.can_write&&!activeOp(id)&&!selected.is_deleted;
+    $("activity").hidden=!editable;
+    $("activity-text").value=$("due").value="";
+    $("owner").disabled=!editable||!data.can_manage;
     $("name").readOnly=!editable;$("stage").disabled=!editable;$("save").disabled=!editable;
     $("edit-status").textContent=activeOp(id)?"Avval kutilayotgan o‘zgarish holatini tekshiring.":editable?
       "Saqlash amoCRM’dagi shu bitimni ham o‘zgartiradi.":"Hozir ko‘rish rejimi.";
@@ -175,6 +181,15 @@ $("edit").addEventListener("submit",async event=>{
   const patch={};
   if($("name").value!==selected.name)patch.name=$("name").value;
   if(Number($("stage").value)!==selected.status_id)patch.status_id=Number($("stage").value);
+  if(!$("owner").disabled && $("owner").value && Number($("owner").value)!==selected.responsible_user_id)
+    patch.responsible_user_id=Number($("owner").value);
+  const text=$("activity-text").value.trim(), due=$("due").value;
+  if(due&&!text){$("edit-status").textContent="Vazifa matnini kiriting.";return;}
+  if(text){
+    if(Object.keys(patch).length){$("edit-status").textContent="Bitim va izohni alohida saqlang.";return;}
+    if(due)patch.task={text,complete_till:Math.floor(new Date(due).getTime()/1000)};
+    else patch.note=text;
+  }
   if(!Object.keys(patch).length){$("edit-status").textContent="O‘zgarish kiritilmadi.";return;}
   const signature=JSON.stringify(patch);
   if(!pendingEdit || pendingEdit.signature!==signature)pendingEdit={signature,request_id:crypto.randomUUID()};
@@ -182,7 +197,8 @@ $("edit").addEventListener("submit",async event=>{
   try {
     const op=await request("/leads/"+selected.id,{method:"PATCH",body:JSON.stringify({
       request_id:pendingEdit.request_id,revision:selected.revision,patch})});
-    $("edit-status").textContent=labels[op.state];$("name").readOnly=true;$("stage").disabled=true;await load();
+    $("edit-status").textContent=labels[op.state];$("name").readOnly=true;$("stage").disabled=true;
+    $("owner").disabled=true;$("activity").hidden=true;await load();
   }catch(e){$("edit-status").textContent=e.message;$("save").disabled=false;}
 });
 $("detail").addEventListener("close",()=>{detailVersion++;selected=null;});
@@ -194,4 +210,19 @@ $("next").onclick=()=>{offset+=200;load();};
 $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{method:"POST"});
   $("notice").textContent="Yangilash so‘raldi. Natija keyingi tekshiruvda ko‘rinadi.";
 }catch(e){error(e.message);}finally{$("sync").disabled=false;}};
+$("add-lead").onclick=()=>$("intake").showModal();
+$("cancel-intake").onclick=()=>$("intake").close();
+$("intake-form").onsubmit=async event=>{
+  event.preventDefault();
+  if($("submit-intake").disabled)return;
+  $("submit-intake").disabled=true;$("intake-status").textContent="Saqlanmoqda…";
+  try{
+    const body={name:$("lead-name").value,phone:$("lead-phone").value};
+    const result=await request("/leads",{method:"POST",body:JSON.stringify(body)});
+    $("intake-form").reset();$("intake-status").textContent="";$("intake").close();
+    offset=0;$("search").value="";await load();
+    $("notice").textContent="Mijoz saqlandi. Bitim #"+result.lead_id;
+  }catch(e){$("intake-status").textContent=e.message;}
+  finally{$("submit-intake").disabled=false;}
+};
 load();setInterval(()=>{if(!document.hidden)load();},15000);
