@@ -37,7 +37,13 @@ TG = """SELECT DISTINCT l.linked_lead_id lid,l.tg_user_id uid,l.username
  WHERE m.account_key='owner' AND m.direction='tg_out' AND m.created_at>=datetime('now','-24 hours')
  AND l.linked_lead_id IS NOT NULL AND EXISTS (
  SELECT 1 FROM tg_amo_messages i WHERE i.tg_user_id=m.tg_user_id AND i.account_key='owner'
- AND i.direction='tg_in' AND i.created_at BETWEEN datetime(m.created_at,'-24 hours') AND m.created_at)"""
+ AND i.direction='tg_in' AND i.created_at BETWEEN datetime(m.created_at,'-24 hours') AND CURRENT_TIMESTAMP)"""
+
+
+def excluded(phone):
+    number = norm_phone(phone)
+    return (is_private_contact(phone=phone) or is_private_contact(phone=number)
+            or is_private_contact(phone=f"998{number}"))
 
 
 def eligible(lead):
@@ -61,12 +67,16 @@ def owner_calls(calls):
         if norm_phone(call.get("src_number")) != norm_phone(owner.phone):
             continue
         phone = norm_phone(call.get("client_number"))
-        if len(phone) >= 9 and not is_private_contact(phone=phone):
+        if len(phone) >= 9 and not excluded(call["client_number"]):
             yield phone, int(call["start_time"]), int(call.get("duration") or 0)
 
 
 async def candidates(pool, crm):
-    rows = await _sql(pool, TG)
+    try:
+        rows = await _sql(pool, TG)
+    except Exception as exc:  # noqa: BLE001 - optional Telegram storage
+        log.warning("Owner Telegram discovery: %s", type(exc).__name__)
+        rows = []
     for row in rows:
         if not is_private_contact(user_id=row["uid"], username=row["username"]):
             yield int(row["lid"]), "Telegram orqali yozishildi", None
@@ -92,7 +102,9 @@ async def card(crm, lead, source, expected):
     phones = _phones(contact)
     if expected and expected not in phones:
         return None
-    if is_private_contact(contact_id=cid) or any(is_private_contact(phone=p) for p in phones):
+    raw = [v.get("value") for f in contact.get("custom_fields_values") or []
+           if f.get("field_code") == "PHONE" for v in f.get("values") or []]
+    if is_private_contact(contact_id=cid) or any(excluded(p) for p in [*raw, *phones] if p):
         return None
     name = contact.get("name") or lead["name"]
     if is_text_marked_as_non_client(name)[0]:
@@ -119,6 +131,8 @@ async def publish(pool, lead, body):
     sent = await asyncio.to_thread(_bot_api, "sendMessage", payload)
     if sent and sent.get("message_id"):
         await _sql(pool, "UPDATE owner_offers SET mid=? WHERE lid=?", [sent["message_id"], lid])
+    elif sent and sent.get("rejected"):
+        await _sql(pool, "DELETE FROM owner_offers WHERE lid=? AND mid IS NULL AND seller IS NULL", [lid])
     else:
         log.error("Owner offer delivery uncertain: %s", lid)
 

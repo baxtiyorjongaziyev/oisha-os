@@ -106,3 +106,19 @@ async def test_telegram_requires_two_way_owner_chat():
     for direction in ['tg_in', 'amo_out', 'tg_out', 'tg_out']:
         await o._sql(pool, 'INSERT INTO tg_amo_messages VALUES(1,?,?,CURRENT_TIMESTAMP)', ['owner', direction])
         assert len(await o._sql(pool, o.TG)) == int(direction == 'tg_out')
+
+
+def test_private_country_code(monkeypatch):
+    monkeypatch.setattr(o, "is_private_contact", lambda phone: phone == "998111111111")
+    assert o.excluded("111111111")
+
+
+@pytest.mark.asyncio
+async def test_rejected_can_retry_but_unknown_cannot_duplicate(monkeypatch):
+    pool = Pool()
+    await o._sql(pool, o.SCHEMA)
+    api = MagicMock(side_effect=[{"rejected": True}, None])
+    monkeypatch.setattr(o, "_bot_api", api)
+    for _ in range(3):
+        await o.publish(pool, sample(), "Example")
+    assert api.call_count == 2
