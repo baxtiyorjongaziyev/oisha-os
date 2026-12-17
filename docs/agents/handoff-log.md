@@ -4549,3 +4549,6 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 ### 2026-12-17 Codex — Astra private Telegram attachments
 - Updated webhooks.py, business_reply filters/handler/llm, new media/office modules and tests. Inline analysis up to 12 MiB, Office text and cached values, caption retention, unreadable handoff, Gemini model fallback.
 - WSL 6466 passed, 14 skipped, 13 warnings. Bandit no medium/high. Hetzner synthetic PNG/PDF code recognized, Ogg speech and MP4 visuals plus speech recognized. No real Telegram delivery tested. CI/deployment tracked by PR.
+
+## 2026-12-18 Codex - internal SMS
+JonBranding-SMS.cmd, scripts/jb_sms.py, tests/test_jb_sms.py: CSV consent, preview, suppression and durable claims. UI smoke and 8 focused tests passed. Gateway unavailable locally. No live sends, CRM sync or deployment.
