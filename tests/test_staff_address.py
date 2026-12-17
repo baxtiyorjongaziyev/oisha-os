@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_address_name_by_slug_and_name():
     assert address_name("shahnoza") == "Shahnozabonu"
     assert address_name("Shahnoza Abdijabborova") == "Shahnozabonu"
-    assert address_name("rayxona", "Rayxona") == "Rayxona"
+    assert address_name("rayxona", "Rayxona") == "Rayxon"
+    assert address_name("Rayxona Rahimova") == "Rayxon"
     assert address_name(None, "sotuvchisiz") == "sotuvchisiz"
 
 
@@ -18,7 +19,7 @@ def test_address_name_of_members():
     staff = SimpleNamespace(slug="shahnoza", name="Shahnoza Abdijabborova")
     assert address_name_of(staff) == "Shahnozabonu"
     assert address_name_of({"key": "shahnoza", "name": "Shahnoza"}) == "Shahnozabonu"
-    assert address_name_of({"key": "rayxona", "name": "Rayxona"}) == "Rayxona"
+    assert address_name_of({"key": "rayxona", "name": "Rayxona"}) == "Rayxon"
     assert address_name_of(SimpleNamespace(slug="mumtozmaxal", name="Mumtozmaxal X")) == "Mumtozmaxal"
     assert address_name_of(None, "Hurmatli hamkasb") == "Hurmatli hamkasb"
 

@@ -255,6 +255,9 @@ def format_handle(tg_handle: str) -> str:
 
 
 def addressee(seller_name: str, handle: str) -> str:
+    from src.services.core.staff_address import normalize_staff_address
+
+    seller_name = normalize_staff_address(seller_name)
     return f"{seller_name} ({handle})" if handle else seller_name
 
 
@@ -481,8 +484,10 @@ async def send_remote_checkin(
     except Exception as exc:
         logger.debug("[CHECKIN] AI composer unavailable: %s", exc)
     if ai_text:
+        from src.services.core.staff_address import normalize_staff_address
+
         # Ism + link bilan murojaat (bildirishnoma borishi uchun), qolgani AI matni.
-        text = f"{addressee(seller_name, format_handle(tg_handle))}, {html.escape(ai_text)}"
+        text = f"{addressee(seller_name, format_handle(tg_handle))}, {html.escape(normalize_staff_address(ai_text))}"
 
     # Persistent deduplication check
     can_send, reason = can_dispatch_checkin(

@@ -13,6 +13,8 @@ import re
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Optional
 
+from src.services.core.staff_address import normalize_staff_address
+
 logger = logging.getLogger(__name__)
 
 Generate = Callable[..., Awaitable[str]]
@@ -189,6 +191,7 @@ async def compose_checkin(
     context: Optional[Dict[str, Any]] = None,
     generate: Optional[Generate] = None,
 ) -> Optional[str]:
+    seller_name = normalize_staff_address(seller_name)
     gen = generate or _router_generate
     ctx = context if context is not None else load_context()
     same_day = str(ctx.get("date") or "") == f"{now:%Y-%m-%d}"
@@ -198,7 +201,7 @@ async def compose_checkin(
         _describe_activity(activity),
     ]
     if same_day and ctx.get("last_checkin"):
-        prev = _strip_html(str(ctx["last_checkin"]))
+        prev = normalize_staff_address(_strip_html(str(ctx["last_checkin"])))
         if seller_name:
             prev = re.sub(
                 rf"^{re.escape(seller_name)}(?:\s*\([^)]*\))?\s*,\s*", "", prev, flags=re.IGNORECASE
@@ -223,7 +226,7 @@ async def compose_checkin(
     except Exception:
         logger.warning("[CHECKIN] AI matn yozmadi, qolipga qaytiladi.", exc_info=True)
         return None
-    text = (text or "").strip().strip('"')
+    text = normalize_staff_address((text or "").strip().strip('"'))
     prefix = re.match(rf"^{re.escape(seller_name)}\s*[,:\-—]+\s*", text, flags=re.IGNORECASE)
     if prefix:
         text = text[prefix.end() :].strip()

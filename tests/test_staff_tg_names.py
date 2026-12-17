@@ -43,15 +43,15 @@ def test_address_order(tmp_path, monkeypatch):
     rayxona = SimpleNamespace(slug="rayxona", name="Rayxona Rahimova", tg_user_id=RAYXONA_ID)
     shahnoza = SimpleNamespace(slug="shahnoza", name="Shahnoza Abdijabborova", tg_user_id=SHAHNOZA_ID)
 
-    assert staff_address.address_name_of(rayxona) == "Rayxona"  # roʻyxatdagi ism
+    assert staff_address.address_name_of(rayxona) == "Rayxon"
     names.record_names([(RAYXONA_ID, "Rayxon 🌷"), (SHAHNOZA_ID, "Shahnoza Business")], db)
-    assert staff_address.address_name_of(rayxona) == "Rayxon"  # Telegram ismi
+    assert staff_address.address_name_of(rayxona) == "Rayxon"
     assert staff_address.address_name_of(shahnoza) == "Shahnozabonu"  # saqlangan ism ustun
     names.record_preferred(RAYXONA_ID, "Rayxonoy", db)
-    assert staff_address.address_name_of(rayxona) == "Rayxonoy"  # xodim soʻragani eng ustun
+    assert staff_address.address_name_of(rayxona) == "Rayxon"
     names.record_preferred(SHAHNOZA_ID, "Shahnoza opa", db)
     assert staff_address.address_name_of(shahnoza) == "Shahnoza opa"
-    assert staff_address.address_name_of({"key": "rayxona", "name": "Rayxona", "user_id": RAYXONA_ID}) == "Rayxonoy"
+    assert staff_address.address_name_of({"key": "rayxona", "name": "Rayxona", "user_id": RAYXONA_ID}) == "Rayxon"
 
 
 def test_refresh_from_client(tmp_path):

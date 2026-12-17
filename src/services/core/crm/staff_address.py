@@ -1,6 +1,7 @@
 """Xodimga koʻrinadigan matnda qanday murojaat qilinadi.
 
 Tartib (egasi, 2026-12-16):
+0. Rayxon uchun egasi belgilagan murojaat: "Rayxon".
 1. Xodim Oishaga "menga X deb murojaat qil" degan boʻlsa — X (bazada saqlanadi).
 2. Oldindan saqlangan ism: Shahnozaga "Shahnozabonu" (x harfli shakl hech qayerda yozilmaydi),
    Mumtozmaxalga toʻliq "Mumtozmaxal" (qisqartma ism emas).
@@ -28,6 +29,9 @@ _NAME_TO_SLUG: Dict[str, str] = {
     "shahnoza abdijabborova": "shahnoza",
     "mumtozmaxal": "mumtozmaxal",
     "mumtoz": "mumtozmaxal",
+    "rayxon": "rayxona",
+    "rayxona rahimova": "rayxona",
+    "rayxon rahimova": "rayxona",
 }
 
 
@@ -61,10 +65,12 @@ def _learned_name(tg_user_id: Any, db_path: Optional[str] = None) -> tuple[str, 
 
 
 def _resolve(slug: str, tg_user_id: Any, fallback: str, db_path: Optional[str] = None) -> str:
+    key = _slug_key(slug)
+    if key == "rayxona":
+        return "Rayxon"
     preferred, tg_name = _learned_name(tg_user_id, db_path)
     if preferred:
         return preferred
-    key = _slug_key(slug)
     if key in ADDRESS_NAMES:
         return ADDRESS_NAMES[key]
     return tg_name or fallback
@@ -102,7 +108,7 @@ def address_name_of(member: Any, fallback: str = "") -> str:
     key = _slug_key(slug) if slug else ""
     if not key:
         for candidate in (full, first):
-            if _slug_key(candidate) in ADDRESS_NAMES:
+            if _slug_key(candidate) in ADDRESS_NAMES or _slug_key(candidate) == "rayxona":
                 key = _slug_key(candidate)
                 break
     if not tg_id and key:

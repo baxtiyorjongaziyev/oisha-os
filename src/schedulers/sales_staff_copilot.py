@@ -48,7 +48,9 @@ DEFAULT_RULE_BASED_ADVICE = (
 
 def build_staff_intro_message(rep_name: str, user_id: int) -> str:
     """Warm introductory greeting from Oisha to the remote staff member."""
-    clean_name = rep_name or "Rayxon"
+    from src.services.core.staff_address import normalize_staff_address
+
+    clean_name = normalize_staff_address(rep_name or "Rayxon")
     return (
         f"👋 <b>Assalomu alaykum {clean_name}! Tanishganimdan juda xursandman 🤝</b>\n\n"
         f"Men — <b>Oisha</b>, sizning shaxsiy AI assistentingiz va sotuv copilotingizman. "
@@ -295,10 +297,12 @@ async def generate_copilot_advice(
 
 def format_copilot_reply(advice: str, rep_name: str = "Rayxon") -> str:
     """Format copilot advice with clear visual markers for Telegram."""
+    from src.services.core.staff_address import normalize_staff_address
+
     lines = [
         f"💡 <b>Sotuv Copilot (Oisha):</b>",
         "",
-        advice.strip(),
+        normalize_staff_address(advice.strip()),
     ]
     return "\n".join(lines)
 

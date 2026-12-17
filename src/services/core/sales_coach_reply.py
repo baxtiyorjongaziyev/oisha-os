@@ -11,6 +11,8 @@ from typing import Awaitable, Callable, Optional
 
 from src.services.core.checkin_composer import is_valid_reply, router_generate_complete
 
+from src.services.core.staff_address import normalize_staff_address
+
 logger = logging.getLogger(__name__)
 
 Generate = Callable[..., Awaitable[str]]
@@ -63,6 +65,7 @@ async def coach_reply(
     is_owner: bool = False,
 ) -> str:
     """Hech qachon raise qilmaydi: AI ishlamasa iliq zaxira matn qaytadi."""
+    seller_name = normalize_staff_address(seller_name)
     gen = generate or _router_generate
     who_label = "Rahbar (Owner)" if is_owner else "Menejer"
     prompt = (
@@ -86,4 +89,4 @@ async def coach_reply(
         logger.warning("[SALES-COACH] AI javob bermadi.", exc_info=True)
     if not text or not is_valid_reply(text, max_chars=MAX_CHARS):
         return "Tushundim, hisobga oldim." if is_owner else FALLBACK.format(name=seller_name)
-    return text
+    return normalize_staff_address(text)
