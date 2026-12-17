@@ -4524,3 +4524,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Handoff recovery
 - PR 1492 deployed successfully. Four old non-sales queue entries closed without a group post. Business handoff, sales_wait, bridge inbound and tests preserve customer intent, distinguish bot replies and transfer only confirmed prior assignments.
 - 6425 Linux tests passed, 14 skipped. 129 focused tests passed. Bandit medium/high 0. Pending deployment and genuine seller response.
+
+### 2026-12-17 Codex | Hamroh Astra 6.3
+- jamoa_ritm/astra.py, brain.py and test_hamroh_astra.py: team questions use deploy-local Codex CLI, stdin, restricted tools, timeout and existing fallback. Server CLI authenticated. Synthetic handler with mocked Telegram delivery returned 4 daqiqa for 240 seconds.
+- Windows 18 failures outside Hamroh. Linux 6421 passed, 14 skipped, 4 git check-ignore failures in archive resolved after git init (30 passed on rerun). Bandit and Uzbek guard passed. Verify deployed handler after merge.
