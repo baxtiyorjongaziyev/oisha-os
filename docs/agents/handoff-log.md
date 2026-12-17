@@ -4486,3 +4486,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Owner conversations to Sales
 - Added owner_claim poller, scheduling, ready_lead_claim callback, explicit sales group routing in ready_leads and test_owner_claim. Atomic reservation, tag and seller read-back, CRM link.
 - Linux snapshot 6388 passed, 14 skipped. Final focused tests 21 passed on Windows and Linux. Windows full suite had 18 unrelated failures. Bandit medium/high 0. Live read-only preview returned two candidates. Pending CI, deployment and first real seller claim.
+
+### 2026-12-17 Codex | Seller recognition for excellent calls
+- call_notifier, runner, crm_tasks and Telegram alert tests. Praise inside the existing sales call report for eligible named customer conversations scoring 90–100. Prefer call note owner over lead owner, preserve CRM assignment. Use only scored stages, exclude problem calls.
+- 41 focused tests passed, Bandit medium/high 0, staged Uzbek guard passed. Full Linux run in progress. No synthetic Telegram messages sent. Next qualifying live report remains to be observed.

@@ -191,7 +191,8 @@ class CallRunnerMixin(NoteExtractorMixin):
         self, lead_id: int, phone: str, call_id: str, duration: int,
         responsible_user_id: Optional[int], manager_name: str, audio_url: str,
         category: str, summary: str, client_mood: str, next_steps: str,
-        transcript: str, analysis: Dict[str, Any], note_texts: List[str]
+        transcript: str, analysis: Dict[str, Any], note_texts: List[str],
+        call_manager_id: Optional[int] = None,
     ) -> None:
         for nt in note_texts:
             try:
@@ -221,6 +222,7 @@ class CallRunnerMixin(NoteExtractorMixin):
             lead_id=lead_id, call_id=call_id, category=category, summary=summary,
             client_mood=client_mood, next_steps=next_steps, duration_seconds=duration,
             manager_name=manager_name, caller_phone=phone, analysis=analysis, task_id=task_id,
+            call_manager_id=call_manager_id if call_manager_id != responsible_user_id else None,
         )
         await self._sync_call_to_customer_360(
             lead_id=lead_id, phone=phone, call_id=call_id, duration=duration,
@@ -328,6 +330,7 @@ class CallRunnerMixin(NoteExtractorMixin):
                     lead_id, phone, call_id, duration, responsible_user_id, manager_name,
                     audio_url, category, summary, client_mood, next_steps, transcript,
                     analysis, [note1, note2],
+                    call_manager_id=note.get("responsible_user_id"),
                 )
             if event_log:
                 await event_log.mark_analyzed(call_id)
