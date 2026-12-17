@@ -32,6 +32,7 @@ MAX_AHEAD_DAYS = 60
 MAX_ATTEMPTS = 5
 RETRY_SECONDS = 120
 _TABLE_READY = False
+_due = asyncio.Event()
 
 _CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS sales_reminders ("
@@ -186,6 +187,11 @@ async def save_reminders(*, chat_id: int, thread_id: Optional[int], message_id: 
              int(r.remind_at.timestamp()), r.text, int(r.inferred), int(time.time())],
         )
     await db_pool.commit()
+    loop = asyncio.get_running_loop()
+    for reminder in reminders:
+        delay = reminder.remind_at.timestamp() - time.time()
+        if delay <= 120:
+            loop.call_later(max(0, delay), _due.set)
     return len(reminders)
 
 
@@ -300,4 +306,8 @@ async def sales_reminder_loop() -> None:
                 await db_pool.commit()
         except Exception as e:
             logger.error("[REMINDER] loop xatosi: %s", e)
-        await asyncio.sleep(60)
+        try:
+            await asyncio.wait_for(_due.wait(), timeout=60)
+        except TimeoutError:
+            pass
+        _due.clear()
