@@ -281,16 +281,19 @@ async def create_amo_lead(
     x_secret_key: Optional[str] = Header(None, alias="X-Secret-Key"),
     authorization: Optional[str] = Header(None, alias="Authorization"),
 ):
-    auth = _require_secret(
-        secret_key=request.secret_key,
-        x_secret_key=x_secret_key,
-        authorization=authorization,
-    )
-    if not auth.is_master:
-        raise HTTPException(
-            status_code=403,
-            detail="Forbidden: master access required for direct lead creation",
+    from src.api.security import website_lead_authorized
+
+    if not website_lead_authorized(authorization):
+        auth = _require_secret(
+            secret_key=request.secret_key,
+            x_secret_key=x_secret_key,
+            authorization=authorization,
         )
+        if not auth.is_master:
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: master access required for direct lead creation",
+            )
 
     from src.services.core.crm.amocrm_sync import AmoCRMSync
     from src.time_utils import get_local_now

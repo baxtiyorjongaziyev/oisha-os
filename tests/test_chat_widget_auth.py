@@ -132,3 +132,21 @@ def test_widget_token_fail_closed_without_strong_secret(client, monkeypatch):
     res = client.post("/api/chat/token")
     assert res.status_code == 503
     assert "shorter than 32 bytes" in res.json().get("detail", "")
+
+
+def test_website_lead_credential_only_permits_lead_post(client, monkeypatch):
+    from src.services.core.crm.amocrm_sync import AmoCRMSync
+
+    key = "website-fixture-" * 3
+    headers = {"Authorization": f"Bearer {key}"}
+    monkeypatch.setenv("OISHA_WEBSITE_LEAD_SECRET", key)
+    create = AsyncMock(return_value=42)
+    monkeypatch.setattr(AmoCRMSync, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(AmoCRMSync, "ensure_lead", create)
+    data = {"name": "TEST", "phone": "+12025550186", "note": "test"}
+    assert client.post("/api/leads", headers=headers, json=data).json()["lead_id"] == 42
+    assert client.get("/api/leads", headers=headers).status_code in (401, 403, 405)
+    assert client.get("/api/chat/lookup/+12025550186", headers=headers).status_code in (401, 403)
+    monkeypatch.delenv("OISHA_WEBSITE_LEAD_SECRET")
+    assert client.post("/api/leads", headers=headers, json=data).status_code in (401, 403)
+    create.assert_awaited_once_with(**data)
