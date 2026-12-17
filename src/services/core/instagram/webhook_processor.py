@@ -5,16 +5,19 @@ Handles DMs, mentions, and comment entries asynchronously.
 from __future__ import annotations
 
 import asyncio
-import html
 import os
-import re
-import time
-from collections import defaultdict, deque
+import time as time
 from typing import Any, Optional
 import structlog
 
 from src.settings import settings
-from src.services.core.instagram.api_helpers import send_ig_message_payload
+from src.services.core.instagram.webhook_events import (
+    _ad_senders as _ad_senders, _auto_reply_log as _auto_reply_log, _dm_reply_log as _dm_reply_log,
+    _seen_dm_ids as _seen_dm_ids, _mark_ad_sender, _is_ad_sender, _iter_dm_events, _iter_postbacks,
+    allow_auto_reply, allow_dm_reply, is_duplicate_dm, is_safe_public_reply,
+    AUTO_REPLY_LIMIT_PER_HOUR as AUTO_REPLY_LIMIT_PER_HOUR, DM_REPLY_LIMIT_PER_HOUR as DM_REPLY_LIMIT_PER_HOUR,
+    MAX_PUBLIC_REPLY_CHARS as MAX_PUBLIC_REPLY_CHARS, _AD_WINDOW_SECONDS as _AD_WINDOW_SECONDS,
+)
 from src.services.core.instagram.agent_constants import (
     KEYWORD_AUTOMATION_PUBLIC_ACK,
     match_comment_keyword_automation as _match_comment_keyword_automation,
@@ -31,98 +34,7 @@ from src.services.core.instagram.reel_campaigns import (
 
 logger = structlog.get_logger("InstagramWebhookProcessor")
 
-_UNSAFE_PUBLIC_REPLY = re.compile(
-    r"https?://|www\.|t\.me/|\b[\w-]+\.(?:com|uz|ru|net|org|io|me|link|app)\b|@\w{3,}|\+?\d[\d\s-]{7,}",
-    re.IGNORECASE,
-)
-MAX_PUBLIC_REPLY_CHARS = 400
-AUTO_REPLY_LIMIT_PER_HOUR = 3
-_auto_reply_log: dict[str, deque] = defaultdict(deque)
-DM_REPLY_LIMIT_PER_HOUR = 20
-_dm_reply_log: dict[str, deque] = defaultdict(deque)
-
-
-def allow_dm_reply(sender_id: str, now: Optional[float] = None) -> bool:
-    """Bitta mijozga soatiga koʻpi bilan DM_REPLY_LIMIT_PER_HOUR ta avto-DM (sikl himoyasi)."""
-    now = time.time() if now is None else now
-    log = _dm_reply_log[sender_id]
-    while log and now - log[0] > 3600:
-        log.popleft()
-    if len(log) >= DM_REPLY_LIMIT_PER_HOUR:
-        return False
-    log.append(now)
-    return True
-
-
-def is_safe_public_reply(text: str) -> bool:
-    """AI javobini brend nomidan ommaviy joylashdan oldin tekshiradi."""
-    t = (text or "").strip()
-    return bool(t) and len(t) <= MAX_PUBLIC_REPLY_CHARS and not _UNSAFE_PUBLIC_REPLY.search(t)
-
-
-def allow_auto_reply(commenter_id: str, now: Optional[float] = None) -> bool:
-    """Bitta izohlovchiga soatiga ko'pi bilan AUTO_REPLY_LIMIT_PER_HOUR ta avto-javob."""
-    now = time.time() if now is None else now
-    log = _auto_reply_log[commenter_id]
-    while log and now - log[0] > 3600:
-        log.popleft()
-    if len(log) >= AUTO_REPLY_LIMIT_PER_HOUR:
-        return False
-    log.append(now)
-    return True
-
-
-_seen_dm_ids: deque = deque(maxlen=2000)
 _sender_locks: dict[str, asyncio.Lock] = {}
-_ad_senders: dict[str, int] = {}
-_AD_WINDOW_SECONDS = 24 * 60 * 60
-_AD_SENDERS_DDL = (
-    "CREATE TABLE IF NOT EXISTS ig_dm_ad_senders ("
-    "sender_id TEXT PRIMARY KEY, ad_id TEXT, created_at INTEGER NOT NULL)"
-)
-
-
-def is_duplicate_dm(mid: str) -> bool:
-    """Meta bir xabarni qayta yuborsa, ikkinchi marta ishlanmaydi."""
-    if not mid:
-        return False
-    if mid in _seen_dm_ids:
-        return True
-    _seen_dm_ids.append(mid)
-    return False
-
-
-async def _mark_ad_sender(sender_id: str, ad_id: str) -> None:
-    """Reklamadan kelgan mijozni eslab qoladi (restartdan keyin ham)."""
-    now = int(time.time())
-    _ad_senders[sender_id] = now
-    try:
-        from src.database_pool import db_pool
-        await db_pool.execute(_AD_SENDERS_DDL, [])
-        await db_pool.execute(
-            "INSERT INTO ig_dm_ad_senders(sender_id, ad_id, created_at) VALUES (?, ?, ?) "
-            "ON CONFLICT(sender_id) DO UPDATE SET ad_id=excluded.ad_id, created_at=excluded.created_at",
-            [sender_id, ad_id, now],
-        )
-        await db_pool.commit()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[META] ad sender not persisted", error=type(exc).__name__)
-
-
-async def _is_ad_sender(sender_id: str) -> bool:
-    cutoff = int(time.time()) - _AD_WINDOW_SECONDS
-    if _ad_senders.get(sender_id, 0) > cutoff:
-        return True
-    _ad_senders.pop(sender_id, None)
-    try:
-        from src.database_pool import db_pool
-        await db_pool.execute(_AD_SENDERS_DDL, [])
-        rows = await db_pool.execute(
-            "SELECT 1 FROM ig_dm_ad_senders WHERE sender_id=? AND created_at>?", [sender_id, cutoff]
-        )
-    except Exception:  # noqa: BLE001
-        return False
-    return bool(rows)
 
 
 async def _best_effort_log(db: Optional[Any], user_id: str, text: str, is_ai: bool) -> None:
@@ -212,9 +124,9 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
     from src.services.core.instagram import dm_manager
     ai_reply, _lead, outcome = await dm_manager.handle_dm(sender_id, text, history)
 
-    clean_reply = strip_bracket_tags(ai_reply)
-    await _best_effort_log(db, user_id_str, clean_reply, True)
+    clean_reply = strip_bracket_tags(ai_reply.partition("[LEAD_DATA:")[0].strip())
 
+    sent = False
     in_scope = bool(my_ig_id) and await _is_ad_sender(sender_id)
     if dm_manager.autoreply_enabled() and not in_scope:
         logger.info("[META] DM auto-reply skipped: not an ad conversation", sender_id=sender_id)
@@ -225,11 +137,18 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
         sent = bool(access_token) and allow_dm_reply(sender_id) and await asyncio.to_thread(
             instagram_agent.send_ig_reply, sender_id, clean_reply, access_token
         )
+        if sent:
+            await _best_effort_log(db, user_id_str, clean_reply, True)
         _record_chat_manager(sender_id, clean_reply, "out", "ai" if sent else "ai_draft")
     else:
         _record_chat_manager(sender_id, clean_reply, "out", "ai_draft")
 
-    if outcome is None and not _lead.data:
+    logger.info("[IG-SALES] DM", stage=outcome or "conversation", contact=bool(_lead.data.get("phone")),
+                delivered=sent)
+    if in_scope and not sent and _lead.serious:
+        await asyncio.to_thread(notify_crm, "Instagram DM / Menejer javobi kerak", "Mijoz", sender_id,
+                                text, "Avtomatik javob yuborilmadi. Suhbatni tekshiring.")
+    elif outcome is None and not _lead.data:
         # Hali hech narsa yigʻilmagan birinchi xabar: eski "hali tayyor lid emas" xabari.
         notify_crm("Instagram DM", "Foydalanuvchi", sender_id, text, ai_reply)
 
@@ -383,6 +302,12 @@ async def _handle_comment_event(
 
     from src.services.core.instagram.emoji_utils import get_mirror_emoji_reply
     emoji_mirror = get_mirror_emoji_reply(comment_text)
+    from src.services.core.instagram import astra_sales, comment_brain
+    if astra_sales.enabled() and not emoji_mirror:
+        decision = await comment_brain.decide_comment(comment_text, post_caption)
+        if not decision or not decision.public:
+            return
+        emoji_mirror = decision.public
     clean_reply = ai_reply = emoji_mirror if emoji_mirror else strip_bracket_tags(
         await generate_comment_reply(comment_text=comment_text, post_caption=post_caption, commenter_name=commenter_name)
     )
@@ -393,58 +318,6 @@ async def _handle_comment_event(
     await _dispatch_comment_reply(comment_id, clean_reply, access_token, commenter_id, commenter_name, comment_text)
     source = "Instagram Mention" if field in {"mentions", "mention"} else "Instagram Comment"
     notify_crm(source, commenter_name, commenter_id, comment_text, ai_reply)
-
-
-def _ad_id_of(*objs: Any) -> str:
-    """Reklamadan kelgan xabarda Meta `referral` (source=ADS, ad_id) yuboradi."""
-    for obj in objs:
-        ref = (obj or {}).get("referral") if isinstance(obj, dict) else None
-        if isinstance(ref, dict) and (ref.get("ad_id") or str(ref.get("source") or "").upper() == "ADS"):
-            return str(ref.get("ad_id") or "ads")
-    return ""
-
-
-def _iter_dm_events(entry: dict) -> list[tuple[str, str, str, str]]:
-    """(sender_id, text, message_id, ad_id) — echo (oʻzimiz yuborgan) xabarlarsiz."""
-    dm_events: list[tuple[str, str, str, str]] = []
-    for event in entry.get("messaging", []) or []:
-        msg = event.get("message", {}) or {}
-        if msg.get("is_echo"):
-            continue
-        s = str(event.get("sender", {}).get("id") or "")
-        t = msg.get("text", "") or ""
-        if s and t:
-            dm_events.append((s, t, str(msg.get("mid") or ""), _ad_id_of(msg, event)))
-
-    for change in entry.get("changes", []) or []:
-        if change.get("field") not in ("messages", "message"):
-            continue
-        val = change.get("value", {}) or {}
-        msgs = val.get("messages") or ([val] if val.get("message") or val.get("text") else [])
-        for m in msgs:
-            s = str((m.get("from") or {}).get("id") or m.get("sender_id") or val.get("sender", {}).get("id") or "")
-            body = m.get("message") or m.get("text") or ""
-            mid = str(m.get("mid") or m.get("id") or "") if m is not val else str(val.get("mid") or "")
-            ad_id = _ad_id_of(m, val, body if isinstance(body, dict) else None)
-            if isinstance(body, dict):
-                if body.get("is_echo"):
-                    continue
-                mid = mid or str(body.get("mid") or "")
-                body = body.get("text", "")
-            if s and body:
-                dm_events.append((s, body, mid, ad_id))
-    return dm_events
-
-
-def _iter_postbacks(entry: dict) -> list[tuple[str, str]]:
-    """(sender_id, payload): DMʼdagi tugma bosilishi (messaging_postbacks)."""
-    out: list[tuple[str, str]] = []
-    for event in entry.get("messaging", []) or []:
-        payload = (event.get("postback") or {}).get("payload")
-        sender = str((event.get("sender") or {}).get("id") or "")
-        if sender and payload:
-            out.append((sender, str(payload)))
-    return out
 
 
 async def _handle_postback(sender_id: str, payload: str, access_token: str) -> None:

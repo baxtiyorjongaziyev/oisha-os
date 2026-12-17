@@ -4541,3 +4541,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ### 2026-12-17 Codex — project SLA server timer
 Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests/test_project_sla.py. Server requires private ~/.local/state/oisha-sla/routing.json and the existing approval gateway. Install both units after release and enable timer. Transient systemd check passed. WSL suite 6434 passed, 14 skipped, five environment failures (Git metadata and subprocess timeout) cleared on 38-test rerun. Bandit 0 medium/high. Pending real approved delivery and additional verified group matches.
+
+### 2026-12-17 Codex | Instagram Astra
+- Instagram astra_sales, comment_brain, dm_manager, lead_dialog, webhook events/processor, shared Astra runner, backfill startup and tests. INSTAGRAM_ASTRA_ENABLED=1 selects Codex. Preserve ads-only inbound DM window and public safety checks. Hold invalid outputs.
+- Synthetic server run: real model, mocked send/CRM, two replies and one sync for two duplicate pairs. Linux 6445 passed, 14 skipped, one moved cache test fixed and all 290 Instagram tests passed on rerun. Bandit and text guard passed. Verify runtime after rollout.

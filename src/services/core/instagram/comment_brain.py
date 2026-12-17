@@ -92,6 +92,10 @@ def _is_brand_keyword(text: str) -> bool:
 
 
 async def _ask(system: str, payload: dict) -> Optional[dict]:
+    from src.services.core.instagram import astra_sales
+
+    if astra_sales.enabled():
+        return await astra_sales.decision(system, payload)
     from src.services.call_analytics.helpers import _extract_json_object
     from src.services.core.instagram.ai_router import TEXT_PROVIDERS, get_instagram_router
     try:

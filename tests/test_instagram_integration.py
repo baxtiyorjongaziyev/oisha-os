@@ -212,8 +212,8 @@ async def test_process_instagram_webhook_dm(mock_sync, mock_qual, mock_notify, m
     await process_instagram_webhook(payload, mock_db)
 
     mock_qual.assert_awaited_once()               # qualification funnel, not sales agent
-    mock_db.log_message.assert_any_call("ig_112233", "Qalay ishlar?", is_ai=False)
-    mock_db.log_message.assert_any_call("ig_112233", "Salom, xabarni qabul qildim", is_ai=True)
+    # A CRM draft must never enter the delivered conversation history.
+    mock_db.log_message.assert_awaited_once_with("ig_112233", "Qalay ishlar?", is_ai=False)
     # Policy: DM mijozlarga AI avtomatik javob yubormaydi — faqat CRM'ga draft boradi.
     mock_send_reply.assert_not_called()
     mock_notify.assert_called_once_with(

@@ -121,7 +121,7 @@ def fetch_thread(user_id: str, token: str) -> Optional[list[dict]]:
                 "platform": "instagram", "user_id": user_id, "access_token": token,
                 "fields": "messages.limit(20){id,created_time,from,message}",
             },
-            timeout=15,
+            timeout=(5, 35),
         )
         if resp.status_code != 200:
             logger.warning("[IG-DM] Suhbat oʻqilmadi", status_code=resp.status_code)
