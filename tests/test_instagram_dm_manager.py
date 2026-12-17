@@ -222,7 +222,11 @@ def test_phone_ask_waits_for_two_client_answers():
 def test_phone_ask_allowed_when_client_offers_contact():
     lead = dm.DMLead()
     assert dm.phone_ask_allowed([], "menga qoʻngʻiroq qiling", lead) is True
-    assert dm.phone_ask_allowed([], "90 123 45 67", lead) is True
+    assert dm.phone_ask_allowed([], "90 123 45 67", lead) is False
+    assert dm.phone_ask_allowed([], "Telefon orqali ham maslahat berasizmi?", lead) is False
+    assert dm.phone_ask_allowed([], "Можно позвонить вам?", lead) is False
+    assert dm.phone_ask_allowed([], "Не звоните, тут напишите", lead) is False
+    assert dm.phone_ask_allowed([], "Перезвоните мне, пожалуйста", lead) is True
 
 
 def test_drop_early_phone_ask_keeps_answer_and_tag():
@@ -317,3 +321,34 @@ def test_non_patent_price_uses_type_based_answer():
 def test_patent_price_mentions_state_fees():
     assert dm.price_reply_for("Patentlash qancha turadi?") == dm.PATENT_PRICE_REPLY
     assert "davlat bojlari" in dm.PATENT_PRICE_REPLY
+
+
+@pytest.mark.asyncio
+async def test_incoming_dm_is_not_counted_as_a_previous_answer():
+    from types import SimpleNamespace
+    from src.services.core.instagram import webhook_processor as wp
+
+    rows = [
+        {"role": "user", "parts": [{"text": "Patent qancha?"}]},
+        {"role": "model", "parts": [{"text": "Nom tayyormi?"}]},
+    ]
+
+    async def log_message(_db, _user_id, value, is_ai):
+        rows.append({"role": "model" if is_ai else "user", "parts": [{"text": value}]})
+
+    db = SimpleNamespace(get_recent_messages=AsyncMock(side_effect=lambda *_a, **_kw: list(rows)))
+    result = ("Javob", dm.DMLead(data={"activity": "kafe"}), None)
+    with (
+        patch.object(wp, "_best_effort_log", side_effect=log_message),
+        patch.object(wp, "_record_chat_manager"),
+        patch.object(wp, "_get_meta_credentials", return_value=("", "")),
+        patch("src.services.core.instagram.follow_gate.handle_message", AsyncMock(return_value=False)),
+        patch.object(dm, "autoreply_enabled", return_value=False),
+        patch.object(wp, "_is_ad_sender", AsyncMock(return_value=False)),
+        patch.object(dm, "handle_dm", AsyncMock(return_value=result)) as handle,
+    ):
+        await wp._process_dm("user-1", "Ha, tayyor", "", db)
+
+    previous = handle.await_args.args[2]
+    assert [entry["content"] for entry in previous] == ["Patent qancha?", "Nom tayyormi?"]
+    assert dm.phone_ask_allowed(previous, "Ha, tayyor", dm.DMLead()) is False
