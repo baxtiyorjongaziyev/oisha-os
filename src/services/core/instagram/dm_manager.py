@@ -68,8 +68,9 @@ SYSTEM_PROMPT = (
     "2. Javobdan keyin bitta yengil aniqlovchi savol ber: masalan, brend nomi tayyormi, "
     "qaysi sohada ishlaydi, aynan nima kerak.\n"
     "3. Telefon raqamni faqat mijoz bir-ikki savolingga javob bergach soʻra. Raqam bilan "
-    "birga qoʻngʻiroq uchun qulay vaqtni ham soʻrash mumkin. Mijoz oʻzi raqam bersa yoki "
-    "qoʻngʻiroq soʻrasa, darhol qabul qil.\n"
+    "birga qoʻngʻiroq uchun qulay vaqtni ham soʻrash mumkin. Mijoz oʻzi raqam bersa, "
+    "uni qayta soʻrama; xabarini qisqa tasdiqla. Mijoz aniq qayta qoʻngʻiroq soʻrasa, "
+    "raqami yoʻq boʻlsagina soʻrash mumkin.\n"
     "4. Hamma maʼlumot yigʻilgach: rahmat ayt, mutaxassis aytilgan vaqtda qoʻngʻiroq "
     "qilishini yoz.\n"
     "Rostgoʻylik: sen sunʼiy intellekt yordamchisisan. Hech qachon oʻzingni tirik odam deb "
@@ -97,7 +98,17 @@ PRICE_REPLY = "Narx mahsulot va xizmat turiga qarab belgilanadi."
 # Patent: davlat bojlari mahsulot/xizmat turlari (klasslar) soniga bogʻliq (egasi, 2026-12-11).
 PATENT_PRICE_REPLY = "Narx va davlat bojlari mahsulot va xizmatlaringiz turlari soniga qarab belgilanadi."
 _PATENT_RE = re.compile(r"patent|tovar belgi|boj", re.IGNORECASE)
-_PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq", re.IGNORECASE)
+_PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq|номер|телефон|позвон", re.IGNORECASE)
+_CALLBACK_REQUEST_RE = re.compile(
+    r"\b(?:qo[ʻ‘’'ʼ]?ng[ʻ‘’'ʼ]?iroq\s+qil(?:ing|ib\s+yuboring)"
+    r"|перезвоните|(?:по)?звоните\s+мне)\b",
+    re.IGNORECASE,
+)
+_NO_CALLBACK_RE = re.compile(
+    r"\b(?:qo[ʻ‘’'ʼ]?ng[ʻ‘’'ʼ]?iroq\s+qilmang|yozmang|bezovta\s+qilmang"
+    r"|не\s+(?:звоните|перезванивайте|надо\s+звонить))\b",
+    re.IGNORECASE,
+)
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*\s*")
 
 
@@ -254,10 +265,10 @@ def user_turns(history: List[Dict[str, str]]) -> int:
 
 def phone_ask_allowed(history: List[Dict[str, str]], user_text: str, lead: DMLead) -> bool:
     """Raqam soʻrash vaqti keldimi: mijoz yetarli javob berdi yoki oʻzi raqam/qoʻngʻiroq tilasa."""
-    if lead.data.get("phone") or extract_phone(user_text):
-        return True
-    if _PHONE_ASK_RE.search(user_text or ""):
-        return True  # mijozning oʻzi qoʻngʻiroq yoki raqam haqida yozdi
+    if _NO_CALLBACK_RE.search(user_text or "") or lead.data.get("phone") or extract_phone(user_text):
+        return False
+    if _CALLBACK_REQUEST_RE.search(user_text or ""):
+        return True  # mijoz aniq qayta qoʻngʻiroq soʻradi
     return user_turns(history) >= PHONE_ASK_AFTER_TURNS
 
 
