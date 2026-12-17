@@ -138,7 +138,7 @@ class TaskRegistry:
 
     async def list(
         self, *, owner: Optional[str] = None, status: Optional[str] = None, limit: int = 50,
-        viewer: Optional[str] = None,
+        viewer: Optional[str] = None, offset: int = 0,
     ) -> List[Dict[str, Any]]:
         await self.ensure_schema()
         clauses, params = [], []
@@ -149,15 +149,18 @@ class TaskRegistry:
         if owner:
             clauses.append("owner = ?")
             params.append(_check_bot(owner, "owner"))
-        if status:
+        if status == "active":
+            clauses.append("status IN ('open', 'in_progress')")
+        elif status:
             if status not in STATUSES:
                 raise TaskRegistryError(f"unknown_status:{status}")
             clauses.append("status = ?")
             params.append(status)
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         params.append(max(1, min(int(limit), 200)))
+        params.append(max(0, min(offset, 2**63 - 1)))
         rows = await self._execute(
-            f"SELECT * FROM bot_tasks{where} ORDER BY created_at DESC LIMIT ?",  # nosec B608
+            f"SELECT * FROM bot_tasks{where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",  # nosec B608
             params,
         )
         return [_row_to_dict(r) for r in rows]

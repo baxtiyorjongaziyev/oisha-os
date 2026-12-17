@@ -4479,3 +4479,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ### 2026-12-17 Codex | Bot roles and monitoring
 - Task registry route/store and tests restrict visibility, idempotency and domain ownership. Telegram approval title corrected for send_message with unchanged approval requirements. deploy/fleet contains the local role gateway, service definitions, skill and private telemetry.
 - Hetzner: 3 services x 2 read-only route checks returned 200, non-service deploy process got 403. Private timer snapshot refreshed. No Telegram delivery claimed. Amina and Mr.Jon model changes read back. Oisha text model configured for next restart. Verify role writes after deployment. No actual call intake observed yet.
+
+### 2026-12-17 Codex | Role review follow-up
+- task_registry store/routes, deploy/fleet bridge and skill, related tests. Active inbox pagination and Hermes socket ACL. Focused tests 22 passed. Isolated three-way handoff verified. No operational tasks created. Deployment pending CI.

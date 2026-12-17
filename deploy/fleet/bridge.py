@@ -5,6 +5,7 @@ import os
 import re
 import socket
 import socketserver
+import subprocess
 import struct
 from pathlib import Path
 
@@ -36,8 +37,11 @@ def route(role, args):
     op, *rest = args
     if op == "lessons" and not rest:
         return "/api/lessons", None
-    if op == "inbox" and not rest:
-        return "/api/tasks?owner=" + role, None
+    if op == "inbox" and len(rest) <= 1:
+        page = int(rest[0]) if rest else 1
+        if not 1 <= page <= 1000000:
+            raise ValueError
+        return f"/api/tasks?owner={role}&status=active&limit=50&offset={(page - 1) * 50}", None
     if op == "handoff":
         domain, key, title = rest
         owner = next(k for k, domains in DOMAINS.items() if domain in domains)
@@ -109,6 +113,8 @@ if __name__ == "__main__":
         raise SystemExit("Invalid role configuration")
     Path(SOCKET).unlink(missing_ok=True)
     with socketserver.UnixStreamServer(SOCKET, Handler) as server:
+        subprocess.run(["/usr/bin/setfacl", "-m", "u:hermes:--x", "/run/oisha-roles"], check=True)
+        subprocess.run(["/usr/bin/setfacl", "-m", "u:hermes:rw-", SOCKET], check=True)
         server.tokens = tokens
         server.writes = os.getenv("OISHA_ROLE_HANDOFF") == "1"
         server.serve_forever()

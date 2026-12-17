@@ -101,6 +101,21 @@ def test_api_rejects_bad_token(client):
     assert client.get("/api/tasks", headers={"Authorization": "Bearer nope"}).status_code == 401
 
 
+def test_inbox_includes_older_work_after_many_closed_tasks(registry):
+    async def scenario():
+        for n in range(102):
+            task = await registry.create(title=f"Synthetic {n}", owner="amina", created_by="oisha")
+            if n >= 51:
+                await registry.claim(task["id"], "amina")
+                await registry.complete(task["id"], "amina", {"proof": "synthetic"})
+        first = await registry.list(status="active", owner="amina")
+        last = await registry.list(status="active", owner="amina", offset=50)
+        assert len(first) == 50 and len(last) == 1
+        assert len({t["id"] for t in first + last}) == 51
+        assert all(t["status"] == "open" for t in first + last)
+    run(scenario())
+
+
 def test_unrelated_bot_cannot_read_or_replay_private_task(client, registry):
     task = run(registry.create(title="Synthetic", owner="oisha", created_by="mrjon",
                                domain="crm", idempotency_key="synthetic-1"))
