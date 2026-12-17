@@ -30,7 +30,9 @@ async def _is_daily_reply(message: Any) -> bool:
         from src.services.core.daily_priority.team import find_member
         from src.time_utils import get_local_now
 
-        if not is_enabled():
+        from src.services.core.daily_priority import composer
+
+        if not is_enabled() or (composer.classify_reply(text) is None and not composer.is_address_feedback(text)):
             return False
         member = find_member(getattr(user, "id", None))
         if not member:

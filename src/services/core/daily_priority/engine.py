@@ -45,7 +45,8 @@ async def run_morning(bot: Any, now, *, fetch=None, generate=None) -> int:
     sent = 0
     for member in team:
         key = member["key"]
-        if _entry(day, key):
+        previous = _entry(day, key)
+        if previous and previous.get("status") != "delivery_failed":
             continue
         tasks = tasks_by_member.get(key) or []
         yesterday = st.last_entry_before(st.load(), day, key)
@@ -54,6 +55,9 @@ async def run_morning(bot: Any, now, *, fetch=None, generate=None) -> int:
             await bot.send_message(int(member["user_id"]), text)
         except Exception as exc:
             logger.error("[DAILY] %s ga ertalabki xabar ketmadi: %s", key, exc)
+            reason = "Telegram chatni topmadi" if "chat not found" in str(exc).lower() else "Telegram xatosi"
+            st.update_entry(day, key, lambda cur: {"status": "delivery_failed", "reason": reason}
+                            if not cur or cur.get("status") == "delivery_failed" else None)
             continue
         top = tasks[0] if tasks else None
         proposal = {
@@ -64,7 +68,7 @@ async def run_morning(bot: Any, now, *, fetch=None, generate=None) -> int:
             "message": text,
         }
         # Javob xabar yetib borgunicha kelgan boʻlsa — uni saqlab qolamiz.
-        st.update_entry(day, key, lambda cur: {**proposal, **cur})
+        st.update_entry(day, key, lambda cur: proposal if cur.get("status") == "delivery_failed" else {**proposal, **cur})
         sent += 1
     logger.info("[DAILY] Ertalabki takliflar: %s ta", sent)
     return sent
@@ -135,7 +139,7 @@ def is_awaiting_reply(entry: Optional[dict]) -> bool:
 
     Javob olingandan keyingi DMʼlar oddiy savol — ularni team-DM handleri oladi.
     """
-    if not entry:
+    if not entry or entry.get("status") == "delivery_failed":
         return False
     if not entry.get("reply"):
         return True
@@ -167,9 +171,17 @@ async def handle_reply(user_id: int, text: str, now, *, generate=None) -> Option
     if not member:
         return None
     day = _day(now)
-    if not _entry(day, member["key"]):
+    entry = _entry(day, member["key"])
+    if not entry or entry.get("status") == "delivery_failed":
         return None
     status = composer.classify_reply(text)
+    if composer.is_address_feedback(text):
+        st.update_entry(day, member["key"], lambda cur: {**cur, "address_feedback": True})
+        return "Tushundim, uzr. Ismingizga qoʻshimcha qoʻshmayman."
+    if status is None:
+        return None
+    if not entry.get("task") and status in (st.STATUS_ACCEPTED, st.STATUS_DONE):
+        return "Qaysi ishni nazarda tutdingiz? Bir gap bilan yozing."
     updated = st.update_entry(day, member["key"], lambda cur: _apply_reply(cur, text, status, now))
     task = (updated or {}).get("task") or ""
     return await composer.compose_reply(member, status, text, task, generate=generate)

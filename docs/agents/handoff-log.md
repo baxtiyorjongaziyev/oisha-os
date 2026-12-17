@@ -4490,3 +4490,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ### 2026-12-17 Codex — remote office attendance
 - Owner confirmed Aishabonu works remotely. Verified active employee by Telegram ID on live ERP. Attendance repo, bot_flow, reports and summary now exclude remote staff from office reports without editing ERP or events.
 - test_attendance_bot_flow regression. Attendance 185 passed, 1 skipped. Windows full suite 18 failures. WSL Linux pre-rebase 6385 passed, 14 skipped. Bandit -ll and Uzbek guard clean. Pending CI, deploy and live report verification.
+
+### 2026-12-17 Codex — daily priority
+- Updated daily_priority composer, engine, gatherer, daily_priority_reply handler and tests/test_daily_priority.py. Preserve task on address feedback, reject generated suffixes, skip CRM call titles, distinguish delivery failure and count confirmed tasks only.
+- Hetzner 17 Dec state corrected and read back with summary timestamp retained. Owner-authorized Start reminder verified in Dilbar DM. Await bot contact.
+- WSL 6383 passed, 14 skipped, four git check-ignore cases passed after git init (64 focused passed). Windows 13 unrelated failures. Bandit medium/high clean, Uzbek guard clean. Pending CI and deployment.
