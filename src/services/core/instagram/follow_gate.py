@@ -177,10 +177,14 @@ async def _check_and_deliver(session: Dict[str, Any], flow: Dict[str, Any], toke
     user_id, data = session["user_id"], session["data"]
     follows = await asyncio.to_thread(is_following, user_id, token)
     if follows is None:
+        if session["state"] == "await_follow":
+            return  # Tugma avval yuborilgan.
         await _send(user_id, _button_card(CHECK_FAILED, "Obuna boʻldim", _payload("CHECK", flow["id"])),
                     token, "check failed")
         return
     if not follows:
+        if session["state"] == "await_follow":
+            return
         if await _send(user_id, _button_card(flow["not_following_text"], "Obuna boʻldim",
                                              _payload("CHECK", flow["id"])), token, "not following"):
             await _set(session, flow, "await_follow", data)
@@ -225,7 +229,6 @@ async def _phone_step(session: Dict[str, Any], flow: Dict[str, Any], data: Dict[
             await _set(session, flow, "lead_refused", data)
         return
     if not phone:
-        await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask again")
         return
     data["phone"] = phone
     await _set(session, flow, "lead_sync", data)  # jarayon toʻxtasa, retry_pending_leads yuboradi
@@ -268,6 +271,15 @@ async def handle_message(user_id: str, text: str, token: str) -> bool:
     flow = await asyncio.to_thread(store.get_flow, session["flow_id"])
     if not flow:
         return False
+    if session["state"] == "await_follow":
+        confirmation = re.sub(r"[‘’ʻʼ]", "'", text.strip().casefold()).rstrip("!. ")
+        if confirmation not in {"tayyor", "obuna bo'ldim", "obuna boldim"}:
+            return False
+    if session["state"] == "lead_phone":
+        from src.services.core.instagram.lead_dialog import extract_phone
+
+        if not extract_phone(text):
+            return False  # Oddiy savolga javob berilsin; raqam yana soʻralmasin.
     if session["state"] in _OPEN_STATES:
         await _check_and_deliver(session, flow, token)
     else:

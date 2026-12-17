@@ -352,3 +352,28 @@ async def test_incoming_dm_is_not_counted_as_a_previous_answer():
     previous = handle.await_args.args[2]
     assert [entry["content"] for entry in previous] == ["Patent qancha?", "Nom tayyormi?"]
     assert dm.phone_ask_allowed(previous, "Ha, tayyor", dm.DMLead()) is False
+
+
+@pytest.mark.asyncio
+async def test_new_messages_do_not_resend_same_automatic_text(monkeypatch, tmp_path):
+    from src.services.core.instagram import webhook_processor as wp
+
+    monkeypatch.setenv("INSTAGRAM_DM_AUTOREPLY", "1")
+    monkeypatch.setenv("INSTAGRAM_DM_AUTOREPLY_SCOPE", "all")
+    monkeypatch.setenv("OISHA_CHAT_DB_PATH", str(tmp_path / "chat.sqlite"))
+    replies = ["Brendingiz nomi bormi?", "  BRENDINGIZ NOMI bormi!  ", "Logotip bo‘yicha yordam beramiz.", "Brendingiz nomi bormi?"]
+    dm_results = [(reply, dm.DMLead(data={"need": "logo"}), None) for reply in replies]
+    with (
+        patch.object(dm, "handle_dm", AsyncMock(side_effect=dm_results)),
+        patch.object(wp, "_get_meta_credentials", return_value=("tok", "")),
+        patch("src.services.core.instagram.follow_gate.handle_message", AsyncMock(return_value=False)),
+        patch("src.services.core.instagram_agent.send_ig_reply", return_value=True) as send,
+    ):
+        for i in range(3):
+            await wp._handle_dm_event("dedup-one", f"savol {i}", "", None, mid=f"dedup-new-{i}")
+        await wp._handle_dm_event("dedup-other", "salom", "", None, mid="dedup-other-mid")
+    assert [(call.args[0], call.args[1]) for call in send.call_args_list] == [
+        ("dedup-one", "Brendingiz nomi bormi?"),
+        ("dedup-one", "Logotip bo‘yicha yordam beramiz."),
+        ("dedup-other", "Brendingiz nomi bormi?"),
+    ]

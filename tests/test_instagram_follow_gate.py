@@ -107,7 +107,9 @@ def test_lead_flow_to_amocrm(env):
     run(follow_gate.handle_message("u1", "LUNA", "tok"))
     assert env["sent"][-1][1]["quick_replies"][0]["title"] == "Kiyim"
     run(follow_gate.handle_message("u1", "Kiyim", "tok"))
-    run(follow_gate.handle_message("u1", "bilmadim", "tok"))
+    before = len(env["sent"])
+    assert not run(follow_gate.handle_message("u1", "Narxi qanday?", "tok"))
+    assert len(env["sent"]) == before
     assert store.get_session("u1")["state"] == "lead_phone"
     run(follow_gate.handle_message("u1", "+998 90 123-45-67", "tok"))
     assert env["leads"] == [{"phone": "+998901234567", "source": "Instagram SJ-05",
@@ -228,3 +230,14 @@ def test_old_comments_table_migrated(tmp_path, monkeypatch):
     monkeypatch.setenv("OISHA_IG_FLOW_DB_PATH", str(path))
     assert store.flow_stats() == {1: {"comments": 1}}
     assert store.claim_comment("c0", 1) == 0
+
+
+def test_follow_prompt_does_not_repeat_after_customer_asks_something_else(env):
+    run(comment())
+    assert run(follow_gate.handle_message("u1", "tayyor", "tok"))
+    count = len(env["sent"])
+    assert not run(follow_gate.handle_message("u1", "Logo ham qilasizmi?", "tok"))
+    assert len(env["sent"]) == count
+    fid = env["flow"]["id"]
+    assert run(follow_gate.handle_postback("u1", f"FG1:CHECK:{fid}", "tok"))
+    assert len(env["sent"]) == count
