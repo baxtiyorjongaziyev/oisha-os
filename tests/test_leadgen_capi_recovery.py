@@ -93,7 +93,11 @@ async def test_router_finishes_checkpoint_and_channels_while_capi_waits(monkeypa
     monkeypatch.setattr(router, "resolve_ad_name", lambda _: None)
     monkeypatch.setattr(router, "save_attribution", lambda *a: None)
     monkeypatch.setattr(router, "estimate_cost_per_lead", lambda _: None)
-    monkeypatch.setattr(router, "_notify_telegram", lambda *a, **k: True)
+    from unittest.mock import Mock
+    from src.services.core.leads.owner_claim import SALES_GROUP_ID
+    notify = Mock(return_value=True)
+    monkeypatch.setattr(router.settings, "TARGET_LEADS_GROUP_ID", SALES_GROUP_ID)
+    monkeypatch.setattr(router, "_notify_telegram", notify)
     monkeypatch.setattr(router, "append_lead_to_sheet", lambda *a, **k: True)
     monkeypatch.setattr(triggers, "on_lead_created", slow_capi)
     event = {"leadgen_id": "123", "field_data": [
@@ -103,6 +107,9 @@ async def test_router_finishes_checkpoint_and_channels_while_capi_waits(monkeypa
     try:
         result = await asyncio.wait_for(router.route_leadgen_event(event, "synthetic-token"), 10)
         assert result["ok"]
+        assert "Kim oladi?" in notify.call_args.args[0]
+        assert notify.call_args.kwargs["reply_markup"]["inline_keyboard"][-1] == [
+            {"text": "Man olaman", "callback_data": "fb_take:77"}]
         assert delivery.get_crm_checkpoint("123") == 77
         assert delivery.is_delivery_complete("123")
         await asyncio.wait_for(started.wait(), 1)

@@ -49,7 +49,8 @@ def test_owner_only(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_race(monkeypatch):
+@pytest.mark.parametrize("facebook", [False, True])
+async def test_race(monkeypatch, facebook):
     pool = Pool()
     await o._sql(pool, o.SCHEMA)
     api = MagicMock(return_value={"message_id": 7})
@@ -58,10 +59,18 @@ async def test_race(monkeypatch):
     monkeypatch.setattr(o.team_roster, "find_staff", lambda uid:
                         SimpleNamespace(role="seller", slug=staff[uid]) if uid in staff else None)
     lead = sample()
-    for _ in range(2):
-        await o.publish(pool, lead, "Example")
-    assert api.call_count == 1
-    assert api.call_args.args[1]["message_thread_id"] == 1020
+    original = [[{"text": "Creative", "url": "https://example.org"}],
+                [{"text": "Quality", "callback_data": "quality:123"}]]
+    keyboard = None
+    if facebook:
+        keyboard = {"inline_keyboard": original + [[o.facebook_button(42)]]}
+        await o.take(pool, AsyncMock(), 43, 1, o.SALES_GROUP_ID, 7, facebook=keyboard)
+        assert not await o._sql(pool, "SELECT * FROM owner_offers")
+    else:
+        for _ in range(2):
+            await o.publish(pool, lead, "Example")
+        assert api.call_count == 1
+        assert api.call_args.args[1]["message_thread_id"] == 1020
     crm = AsyncMock()
     crm.get.return_value = lead
 
@@ -76,9 +85,13 @@ async def test_race(monkeypatch):
     for uid, chat, mid in [(3, o.SALES_GROUP_ID, 7), (1, 1, 7), (1, o.SALES_GROUP_ID, 9)]:
         await o.take(pool, crm, 42, uid, chat, mid)
     crm.write.assert_not_awaited()
-    await asyncio.gather(*(o.take(pool, crm, 42, uid, o.SALES_GROUP_ID, 7) for uid in staff))
+    await asyncio.gather(*(o.take(pool, crm, 42, uid, o.SALES_GROUP_ID, 7, facebook=keyboard) for uid in staff))
     crm.write.assert_awaited_once()
-    assert api.call_args.args[1]["reply_markup"] == o.link(42)
+    if facebook:
+        assert api.call_args.args[0] == "editMessageReplyMarkup"
+        assert api.call_args.args[1]["reply_markup"]["inline_keyboard"][:-1] == original
+    else:
+        assert api.call_args.args[1]["reply_markup"] == o.link(42)
     assert (await o._sql(pool, "SELECT done FROM owner_offers"))[0]["done"] == 1
 
 

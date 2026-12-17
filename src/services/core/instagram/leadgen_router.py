@@ -315,6 +315,12 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
         if lead_id:
             buttons.append({"text": "🧾 AmoCRM bitimi", "url": f"https://jonbranding.amocrm.ru/leads/detail/{lead_id}"})
         reply_markup = lead_card_markup(buttons, leadgen_id)
+        if lead_id and not existing_lead and destination == "inhouse":
+            from src.services.core.leads.owner_claim import SALES_GROUP_ID, facebook_button
+
+            if getattr(settings, "TARGET_LEADS_GROUP_ID", None) == SALES_GROUP_ID:
+                telegram_text += "\n\n🙋 <b>Kim oladi?</b>"
+                reply_markup["inline_keyboard"].append([facebook_button(lead_id)])
         telegram_ok = await asyncio.to_thread(_notify_telegram, telegram_text, reply_markup=reply_markup)
 
     sheets_ok = bool(ch_status.get("sheets"))

@@ -1,6 +1,7 @@
 """Route owner conversations to one seller. No new CRM deals or copied chat text."""
 import asyncio
 import html
+import json
 import logging
 import os
 import time
@@ -29,6 +30,14 @@ from src.time_utils import get_local_now, is_quiet_hours
 
 log = logging.getLogger(__name__)
 PREFIX = "owner_take:"
+FB_PREFIX = "fb_take:"
+
+
+def facebook_button(lid):
+    return {"text": "Man olaman", "callback_data": f"{FB_PREFIX}{lid}"}
+
+
+
 SCHEMA = """CREATE TABLE IF NOT EXISTS owner_offers (
  lid INTEGER PRIMARY KEY, card TEXT NOT NULL, mid INTEGER, seller TEXT, stamp INTEGER,
  done INTEGER DEFAULT 0)"""
@@ -157,18 +166,32 @@ async def finish(pool, crm, row):
         status = "Bitim oʻzgargan. Qayta biriktirilmadi."
     else:
         return "Biriktirish tasdiqlanmadi. CRMʼni tekshiring."
-    edited = await asyncio.to_thread(_bot_api, "editMessageText", {
-        "chat_id": SALES_GROUP_ID, "message_id": row["mid"], "text": row["card"] + "\n" + status,
-        "reply_markup": link(lid)})
+    payload = {"chat_id": SALES_GROUP_ID, "message_id": row["mid"]}
+    if row["card"].startswith(FB_PREFIX):
+        rows = json.loads(row["card"][len(FB_PREFIX):])
+        rows.append([{"text": status.split(".")[0], "url": link(lid)["inline_keyboard"][0][0]["url"]}])
+        payload["reply_markup"] = {"inline_keyboard": rows}
+        edited = await asyncio.to_thread(_bot_api, "editMessageReplyMarkup", payload)
+    else:
+        payload.update(text=row["card"] + "\n" + status, reply_markup=link(lid))
+        edited = await asyncio.to_thread(_bot_api, "editMessageText", payload)
     if edited:
         await _sql(pool, "UPDATE owner_offers SET done=1 WHERE lid=?", [lid])
     return status
 
 
-async def take(pool, crm, lid, uid, chat, mid):
+async def take(pool, crm, lid, uid, chat, mid, *, facebook=None):
     staff = team_roster.find_staff(uid)
     if chat != SALES_GROUP_ID or not staff or staff.role != "seller" or staff.slug not in SELLER_ENUMS:
         return "Faqat sotuv menejeri olishi mumkin."
+    if facebook is not None:
+        # Telegram clients can submit arbitrary data. Verify the actual bot keyboard.
+        rows = facebook["inline_keyboard"]
+        if not rows or rows[-1] != [facebook_button(lid)]:
+            return "Karta eskirgan."
+        await _sql(pool, SCHEMA)
+        await _sql(pool, "INSERT OR IGNORE INTO owner_offers(lid,card,mid) VALUES(?,?,?)",
+                   [lid, FB_PREFIX + json.dumps(rows[:-1]), mid])
     rows = await _sql(pool, """UPDATE owner_offers SET seller=?,stamp=?
         WHERE lid=? AND mid=? AND seller IS NULL RETURNING *""", [staff.slug, int(time.time()), lid, mid])
     if not rows:
