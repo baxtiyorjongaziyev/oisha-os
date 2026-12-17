@@ -4482,3 +4482,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 
 ### 2026-12-17 Codex | Role review follow-up
 - task_registry store/routes, deploy/fleet bridge and skill, related tests. Active inbox pagination and Hermes socket ACL. Focused tests 22 passed. Isolated three-way handoff verified. No operational tasks created. Deployment pending CI.
+
+## 2026-12-17 Codex | Owner conversations to Sales
+- Added owner_claim poller, scheduling, ready_lead_claim callback, explicit sales group routing in ready_leads and test_owner_claim. Atomic reservation, tag and seller read-back, CRM link.
+- Linux snapshot 6388 passed, 14 skipped. Final focused tests 21 passed on Windows and Linux. Windows full suite had 18 unrelated failures. Bandit medium/high 0. Live read-only preview returned two candidates. Pending CI, deployment and first real seller claim.
