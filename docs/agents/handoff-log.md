@@ -4505,3 +4505,8 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Owner offer follow-up
 - PR 1487 deployed successfully. Two sales messages read back via Oisha MCP. Three seller IDs mapped. No real claim simulated.
 - owner_claim, ready_leads and test_owner_claim now cover full phone exclusions, two-way owner-first messages, independent call discovery and explicit send rejection. Unknown delivery remains reserved to avoid duplicates. Linux 6403 passed, 14 skipped, focused 23 passed, Bandit medium/high 0. Pending follow-up deployment and first seller claim.
+
+## 2026-12-17 Codex — Facebook inhouse claim
+- leadgen_router, ready_lead_claim and owner_claim now reuse the seller lock and CRM readback on the original card. Existing links and CAPI buttons remain. No historical sends.
+- test_owner_claim and test_leadgen_capi_recovery cover competing sellers, mismatched IDs and routing. Focused 33 passed. Windows suite 19 failures outside feature. Ubuntu 6415 passed, 14 skipped, four git-ignore tests passed on retry after git init in the exported tree. Ruff, Bandit and Uzbek guard passed.
+- Pending CI, deployment and observation of a real seller claim.
