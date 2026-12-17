@@ -62,9 +62,9 @@ def test_due_time_in_work_hours_is_five_minutes():
     assert handoff.due_time(now) == int(now.timestamp()) + 300
 
 
-def test_due_time_after_hours_is_next_morning():
-    assert handoff.due_time(_at(19, 30)) == int(_at(10).timestamp()) + 86400
-    assert handoff.due_time(_at(8, 0)) == int(_at(10).timestamp())
+def test_due_time_after_hours_is_five_minutes():
+    assert handoff.due_time(_at(19, 30)) == int(_at(19, 35).timestamp())
+    assert handoff.due_time(_at(8, 0)) == int(_at(8, 5).timestamp())
 
 
 def test_after_hours_notice_follows_client_script():
@@ -98,12 +98,14 @@ async def test_card_posted_with_button_after_grace(pool, sent):
     assert await handoff.announce_due(now=_at(18, 6)) == 0  # 5 daqiqa hali oʻtmagan
     assert await handoff.announce_due(now=_at(18, 10)) == 1
     method, payload = sent[0]
-    assert method == "sendMessage" and payload["chat_id"] == -100
+    assert method == "sendMessage" and payload["chat_id"] == -1003854308552
+    assert payload["message_thread_id"] == 1020
+    assert payload["reply_markup"]["inline_keyboard"][0][0]["text"] == "Kim tez javob beradi?"
     assert payload["reply_markup"]["inline_keyboard"][0][0]["callback_data"].startswith(handoff.TAKE_PREFIX)
 
 
 @pytest.mark.asyncio
-async def test_no_card_outside_work_hours(pool, sent):
+async def test_no_card_for_unidentified_message(pool, sent):
     await handoff.schedule(77, client_name="D", username="", client_text="?", reason="x", now=_at(20, 0))
     assert await handoff.announce_due(now=_at(21, 0)) == 0
 
@@ -143,6 +145,7 @@ async def test_first_claim_wins_second_is_refused(pool, sent, monkeypatch):
 @pytest.mark.asyncio
 async def test_non_seller_and_absent_seller_cannot_claim(pool, sent, monkeypatch):
     row = await _open(pool, sent)
+    monkeypatch.setattr(handoff, "is_work_time", lambda: True)
     _staff(monkeypatch, office=False)
     assert "Ishxonada" in await handoff.take(row["id"], 11)
     assert "faqat sotuvchi" in await handoff.take(row["id"], 99)
@@ -268,3 +271,40 @@ async def test_coach_uses_anthropic_api_first(monkeypatch):
     text = await handoff.coach_text("kontekst", "Цена?")
     assert seen == ["anthropic"] and text.startswith("Holat:")
     assert "claude_max" not in handoff._coach_providers()
+
+
+@pytest.mark.asyncio
+async def test_night_customer_still_gets_five_minutes(pool, sent):
+    await handoff.schedule(77, client_name="Example", username="", client_text="Narxi?", reason="x", now=_at(21))
+    assert await handoff.announce_due(now=_at(21, 4)) == 0
+    assert await handoff.announce_due(now=_at(21, 5)) == 1
+    assert await handoff.announce_due(now=_at(21, 6)) == 0
+
+
+@pytest.mark.asyncio
+async def test_bridge_reply_prevents_stale_notification(pool, sent):
+    await pool.execute("CREATE TABLE tg_amo_messages(account_key,tg_user_id,direction,created_at)", [])
+    await pool.execute("INSERT INTO tg_amo_messages VALUES('owner',77,'tg_out',datetime(?,'unixepoch'))",
+                       [int(_at(21, 2).timestamp())])
+    await handoff.schedule(77, client_name="Example", username="", client_text="Narxi?", reason="x", now=_at(21))
+    assert await handoff.announce_due(now=_at(21, 5)) == 0
+    assert not sent
+
+
+@pytest.mark.asyncio
+async def test_first_message_time_controls_deadline_even_if_model_is_silent(wired, pool, sent):
+    wired["draft"] = llm.Draft(text="", provider="anthropic", silent=True)
+    msg = _message("Logotip narxi qancha?")
+    msg["date"] = int(_at(21).timestamp())
+    await handler.process_business_message(msg, client=_FakeBot(), mode="draft")
+    assert (await handoff.active_for_chat(77))["due_at"] == msg["date"] + 300
+    assert await handoff.announce_due(now=_at(21, 5)) == 1
+
+
+@pytest.mark.asyncio
+async def test_private_chat_never_posted_even_with_lead(pool, sent, monkeypatch):
+    monkeypatch.setattr(handoff.sales_wait, "is_private_contact", lambda **kw: True)
+    await handoff.schedule(77, client_name="Example", username="", client_text="Narxi?",
+                           reason="x", lead_ids=[5], now=_at(21))
+    assert await handoff.announce_due(now=_at(21, 5)) == 0
+    assert not sent

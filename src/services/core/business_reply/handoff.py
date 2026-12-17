@@ -1,13 +1,6 @@
 """Kechikkan mijozni sotuvchiga uzatish va sotuvchini suhbatda oʻrgatish (doimiy qoida).
 
-Egasi qoidasi (2026-12-15):
-- Ish vaqti 10:00–19:00 (Toshkent). Mijoz javobsiz qolsa (Oisha "aniqlab aytaman" dedi,
-  javobni egaga qoldirdi yoki model javob bermadi) va 5 daqiqada egasi yozmasa, sotuv
-  guruhiga «Men olaman» tugmali karta chiqadi.
-- Birinchi bosgan, ishxonadagi sotuvchi oladi. 5 daqiqada mijozga birinchi xabarini
-  yozmasa, karta guruhga qaytadi.
-- Ish vaqtidan tashqari: Oisha mijozga ertalab 10:00 da menejer yozishini aytadi,
-  karta 10:00 da chiqadi.
+Mijoz 5 daqiqa ichida javob olmasa, karta kunning istalgan vaqtida Yangi lead mavzusiga chiqadi.
 - Sotuvchi amoCRM chatidan yozadi (xabar egasining Telegramidan boradi). Mijoz har
   yozganda Oisha sotuvchiga shaxsan maslahat beradi; sotuvchi 3 ta xabar yozgach,
   "Suhbat endi sizda" deb toʻxtaydi. Mijoz olingach Oisha oʻzi javob yozmaydi.
@@ -23,6 +16,8 @@ import os
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
+
+from . import sales_wait
 
 logger = logging.getLogger(__name__)
 
@@ -92,11 +87,7 @@ def next_work_start(now: Optional[datetime] = None) -> datetime:
 
 
 def due_time(now: Optional[datetime] = None) -> int:
-    """Karta qachon chiqadi: ish vaqtida 5 daqiqadan keyin, aks holda ertalab 10:00 da."""
-    current = now or _local_now()
-    if is_work_time(current):
-        return int(current.timestamp()) + OWNER_GRACE_SEC
-    return int(next_work_start(current).timestamp())
+    return int((now or _local_now()).timestamp()) + OWNER_GRACE_SEC
 
 
 def after_hours_notice(client_text: str, now: Optional[datetime] = None) -> str:
@@ -158,7 +149,7 @@ async def schedule(
         """INSERT OR IGNORE INTO biz_handoffs (chat_id, client_name, username, client_text, reason,
         lead_id, state, due_at, created_at) VALUES (?,?,?,?,?,?,'pending',?,?) RETURNING id""",
         [int(chat_id), client_name[:120], username[:64], client_text[:900], reason[:200], lead_id,
-         due_time(now), _now()],
+         due_time(now), due_time(now) - OWNER_GRACE_SEC],
     )
     if rows:
         return {"status": "scheduled", "id": rows[0]["id"], "after_hours": not is_work_time(now)}
@@ -225,15 +216,9 @@ def _bot_api(method: str, payload: dict) -> Optional[dict]:
 
 
 def _group_payload(payload: dict) -> Optional[dict]:
-    from src.settings import settings
-
-    group = getattr(settings, "NEW_LEAD_GROUP_ID", None)
-    if not group:
-        return None
-    out = {"chat_id": group, **payload}
-    topic = getattr(settings, "NEW_LEAD_TOPIC_ID", None)
-    if topic not in (None, 1) and "message_id" not in payload:
-        out["message_thread_id"] = topic
+    out = {**sales_wait.topic(), **payload}
+    if "message_id" in payload:
+        out.pop("message_thread_id", None)
     return out
 
 
@@ -241,7 +226,7 @@ async def _post_card(row: Dict[str, Any], status: str, *, button: bool) -> Optio
     payload: Dict[str, Any] = {"text": _card(row, status)}
     if button:
         payload["reply_markup"] = {"inline_keyboard": [[
-            {"text": "🙋 Men olaman", "callback_data": f"{TAKE_PREFIX}{row['id']}"}]]}
+            {"text": "Kim tez javob beradi?", "callback_data": f"{TAKE_PREFIX}{row['id']}"}]]}
     full = _group_payload(payload)
     if full is None:
         return None
@@ -254,6 +239,9 @@ async def _edit_card(row: Dict[str, Any], status: str) -> None:
         return
     full = _group_payload({"message_id": int(row["message_id"]), "text": _card(row, status)})
     if full is not None:
+        if row.get("lead_id") and row.get("state") == "claimed" and status.startswith("✅"):
+            from src.services.core.leads.owner_claim import link
+            full["reply_markup"] = link(int(row["lead_id"]))
         full.pop("message_thread_id", None)
         await asyncio.to_thread(_bot_api, "editMessageText", full)
 
@@ -266,21 +254,25 @@ async def _dm(tg_id: Optional[int], text: str) -> bool:
 
 
 async def announce_due(pool: Any = None, now: Optional[datetime] = None) -> int:
-    """Muddati kelgan yozuvlarni guruhga chiqarish (faqat ish vaqtida)."""
+    """Muddati kelgan yozuvlarni guruhga chiqarish."""
     pool = pool or await _pool()
-    if not is_work_time(now):
-        return 0
     ts = int((now or _local_now()).timestamp())
     rows = await _sql(pool, "SELECT * FROM biz_handoffs WHERE state='pending' AND due_at<=? ORDER BY id LIMIT 10", [ts])
     posted = 0
     for raw in rows:
         row = dict(raw)
+        if not sales_wait.customer(row) or await sales_wait.answered(pool, row):
+            await resolve(row["chat_id"], pool=pool)
+            continue
         again = " (qaytgan)" if row.get("claimed_at") else ""
-        msg_id = await _post_card(row, f"⏰ <b>Mijoz javob kutyapti{again}. Kim oladi?</b>", button=True)
+        msg_id = await _post_card(row, f"⏰ <b>Mijoz javob kutyapti{again}.</b>", button=True)
         if msg_id:
-            await _sql(pool, "UPDATE biz_handoffs SET state='open', message_id=? WHERE id=? AND state='pending'",
-                       [msg_id, row["id"]])
-            posted += 1
+            opened = await _sql(pool, "UPDATE biz_handoffs SET state='open', message_id=? WHERE id=? "
+                                "AND state='pending' RETURNING id", [msg_id, row["id"]])
+            if opened:
+                posted += 1
+            else:
+                await _edit_card({**row, "message_id": msg_id}, "✅ Javob berildi.")
     return posted
 
 
@@ -313,9 +305,9 @@ async def take(handoff_id: int, telegram_id: int, pool: Any = None) -> str:
 
     pool = pool or await _pool()
     staff = find_staff(telegram_id)
-    if staff is None or staff.role not in ("seller", "admin"):
+    if staff is None or staff.role != "seller":
         return "Mijozni faqat sotuvchi olishi mumkin."
-    if not await in_office(pool, telegram_id):
+    if is_work_time() and not await in_office(pool, telegram_id):
         return "Ishxonada emassiz, mijozni ololmaysiz. Avval /keldim belgisini qoʻying."
     rows = await _sql(
         pool,
@@ -326,24 +318,26 @@ async def take(handoff_id: int, telegram_id: int, pool: Any = None) -> str:
     if not rows:
         return "Bu mijoz allaqachon olingan."
     row = dict(rows[0])
-    await _edit_card(row, f"✅ <b>{html.escape(staff.name)}</b> oldi. 5 daqiqa ichida mijozga yozishi kerak.")
-    if row.get("lead_id"):
-        await _save_owner(int(row["lead_id"]), staff.name.split()[0], str(row.get("client_name") or ""))
+    status = f"✅ <b>{html.escape(staff.name)}</b> oldi. 5 daqiqa ichida mijozga yozishi kerak."
+    if row.get("lead_id") and not await _save_owner(int(row["lead_id"]), staff.slug):
+        status += "\n⚠️ CRM biriktirishi tasdiqlanmadi. Bitimni tekshiring."
+    await _edit_card(row, status)
     _spawn(_coach_safely(row, staff_name=staff.name, first=True))
     return "Mijoz sizda. 5 daqiqa ichida amoCRM chatidan yozing, botda maslahat keladi."
 
 
-async def _save_owner(lead_id: int, staff_first_name: str, client_name: str) -> bool:
+async def _save_owner(lead_id: int, slug: str) -> bool:
     try:
-        from src.handlers.group_lead_crm import _apply_exclusive_seller_ownership
-        from src.schedulers.hunter_retry_scheduler import _amocrm
+        from src.services.core.leads import owner_claim as offers
 
-        amocrm = _amocrm()
-        lead = await amocrm.get_lead(lead_id)
-        if not lead:
-            return False
-        return await _apply_exclusive_seller_ownership(
-            amocrm, lead_id, staff_first_name, f"Telegram: {client_name}", initial_lead=lead)
+        crm = offers.ReadOnlyAmoClient()
+        path = f"/api/v4/leads/{lead_id}"
+        lead = await crm.get(path)
+        if offers.eligible(lead) and slug in offers.SELLER_ENUMS:
+            await crm.write("PATCH", path, offers.patch(lead, slug))
+            lead = await crm.get(path)
+        return offers.seller_slug(lead) == slug and any(
+            t["name"].lower() == slug for t in lead["_embedded"]["tags"])
     except Exception as exc:  # noqa: BLE001
         logger.error("[BIZ-HANDOFF] amoCRM masʼul yozilmadi: %s", type(exc).__name__)
         return False

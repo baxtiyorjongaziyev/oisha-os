@@ -61,6 +61,7 @@ async def test_race(monkeypatch):
     for _ in range(2):
         await o.publish(pool, lead, "Example")
     assert api.call_count == 1
+    assert api.call_args.args[1]["message_thread_id"] == 1020
     crm = AsyncMock()
     crm.get.return_value = lead
 
