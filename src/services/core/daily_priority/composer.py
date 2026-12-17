@@ -14,6 +14,7 @@ from src.services.core.daily_priority.state import (
     STATUS_CHANGED,
     STATUS_DECLINED,
     STATUS_DONE,
+    STATUS_PROPOSED,
 )
 from src.services.core.crm.staff_address import address_name_of
 
@@ -45,12 +46,15 @@ def _valid(text: Optional[str]) -> bool:
     return bool(text) and is_valid_reply(text, max_chars=MAX_CHARS)
 
 
-async def _ai(prompt: str, generate: Optional[Generate], temperature: float = 0.8) -> Optional[str]:
+async def _ai(name: str, prompt: str, generate: Optional[Generate], temperature: float = 0.8) -> Optional[str]:
     gen = generate or _router_generate
     try:
         text = (await gen(prompt, system=PERSONA, max_tokens=500, temperature=temperature)).strip()
     except Exception:
         logger.warning("[DAILY] AI javob bermadi.", exc_info=True)
+        return None
+    suffix = r"[\s‐‑–—-]*(?:jon|xon|oy)\b"
+    if name and re.search(rf"\b{re.escape(name)}{suffix}", text, re.I):
         return None
     return text if _valid(text) else None
 
@@ -107,7 +111,9 @@ async def compose_morning(
     facts = [f"Asosiy taklif: {task_action(top, role)} ({describe_task(top)})."]
     for extra in tasks[1:]:
         facts.append(f"Zaxira variant: {describe_task(extra)}.")
-    if yesterday and yesterday.get("task"):
+    if yesterday and yesterday.get("task") and yesterday.get("status") in (
+        STATUS_ACCEPTED, STATUS_CHANGED
+    ) and not is_address_feedback(yesterday["task"]):
         status = yesterday.get("status")
         facts.append(
             f"Kecha ({yesterday.get('day')}) vaʼda qilingan ish: {yesterday['task']}; holati: {status}."
@@ -119,7 +125,7 @@ async def compose_morning(
         "keyin bugungi asosiy ishni aniq taklif qil va oxirida shu ish rostdan eng "
         "muhimmi deb soʻra."
     )
-    text = await _ai(prompt, generate)
+    text = await _ai(name, prompt, generate)
     if text:
         return text
     money = f" ({fmt_money(top['price'])})" if top.get("price") else ""
@@ -146,20 +152,26 @@ _YES = re.compile(
 _NO = re.compile(rf"^\s*(yo{_AP}q|yuq|boshqa|emas)\b", re.I)
 
 
-def classify_reply(text: str) -> str:
-    """accepted | done | changed | declined — oddiy qoidalar bilan, AIʼsiz."""
+def is_address_feedback(text: str) -> bool:
+    return bool(re.search(r"\b(?:ismim\w*|murojaat|emasman|chaqirma\w*|demang|demagin)\b", text, re.I))
+
+
+_PLAN = re.compile(
+    r"\b(?:\w+(?:aman|ayman|amiz|aymiz)|uchrashuvim bor|to[ʻʼ’\x27]?lov olish|qarzni undirish)\b", re.I
+)
+
+
+def classify_reply(text: str) -> Optional[str]:
     cleaned = (text or "").strip()
-    if not cleaned:
-        return STATUS_DECLINED
+    if not cleaned or is_address_feedback(cleaned) or "?" in cleaned:
+        return None
     if _DONE.search(cleaned) and not _NOT_YET.search(cleaned):
         return STATUS_DONE
     if _YES.search(cleaned):
         return STATUS_ACCEPTED
-    if _NO.search(cleaned):
-        # "Yoʻq, bugun X qilaman" — oʻz ishini aytgan.
-        return STATUS_CHANGED if len(cleaned.split()) > 3 else STATUS_DECLINED
-    # Uzun erkin javob — odatda oʻz ishini aytadi.
-    return STATUS_CHANGED if len(cleaned.split()) >= 3 else STATUS_ACCEPTED
+    if _PLAN.search(cleaned) and len(cleaned.split()) >= 2:
+        return STATUS_CHANGED
+    return STATUS_DECLINED if _NO.search(cleaned) else None
 
 
 _REPLY_FALLBACKS = {
@@ -185,7 +197,7 @@ async def compose_reply(
         "soʻrashingni ayt; done — chin dildan maqta; changed — uning rejasini qabul qil; "
         "declined — bugun qaysi ish pul keltirishini muloyim soʻra."
     )
-    text = await _ai(prompt, generate, temperature=0.7)
+    text = await _ai(name, prompt, generate, temperature=0.7)
     return text or _REPLY_FALLBACKS.get(status, _REPLY_FALLBACKS[STATUS_ACCEPTED]).format(name=name)
 
 
@@ -194,6 +206,7 @@ async def compose_reply(
 async def compose_nudge(member: Dict[str, Any], task: str, generate: Optional[Generate] = None) -> str:
     name = address_name_of(member)
     text = await _ai(
+        name,
         f"{name} ertalabki xabaringga hali javob bermadi. Taklif qilingan ish: {task}. "
         "Bosim qilmasdan, doʻstona qisqa eslatma yoz (1-2 gap).",
         generate,
@@ -204,6 +217,7 @@ async def compose_nudge(member: Dict[str, Any], task: str, generate: Optional[Ge
 async def compose_followup(member: Dict[str, Any], task: str, generate: Optional[Generate] = None) -> str:
     name = address_name_of(member)
     text = await _ai(
+        name,
         f"{name} bugun shu ishni qilishga kelishgan edi: {task}. Hozir kun oʻrtasi. "
         "Qanday ketayotganini tabiiy, qisqa soʻra; yordam kerakmi deb ham qoʻsh.",
         generate,
@@ -224,7 +238,7 @@ _STATUS_LABEL = {
 
 def compose_owner_summary(day: str, team: List[Dict[str, Any]], entries: Dict[str, Any]) -> str:
     lines = [f"📋 Kunlik pul ishlari — {day}", ""]
-    done = 0
+    done = confirmed = 0
     silent = []
     for member in team:
         entry = entries.get(member["key"])
@@ -232,7 +246,16 @@ def compose_owner_summary(day: str, team: List[Dict[str, Any]], entries: Dict[st
             lines.append(f"• {member['name']}: bugun soʻrov yuborilmadi")
             continue
         status = entry.get("status", "proposed")
-        done += status == STATUS_DONE
+        if status == "delivery_failed":
+            reason = entry.get("reason", "yuborish xatosi")
+            lines.append(f"• {address_name_of(member)}: soʻrov yetkazilmadi ({reason})")
+            continue
+        if status in (STATUS_ACCEPTED, STATUS_CHANGED, STATUS_DONE) and entry.get("task"):
+            confirmed += 1
+            done += status == STATUS_DONE
+        if status == STATUS_PROPOSED and entry.get("address_feedback"):
+            lines.append(f"• {address_name_of(member)}: murojaatni tuzatdi, vazifa tasdiqlanmadi")
+            continue
         if status == "proposed":
             silent.append(address_name_of(member))
         line = f"• {address_name_of(member)}: {entry.get('task') or '—'} — {_STATUS_LABEL.get(status, status)}"
@@ -241,7 +264,7 @@ def compose_owner_summary(day: str, team: List[Dict[str, Any]], entries: Dict[st
         if entry.get("followup_reply"):
             line += f"\n   Kunduzgi javobi: {entry['followup_reply'][:160]}"
         lines.append(line)
-    lines += ["", f"Bajarildi: {done}/{len(team)}"]
+    lines += ["", f"Bajarildi: {done}/{confirmed}" if confirmed else "Tasdiqlangan vazifa yoʻq"]
     if silent:
         lines.append(f"⚠️ Javob bermaganlar: {', '.join(silent)}")
     return "\n".join(lines)
