@@ -4466,3 +4466,6 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ### 2026-12-17 Codex | Instagram ad DM policy
 - dm_manager.py, dm_policy.py, webhook_processor.py and test_instagram_dm_manager.py: require configured account, recent ad (24h), explicit service intent and a non-repeated reply. Owner approved service replies to ad inquiries only.
 - 56 focused tests passed. Windows preflight stopped on auto_merge_reconcile, Linux verification pending. Meta dashboard shows incomplete business verification and unsubmitted instagram_manage_messages. No customer send or production E2E.
+
+### 2026-12-17 Codex | Patent DM questions
+- dm_policy.py, dm_manager.py and test_instagram_dm_manager.py: ask about products, additional categories and filing speed one at a time. Block calculator suggestions. Focused Instagram tests 59 passed. Full gate, deployment and Meta verification still open.

@@ -65,7 +65,11 @@ _PRICE_FIGURE_RE = re.compile(
 )
 PRICE_REPLY = "Narx mahsulot va xizmat turiga qarab belgilanadi."
 # Patent: davlat bojlari mahsulot/xizmat turlari (klasslar) soniga bogʻliq (egasi, 2026-12-11).
-PATENT_PRICE_REPLY = "Narx va davlat bojlari mahsulot va xizmatlaringiz turlari soniga qarab belgilanadi."
+PATENT_PRICE_REPLY = (
+    "Aniq narxni hisoblash uchun bir nechta maʼlumot kerak. "
+    "Jami xarajat davlat bojlari, mahsulot yoki xizmat toifalari soni va "
+    "ariza topshirish tartibiga qarab belgilanadi."
+)
 _PATENT_RE = re.compile(r"patent|tovar belgi|boj", re.IGNORECASE)
 _PHONE_ASK_RE = re.compile(r"raqam|telefon|qo.ng.iroq", re.IGNORECASE)
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]*\s*")

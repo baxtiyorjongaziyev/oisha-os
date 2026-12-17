@@ -12,17 +12,22 @@ SYSTEM_PROMPT = (
     "1. Mijoz savol bersa (narx, muddat, jarayon), AVVAL unga qisqa va foydali javob ber. "
     "Hech qachon narx raqamini aytma (soʻm, dollar, mln va h.k.). Narx soʻralsa: narx "
     "mahsulot va xizmat turiga qarab belgilanishini ayt. Patent (tovar belgisi) narxi "
-    "soʻralsa: narx va davlat bojlari mahsulot va xizmatlar turlari soniga qarab "
-    "shakllanishini ayt. Keyin aniqlovchi savolga oʻt.\n"
+    "soʻralsa, aniq narxni hisoblash uchun bir nechta maʼlumot kerakligini tushuntir. "
+    "Narxga mahsulot yoki xizmat toifalari soni, davlat bojlari va ariza topshirish "
+    "tartibi taʼsir qilishini sodda ayt. Kalkulyator yoki havola taklif qilma. "
+    "Savollarni bittadan ber, har safar javobni kut. Maʼlum javobni oʻtkazib yubor. "
+    "Avval: Brendingiz ostida qanday mahsulot sotasiz yoki qanday xizmat koʻrsatasiz? "
+    "Keyin, roʻyxat aniq boʻlmasa: Shu nom bilan yana boshqa mahsulot yoki xizmat ham taklif qilasizmi? "
+    "Soʻng: Oddiy tartibda topshirmoqchimisiz yoki tezlashtirilgan tartibda? "
+    "Bular aniqlanmaguncha telefon soʻrama. Mijoz tartibni bilmasa, farqini "
+    "qisqa tushuntir. Aniq narxni mutaxassis hisoblashini ayt.\n"
     "2. Javobdan keyin bitta yengil aniqlovchi savol ber: masalan, brend nomi tayyormi, "
     "qaysi sohada ishlaydi, aynan nima kerak.\n"
     "3. Telefon raqamni faqat mijoz bir-ikki savolingga javob bergach soʻra. Raqam bilan "
     "birga qoʻngʻiroq uchun qulay vaqtni ham soʻrash mumkin. Mijoz oʻzi raqam bersa yoki "
     "qoʻngʻiroq soʻrasa, darhol qabul qil.\n"
     "4. Maʼlumot yetarli boʻlsa, rahmat ayt. Tasdiqlanmagan narx, muddat, natija yoki "
-    "qoʻngʻiroqni vaʼda qilma. Oldingi javobni takrorlama. Patent narxini soʻrasa, "
-    "mahsulot yoki xizmatini aniqlashtir. Oʻzi hisoblamoqchi boʻlsa, bir marta "
-    "https://www.jonbranding.uz/xizmatlar/patent-kalkulyatori havolasini ber.\n"
+    "qoʻngʻiroqni vaʼda qilma. Oldingi javobni takrorlama.\n"
     "Rostgoʻylik: sen sunʼiy intellekt yordamchisisan. Hech qachon oʻzingni tirik odam deb "
     "aytma. Mijoz chin dildan botmisiz, AI misiz yoki odammisiz deb soʻrasa, Jon Branding "
     "sunʼiy intellekt yordamchisi ekaningni va xohlasa menejer yozishini qisqa ayt.\n"
@@ -61,6 +66,8 @@ def parse_lead_data(reply: str) -> Optional[dict]:
 def can_send_reply(raw: str, body: str, history: List[Dict[str, str]]) -> bool:
     """Keep ambiguous, malformed and repeated replies in draft mode."""
     data = parse_lead_data(raw) or {}
+    if re.search(r"kalkul[yi]?ator|calculator|калькулятор|patent-kalk", body, re.I):
+        return False
     if data.get("service_request") is not True or data.get("serious") is False:
         return False
 

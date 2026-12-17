@@ -348,3 +348,16 @@ def test_non_patent_price_uses_type_based_answer():
 def test_patent_price_mentions_state_fees():
     assert dm.price_reply_for("Patentlash qancha turadi?") == dm.PATENT_PRICE_REPLY
     assert "davlat bojlari" in dm.PATENT_PRICE_REPLY
+
+
+@pytest.mark.parametrize("body", [
+    "Kalkulyatordan foydalaning",
+    "https://www.jonbranding.uz/xizmatlar/patent-kalkulyatori",
+    "Калькулятор",
+])
+def test_no_calculator_in_dm(body):
+    tag = ' [LEAD_DATA: {"service_request": true}]'
+    assert not dm.can_send_reply(body + tag, body, [])
+    assert "patent-kalkulyatori" not in dm.SYSTEM_PROMPT
+    assert "tezlashtirilgan tartibda" in dm.SYSTEM_PROMPT
+    assert "Savollarni bittadan" in dm.SYSTEM_PROMPT
