@@ -107,6 +107,8 @@ def build_approval_card(operation: PendingOperation) -> tuple[str, dict[str, Any
         )
         return body, _approval_keyboard(operation)
     warning = _RISK_TITLES.get(operation.risk, "✍️ <b>Telegram o‘zgarishi tasdiq kutmoqda</b>\n")
+    if operation.tool_name == "send_message":
+        warning = "✉️ <b>XABAR YUBORISH UCHUN TASDIQ</b>\n"
     text = (
         f"{warning}\n"
         f"<b>Amal:</b> <code>{html.escape(operation.tool_name)}</code>\n"

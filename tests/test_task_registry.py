@@ -101,6 +101,27 @@ def test_api_rejects_bad_token(client):
     assert client.get("/api/tasks", headers={"Authorization": "Bearer nope"}).status_code == 401
 
 
+def test_unrelated_bot_cannot_read_or_replay_private_task(client, registry):
+    task = run(registry.create(title="Synthetic", owner="oisha", created_by="mrjon",
+                               domain="crm", idempotency_key="synthetic-1"))
+    a = {"Authorization": "Bearer tok-a"}
+    assert client.get("/api/tasks?owner=oisha", headers=a).json() == []
+    assert client.get("/api/tasks/" + task["id"], headers=a).status_code == 404
+    body = {"title": "Synthetic", "owner": "amina", "idempotency_key": "synthetic-1"}
+    assert client.post("/api/tasks", headers=a, json=body).status_code == 409
+    assert run(registry.list(viewer="mrjon")) == [task]
+
+
+@pytest.mark.parametrize("domain,owner", [("finance", "oisha"), ("training", "amina"), ("strategy", "mrjon")])
+def test_role_rules_apply_to_creation_and_handoff(registry, domain, owner):
+    wrong = "amina" if owner == "oisha" else "oisha"
+    task = run(registry.create(title="Synthetic", domain=domain, owner=owner, created_by=wrong))
+    with pytest.raises(TaskRegistryError):
+        run(registry.reassign(task["id"], owner, wrong))
+    with pytest.raises(TaskRegistryError):
+        run(registry.create(title="Synthetic", domain=domain, owner=wrong, created_by=owner))
+
+
 def test_api_flow_identity_from_token(client):
     o = {"Authorization": "Bearer tok-o"}
     a = {"Authorization": "Bearer tok-a"}

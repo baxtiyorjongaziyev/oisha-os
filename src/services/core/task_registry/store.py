@@ -15,6 +15,16 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional
 Executor = Callable[[str, Optional[List[Any]]], Awaitable[List[Any]]]
 
 KNOWN_BOTS = frozenset({"oisha", "amina", "mrjon"})
+DOMAIN_OWNERS = {
+    **dict.fromkeys(("crm", "sales", "finance", "calls", "operations"), "oisha"),
+    **dict.fromkeys(("hr", "training", "knowledge", "onboarding"), "amina"),
+    **dict.fromkeys(("strategy", "research", "calendar", "brief"), "mrjon"),
+}
+
+
+def check_domain(domain: str, owner: str) -> None:
+    if domain != "general" and DOMAIN_OWNERS.get(domain) != owner:
+        raise TaskRegistryError("invalid_domain_or_owner")
 STATUSES = frozenset({"open", "in_progress", "done", "failed", "cancelled"})
 
 SCHEMA = (
@@ -98,11 +108,15 @@ class TaskRegistry:
             raise TaskRegistryError("empty_title")
         owner = _check_bot(owner, "owner")
         created_by = _check_bot(created_by, "creator")
+        domain = domain.strip().lower()
+        check_domain(domain, owner)
         if idempotency_key:
             rows = await self._execute(
                 "SELECT * FROM bot_tasks WHERE idempotency_key = ?", [idempotency_key]
             )
             if rows:
+                if rows[0]["created_by"] != created_by:
+                    raise TaskRegistryError("idempotency_conflict")
                 return _row_to_dict(rows[0])
         task_id = uuid.uuid4().hex
         now = _now()
@@ -117,14 +131,21 @@ class TaskRegistry:
             rows = await self._execute(
                 "SELECT * FROM bot_tasks WHERE idempotency_key = ?", [idempotency_key]
             )
+            if not rows or rows[0]["created_by"] != created_by:
+                raise TaskRegistryError("idempotency_conflict")
             return _row_to_dict(rows[0])
         return await self.get(task_id)  # type: ignore[return-value]
 
     async def list(
-        self, *, owner: Optional[str] = None, status: Optional[str] = None, limit: int = 50
+        self, *, owner: Optional[str] = None, status: Optional[str] = None, limit: int = 50,
+        viewer: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         await self.ensure_schema()
         clauses, params = [], []
+        if viewer is not None:
+            viewer = _check_bot(viewer, "viewer")
+            clauses.append("(created_by = ? OR owner = ?)")
+            params.extend((viewer, viewer))
         if owner:
             clauses.append("owner = ?")
             params.append(_check_bot(owner, "owner"))
@@ -200,6 +221,7 @@ class TaskRegistry:
             raise TaskRegistryError(f"not_owner:{before['owner']}")
         if before["status"] != "open":
             raise TaskRegistryError(f"bad_state:{before['status']}")
+        check_domain(before["domain"], new_owner)
         await self._execute(
             "UPDATE bot_tasks SET owner = ?, updated_at = ?"
             " WHERE id = ? AND owner = ? AND status = 'open'",

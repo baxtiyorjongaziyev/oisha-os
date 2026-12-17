@@ -1,0 +1,17 @@
+[Unit]
+Description=Private Oisha fleet telemetry snapshot
+
+[Service]
+Type=oneshot
+RuntimeDirectory=oisha-fleet
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 -I /opt/oisha-fleet/report.py
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=true
+PrivateTmp=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=128M

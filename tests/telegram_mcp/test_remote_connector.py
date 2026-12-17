@@ -195,6 +195,9 @@ async def test_portable_telegram_exposes_only_group_ops_and_gate(monkeypatch, tm
     from src.services.core.telegram_mcp.approval_ui import build_approval_card
 
     assert "O‘CHIRISH/BLOKLASH" in build_approval_card(notifier.operations[-1])[0]
+    send_card = build_approval_card(notifier.operations[0])[0]
+    assert "XABAR YUBORISH UCHUN TASDIQ" in send_card
+    assert "O‘CHIRISH/BLOKLASH" not in send_card
     op = pending["operation_id"]
     monkeypatch.setattr(module, "_portable_requester", lambda: "portable-telegram:other")
     assert (await link.call_tool(STATUS_TOOL, {"operation_id": op}))["status"] == "not_found"
