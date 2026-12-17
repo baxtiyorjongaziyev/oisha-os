@@ -4545,3 +4545,7 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 ### 2026-12-17 Codex | Instagram Astra
 - Instagram astra_sales, comment_brain, dm_manager, lead_dialog, webhook events/processor, shared Astra runner, backfill startup and tests. INSTAGRAM_ASTRA_ENABLED=1 selects Codex. Preserve ads-only inbound DM window and public safety checks. Hold invalid outputs.
 - Synthetic server run: real model, mocked send/CRM, two replies and one sync for two duplicate pairs. Linux 6445 passed, 14 skipped, one moved cache test fixed and all 290 Instagram tests passed on rerun. Bandit and text guard passed. Verify runtime after rollout.
+
+### 2026-12-17 Codex — Astra private Telegram attachments
+- Updated webhooks.py, business_reply filters/handler/llm, new media/office modules and tests. Inline analysis up to 12 MiB, Office text and cached values, caption retention, unreadable handoff, Gemini model fallback.
+- WSL 6466 passed, 14 skipped, 13 warnings. Bandit no medium/high. Hetzner synthetic PNG/PDF code recognized, Ogg speech and MP4 visuals plus speech recognized. No real Telegram delivery tested. CI/deployment tracked by PR.

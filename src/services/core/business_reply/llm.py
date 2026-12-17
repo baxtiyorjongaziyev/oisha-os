@@ -167,6 +167,13 @@ async def _router(provider: str, prompt: str, system: str, probe: bool = False) 
     if probe:
         router.blocked_until.pop(provider, None)
     is_claude = provider == "claude_max"
+    if provider == "gemini":
+        from .media import gemini
+        from src.settings import settings
+
+        return await asyncio.wait_for(
+            gemini([{"text": prompt}], system, settings.FREE_AI_GEMINI_MODEL, 1500), 30
+        )
     result = await router.generate_text(
         prompt,
         system=system,

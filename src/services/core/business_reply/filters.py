@@ -52,7 +52,9 @@ def skip_reason(message: Dict[str, Any]) -> str:
         return "bot"
     if _is_staff(sender):
         return "team_member"
-    if is_ack(str(message.get("text") or message.get("caption") or "")):
+    from .media import kind
+
+    if not kind(message) and is_ack(str(message.get("text") or message.get("caption") or "")):
         return "short_ack"
     return ""
 
