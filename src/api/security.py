@@ -243,7 +243,27 @@ def authorize_request_values(
     )
 
 
+def website_lead_authorized(authorization: str | None) -> bool:
+    """Only for the website's POST /api/leads. Never a general service token."""
+    secret = os.getenv("OISHA_WEBSITE_LEAD_SECRET", "").strip()
+    return (
+        len(secret) >= 32
+        and isinstance(authorization, str)
+        and hmac.compare_digest(authorization.encode(), f"Bearer {secret}".encode())
+    )
+
+
 def authorize_connection(connection: HTTPConnection) -> Principal | None:
+    if (
+        connection.scope.get("type") == "http"
+        and connection.scope.get("method") == "POST"
+        and connection.scope.get("path") == "/api/leads"
+        and website_lead_authorized(connection.headers.get("Authorization"))
+    ):
+        return Principal(
+            subject="website-leads", role=Role.SERVICE, auth_type="bearer",
+            path_prefix="/api/leads",
+        )
     client_host = connection.client.host if connection.client else ""
     principal = authorize_request_values(
         authorization=connection.headers.get("Authorization", ""),
