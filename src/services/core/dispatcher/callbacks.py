@@ -121,6 +121,19 @@ def register_salescoach_aiogram_callbacks(dispatcher: Any, *, context: Any) -> N
         except Exception:
             logger.error("Dot bridge callback failed", exc_info=True)
 
+    @dispatcher.callback_query(F.data.startswith("salespayok:"))
+    async def _sales_payment_callback(callback: Any) -> None:
+        from src.handlers.sales_payment_congrats import confirm_sales_payment
+
+        message = callback.message
+        answer = await confirm_sales_payment(
+            callback.data,
+            chat_id=getattr(getattr(message, "chat", None), "id", 0),
+            prompt_id=getattr(message, "message_id", 0),
+            sender_id=callback.from_user.id,
+        )
+        await callback.answer(answer, show_alert=True)
+
     @dispatcher.callback_query(F.data.startswith(("scapprove:", "screject:")))
     async def _salescoach_callback(callback: Any) -> None:
         try:
