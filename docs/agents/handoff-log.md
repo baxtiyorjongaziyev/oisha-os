@@ -4486,3 +4486,7 @@ Owner requested immediate full comparison. Read12 Meta forms/795 submissions,281
 ## 2026-12-17 Codex | Owner conversations to Sales
 - Added owner_claim poller, scheduling, ready_lead_claim callback, explicit sales group routing in ready_leads and test_owner_claim. Atomic reservation, tag and seller read-back, CRM link.
 - Linux snapshot 6388 passed, 14 skipped. Final focused tests 21 passed on Windows and Linux. Windows full suite had 18 unrelated failures. Bandit medium/high 0. Live read-only preview returned two candidates. Pending CI, deployment and first real seller claim.
+
+### 2026-12-17 Codex — remote office attendance
+- Owner confirmed Aishabonu works remotely. Verified active employee by Telegram ID on live ERP. Attendance repo, bot_flow, reports and summary now exclude remote staff from office reports without editing ERP or events.
+- test_attendance_bot_flow regression. Attendance 185 passed, 1 skipped. Windows full suite 18 failures. WSL Linux pre-rebase 6385 passed, 14 skipped. Bandit -ll and Uzbek guard clean. Pending CI, deploy and live report verification.
