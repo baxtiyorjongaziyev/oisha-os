@@ -197,7 +197,8 @@ async def init_aiogram_bot_head(
     )
     register_seller_reply_handlers(dispatcher)
     register_team_dm_handlers(
-        dispatcher, msg_controller=msg_controller, is_admin=access_manager.is_admin
+        dispatcher, msg_controller=msg_controller, is_admin=access_manager.is_admin,
+        owner_id=access_manager.owner_id,
     )
     register_group_lead_assign_handlers(
         dispatcher,
