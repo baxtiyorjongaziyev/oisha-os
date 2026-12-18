@@ -4687,3 +4687,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
 - Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
 - 29 focused tests and Linux preflight 6572 passed, 14 skipped. Bandit 0 medium/high, text guard and Ruff clean. CI pending at handoff.
+
+### 2026-12-18 Codex | Oisha background Astra
+- Added opt-in OISHA_ASTRA_BACKGROUND=1 for Codex GPT-6.3 Astra low in the shared routers, CRM, reporting, media and diagnostics. Retains extraction and existing failure paths. No authentication data committed.
+- Linux suite 6575 passed, 14 skipped, 4 git-ignore failures in archive all passed after git init. Updated media subset 147 passed. Server text and image synthetic probes passed. Bandit and Uzbek checks clean.
+- Telegram JB1908 replies from Mr.Jon and Amina. Oisha pending. Activate after deploy and recheck. Windows suite stopped after failures.
