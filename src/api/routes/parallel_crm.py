@@ -105,7 +105,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning("CRM assignment check failed: %s", type(exc).__name__)
-            review["assignment_gaps"] = review["meta_id_overlaps"] = None
+            review["assignment_gaps"] = review["sales_assignment_gaps"] = review["meta_id_overlaps"] = None
     return JSONResponse({
         **review,
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
