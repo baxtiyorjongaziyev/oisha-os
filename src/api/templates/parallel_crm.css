@@ -98,3 +98,8 @@ dialog{padding:20px}
 .field-value{text-align:right;overflow-wrap:anywhere}
 .tracking{margin-top:10px;font-size:12px}
 .tracking summary{cursor:pointer;color:var(--muted)}
+
+#overlap-review{margin:12px 0;font-size:14px;line-height:1.5}
+#overlap-review summary{cursor:pointer;font-weight:600;padding:8px 0}
+#overlap-groups p{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#overlap-review button{min-height:40px}

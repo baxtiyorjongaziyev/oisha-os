@@ -4628,3 +4628,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 
 ### 2026-12-18 Codex | Phone-check service failures
 - Follow-up to PR 1520. Simple and parallel CRM handle phone-check 5xx as unknown with an explicit separate confirmation. Authorization and validation failures still block. Verify 503 dismissal and subsequent retries.
+
+### 2026-12-18 Codex | Review overlapping open deals
+- Parallel CRM console HTML/JS/CSS, scoped read route and tests. On-demand counts and card links only for visible deals. No phone numbers in response or merge actions. Reject stale data.
+- 55 focused tests passed, including seller isolation and stale results. Next verify server counts and real seller adoption.

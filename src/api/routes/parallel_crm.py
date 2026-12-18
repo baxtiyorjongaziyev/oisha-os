@@ -117,6 +117,24 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     }, headers=HEADERS)
 
 
+@router.get("/overlaps")
+async def overlaps(principal: Principal = read_access):
+    """Review only visible active deals. Never return phone numbers or contact IDs."""
+    from src.services.core.crm.parallel.duplicates import phone_index
+    from src.services.core.crm.parallel.reports import mirror_fresh
+    scope = _scope(principal)
+    if scope is None and not has_permission(principal, Permission.LEAD_READ_ALL):
+        raise HTTPException(403, "Missing lead scope")
+    store = await runtime.get_store()
+    if not await mirror_fresh(store, ("contacts", "leads")):
+        raise HTTPException(503, "CRM yangilanmoqda. Keyinroq qayta tekshiring.")
+    contacts, deals = await phone_index(store, scope)
+    shared = sum(len(ids) > 1 for ids in contacts.values())
+    groups = [sorted(ids, reverse=True) for ids in deals.values() if len(ids) > 1]
+    groups.sort(reverse=True)
+    return JSONResponse({"shared_numbers": shared, "groups": groups}, headers=HEADERS)
+
+
 @router.post("/phone-check")
 async def phone_check(body: NewLead, request: Request, principal: Principal = write_access,
                       reader: Principal = read_access):
