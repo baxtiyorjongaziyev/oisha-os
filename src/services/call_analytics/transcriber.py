@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit
 import os
 import re
 import io
@@ -127,11 +128,12 @@ class CallTranscriberMixin:
     async def _fetch_audio_bytes(self, url: str) -> Optional[Tuple[bytes, str]]:
         """Download an AmoCRM recording into memory."""
         # Check if URL belongs to Moizvonki and needs session authentication
-        is_moizvonki = "moizvonki.ru" in url or "moizvonki" in url
+        host = urlsplit(url).hostname or ""
+        is_moizvonki = host.endswith(".moizvonki.ru")
         
         headers_auth = {}
         get_headers = getattr(self.amocrm, "_get_headers", None)
-        if callable(get_headers):
+        if callable(get_headers) and host.endswith((".amocrm.ru", ".amocrm.com")):
             try:
                 headers_auth = get_headers() or {}
             except Exception as exc:
@@ -159,7 +161,7 @@ class CallTranscriberMixin:
                 if self._moizvonki_session:
                     resp = await asyncio.to_thread(_get, {}, self._moizvonki_session)
                     # If session expired, try re-login once
-                    if resp and (resp.status_code != 200 or len(resp.content) == 60027):
+                    if resp is not None and (resp.status_code != 200 or len(resp.content) == 60027):
                         logger.info("[CALL] Moizvonki session expired or dummy received, retrying login")
                         self._moizvonki_session = self._login_moizvonki()
                         if self._moizvonki_session:
@@ -172,7 +174,7 @@ class CallTranscriberMixin:
 
             if resp.status_code == 200 and resp.content:
                 if len(resp.content) == 60027:
-                    logger.warning("[CALL] Audio fetch returned Moizvonki dummy audio (60027 bytes). Rejecting. url=%s", url)
+                    logger.warning("[CALL] Audio fetch returned Moizvonki dummy audio (60027 bytes). Rejecting. host=%s", host)
                     return None
                 
                 content_type = (resp.headers.get("Content-Type") or "").lower()
@@ -182,18 +184,18 @@ class CallTranscriberMixin:
                     and (prefix.startswith(b"{") or prefix.startswith(b"<"))
                 ):
                     logger.warning(
-                        "[CALL] Recording URL returned non-audio payload: content_type=%s url=%s",
+                        "[CALL] Recording URL returned non-audio payload: content_type=%s host=%s",
                         content_type,
-                        url,
+                        host,
                     )
                     return None
                 mime = _detect_mime(url, resp.headers.get("Content-Type"))
                 return resp.content, mime
 
-            logger.warning("[CALL] Audio fetch failed: http=%s url=%s", getattr(resp, 'status_code', 'None'), url)
+            logger.warning("[CALL] Audio fetch failed: http=%s host=%s", getattr(resp, 'status_code', 'None'), host)
             return None
         except Exception as exc:
-            logger.error("[CALL] Audio fetch exception for %s: %s", url, exc)
+            logger.error("[CALL] Audio fetch exception for %s: %s", host, type(exc).__name__)
             return None
 
     async def _gemini_generate_content(self, *, contents: Any, config: Any = None) -> Any:
@@ -213,6 +215,7 @@ class CallTranscriberMixin:
                 config=config,
                 env_name="GEMINI_CALL_FALLBACK_MODELS",
                 log_prefix="[CALL]",
+                allow_text_fallback=False,
             )
             self._last_gemini_model = used_model
             return response
@@ -236,7 +239,7 @@ class CallTranscriberMixin:
         caller_phone: str = "",
         manager_name: str = "",
     ) -> Optional[str]:
-        """Transcribe audio using Gemini only (best Uzbek accuracy)."""
+        """Prefer Gemini. Retry provider failures through speech-capable clients."""
         from google.genai import types
         from src.services.call_analytics.stt_vocabulary import (
             STT_PROPER_NOUNS_PROMPT,
@@ -284,13 +287,10 @@ class CallTranscriberMixin:
                     "[CALL] Gemini transcript rejected as likely hallucination: %r",
                     text[:80],
                 )
-        except GeminiQuotaCooldownError:
-            raise
         except Exception as exc:
-            logger.error("[CALL] Gemini STT failed: %s", exc)
-
-        # Gemini-only: Whisper fallbacks (Groq/OpenAI) produced garbled Uzbek
-        # transcripts, so no fallback — the call is retried on a later cycle.
+            logger.warning("[CALL] Gemini STT unavailable: %s", type(exc).__name__)
+            from .recordings import backup_stt
+            return await backup_stt(self, audio_bytes, mime_type)
         return None
 
     async def _transcribe_openai(
@@ -345,53 +345,5 @@ class CallTranscriberMixin:
             return None
 
     def _find_audio_url(self, payload: Any, strict: bool = False) -> Optional[str]:
-        """Find a recording URL inside a note's params.
-
-        strict=True only accepts URLs with a real audio/video file
-        extension (_AUDIO_URL_RE). strict=False also falls back to
-        generic keys like "link"/"url", which is useful for locating the
-        actual recording URL inside a note we already *know* is a call
-        (note_type in _CALL_NOTE_TYPES) but is too loose to use for
-        *classifying* a note as a call in the first place — those generic
-        keys also show up on unrelated notes (e.g. a Telegram invite link),
-        which previously caused non-call notes to be misdetected as calls
-        and downloaded as HTML instead of audio.
-        """
-        candidates: List[str] = []
-
-        def walk(value: Any, key: str = "") -> None:
-            if isinstance(value, dict):
-                for child_key, child_value in value.items():
-                    walk(child_value, str(child_key).lower())
-                return
-            if isinstance(value, list):
-                for item in value:
-                    walk(item, key)
-                return
-            if not isinstance(value, str):
-                return
-
-            text = value.strip()
-            if not text:
-                return
-            audio_match = _AUDIO_URL_RE.search(text)
-            if audio_match:
-                candidates.append(audio_match.group(0))
-                return
-            if strict:
-                return
-            if key in {
-                "link",
-                "record",
-                "record_url",
-                "recording_url",
-                "audio_url",
-                "file_url",
-                "url",
-            }:
-                url_match = _URL_RE.search(text)
-                if url_match:
-                    candidates.append(url_match.group(0))
-
-        walk(payload)
-        return candidates[0] if candidates else None
+        from .recordings import recording_url
+        return recording_url(payload, strict)
