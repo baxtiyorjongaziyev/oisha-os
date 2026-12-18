@@ -63,6 +63,17 @@ async def generate_outreach_campaign(
     }
     """
 
+    from src.services.utils import astra_background as astra
+
+    answer = await astra.generate(context_prompt, {
+        "system_instruction": system_instruction, "response_mime_type": "application/json",
+    })
+    if answer:
+        try:
+            steps = json.loads(answer.text)
+            return {key: steps[key].strip() for key in ("step1", "step2", "step3")}
+        except (TypeError, ValueError, KeyError, AttributeError):
+            logger.warning("Invalid Astra campaign output")
     api_key = os.getenv("GEMINI_API_KEY") or getattr(config, "GEMINI_API_KEY", "")
     if not api_key:
         logger.warning("[ARCHIVER] GEMINI_API_KEY topilmadi. Standart outreach xabarlar ishlatiladi.")

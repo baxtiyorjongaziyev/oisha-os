@@ -113,14 +113,22 @@ async def analyze_media_content(media_id: str, access_token: str, caption: str =
         return result_caption
 
     try:
+        from src.services.utils import astra_background as astra
+
+        extract = "Transcribe speech and list visible text and scenes in sequence. Do not infer intent."
         response = await client.aio.models.generate_content(
             model=settings.GEMINI_VISION_MODEL,
             contents=[
                 types.Part.from_bytes(data=video_bytes, mime_type="video/mp4"),
-                _ANALYSIS_PROMPT,
+                extract if astra.enabled() else _ANALYSIS_PROMPT,
             ],
         )
         summary = (getattr(response, "text", None) or "").strip()
+        if summary and astra.enabled():
+            answer = await astra.generate(summary, {"system_instruction": _ANALYSIS_PROMPT})
+            if not answer:
+                return result_caption
+            summary = answer.text
         if summary:
             combined = f"{result_caption}\n\nVideo tahlili: {summary}" if result_caption else summary
             _video_analysis_cache[media_id] = combined

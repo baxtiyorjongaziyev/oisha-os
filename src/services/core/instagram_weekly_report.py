@@ -207,7 +207,9 @@ class InstagramWeeklyReportAgent:
     async def _build_ai_report(self, posts: list[InstagramPostInsight]) -> str | None:
         token_obj = getattr(self.settings, "OPENAI_API_KEY", None)
         api_key = token_obj.get_secret_value() if token_obj else ""
-        if not api_key:
+        from src.services.utils import astra_background as astra
+
+        if not api_key and not astra.enabled():
             return None
         try:
             from openai import AsyncOpenAI
@@ -240,6 +242,11 @@ class InstagramWeeklyReportAgent:
             "premium perception bermayotgan format, keyingi hafta 3 tavsiya.\n\n"
             f"DATA: {rows}"
         )
+        answer = await astra.generate(prompt)
+        if answer:
+            return self._safe_telegram_html(answer.text)
+        if not api_key:
+            return None
         try:
             client = AsyncOpenAI(api_key=api_key)
             response = await client.chat.completions.create(
