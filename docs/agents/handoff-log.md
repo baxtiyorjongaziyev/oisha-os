@@ -4806,3 +4806,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner baf5bad8, 01:01 sync. All seven kinds matched on crm_mirror_reconcile.py, including 6224 contacts and 3246 leads.
 - parallel/reconcile.py now counts missing contacts older than the incremental lower bound shared with parallel/remote.py. Unknown timestamps counted separately. Synthetic tests in test_parallel_crm_reconcile.py cover the boundary, unlisted IDs, missing cursor and incomplete scan.
 - WSL 6646 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed report and monitor naturally occurring gaps without altering source data.
+
+### 2026-12-19 Codex CRM sync timing
+- Hetzner f25e15cd, 01:21 reconciliation found one stale lead updated 23 seconds after the last lead checkpoint. This observation alone does not establish a missed update.
+- parallel/reconcile.py now reports how many stale leads or contacts changed after their respective checkpoints. Stale records still fail reconciliation. No IDs added to the text. Missing, invalid or future checkpoints and incomplete scans omit timing.
+- test_parallel_crm_reconcile.py covers the boundary and IDs beyond the sample. WSL 6651 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify next cursor and deployed report.
