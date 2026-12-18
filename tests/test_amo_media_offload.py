@@ -131,7 +131,10 @@ def test_video_scope(sample, extension, mime, expected):
         ("jpg", "image/png", None),
         ("png", "image/jpeg", None),
         ("jpg", None, None),
-        ("jpe", "image/jpeg", None),
+        ("jpe", "image/jpeg", "jpe"),
+        ("JPE", "image/jpeg", "jpe"),
+        ("jpe", "image/png", None),
+        ("jpe", None, None),
         ("webp", "image/webp", None),
     ],
 )
