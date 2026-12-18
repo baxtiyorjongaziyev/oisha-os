@@ -4665,3 +4665,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex CRM manager assignment monitor
 - Hetzner 72f725e5 read-only mirror: 147 of 656 open leads lacked one usable seller enum. No broken contact references. Of 3956 normalized phones, 108 multi-contact and 10 multi-open; one group spans sellers. No identity inference or changes.
 - parallel/store.py and parallel_crm.py + parallel_crm.js: manager-only global count, no customer details. tests/test_parallel_crm.py 65 passed, node syntax clean. WSL 6552 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify count after release and check assignment sources.
+
+## 2026-12-18 Codex | JPG and PNG archive
+- Extended scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service for JPG/image/jpeg and PNG/image/png. Retained all original verification and receipt gates. No expansion to JPE.
+- Hetzner timer active, script SHA-256 matched. Initial inventory 636 JPG + 24 PNG, 53214798 bytes. Both pilot receipts verified. Scoped backfill running under existing lock, retry pending connection failures and reconcile Drive, CRM and notes after completion.
+- 26 focused tests and 6561 Linux tests passed, 14 skipped. Bandit zero medium/high, text guard and Ruff passed. Final results to Brain.
