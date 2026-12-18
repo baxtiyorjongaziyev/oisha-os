@@ -4674,3 +4674,5 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex CRM webhook receipt
 - Hetzner 826c40f9: readiness timeouts, backlog 163 then zero after systemd restart. Webhook error messages were empty, cause unconfirmed. Mirror checkpoint advanced from 1797595737 to 1797596157. 806c334e readyz 200.
 - amocrm_integration.py: stop acknowledging failed reads or queue errors as HTTP success. Log stage and exception type only. test_parallel_crm_webhook.py synthetic cases; WSL 6566 passed, 14 skipped including valid-form coverage in the suite. Bandit medium/high 0; Uzbek clean. Next check deployed errors and sync freshness. Background processing still in memory.
+### 2026-12-18 Codex — Instagram USLUB follow verification
+- uslub.py, follow_gate.py, follow_gate_store.py, test_ig_uslub.py. Require affirmative Meta follow status before delivery. Unconfirmed readers receive a prompt and may reply in Direct for a fresh check. Namespaced pending sessions preserve active lead conversations. Live delivery still needs a real eligible interaction.
