@@ -12,16 +12,18 @@ async def period_snapshot(start, end):
     try:
         store = await runtime.get_store()
         kinds = ("leads", "contacts", "companies", "notes", "tasks", "users")
+        keys = [prefix + kind for kind in kinds for prefix in ("checked_", "deleted_", "progress_")]
+        meta = await store.metadata(["sync", *keys])
         now = time.time()
-        sync = await store.meta("sync", {})
+        sync = meta.get("sync", {})
         if sync.get("state") != "ready":
             return None
         for kind in kinds:
-            if not 0 <= now - await store.meta("checked_" + kind, 0) <= 1800:
+            if not 0 <= now - meta.get("checked_" + kind, 0) <= 1800:
                 return None
-            if (await store.meta("deleted_" + kind, {})).get("skipped"):
+            if (meta.get("deleted_" + kind, {})).get("skipped"):
                 return None
-            if await store.meta("progress_" + kind):
+            if meta.get("progress_" + kind):
                 return None
         rows = await store.sql(
             """SELECT kind,payload FROM parallel_crm_entities

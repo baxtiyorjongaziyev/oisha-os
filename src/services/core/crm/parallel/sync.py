@@ -46,14 +46,15 @@ class Sync:
         })
 
     async def _scan_progress(self, kind):
-        progress = await self.store.meta("progress_" + kind)
+        meta = await self.store.metadata(("progress_" + kind, FULL_KEY + kind, "cursor_" + kind))
+        progress = meta.get("progress_" + kind)
         if progress is not None:
             return progress
-        last_full = await self.store.meta(FULL_KEY + kind, 0)
+        last_full = meta.get(FULL_KEY + kind, 0)
         now = int(self.clock())
         elapsed = now - last_full
         if kind not in self.delete_hints or elapsed < 3600:
-            cursor = await self.store.meta("cursor_" + kind, 0)
+            cursor = meta.get("cursor_" + kind, 0)
             return {"page": 1, "start": 0 if elapsed >= 86400 else cursor, "end": now}
 
         # Only a trusted full scan may mark missing records. A new event during
@@ -173,8 +174,9 @@ class Sync:
                          "companies", "notes"):
                 completed.append(await self.pull(kind))
             # Incremental pages cannot establish whether unseen records were deleted.
+            scans = await self.store.metadata("deleted_" + kind for kind in TOMBSTONE_KINDS)
             untrusted = [kind for kind in TOMBSTONE_KINDS
-                         if (await self.store.meta("deleted_" + kind, {})).get("skipped")]
+                         if scans.get("deleted_" + kind, {}).get("skipped")]
             state = "ready" if all(completed) and not failures and not untrusted else "partial"
             result = {"state": state, "checked_at": int(self.clock()),
                       "outbox_errors": failures}

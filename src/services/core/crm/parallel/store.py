@@ -58,6 +58,15 @@ class Store:
         rows = await self.sql("SELECT value FROM parallel_crm_meta WHERE key=?", [key])
         return json.loads(rows[0]["value"]) if rows else default
 
+    async def metadata(self, keys):
+        """Read related checkpoints in one statement, without caching across pulls."""
+        rows = await self.sql(
+            """SELECT key, value FROM parallel_crm_meta
+               WHERE key IN (SELECT value FROM json_each(?))""",
+            [json.dumps(list(keys))],
+        )
+        return {row["key"]: json.loads(row["value"]) for row in rows}
+
     async def set_meta(self, key, value):
         await self.sql(
             """INSERT INTO parallel_crm_meta(key,value) VALUES(?,?)

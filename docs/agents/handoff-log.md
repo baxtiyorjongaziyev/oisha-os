@@ -4608,3 +4608,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Earlier reconciliation after delete events
 - CRM parallel runtime and sync plus webhook and sync tests. Coalesce deletion hints by kind only. Resume existing scans, respect one hour since last full scan, preserve the daily fallback and deletion safeguards.
 - Triggered by mirror drift recovered before PR 1515. No direct delete from webhook payloads. 58 focused tests passed before helper extraction. Next check deployed worker and observed webhook coverage. Hints in cooldown are process-local until checkpointed.
+
+### 2026-12-18 Codex | CRM checkpoint batching
+- Hetzner 14:38 Tashkent: readiness intermittently 503, then database OK. Three isolated metadata reads took 1.06/0.53/0.53 seconds. Root cause of readiness timeouts not established.
+- Parallel Store, reports, worker and API now batch related metadata reads. Fresh period snapshot uses two queries total, with existing freshness and trust checks. No persistent cache and no probe timeout change.
+- 59 focused tests passed. Next verify timings on deployed Hetzner and monitor readiness.

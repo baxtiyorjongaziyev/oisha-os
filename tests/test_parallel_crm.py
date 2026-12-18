@@ -623,7 +623,11 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
         await store.set_meta("checked_" + kind, int(time.time()))
     await store.upsert("leads", lead(created_at=10), 100)
     await store.upsert("leads", lead(102, created_at=10, is_deleted=True), 100)
+    from unittest.mock import AsyncMock
+    query = AsyncMock(wraps=store.sql)
+    monkeypatch.setattr(store, "sql", query)
     snapshot = await reports.period_snapshot(10, 20)
+    assert query.await_count == 2
     assert [x["id"] for x in snapshot[1]] == [101]
     await store.set_meta("deleted_leads", {"skipped": 2})
     assert await reports.period_snapshot(10, 20) is None
@@ -763,3 +767,13 @@ async def test_delete_hint_waits_for_cooldown_and_resumes_full_scan(store):
     assert await sync.pull("contacts")
     assert remote.calls[-1][1:3] == (2, 0)
     assert hints == {"contacts"}
+
+
+@pytest.mark.asyncio
+async def test_metadata_preserves_json_types_without_leaking_extra_keys(store):
+    expected = {"progress": None, "state": {"ready": True}, "checked": 42, "name": "synthetic"}
+    for key, value in expected.items():
+        await store.set_meta(key, value)
+    await store.set_meta("other", "excluded")
+    assert await store.metadata(iter([*expected, "missing"])) == expected
+    assert await store.metadata([]) == {}
