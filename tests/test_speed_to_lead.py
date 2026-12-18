@@ -2,9 +2,40 @@ import asyncio
 import datetime as dt
 
 import pytest
+from types import SimpleNamespace
 
 import src.schedulers.speed_to_lead as stl
 from src.services.core.marketing.seller_metrics import TZ
+
+
+def test_first_connected_caller_overrides_assigned_seller(harness, monkeypatch):
+    from src.services.core.crm import team_roster
+
+    staff = SimpleNamespace(moizvonki_emails=("rep@example.test",), tg_user_id=55,
+                            name="Test", slug="test", amocrm_user_id=22)
+    monkeypatch.setattr(team_roster, "get_active_staff", lambda **kw: [staff])
+    stamp = _ago(25)
+    call = dict(db_call_id=92, start_time=stamp, duration=31, answered=1, user_account="rep@example.test")
+    note = _call(stamp, 31)
+    note["params"].update(source="moizvonkiru", uniq="92")
+    monkeypatch.setattr(stl.touchmod, "_call_history", lambda ts: [call])
+    texts = []
+
+    async def capture(action, text, lead_id):
+        texts.append(text)
+        return True
+
+    monkeypatch.setattr(stl, "_send", capture)
+    stl.save_state({"since": _ago(600), "leads": {}}, NOW)
+    amo = _FakeAmo([{"id": 1, "created_at": _ago(30), "status_id": 1, "responsible_user_id": 7}], {})
+    chat = {"type": "outgoing_chat_message", "created_by": 7, "created_at": _ago(21)}
+    _run(amo, {1: [chat]}, monkeypatch, notes={1: [_call(_ago(26), 0), note]})
+    assert "tg://user?id=55" in texts[0] and "Barakalla" in texts[0]
+    assert "tg://user?id=77" in asyncio.run(stl.touchmod.responder([chat], 99, {7: 77}))
+    assert not asyncio.run(stl.touchmod.responder([chat], 7, {7: 77}))
+    call["db_call_id"] = 93
+    assert stl.touchmod.call_staff(note) is None
+    assert "belgilanmagan" not in stl.build_text("answered", {"id": 1}, "", 111)
 
 # Seshanba 2026-10-27 10:00 Toshkent — ish vaqti
 NOW = dt.datetime(2026, 10, 27, 10, 0, tzinfo=TZ).timestamp()
@@ -144,7 +175,7 @@ def test_duration_title_and_late_warning():
     late = stl.build_text("answered", {"id": 1, "name": "Одил |"}, "<b>Rayxon</b>", 205)
     assert late.startswith("⚠️") and "3 soat 25 daqiqada" in late and "|" not in late
     assert "Barakalla, Rayxon!" in stl.build_text("answered", {"id": 1}, "Rayxon", 15)
-    quick = stl.build_text("answered", {"id": 1}, stl.seller_mention(None, "", {}), 0.5)
+    quick = stl.build_text("answered", {"id": 1}, "", 0.5)
     assert "Barakalla, jamoa!" in quick and "bir daqiqaga yetmay" in quick
 
 

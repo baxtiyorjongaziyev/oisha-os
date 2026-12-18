@@ -36,6 +36,7 @@ _REPO_ROOT = str(Path(__file__).resolve().parents[1])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from src.services.call_analytics.moizvonki_calls import _api_url as _api_url, fetch_calls
 from src.services.call_analytics.moizvonki_roster import load_excludes, load_roster  # noqa: E402
 
 logger = logging.getLogger("daily_sales_calls_report")
@@ -43,56 +44,9 @@ logger = logging.getLogger("daily_sales_calls_report")
 TASHKENT = timezone(timedelta(hours=5))
 DIRECTION_IN = 0  # Moizvonki: 0 - kiruvchi, 1 - chiquvchi
 DIRECTION_OUT = 1
-PAGE_SIZE = 100  # API maksimumi
 # src/settings.py dagi CRM_SALES_REPORT_GROUP_ID / CRM_SALES_REPORT_TOPIC_ID defaultlari
 DEFAULT_REPORT_GROUP_ID = -1003854308552
 DEFAULT_REPORT_TOPIC_ID = 115
-
-
-# ---------------------------------------------------------------- fetch
-
-def _api_url(domain: str) -> str:
-    domain = (domain or "jonbrandingagency.moizvonki.ru").replace("https://", "").strip("/")
-    if "." not in domain:
-        domain += ".moizvonki.ru"
-    return f"https://{domain}/api/v1"
-
-
-def fetch_calls(
-    email: str, api_key: str, from_ts: int, to_ts: int, domain: str = "",
-    deadline: Optional[float] = None,
-) -> List[dict]:
-    """Admin nomidan barcha xodimlar qo'ng'iroqlarini sahifalab oladi."""
-    url = _api_url(domain)
-    calls: List[dict] = []
-    offset = 0
-    while True:
-        payload = {
-            "user_name": email,
-            "api_key": api_key,
-            "action": "calls.list",
-            "from_date": from_ts,
-            "to_date": to_ts,
-            "max_results": PAGE_SIZE,
-            "from_offset": offset,
-            "supervised": 1,
-        }
-        timeout = 60.0
-        if deadline is not None:
-            timeout = min(timeout, deadline - time.monotonic())
-            if timeout <= 0:
-                raise TimeoutError("Moizvonki calls.list umumiy muddati tugadi")
-        resp = requests.post(url, json=payload, timeout=timeout)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Moizvonki calls.list http={resp.status_code}: {resp.text[:200]}")
-        data = resp.json()
-        batch = data.get("results") or []
-        calls.extend(batch)
-        next_offset = data.get("results_next_offset") or 0
-        if not batch or not data.get("results_remains") or next_offset <= offset:
-            break
-        offset = next_offset
-    return calls
 
 
 # ---------------------------------------------------------------- aggregate
