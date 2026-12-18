@@ -4645,3 +4645,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Seller transfer protection
 - Parallel sync, schema, remote, activities, console JS and tests. Include Sotuvchi in queued baselines even for same-second changes and shared amoCRM users. Check task ownership again after eligibility checks. Reject mismatched readback IDs.
 - 60 focused tests passed before additional task recheck. Existing remote API race between final read and write remains. Verify deployment and inspect pending operations without customer mutations.
+
+### 2026-12-18 Codex — Instagram USLUB
+- follow_gate.py, uslub.py, test_ig_uslub.py: direct-only checklist on standalone keyword. Local focused suite 22 passed. Simulated backfill: 1 send then 1 skip. No external test DM. Verify live after rollout.
