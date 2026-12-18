@@ -21,7 +21,7 @@ FIELD_MAIN_GOAL = 1034669          # Asosiy maqsad [Select]
 FIELD_SERVICES = 1034671           # Tanlangan xizmatlar [Multi-Select]
 FIELD_ACTIVITY_SECTOR = 1034673    # Faoliyat sohasi [Select]
 
-# Enum IDs
+# Select options verified against amoCRM lead custom fields on 2026-12-19.
 ENUM_SOURCE_TARGET = 965711        # Target (Instagram / FB)
 
 ENUM_TIER_A = 1377101              # 🟢 A - Issiq / VIP ($1000+, LPR, 1 oy)
@@ -37,14 +37,10 @@ ENUM_SECTOR_TRADE = 965757            # Savdo
 ENUM_SECTOR_PRODUCTION = 965755       # Ishlab chiqarish
 ENUM_SECTOR_SERVICE = 965753          # Xizmat ko'rsatish
 ENUM_SECTOR_EDUCATION = 965751        # Ta'lim
-ENUM_SECTOR_IT = 965749               # IT va texnologiyalar
-ENUM_SECTOR_MEDICINE = 965747         # Tibbiyot
-ENUM_SECTOR_OTHER = 965745            # Boshqa
+ENUM_SECTOR_OTHER = 965759            # Boshqa
 
 ENUM_GOAL_PROTECT = 1375123           # Himoya qilish / Patentlash
-ENUM_GOAL_FAMOUS = 1375125            # Taniqli bo'lish
-ENUM_GOAL_TRUST = 1375127             # Ishonch qozonish
-ENUM_GOAL_OTHER = 1375129             # Boshqa
+ENUM_GOAL_OTHER = 965737             # Boshqa
 
 
 def _find_field_val(fields: Dict[str, str], keywords: List[str]) -> str:
@@ -113,10 +109,6 @@ def extract_lead_custom_fields(fields: Dict[str, str], leadgen_id: str = "") -> 
         sector_enum = ENUM_SECTOR_SERVICE
     elif "ta'lim" in sector_raw or "talim" in sector_raw or "maktab" in sector_raw or "kurs" in sector_raw:
         sector_enum = ENUM_SECTOR_EDUCATION
-    elif "it" in sector_raw or "dastur" in sector_raw or "texnolog" in sector_raw:
-        sector_enum = ENUM_SECTOR_IT
-    elif "tibbiyot" in sector_raw or "klinika" in sector_raw or "apteka" in sector_raw:
-        sector_enum = ENUM_SECTOR_MEDICINE
     elif sector_raw:
         sector_enum = ENUM_SECTOR_OTHER
 
@@ -131,10 +123,10 @@ def extract_lead_custom_fields(fields: Dict[str, str], leadgen_id: str = "") -> 
     goal_enum: Optional[int] = None
     if "himoya" in goal_raw or "patent" in goal_raw:
         goal_enum = ENUM_GOAL_PROTECT
-    elif "taniqli" in goal_raw or "mashhur" in goal_raw:
-        goal_enum = ENUM_GOAL_FAMOUS
-    elif "ishonch" in goal_raw:
-        goal_enum = ENUM_GOAL_TRUST
+    elif "rebrend" in goal_raw:
+        goal_enum = 965735
+    elif "premium" in goal_raw and "imij" in goal_raw:
+        goal_enum = 965733
     elif goal_raw:
         goal_enum = ENUM_GOAL_OTHER
 
