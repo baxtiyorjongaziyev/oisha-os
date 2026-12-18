@@ -441,14 +441,14 @@ async def test_aiogram_crm_report_handlers(monkeypatch):
         handle_aiogram_crm_history,
     )
 
-    class FakeStats:
-        date_label = "Aug 17, 2026"
-        total_leads = 8
-        contacted = 5
-        qualified = 4
-        won = 2
-        revenue = 2500
-        pipeline_value = 15000
+    from src.services.core.crm.daily_report.models import CRMStats
+
+    def FakeStats():
+        return CRMStats.from_dict({
+            "date_label": "Aug 17, 2026", "total_leads": 8, "contacted": 5,
+            "qualified": 4, "won": 2, "revenue": 2500, "pipeline_value": 15000,
+            "budget_currency": "UZS",
+        })
 
     class FakeReporter:
         def __init__(self, amocrm=None):
@@ -475,6 +475,8 @@ async def test_aiogram_crm_report_handlers(monkeypatch):
     assert len(stats_msg.answers) == 2
     assert "Bugungi holat" in stats_msg.answers[1][0]
     assert "Tushgan: 8 lead" in stats_msg.answers[1][0]
+    assert "2,500 soʻm" in stats_msg.answers[1][0]
+    assert "15,000 soʻm" in stats_msg.answers[1][0]
 
     hist_msg = FakeAiogramMessage(text="/history", user_id=11)
     await handle_aiogram_crm_history(hist_msg, is_admin=lambda _uid: True)

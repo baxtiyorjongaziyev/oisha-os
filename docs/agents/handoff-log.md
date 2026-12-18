@@ -4758,3 +4758,6 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM daily budget units
 - Live account API currency UZS, 3242 mirror leads with price present. https://www.amocrm.ru/developers/content/crm_platform/leads-api identifies price as deal budget. Daily code divided it by 100 and labeled dollars; period/weekly use raw budgets.
 - daily_report fetcher, models, formatter and reporter now show whole UZS as deal value, unknown for incomplete amounts, no delta against legacy units. No history rewritten or message sent. test_crm_calendar.py synthetic amounts passed. WSL 6633 passed, 14 skipped; Bandit medium/high 0 and Uzbek clean. Next verify deployed formatting and check other approximations.
+
+### 2026-12-18 Codex CRM budget consumers
+- #1557 review found stale dollar formatting in handlers_crm_coach, admin_commands and reporter history. Migrated to CRMStats.budget_text. test_crm_calendar covers UZS history, missing and legacy units. No outbound messages or history edits. test_admin_aiogram_dispatcher.py validates UZS. WSL 6634 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed commands without sending.

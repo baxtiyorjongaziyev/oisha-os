@@ -130,7 +130,7 @@ class ReportBot:
             lines = ["📅 So'nggi 7 kun:"]
             for s in history:
                 lines.append(
-                    f"{s.date_label}: {s.total_leads} lead | {s.won} won | ${s.revenue:,.0f}"
+                    f"{s.date_label}: {s.total_leads} lead | {s.won} won | {s.budget_text(s.revenue)}"
                 )
             await event.respond("\n".join(lines))
 
