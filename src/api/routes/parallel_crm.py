@@ -91,7 +91,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                                         offset=offset, query=q)
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
-    metadata = await store.metadata(("sync", "account", "checked_leads"))
+    from src.services.core.crm.parallel.reports import coverage_fresh, freshness_keys
+    kinds = ("leads",)
+    metadata = await store.metadata(("sync", "account", *freshness_keys(kinds)))
     sync = metadata.get("sync", {"state": "never_synced"})
     account = metadata.get("account")
     review = {}
@@ -112,6 +114,8 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "sync": sync, "account": account,
         "source_url": (account or {}).get("source_url"),
         "leads_checked_at": metadata.get("checked_leads"),
+        "leads_covered_until": metadata.get("cursor_leads"),
+        "leads_fresh": coverage_fresh(metadata, kinds),
         "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead)}
                   for lead in leads],
         "loaded_total": total, "offset": offset, "limit": 200,

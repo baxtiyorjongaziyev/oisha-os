@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.amo_media_offload import FILES, Archive, batch, kind
+from scripts.amo_media_offload import FILES, Archive, batch, check_document, kind
 
 
 @pytest.fixture
@@ -131,7 +131,10 @@ def test_video_scope(sample, extension, mime, expected):
         ("jpg", "image/png", None),
         ("png", "image/jpeg", None),
         ("jpg", None, None),
-        ("jpe", "image/jpeg", None),
+        ("jpe", "image/jpeg", "jpe"),
+        ("JPE", "image/jpeg", "jpe"),
+        ("jpe", "image/png", None),
+        ("jpe", None, None),
         ("webp", "image/webp", None),
     ],
 )
@@ -143,3 +146,59 @@ def test_image_scope(sample, extension, mime, expected):
     assert not kind(dict(photo, is_trashed=True))
     assert not kind(dict(photo, has_multiple_versions=True))
     assert not kind(dict(photo, deleted_at=1))
+
+
+@pytest.mark.parametrize(
+    ("ext", "mime"),
+    [
+        ("pdf", "application/pdf"),
+        ("doc", "application/msword"),
+        (
+            "docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        ("xls", "application/vnd.ms-excel"),
+        ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("ico", "image/vnd.microsoft.icon"),
+        ("ico", "image/x-icon"),
+        ("svg", "image/svg+xml"),
+    ],
+)
+def test_documents(sample, ext, mime):
+    doc = dict(
+        sample, name="file", metadata={"extension": ext.upper(), "mime_type": mime}
+    )
+    assert kind(doc) == ext
+    assert not kind(dict(doc, has_multiple_versions=True))
+    assert not kind(dict(doc, metadata={"extension": ext, "mime_type": "text/plain"}))
+
+
+@pytest.mark.parametrize("mime", ["text/plain", "application/pdf", ""])
+def test_txt_never_moved(sample, mime):
+    item = dict(
+        sample, name="Drive_receipt", metadata={"extension": "txt", "mime_type": mime}
+    )
+    a = Mock()
+    with pytest.raises(ValueError, match="ineligible"):
+        Archive.move(a, item)
+    a.source.assert_not_called()
+    a.call.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("ext", "valid"),
+    [
+        ("xls", bytes.fromhex("d0cf11e0a1b11ae1") + "Workbook".encode("utf-16-le")),
+        ("svg", b"<svg width='2'></svg>"),
+    ],
+)
+def test_missing_mime_requires_signature(sample, ext, valid):
+    doc = dict(sample, name="file", metadata={"extension": ext, "mime_type": ""})
+    assert kind(doc) == ext
+    check_document(doc, valid)
+    a = Mock()
+    a.source.return_value = b"invalid"
+    with pytest.raises(ValueError, match="signature"):
+        Archive.move(a, doc)
+    a.copy.assert_not_called()
+    a.call.assert_not_called()

@@ -4680,6 +4680,23 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex — USLUB confirmation review
 - uslub.py and follow_gate_store.py: tokenize confirmations and let a new verified inbound request retry a failed DM. test_ig_uslub.py covers recovery after three failures.
 
+### 2026-12-18 Codex CRM board coverage
+- parallel/reports.py, routes/parallel_crm.py, parallel_crm.js: share coverage checks with reports. Warn when a recent finish conceals an old lead cursor or an incomplete scan. Existing short sync warning retained.
+- tests/test_parallel_crm.py: 65 passed, node syntax clean. WSL 6574 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify release, monitor natural webhook traffic and compare coverage with mirror checkpoints.
+## 2026-12-18 Codex | JPE offload
+- scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
+- Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
+- 29 focused tests and Linux preflight 6572 passed, 14 skipped. Bandit 0 medium/high, text guard and Ruff clean. CI pending at handoff.
 
+### 2026-12-18 Codex | Oisha background Astra
+- Added opt-in OISHA_ASTRA_BACKGROUND=1 for Codex GPT-6.3 Astra low in the shared routers, CRM, reporting, media and diagnostics. Retains extraction and existing failure paths. No authentication data committed.
+- Linux suite 6575 passed, 14 skipped, 4 git-ignore failures in archive all passed after git init. Updated media subset 147 passed. Server text and image synthetic probes passed. Bandit and Uzbek checks clean.
+- Telegram JB1908 replies from Mr.Jon and Amina. Oisha pending. Activate after deploy and recheck. Windows suite stopped after failures.
+
+## 2026-12-18 Codex | PDF, Word, Excel, ICO and SVG archive
+- scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include PDF, DOC/DOCX, XLS/XLSX, ICO and SVG. Require signature checks for XLS/SVG without MIME. TXT remains out of scope.
+- Live Drive and amoCRM API read-back: 35 private copies (7728166 bytes), 25 lead notes, 7 customer notes, 3 new TXT receipts, no remaining originals. The 25 pre-existing TXT UUID/version/size tuples matched. 28 TXT files, 3612 bytes total. 18:18 Tashkent scheduled run found 0 candidates.
+- 42 focused tests, Linux 6590 passed, 14 skipped, 13 warnings. Bandit zero medium/high, Ruff and staged text guard clean. CI pending at handoff.
 ### 2026-12-18 Codex amoCRM webhook recovery
 2026-12-18 Toshkent. amoCRM GET /api/v4/webhooks showed main disabled, tasks active. Nginx 499/502/503 and six Oisha starts 17:00–17:45, startup middleware returns 503. Installed independent oisha-amo.service and nginx include on Hetzner, durable SQLite queue at /var/lib/oisha-amo, retry until upstream HTTP 200. Re-enabled existing main subscription with unchanged settings. Both enabled on readback. 17:58 two real requests 200 in 14/11 ms, both accepted by Oisha journal. crm_mirror_reconcile.py checked seven types, refreshed one stale mirror lead from API, rechecked 3241 leads with no missing/stale/extra. Historical alert delivery unknown. Files deploy/amo_inbox/* and tests/test_amo_inbox.py. Focused pytest, Bandit and Uzbek guard passed. Windows full pytest showed failures, PR pending green preflight.
+

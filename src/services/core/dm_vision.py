@@ -85,7 +85,9 @@ async def analyze_dm_image(client: Any, image_path: str) -> Optional[dict]:
         return None
 
     try:
-        upload = client.files.upload(path=image_path)
+        from src.services.utils.astra_background import image_input
+
+        upload = image_input(client, image_path)
     except Exception as exc:
         logger.warning("[DM-VISION] Rasm yuklanmadi: %s", exc)
         return None

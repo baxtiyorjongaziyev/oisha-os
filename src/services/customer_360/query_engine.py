@@ -104,6 +104,11 @@ class Customer360QueryEngine:
 
     async def _generate_ai_answer(self, query: str, context: str) -> str:
         prompt = f"Foydalanuvchi savoli: {query}\n\nMijozning 360-darajali to'liq konteksti:\n{context}"
+        from src.services.utils import astra_background as astra
+
+        answer = await astra.generate(prompt, {"system_instruction": SYSTEM_PROMPT_UZ})
+        if answer:
+            return answer.text
         try:
             from src.agents.ai_router import route
             result = await route(
