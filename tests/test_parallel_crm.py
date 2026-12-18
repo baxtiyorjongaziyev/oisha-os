@@ -682,3 +682,22 @@ async def test_closed_or_private_lead_blocks_task(store, monkeypatch, status):
     await Sync(store, remote, writeback=True).run()
     assert (await store.operation(op["id"]))["reason"] == "task_not_allowed"
     remote.request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_phone_overlap_respects_seller_and_deleted_records(store):
+    from src.services.core.crm.parallel.duplicates import phone_index
+    for cid in (1, 2, 3):
+        fields = [{"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}]
+        await store.upsert("contacts", {"id": cid, "custom_fields_values": fields,
+                                        "is_deleted": cid == 3}, 100)
+        item = lead(100 + cid, custom_fields_values=seller(cid),
+                    _embedded={"contacts": [{"id": cid}]})
+        await store.upsert("leads", item, 100)
+    contacts, deals = await phone_index(store, None)
+    assert contacts["998000000001"] == {1, 2}
+    assert deals["998000000001"] == {101, 102}
+    contacts, deals = await phone_index(store, (SELLER, 1))
+    assert contacts["998000000001"] == {1}
+    assert deals["998000000001"] == {101}
+    assert await phone_index(store, (SELLER, 4)) == ({}, {})
