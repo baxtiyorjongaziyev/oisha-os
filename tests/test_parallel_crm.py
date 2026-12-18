@@ -820,3 +820,67 @@ async def test_checkpoint_statement_rolls_back_every_key_on_error(store):
         await store.set_metadata({"cursor_tasks": 456, "checked_tasks": 457})
     assert await store.meta("cursor_tasks") == 123
     assert await store.meta("checked_tasks") is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("patch", [{"status_id": 11}, {"note": "synthetic"},
+                                  {"task": {"text": "synthetic", "complete_till": 2000000000}}])
+async def test_same_second_seller_transfer_blocks_all_queued_writes(store, patch):
+    from unittest.mock import AsyncMock
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(5))
+    operation = await queue(store, remote, patch)
+    remote.item["custom_fields_values"] = seller(6)
+    remote.request = AsyncMock()
+    await Sync(store, remote, writeback=True).run()
+    result = await store.operation(operation["id"])
+    assert (result["state"], result["reason"]) == ("conflict", "seller_changed")
+    assert remote.patches == []
+    remote.request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reassignment_during_write_is_not_marked_verified(store):
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(5))
+    operation = await queue(store, remote)
+    original = remote.patch
+
+    async def transfer(lead_id, patch):
+        await original(lead_id, patch)
+        remote.item["custom_fields_values"] = seller(6)
+
+    remote.patch = transfer
+    await Sync(store, remote, writeback=True).run()
+    result = await store.operation(operation["id"])
+    assert (result["state"], result["reason"]) == ("conflict", "readback_mismatch")
+
+
+@pytest.mark.asyncio
+async def test_remote_readback_rejects_wrong_deal_id():
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel.remote import AmoRemote, RemoteUnavailable
+    remote = AmoRemote(None)
+    remote.request = AsyncMock(return_value=lead(102))
+    with pytest.raises(RemoteUnavailable, match="lead_id_mismatch"):
+        await remote.lead(101)
+
+
+@pytest.mark.asyncio
+async def test_transfer_during_task_eligibility_check_stops_post(store, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(5))
+    remote.client = SimpleNamespace(CLOSED_LEAD_STATUS_IDS={142, 143})
+    remote.request = AsyncMock()
+
+    async def transfer(*args, **kwargs):
+        remote.item["custom_fields_values"] = seller(6)
+        return False, ""
+
+    monkeypatch.setattr("src.services.core.crm.non_client_filter.is_lead_marked_as_non_client", transfer)
+    op = await queue(store, remote, {"task": {"text": "synthetic", "complete_till": 2000000000}})
+    await Sync(store, remote, writeback=True).run()
+    assert (await store.operation(op["id"]))["reason"] == "remote_changed"
+    remote.request.assert_not_awaited()

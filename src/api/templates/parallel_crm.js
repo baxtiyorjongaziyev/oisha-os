@@ -5,7 +5,8 @@ let data = null, selected = null, offset = 0, searchTimer, detailVersion = 0;
 let pendingEdit = null;
 const labels = {queued:"amoCRM’ga yuborish kutilmoqda",sending:"Yuborilmoqda",uncertain:"Natija noma’lum",
   conflict:"Tekshirish kerak",applied:"Tasdiqlandi",discarded:"Bekor qilindi"};
-const reasons = {remote_changed:"amoCRM’da bitim o‘zgargan",readback_mismatch:"Qayta tekshiruvda farq bor",
+const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta tekshiring.",
+  remote_changed:"amoCRM’da bitim o‘zgargan",readback_mismatch:"Qayta tekshiruvda farq bor",
   remote_deleted:"amoCRM’da o‘chirilgan",ambiguous_write_review_required:"Natijani tekshirib, qayta tahrirlang",
   write_outcome_unknown:"Aloqa uzilgan, qayta tekshiriladi",interrupted_write:"Yuborish vaqtida tizim to‘xtagan",
   quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda"};

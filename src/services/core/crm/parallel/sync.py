@@ -112,9 +112,13 @@ class Sync:
         if current.get("is_deleted"):
             await self.store.transition(op_id, operation["state"], "conflict", "remote_deleted")
             return
+        live = baseline(current)
+        if live["seller_enum"] != base.get("seller_enum"):
+            await self.store.transition(op_id, operation["state"], "conflict", "seller_changed")
+            return
         if "note" in patch or "task" in patch:
             from .activities import dispatch_activity
-            if baseline(current) != base:
+            if live != base:
                 await self.store.transition(op_id, operation["state"], "conflict", "remote_changed")
                 return
             await self.renew()
@@ -125,7 +129,7 @@ class Sync:
         if operation["state"] == "uncertain":
             await self.store.transition(op_id, "uncertain", "conflict", "ambiguous_write_review_required")
             return
-        if baseline(current) != base:
+        if live != base:
             await self.store.transition(op_id, "queued", "conflict", "remote_changed")
             return
         await self.renew()
@@ -135,7 +139,9 @@ class Sync:
             await self.remote.patch(lead_id, patch)
             actual = await self.remote.lead(lead_id)
             await self.store.upsert("leads", actual, int(self.clock()))
-            state = "applied" if matches(actual, patch) else "conflict"
+            verified = (not actual.get("is_deleted") and matches(actual, patch)
+                        and baseline(actual)["seller_enum"] == live["seller_enum"])
+            state = "applied" if verified else "conflict"
             await self.store.state(op_id, state, "verified_by_readback" if state == "applied"
                                    else "readback_mismatch")
         except Exception:
