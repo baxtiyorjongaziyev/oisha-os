@@ -309,6 +309,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert "assignment_gaps" not in snap
     assert "meta_id_overlaps" not in snap
     assert "sales_assignment_gaps" not in snap
+    assert client.get(path+"/snapshot?sales_gaps=true").status_code == 403
     assert snap["leads_fresh"] is False
     import time
     now = int(time.time())
@@ -330,6 +331,8 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     snap = client.get(path+"/snapshot").json()
     assert snap["intake_review"] == {}
     assert snap["assignment_gaps"] == 0
+    review = client.get(path+"/snapshot?sales_gaps=true")
+    assert review.status_code == 200 and review.json()["leads"] == []
     assert snap["meta_id_overlaps"] == 0
     assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
     current[0] = Principal("seller-a", Role.SELLER, "test")
@@ -952,6 +955,11 @@ async def test_assignment_gaps_count_only_open_live_leads(store):
     counts = await store.lead_review_counts()
     assert counts["assignment_gaps"] == 3
     assert counts["sales_assignment_gaps"] == 1
+    rows, total = await store.entities("leads", sales_gaps=True)
+    assert total == 1 and [row["id"] for row in rows] == [7]
+    assert await store.entities("leads", sales_gaps=True, offset=1) == ([], 1)
+    with pytest.raises(ValueError):
+        await store.entities("leads", sales_gaps=True, field_enum=(SELLER, 1))
 
 
 @pytest.mark.asyncio
