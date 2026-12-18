@@ -203,3 +203,49 @@ async def test_stale_timing_omitted_for_unusable_checkpoint(store, checkpoint):
     report = await reconcile.reconcile(store, remote, kinds=["leads"], clock=lambda: 130)
     assert report["kinds"]["leads"]["stale"] == 1
     assert "stale_after_cursor" not in report["kinds"]["leads"]
+
+
+@pytest.mark.asyncio
+async def test_transient_read_retries_same_page_once_per_collection(monkeypatch):
+    from unittest.mock import AsyncMock, call
+
+    delay = AsyncMock()
+    monkeypatch.setattr(reconcile.asyncio, "sleep", delay)
+    remote = FakeRemote({})
+    failure = reconcile.RemoteUnavailable("amocrm_http_503")
+    remote.page = AsyncMock(side_effect=[
+        ([{"id": 1}], True), failure, ([{"id": 2}], True), failure,
+    ])
+    with pytest.raises(reconcile.RemoteUnavailable):
+        await reconcile.remote_index(remote, "contacts", clock=lambda: 123)
+    assert remote.page.await_args_list == [call("contacts", n, 0, 123) for n in (1, 2, 2, 3)]
+    delay.assert_awaited_once_with(1)
+
+
+@pytest.mark.asyncio
+async def test_timeout_recovery_preserves_first_page(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(reconcile.asyncio, "sleep", AsyncMock())
+    remote = FakeRemote({})
+    failure = reconcile.RemoteUnavailable("amocrm_request_failed")
+    failure.__cause__ = reconcile.requests.Timeout("synthetic private URL")
+    remote.page = AsyncMock(side_effect=[([{"id": 1}], True), failure, ([{"id": 2}], False)])
+    index, complete = await reconcile.remote_index(remote, "contacts")
+    assert complete and set(index) == {1, 2}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["amocrm_http_401", "amocrm_http_429", "synthetic private URL"])
+async def test_nonretryable_errors_are_sanitized_and_incomplete(store, code):
+    from unittest.mock import AsyncMock
+
+    remote = FakeRemote({})
+    remote.page = AsyncMock(side_effect=reconcile.RemoteUnavailable(code))
+    report = await reconcile.reconcile(store, remote, kinds=["contacts"])
+    remote.page.assert_awaited_once()
+    assert not report["ok"] and not report["kinds"]["contacts"]["complete"]
+    assert "private" not in str(report)
+    assert report["kinds"]["contacts"]["error"] == (
+        code if code.startswith("amocrm_") else "RemoteUnavailable"
+    )

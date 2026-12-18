@@ -48,7 +48,7 @@ def main() -> int:
     try:
         report = asyncio.run(_run(kinds))
     except Exception as exc:  # amoCRM ulanmagan, baza yoʻq va h.k.
-        report = {"ok": False, "error": type(exc).__name__ + ": " + str(exc)[:200], "kinds": {}}
+        report = {"ok": False, "error": reconcile.error_code(exc), "kinds": {}}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     else:
