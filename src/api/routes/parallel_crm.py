@@ -93,7 +93,12 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     users, _ = await store.entities("users", limit=1000)
     sync = await store.meta("sync", {"state": "never_synced"})
     account = await store.meta("account")
+    review = {}
+    if scope is None and has_permission(principal, Permission.USERS_MANAGE_LIMITED):
+        from src.services.core.crm.parallel.intake import review_counts
+        review["intake_review"] = await review_counts(store)
     return JSONResponse({
+        **review,
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
         "can_write": has_permission(principal, Permission.LEAD_WRITE),
         "can_manage": has_permission(principal, Permission.USERS_MANAGE_LIMITED),

@@ -4583,6 +4583,11 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
 
 
+
+### 2026-12-18 Codex | Intake review counts
+- Parallel CRM route, intake.py, console JS/HTML and test_parallel_crm. Only unscoped managers see aggregate rejected, uncertain and stalled (15 minutes) intake counts. No automated retry or customer payload exposure.
+- Read-only Hetzner check at 12:18 Tashkent: 7 verified distinct remote IDs. Phone index 3945 numbers, 109 shared across contacts, 10 with multiple open deals. 51 focused tests passed. Next verify deployment and review ambiguous outcomes without replay.
+
 ## 2026-12-18 Codex | Timely lead replies
 - src/schedulers/speed_to_lead.py and tests/test_speed_to_lead.py: praise once at the normal check for replies within the business-minute threshold. Unassigned leads thank the team. Late notifications unchanged.
 - Focused 12 passed, Bandit -ll and Uzbek guard clean. Windows suite 13 failures outside feature. WSL 6505 passed, 14 skipped, four git check-ignore failures in archive passed after git init (41 passed on rerun). CI, deploy and live delivery pending.
