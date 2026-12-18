@@ -234,14 +234,15 @@ def claim_checklist(key: str, attempt_key: str, *, confirmation: bool = False) -
         if confirmation:
             conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='failed'", (attempt_key,))
         # Migrated tables default to 'sent' for historical records only.
-        insert = "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at,status) VALUES (?,0,?,'pending')"
         if not conn.execute(
-            insert + " "
+            "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at,status) VALUES (?,0,?,'pending') "
             "ON CONFLICT(comment_id) DO UPDATE SET attempts=attempts+1,status='pending' "
             "WHERE status='failed' AND attempts<?", (attempt_key, now, MAX_ATTEMPTS),
         ).rowcount:
             return False
-        conn.execute(insert, (key, now))
+        conn.execute(
+            "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at,status) VALUES (?,0,?,'pending')", (key, now),
+        )
         return True
 
 
