@@ -4792,3 +4792,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-19 Codex CRM filtered board visibility
 - Synthetic local Chromium review on 390px viewport showed first matching title at x377 behind an empty stage. parallel_crm.js skips empty stages during gap review only, resets horizontal position on mode change, and handles empty results.
 - Playwright 390px and 1280px: first title now fully visible, toggle returns all cards, seller button hidden, no page errors. Node syntax clean. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. No new natural Meta sample at 00:01. Next verify deployed asset.
+
+### 2026-12-19 Codex CRM search during filter transition
+- Synthetic Chromium 850ms delayed review response reproduced a search resetting the manager filter (two rows instead of one). parallel_crm.js keeps requested and rendered scopes separate until success, restores rendered scope on failure.
+- After fix, 390px and 1280px retained one matching card and toggle back worked. Seller control hidden. Node syntax clean. WSL 6643 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed JS hash and natural intake.
