@@ -4788,3 +4788,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 
 ### 2026-12-18 Codex board refresh follow-up
 - #1564 auto-merged with SonarCloud flagging three floating promises. parallel_crm.js now handles rejected refreshes for initial load, timer, filter, pagination and search. Hetzner 7b3c87e8 matched 38/38 with sales scope. WSL 6643 passed, 14 skipped. Bandit medium/high 0, node and Uzbek clean. Next confirm quality gate and deployment.
+
+### 2026-12-19 Codex CRM filtered board visibility
+- Synthetic local Chromium review on 390px viewport showed first matching title at x377 behind an empty stage. parallel_crm.js skips empty stages during gap review only, resets horizontal position on mode change, and handles empty results.
+- Playwright 390px and 1280px: first title now fully visible, toggle returns all cards, seller button hidden, no page errors. Node syntax clean. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. No new natural Meta sample at 00:01. Next verify deployed asset.
