@@ -275,6 +275,9 @@ async def send_call_analysis_telegram_alert(
     try:
         from src.settings import settings
 
+        from src.services.core.sales_learning import capture
+        capture(call_id, category, analysis)
+
         # Qoʻngʻiroq tahlili faqat "AI qoʻngʻiroq tahlili" topiciga (548) boradi,
         # hech qachon yangi lidlar topiciga tushmaydi.
         target_chat_id = (

@@ -4707,3 +4707,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 
 ### 2026-12-18 Codex amo-inbox preflight
 Resolved handoff conflict preserving both entries. Linux Git checkout with jq and POSIX permissions: 6598 passed, 14 skipped, 63.82 percent coverage. After integrating #1540, 80 CRM and webhook tests passed. Both Bandit gates and Ruff passed. No tests weakened. Hetzner recorded 56 delivered, none pending. GitHub checks pending.
+
+
+### 2026-12-18 Codex | Shared AI gateway and scoped sales review
+- Changed deploy/fleet, services/utils AI control, router, Gemini and Astra paths, business reply, call notifier, boot, sales_learning, runtime sync and tests/test_fleet_control.py. Owner approved local AI credentials and keeping native GPT subscriptions. Usage excludes direct external subscriptions. Missing prices remain unknown.
+- Linux full suite on AI changes plus #1538 passed 6593, 14 skipped. Further upstream CRM/media merges covered by CI. Bandit 0 medium/high. Synthetic review and recovery only. Activation requires loopback service and protected runtime configuration after green deployment. No customer or team messages sent by this change.

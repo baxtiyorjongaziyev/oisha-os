@@ -37,6 +37,8 @@ def route(role, args):
     op, *rest = args
     if op == "lessons" and not rest:
         return "/api/lessons", None
+    if op == "reviews" and not rest:
+        return "/api/tasks?status=done&limit=50", None
     if op == "inbox" and len(rest) <= 1:
         page = int(rest[0]) if rest else 1
         if not 1 <= page <= 1000000:
@@ -77,6 +79,9 @@ def request(role, args, tokens):
         if response.status != 200:
             return {"status": response.status}
         result = json.loads(response.read(524288))
+        if args[0] == "reviews":
+            result = [t for t in result if t["created_by"] == "oisha" and role in (t["owner"], "oisha")
+                      and isinstance(t.get("evidence"), dict) and t["evidence"].get("worker") == "sales_review_v1"]
         if args[0] == "inbox":
             result = [t for t in result if t["owner"] == role]
         if args[0] == "status" and role not in (result["owner"], result["created_by"]):
@@ -95,7 +100,7 @@ class Handler(socketserver.StreamRequestHandler):
             args = json.loads(self.rfile.readline(4096))
             if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
                 raise ValueError
-            if args[0] not in ("lessons", "inbox", "status") and not self.server.writes:
+            if args[0] not in ("lessons", "inbox", "status", "reviews") and not self.server.writes:
                 answer = {"status": 403}
             else:
                 answer = request(role, args, self.server.tokens)
