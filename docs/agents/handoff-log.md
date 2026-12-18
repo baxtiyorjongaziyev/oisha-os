@@ -4604,3 +4604,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | CRM scan trust
 - Parallel sync, console JS and tests. Mark sync partial after a distrusted deletion sweep until a reliable full scan replaces it. No deletion threshold change.
 - 13:56 Tashkent mirror had 109 shared numbers and 11 numbers with multiple open leads. Reconciliation found drift in leads, contacts, tasks and notes. Started lease-protected pulls with remote writes off. Recheck after completion.
+
+### 2026-12-18 Codex | Earlier reconciliation after delete events
+- CRM parallel runtime and sync plus webhook and sync tests. Coalesce deletion hints by kind only. Resume existing scans, respect one hour since last full scan, preserve the daily fallback and deletion safeguards.
+- Triggered by mirror drift recovered before PR 1515. No direct delete from webhook payloads. 58 focused tests passed before helper extraction. Next check deployed worker and observed webhook coverage. Hints in cooldown are process-local until checkpointed.

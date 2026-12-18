@@ -82,3 +82,11 @@ def test_amocrm_webhook_route_nudges_mirror(monkeypatch):
     response = TestClient(app).post("/webhook/amocrm", data={"leads[update][0][id]": "101"})
     assert response.status_code == 200
     assert seen == [{"leads[update][0][id]": "101"}]
+
+
+def test_deletion_hints_store_only_known_kinds(mirror_on, monkeypatch):
+    hints = set()
+    monkeypatch.setattr(runtime, "_delete_hints", hints)
+    runtime.nudge({"task[delete][0][id]": "synthetic", "contacts": {"delete": []},
+                   "leads[update][0][id]": "delete", "unsorted[delete]": "synthetic"})
+    assert hints == {"tasks", "contacts"}
