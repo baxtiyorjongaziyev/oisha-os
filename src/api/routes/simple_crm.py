@@ -326,6 +326,7 @@ let meta={stages:[],call_results:{}},busy=false;
 const $=id=>document.getElementById(id);
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)}
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Oisha-CRM':'1'},body:body?JSON.stringify(body):undefined});
+ if(path==="/api/crm/parallel/phone-check" && r.status>=500)return {matched:null};
  if(r.status===401){location.href='/api/auth/telegram/login';throw 0}
  const d=await r.json().catch(()=>({}));if(!r.ok){toast(typeof d.detail==='string'?d.detail:'Xatolik, qayta urinib ko\\'ring');throw 0}return d}
 async function act(fn){if(busy)return;busy=true;const bs=document.querySelectorAll('dialog button');bs.forEach(b=>b.disabled=true);
