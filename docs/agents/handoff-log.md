@@ -4564,3 +4564,6 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 ### 2026-12-18 Codex | CRM phone overlap warning
 - Parallel CRM route, duplicates.py, console JS and test_parallel_crm.py. Warn before submitting a new deal. Restrict sellers to their own open deals.
 - Read-only Hetzner probe 11:02 Tashkent counted 3942 normalized numbers, 108 shared by contacts, 10 with multiple open deals. No automatic merges. Next verify deploy and investigate overlap categories.
+
+### 2026-12-18 Codex | Phone format parity
+- PR 1505 follow-up in parallel/duplicates.py and test_parallel_crm.py. Use the write-side phone normalizer for spreadsheet and international prefixes. Next verify the deployed endpoint.
