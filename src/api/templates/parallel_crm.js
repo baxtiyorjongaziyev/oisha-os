@@ -226,9 +226,9 @@ function showMatches(check,body,revision){
   for(const id of check.lead_ids || []){
     const link=el("button","Bitim #"+id+" ni ochish");
     link.type="button";
-    link.onclick=()=>{
+    link.onclick=async()=>{
       $("intake").close();
-      openLead(id);
+      await openLead(id);
     };
     status.append(link);
   }
