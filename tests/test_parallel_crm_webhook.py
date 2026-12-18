@@ -139,3 +139,40 @@ async def test_valid_form_still_queues_one_event(monkeypatch, mirror_on):
     await asyncio.sleep(0)
     assert received == [payload]
     assert runtime._wake.is_set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("signed", [True, False])
+async def test_disconnect_never_replays_a_partial_event(monkeypatch, mirror_on, signed):
+    from unittest.mock import AsyncMock
+    from src.api.routes import amocrm_integration as route
+
+    class Request:
+        headers = {}
+        query_params = {"token": "synthetic"}
+
+        async def form(self):
+            raise route.ClientDisconnect()
+
+    process = AsyncMock()
+    monkeypatch.setattr(route, "_process_amocrm_event", process)
+    monkeypatch.setattr(route, "_amocrm_webhook_secret_configured",
+                        lambda: "synthetic" if signed else None)
+    monkeypatch.setattr(runtime, "_disconnect_retry_at", 0.0)
+    assert (await route.amocrm_webhook(Request())).status_code == 503
+    assert runtime._wake.is_set() is signed
+    runtime._wake.clear()
+    assert (await route.amocrm_webhook(Request())).status_code == 503
+    assert not runtime._wake.is_set()
+    process.assert_not_called()
+
+
+def test_disconnect_recovery_respects_worker_and_pending_wake(monkeypatch, mirror_on):
+    monkeypatch.setattr(runtime, "_disconnect_retry_at", 0.0)
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "0")
+    assert not runtime.wake_after_disconnect()
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WORKER", "1")
+    runtime.wake()
+    assert not runtime.wake_after_disconnect()
+    runtime._wake.clear()
+    assert runtime.wake_after_disconnect()
