@@ -206,7 +206,8 @@ def claim_comment(comment_id: str, flow_id: int) -> int:
     """
     with _conn() as conn:
         if conn.execute(
-            "INSERT OR IGNORE INTO ig_flow_comments (comment_id, flow_id, created_at) VALUES (?, ?, ?)",
+            "INSERT OR IGNORE INTO ig_flow_comments (comment_id, flow_id, created_at, status) "
+            "VALUES (?, ?, ?, 'pending')",
             (comment_id, flow_id, time.time()),
         ).rowcount == 1:
             return 1
@@ -232,13 +233,15 @@ def claim_checklist(key: str, attempt_key: str, *, confirmation: bool = False) -
         # limit still applies to comments, and sent/pending claims stay intact.
         if confirmation:
             conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='failed'", (attempt_key,))
+        # Migrated tables default to 'sent' for historical records only.
+        insert = "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at,status) VALUES (?,0,?,'pending')"
         if not conn.execute(
-            "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at) VALUES (?,0,?) "
+            insert + " "
             "ON CONFLICT(comment_id) DO UPDATE SET attempts=attempts+1,status='pending' "
             "WHERE status='failed' AND attempts<?", (attempt_key, now, MAX_ATTEMPTS),
         ).rowcount:
             return False
-        conn.execute("INSERT INTO ig_flow_comments (comment_id,flow_id,created_at) VALUES (?,0,?)", (key, now))
+        conn.execute(insert, (key, now))
         return True
 
 
