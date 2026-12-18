@@ -64,7 +64,7 @@ def register_ready_lead_handlers(dispatcher: Any, *, is_admin: Callable[[int], b
             if callback.data.startswith(owner_claim.FB_PREFIX):
                 keyboard = callback.message.reply_markup.model_dump(exclude_none=True)
             text = await owner_claim.take(
-                db_pool, owner_claim.ReadOnlyAmoClient(), int(callback.data.split(":", 1)[1]),
+                db_pool, owner_claim.ReadOnlyAmoClient(), int(callback.data.rsplit(":", 1)[1]),
                 callback.from_user.id, callback.message.chat.id, callback.message.message_id, facebook=keyboard)
         except Exception as exc:  # noqa: BLE001 - the reserved claim is reconciled by the scheduler
             logger.error("Owner claim: %s", type(exc).__name__)

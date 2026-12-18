@@ -164,7 +164,7 @@ async def take(pool: Any, lead_id: int, telegram_id: int) -> str:
 
 def _fetch_calls(since: int) -> Optional[list[dict]]:
     """None: Moizvonki javob bermadi, hech kimning lidi qaytarilmaydi."""
-    from scripts.daily_sales_calls_report import fetch_calls
+    from src.services.call_analytics.moizvonki_calls import fetch_calls
 
     email, key = os.getenv("MOIZVONKI_EMAIL", ""), os.getenv("MOIZVONKI_API_KEY", "")
     if not email or not key:

@@ -3,7 +3,6 @@ import asyncio
 import html
 import json
 import logging
-import os
 import time
 
 from src.handlers.group_lead_crm import _is_seller_ownership_tag
@@ -31,6 +30,7 @@ from src.time_utils import get_local_now, is_quiet_hours
 log = logging.getLogger(__name__)
 PREFIX = "owner_take:"
 FB_PREFIX = "fb_take:"
+PHONE_PREFIX = "owner_phone:"
 
 
 def facebook_button(lid):
@@ -55,8 +55,8 @@ def excluded(phone):
             or is_private_contact(phone=f"998{number}"))
 
 
-def eligible(lead):
-    if not _is_open_sales_lead(lead) or lead.get("status_id") != ST_NEW:
+def eligible(lead, *, phone_offer=False):
+    if not _is_open_sales_lead(lead) or (not phone_offer and lead.get("status_id") != ST_NEW):
         return False
     if seller_slug(lead) != UNASSIGNED or is_private_contact(lead_id=lead["id"]):
         return False
@@ -67,11 +67,8 @@ def eligible(lead):
 
 def owner_calls(calls):
     owner = team_roster.find_staff("baxtiyorjon")
-    emails = {e.lower() for e in owner.moizvonki_emails}
-    emails.add(os.getenv("MOIZVONKI_EMAIL", "").lower())
     for call in calls:
-        account = str(call.get("user_account") or "").lower()
-        if not account or account not in emails or not _answered(call):
+        if not _answered(call) or int(call.get("duration") or 0) <= 0:
             continue
         if norm_phone(call.get("src_number")) != norm_phone(owner.phone):
             continue
@@ -89,13 +86,19 @@ async def candidates(pool, crm, calls):
     for row in rows:
         if not is_private_contact(user_id=row["uid"], username=row["username"]):
             yield int(row["lid"]), "Telegram orqali yozishildi", None
-    for phone, stamp, duration in owner_calls(calls or []):
+    seen = set()
+    for phone, stamp, duration in sorted(owner_calls(calls or []), key=lambda row: -row[1]):
+        if phone in seen:
+            continue
+        seen.add(phone)
         data = await crm.get("/api/v4/contacts", {"query": phone, "with": "leads", "limit": 50})
+        if data.get("_links", {}).get("next"):
+            continue
         ids = {l["id"] for c in data.get("_embedded", {}).get("contacts", []) if phone in _phones(c)
                for l in c["_embedded"]["leads"]}
         if not ids or len(ids) > 50:
             continue
-        data = await crm.get("/api/v4/leads", [("filter[id][]", lid) for lid in ids])
+        data = await crm.get("/api/v4/leads", [("filter[id][]", lid) for lid in ids] + [("limit", 50)])
         leads = [l for l in data.get("_embedded", {}).get("leads", []) if l["id"] in ids and _is_open_sales_lead(l)]
         if len(leads) == 1 and int(leads[0]["created_at"]) <= stamp + 600:
             yield leads[0]["id"], f"Telefon orqali gaplashildi · {duration} soniya", phone
@@ -120,7 +123,7 @@ async def card(crm, lead, source, expected):
     phone = expected or (phones[0] if phones else "")
     number = f"+998{phone}" if len(phone) == 9 else "Telefonni CRMʼdan tekshiring"
     return (f"<b>{html.escape(name[:100])}</b> · #{lead['id']}\n{number}\n"
-            f"Baxtiyorjon · {source}\nBosqich: yangi murojaat")
+            f"Baxtiyorjon · {source}")
 
 
 def link(lid):
@@ -128,12 +131,16 @@ def link(lid):
             "url": f"https://jonbranding.amocrm.ru/leads/detail/{lid}"}]]}
 
 
-async def publish(pool, lead, body):
+async def publish(pool, lead, body, *, phone_offer=False):
     lid = lead["id"]
-    if not await _sql(pool, "INSERT OR IGNORE INTO owner_offers(lid,card) VALUES(?,?) RETURNING lid", [lid, body]):
+    stored = PHONE_PREFIX + body if phone_offer else body
+    if not await _sql(pool, "INSERT OR IGNORE INTO owner_offers(lid,card) VALUES(?,?) RETURNING lid", [lid, stored]):
         return
-    payload = {**topic(), "text": f"🙋 <b>Kim oladi?</b>\n{body}\nSuhbatni davom ettiring.",
-               "reply_markup": {"inline_keyboard": [[{"text": "Man olaman", "callback_data": f"{PREFIX}{lid}"}]]}}
+    payload = {**topic(), "text": f"🙋 <b>Bu kimning mijozi? Kim oladi?</b>\n{body}",
+               "reply_markup": {"inline_keyboard": [[
+                   {"text": "Mening mijozim", "callback_data": f"{PREFIX}mine:{lid}"},
+                   {"text": "Men olaman", "callback_data": f"{PREFIX}{lid}"},
+               ], *link(lid)["inline_keyboard"]]}}
     sent = await asyncio.to_thread(_bot_api, "sendMessage", payload)
     if sent and sent.get("message_id"):
         await _sql(pool, "UPDATE owner_offers SET mid=? WHERE lid=?", [sent["message_id"], lid])
@@ -155,7 +162,8 @@ async def finish(pool, crm, row):
     lid, slug = row["lid"], row["seller"]
     path = f"/api/v4/leads/{lid}"
     lead = await crm.get(path)
-    if eligible(lead):
+    phone_offer = row["card"].startswith(PHONE_PREFIX)
+    if eligible(lead, phone_offer=phone_offer):
         await crm.write("PATCH", path, patch(lead, slug))
         lead = await crm.get(path)
     tags = {t["name"].lower() for t in lead["_embedded"]["tags"]}
@@ -173,7 +181,7 @@ async def finish(pool, crm, row):
         payload["reply_markup"] = {"inline_keyboard": rows}
         edited = await asyncio.to_thread(_bot_api, "editMessageReplyMarkup", payload)
     else:
-        payload.update(text=row["card"] + "\n" + status, reply_markup=link(lid))
+        payload.update(text=row["card"].removeprefix(PHONE_PREFIX) + "\n" + status, reply_markup=link(lid))
         edited = await asyncio.to_thread(_bot_api, "editMessageText", payload)
     if edited:
         await _sql(pool, "UPDATE owner_offers SET done=1 WHERE lid=?", [lid])
@@ -203,10 +211,10 @@ async def offer(pool, crm, lid, source, phone):
     if await _sql(pool, "SELECT lid FROM owner_offers WHERE lid=?", [lid]):
         return
     lead = await crm.get(f"/api/v4/leads/{lid}", {"with": "contacts"})
-    if eligible(lead):
+    if eligible(lead, phone_offer=bool(phone)):
         body = await card(crm, lead, source, phone)
         if body:
-            await publish(pool, lead, body)
+            await publish(pool, lead, body, phone_offer=bool(phone))
 
 
 async def scan(pool, crm):
