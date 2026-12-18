@@ -164,8 +164,10 @@ async def _save_lead(user_id: str, dialog: dict, thread: list[dict], text: str, 
     from src.services.core.leads.ready_leads import add_ready_lead
     said = "\n".join(m["text"] for m in thread if m["client"] and m["text"] and m["ts"] >= dialog["opened"])
     details = f"Izoh: {dialog['comment']}\nDM: {(said or text)[-500:]}\nInstagram: {dialog['name']}"
+    from .dm_phones import phones
+
     lead_id = await sync_lead_to_amocrm(
-        dialog["name"], phone, f"Instagram izoh: {dialog['name']}", details, ig_user_id=user_id,
+        dialog["name"], phone, f"Instagram izoh: {dialog['name']}", details, ig_user_id=user_id, callbacks=phones(text),
     )
     crm = f"AmoCRM lead: {lead_id}" if lead_id else "AMOCRMʼGA TUSHMADI, qoʻlda kiriting"
     try:

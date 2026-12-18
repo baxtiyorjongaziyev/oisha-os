@@ -83,6 +83,7 @@ _NUMBER_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mln|million|млн|ming|k|\$|usd|
 class DMLead:
     data: Dict[str, str] = field(default_factory=dict)
     serious: bool = True
+    callbacks: tuple[str, ...] = ()
 
     def missing(self) -> List[str]:
         return [f for f in FIELDS if not (self.data.get(f) or "").strip()]
@@ -310,7 +311,12 @@ async def handle_dm(
     lead = _state.get(sender_id) or rebuild_lead(history)
     _state[sender_id] = lead
     reply = await generate_reply(text, history, lead)
+    from .dm_phones import phones
+
     merge(lead, parse_lead_data(reply), text)
+    lead.callbacks = tuple(dict.fromkeys(lead.callbacks + phones(text)))
+    if lead.callbacks:
+        lead.data["phone"] = lead.callbacks[0]
 
     has_contact = bool(lead.data.get("name") and lead.data.get("phone"))
     if not has_contact:
@@ -321,7 +327,7 @@ async def handle_dm(
         return reply, lead, None
 
     # Ism + telefon bor: lid darhol ochiladi; qolgan maydonlar keyin shu lidga izoh boʻladi.
-    snapshot = tuple(lead.data.get(f, "") for f in FIELDS) + (lead.serious,)
+    snapshot = tuple(lead.data.get(f, "") for f in FIELDS) + (lead.callbacks, lead.serious)
     previous = _synced.get(sender_id)
     if previous == snapshot:
         return reply, lead, None
@@ -334,6 +340,7 @@ async def handle_dm(
         details=summary(lead, history, text),
         source=f"Instagram Direct ({status_of(lead)})",
         ig_user_id=sender_id,
+        callbacks=lead.callbacks,
     )
     if lead_id is None:
         # Hunter pending qoldirgan boʻlishi mumkin — keyingi xabarda qayta urinadi.
