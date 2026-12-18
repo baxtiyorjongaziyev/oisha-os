@@ -4582,3 +4582,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Hetzner Moizvonki 14245 (88 s), izolyatsiyalangan sinov, call_analyses qayta oʻqildi. 1112 belgi transkript, 98 belgi alohida xulosa. CRM va Telegramga sinov xabari yuborilmadi. WSL 6491 passed, 14 skipped, Bandit va Uzbek guard toza.
 - PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
 
+
+### 2026-12-18 Codex — Call AI tahlili va audio zaxirasi
+- #1509 Hetzner deploy success. 07:06 UTC avtomatik 30 soniyali yozuvda 347 belgili transkript va 131 belgili xulosa doimiy bazada tasdiqlandi. Sifat muammosi bor, model misollarni takrorladi.
+- recordings.py, free_ai_router.py va test_call_recovery.py. Promptdan misollar olindi, natija va ishonch maydonlari, Drive /uc, Cloudflare Whisper large v3 turbo uchun uz tili. WSL 6509 passed, 14 skipped. Bandit, Uzbek guard toza.
+- Gemini bepul kunlik limit 429. Oldingi notoʻgʻri transkriptlarni qayta ishlash va ikkinchi deploy tekshiruvi ochiq.
