@@ -1017,3 +1017,26 @@ async def test_late_contact_replayed_without_resetting_cursor_or_duplicating(sto
         assert (await store.get("contacts", 17))["updated_at"] == 90000
         assert (await store.entities("contacts"))[1] == 1
         assert await store.meta("cursor_contacts") == now
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phone", ["000000001 ext 12", "00000/00001", "00+0000001", "abc000000001"])
+async def test_bad_phone_rejected_before_lookup_or_creation(monkeypatch, phone):
+    from unittest.mock import AsyncMock, Mock
+    from src.api.routes import parallel_crm as api, simple_crm
+
+    lookup = AsyncMock()
+    writer = Mock()
+    monkeypatch.setattr(api.runtime, "get_store", lookup)
+    monkeypatch.setattr(api.runtime, "writable", lambda: True)
+    monkeypatch.setattr(api, "same_origin", lambda request: None)
+    monkeypatch.setattr(api, "_scope", lambda reader: (SELLER, 1))
+    monkeypatch.setattr(simple_crm, "_amocrm", writer)
+    body = api.NewLead(name="Synthetic", phone=phone)
+    with pytest.raises(api.HTTPException) as check:
+        await api.phone_check(body, None, None, None)
+    with pytest.raises(api.HTTPException) as create:
+        await api.intake(body, None, None)
+    assert check.value.status_code == create.value.status_code == 422
+    lookup.assert_not_awaited()
+    writer.assert_not_called()
