@@ -218,6 +218,12 @@ $("intake-form").onsubmit=async event=>{
   $("submit-intake").disabled=true;$("intake-status").textContent="Saqlanmoqda…";
   try{
     const body={name:$("lead-name").value,phone:$("lead-phone").value};
+    const check=await request("/phone-check",{method:"POST",body:JSON.stringify(body)});
+    if(check.matched && !window.confirm("Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+
+      ". Yana bitta bitim ochasizmi?")){
+      $("intake-status").textContent="Yangi bitim ochilmadi.";
+      return;
+    }
     const result=await request("/leads",{method:"POST",body:JSON.stringify(body)});
     $("intake-form").reset();$("intake-status").textContent="";$("intake").close();
     offset=0;$("search").value="";await load();
