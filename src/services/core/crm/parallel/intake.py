@@ -80,7 +80,14 @@ async def review_counts(store):
             """SELECT state, COUNT(*) AS total FROM parallel_crm_intake
                WHERE state IN ('uncertain','rejected')
                   OR (state='sending' AND created_at<=?)
-               GROUP BY state""", [int(time.time()) - 900])
+               GROUP BY state
+               UNION ALL
+               SELECT 'missing_lead', COUNT(*) FROM parallel_crm_intake i
+               WHERE i.state='verified' AND NOT EXISTS (
+                   SELECT 1 FROM parallel_crm_entities l
+                   WHERE l.kind='leads' AND l.id=i.remote_id
+               )
+               HAVING COUNT(*) > 0""", [int(time.time()) - 900])
         return {r["state"]: r["total"] for r in rows}
     except Exception as exc:
         logging.getLogger(__name__).warning("CRM intake check failed: %s", type(exc).__name__)

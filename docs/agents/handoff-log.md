@@ -4738,3 +4738,7 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 
 ### 2026-12-18 Codex | Negotiation review safeguards
 - PR 1548 deployed. Isolated VPS role scheduling and direct reply counter passed. Kept new sales flag disabled during review. In business_reply/handler.py and automatic.py, defer sales writes until classification, exclude private matters, honor provider restrictions, correct Naming detection. tests/test_business_reply.py regressions passed. WSL 6625 passed, 14 skipped, Bandit zero medium/high. Runtime activation after green deployment.
+
+### 2026-12-18 Codex CRM intake reconciliation
+- Hetzner b2f3ed91 read-only: 13 verified intake rows, 13 distinct IDs, all found in leads with contact links and none marked deleted. Ingress snapshot 15 HTTP 200. No replay.
+- parallel/intake.py and parallel_crm.js show missing verified lead count to managers. Existing deleted records are accounted for. tests/test_parallel_crm.py covers null ID, wrong kind, recovery and deletion. WSL 6626 passed, 14 skipped. Bandit medium/high 0, Uzbek and node clean. Next verify deployed count against direct SQL.

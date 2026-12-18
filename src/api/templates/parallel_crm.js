@@ -37,6 +37,7 @@ function showIntakeReview(counts, gaps) {
   if(counts?.uncertain)parts.push("Natijasi nomaʼlum arizalar soni "+counts.uncertain+".");
   if(counts?.sending)parts.push("Kamida 15 daqiqadan beri javob kutilayotgan arizalar soni "+counts.sending+".");
   if(counts?.rejected)parts.push("Rad etilgan arizalar soni "+counts.rejected+".");
+  if(counts?.missing_lead)parts.push("Qabul qilingan, ammo Oisha nusxasida bitimi topilmagan arizalar soni "+counts.missing_lead+".");
   if(parts.length && counts)parts.push("Qayta yuborishdan avval amoCRMʼni tekshiring.");
   if(gaps===null)parts.push("Bitimlarga sotuvchi biriktirilganini tekshirib boʻlmadi.");
   if(gaps>0)parts.push("Oisha nusxasida sotuvchisi aniq belgilanmagan ochiq bitimlar soni "+gaps+".");

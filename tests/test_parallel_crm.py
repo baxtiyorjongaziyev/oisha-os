@@ -776,7 +776,16 @@ async def test_intake_review_only_counts_exceptions_and_stalled_sends(store):
         await store.sql(
             "INSERT INTO parallel_crm_intake(fingerprint,payload,state,created_at) VALUES(?,?,?,?)",
             [str(index), "synthetic private content", state, now if index == 0 else now - 901])
-    assert await review_counts(store) == {"sending": 1, "uncertain": 1, "rejected": 1}
+    expected = {"sending": 1, "uncertain": 1, "rejected": 1}
+    assert await review_counts(store) == {**expected, "missing_lead": 1}
+    await store.sql("UPDATE parallel_crm_intake SET remote_id=101 WHERE state='verified'")
+    await store.upsert("contacts", {"id": 101}, now)
+    assert await review_counts(store) == {**expected, "missing_lead": 1}
+    await store.upsert("leads", lead(101), now)
+    assert await review_counts(store) == expected
+    # A known deletion is accounted for, not a reason to recreate the lead.
+    await store.upsert("leads", lead(101, is_deleted=True), now + 1)
+    assert await review_counts(store) == expected
 
 
 @pytest.mark.asyncio
