@@ -6,7 +6,7 @@ import logging
 from contextlib import contextmanager
 from datetime import date, timedelta
 from typing import List, Optional
-from src.services.core.crm.daily_report.models import CRMStats, PeriodType, PeriodMetrics
+from src.services.core.crm.daily_report.models import CRMStats, PeriodType, PeriodMetrics, report_today
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ class HistoryDBMixin:
             conn.commit()
 
     def _save_stats(self, for_date: Optional[date], stats: CRMStats) -> None:
-        key = (for_date or date.today()).isoformat()
+        key = (for_date or report_today()).isoformat()
         try:
             with self._history_conn() as conn:
                 conn.execute(
@@ -63,7 +63,7 @@ class HistoryDBMixin:
             logger.debug(f"[CRMDailyReporter] _save_stats: {exc}")
 
     def _load_prev_stats(self, for_date: Optional[date] = None) -> Optional[CRMStats]:
-        target   = (for_date or date.today()) - timedelta(days=1)
+        target   = (for_date or report_today()) - timedelta(days=1)
         prev_key = target.isoformat()
         try:
             with self._history_conn() as conn:
