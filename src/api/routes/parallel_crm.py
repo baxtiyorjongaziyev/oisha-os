@@ -111,6 +111,23 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     }, headers=HEADERS)
 
 
+@router.post("/phone-check")
+async def phone_check(body: NewLead, request: Request, principal: Principal = write_access,
+                      reader: Principal = read_access):
+    from src.services.core.crm.parallel.duplicates import digits, phone_index
+    same_origin(request)
+    scope = _scope(reader)
+    number = digits(body.phone)
+    if not number:
+        raise HTTPException(422, "Telefon raqamini tekshiring")
+    store = await runtime.get_store()
+    if not await store.meta("checked_contacts") or not await store.meta("checked_leads"):
+        raise HTTPException(503, "CRM hali yangilanmagan")
+    contacts, deals = await phone_index(store, scope)
+    return JSONResponse({"matched": bool(contacts.get(number)),
+                         "open": len(deals.get(number, ()))}, headers=HEADERS)
+
+
 @router.post("/leads", status_code=201)
 async def intake(body: NewLead, request: Request, principal: Principal = write_access):
     same_origin(request)
