@@ -10,7 +10,9 @@ from fastapi import HTTPException
 
 from .remote import AmoRemote
 from .store import Store
-from .sync import Sync
+from .sync import TOMBSTONE_KINDS, Sync
+
+_delete_hints: set[str] = set()
 
 logger = logging.getLogger(__name__)
 _store = None
@@ -102,7 +104,8 @@ async def run_once():
         return {"state": "disabled"}
     store = await get_store()
     async with _lock:
-        return await Sync(store, get_remote(), writeback=writable()).run()
+        return await Sync(store, get_remote(), writeback=writable(),
+                          delete_hints=_delete_hints).run()
 
 
 async def worker(interval=None, delay=None):
@@ -146,6 +149,16 @@ def nudge(event) -> bool:
         return False
     if not any(isinstance(key, str) and key.split("[", 1)[0] in NUDGE_KINDS for key in event):
         return False
+    for key, payload in event.items():
+        if not isinstance(key, str):
+            continue
+        kind, _, suffix = key.partition("[")
+        if kind == "task":
+            kind = "tasks"
+        if kind in TOMBSTONE_KINDS and (
+            suffix.startswith("delete]") or (not suffix and isinstance(payload, dict) and "delete" in payload)
+        ):
+            _delete_hints.add(kind)
     wake()
     return True
 

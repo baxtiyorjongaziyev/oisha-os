@@ -741,3 +741,25 @@ async def test_intake_review_only_counts_exceptions_and_stalled_sends(store):
             "INSERT INTO parallel_crm_intake(fingerprint,payload,state,created_at) VALUES(?,?,?,?)",
             [str(index), "synthetic private content", state, now if index == 0 else now - 901])
     assert await review_counts(store) == {"sending": 1, "uncertain": 1, "rejected": 1}
+
+
+@pytest.mark.asyncio
+async def test_delete_hint_waits_for_cooldown_and_resumes_full_scan(store):
+    remote = FakeRemote()
+    hints = {"contacts"}
+    now = [10100]
+    sync = Sync(store, remote, clock=lambda: now[0], delete_hints=hints)
+    await store.set_meta("cursor_contacts", 10000)
+    await store.set_meta("full_v2_contacts", 10000)
+    await sync.pull("contacts")
+    assert remote.calls[-1][2] == 10000
+    assert hints == {"contacts"}
+    now[0] = 13600
+    remote.pages[("contacts", 1)] = ([{"id": 1}], True)
+    assert not await sync.pull("contacts", max_pages=1)
+    assert remote.calls[-1][2] == 0
+    assert not hints
+    hints.add("contacts")
+    assert await sync.pull("contacts")
+    assert remote.calls[-1][1:3] == (2, 0)
+    assert hints == {"contacts"}

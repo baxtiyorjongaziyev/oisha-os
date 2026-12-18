@@ -20,7 +20,8 @@ TOMBSTONE_KINDS = ("leads", "contacts", "companies", "tasks", "notes")
 
 class Sync:
     def __init__(self, store, remote, *, writeback=False, clock=time.time,
-                 can_dispatch=None):
+                 can_dispatch=None, delete_hints=None):
+        self.delete_hints = delete_hints if delete_hints is not None else set()
         self.store, self.remote = store, remote
         self.writeback, self.clock = writeback, clock
         self.token = str(uuid4())
@@ -44,13 +45,30 @@ class Sync:
             if re.fullmatch(r"[a-z0-9-]+", str(account.get("subdomain", ""))) else None,
         })
 
-    async def pull(self, kind, max_pages=20):
-        cursor = await self.store.meta("cursor_" + kind, 0)
+    async def _scan_progress(self, kind):
         progress = await self.store.meta("progress_" + kind)
-        if progress is None:
-            last_full = await self.store.meta(FULL_KEY + kind, 0)
-            start = 0 if int(self.clock()) - last_full >= 86400 else cursor
-            progress = {"page": 1, "start": start, "end": int(self.clock())}
+        if progress is not None:
+            return progress
+        last_full = await self.store.meta(FULL_KEY + kind, 0)
+        now = int(self.clock())
+        elapsed = now - last_full
+        if kind not in self.delete_hints or elapsed < 3600:
+            cursor = await self.store.meta("cursor_" + kind, 0)
+            return {"page": 1, "start": 0 if elapsed >= 86400 else cursor, "end": now}
+
+        # Only a trusted full scan may mark missing records. A new event during
+        # the checkpoint write must remain queued for the next scan.
+        self.delete_hints.discard(kind)
+        progress = {"page": 1, "start": 0, "end": now}
+        try:
+            await self.store.set_meta("progress_" + kind, progress)
+        except Exception:
+            self.delete_hints.add(kind)
+            raise
+        return progress
+
+    async def pull(self, kind, max_pages=20):
+        progress = await self._scan_progress(kind)
         for _ in range(max_pages):
             await self.renew()
             rows, more = await self.remote.page(
