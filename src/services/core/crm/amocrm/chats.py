@@ -316,19 +316,33 @@ class AmoCRMChatsMixin:
 
         existing_values: List[Dict[str, Any]] = []
         details = await self.get_contact_details_async(cid, cache_ttl_seconds=0) if hasattr(self, "get_contact_details_async") else None
-        if details:
-            if target_tail in _contact_phone_tails(details):
-                return True
-            for field in details.get("custom_fields_values") or []:
-                if str(field.get("field_code") or "").upper() != "PHONE":
-                    continue
-                for item in field.get("values") or []:
-                    val = str(item.get("value") or "").strip()
-                    if val:
-                        entry: Dict[str, Any] = {"value": val}
-                        if item.get("enum_code"):
-                            entry["enum_code"] = item["enum_code"]
-                        existing_values.append(entry)
+        # A failed GET is not evidence that the contact has no phone numbers.
+        if not isinstance(details, dict) or details.get("id") != cid or details.get("is_deleted"):
+            return False
+        if "custom_fields_values" not in details:
+            return False
+        fields = details["custom_fields_values"]
+        if fields is not None and not isinstance(fields, list):
+            return False
+        for field in fields or []:
+            if not isinstance(field, dict):
+                return False
+            if str(field.get("field_code") or "").upper() != "PHONE":
+                continue
+            if not isinstance(field.get("values"), list):
+                return False
+            for item in field["values"]:
+                if not isinstance(item, dict) or not str(item.get("value") or "").strip():
+                    return False
+                val = str(item["value"]).strip()
+                if _digits_tail9(val) == target_tail:
+                    return True
+                entry: Dict[str, Any] = {"value": val}
+                if item.get("enum_code"):
+                    entry["enum_code"] = item["enum_code"]
+                elif item.get("enum_id"):
+                    entry["enum_id"] = item["enum_id"]
+                existing_values.append(entry)
 
         existing_values.append({"value": formatted, "enum_code": "MOB"})
         url = f"{self.base_url}/api/v4/contacts/{cid}"
