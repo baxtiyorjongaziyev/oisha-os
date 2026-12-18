@@ -4815,3 +4815,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-19 Codex CRM reconciliation read recovery
 - After two RemoteUnavailable contact scans on Hetzner 77a2b615 a subsequent read completed. Underlying HTTP cause unknown. parallel/reconcile.py retries a failed page once per collection on selected server or network errors. No write retry, no retry on 401 or 429. scripts/crm_mirror_reconcile.py no longer prints raw exception messages.
 - test_parallel_crm_reconcile.py covers synthetic timeouts, retained pages, limited retry, incomplete reads and redaction. WSL 6656 passed, 14 skipped, 15 warnings including an aiosqlite closed loop. Bandit medium/high 0, Uzbek clean. Next verify deployed seven-kind comparison and any recurring read error code.
+
+### 2026-12-19 Codex CRM intake phone validation
+- Hetzner 26ff437f phone_index 3958 numbers, 108 shared by contacts, 10 linked to multiple open leads. No identity inference or changes.
+- simple_crm.py and parallel_crm.py share input validation before checking a phone and creating a lead. Reject letters, slash, misplaced plus and extension text before stripping separators. Synthetic test_parallel_crm.py verifies HTTP 422 without mirror lookup or writer access. Existing seller isolation and foreign number tests passed.
+- WSL 6660 passed, 14 skipped, 15 warnings. Bandit medium/high 0, Uzbek clean. Next verify deployed code and check phone handling on imported contact records.

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from src.api.routes.simple_crm import NewLead, create_lead
+from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission,
     Principal,
@@ -155,7 +155,7 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
     from src.services.core.crm.parallel.duplicates import digits, phone_index
     same_origin(request)
     scope = _scope(reader)
-    number = digits(body.phone)
+    number = digits(normalize_lead_phone(body.phone))
     if not number:
         raise HTTPException(422, "Telefon raqamini tekshiring")
     store = await runtime.get_store()

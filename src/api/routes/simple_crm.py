@@ -111,7 +111,10 @@ def _who(principal: Principal) -> str:
     return f"[Oddiy CRM, {principal.role.value} {principal.subject}]"
 
 
-def _normalize_phone(raw: str) -> str:
+def normalize_lead_phone(raw: str) -> str:
+    # Never turn a note, an extension or multiple numbers into one phone.
+    if not re.fullmatch(r"\(?\+?[0-9 ()\u00a0\u202f.\-]+", raw.strip()):
+        raise HTTPException(status_code=422, detail="Telefon raqamini tekshiring")
     phone = normalize_amocrm_phone(raw)
     digits = _NON_DIGIT.sub("", phone)
     if not 9 <= len(digits) <= 15:
@@ -215,7 +218,7 @@ async def create_lead(
     name = body.name.strip()
     if not name:
         raise HTTPException(status_code=422, detail="Ismni yozing")
-    phone = _normalize_phone(body.phone)
+    phone = normalize_lead_phone(body.phone)
     owner = seller_enum(principal) if principal.role == Role.SELLER else None
     custom_fields = (
         seller_field_payload(owner)
