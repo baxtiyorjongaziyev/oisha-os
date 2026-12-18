@@ -1,4 +1,4 @@
-"""JonBranding MP3, video, image and sticker archive. Dry run unless explicitly applied."""
+"""JonBranding document and media archive. Dry run unless explicitly applied."""
 
 import argparse
 import asyncio
@@ -20,6 +20,19 @@ API = "https://jonbranding.amocrm.ru/api/v4"
 FILES = "https://drive-b.amocrm.ru/v1.0/files"
 
 
+DOCUMENTS = {
+    "pdf": ("application/pdf",),
+    "doc": ("application/msword",),
+    "docx": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    "xls": ("application/vnd.ms-excel",),
+    "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",),
+    "ico": ("image/vnd.microsoft.icon", "image/x-icon"),
+    "svg": ("image/svg+xml",),
+}
+
+
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
@@ -34,6 +47,11 @@ def kind(x):
         return None
     meta = x.get("metadata") or {}
     ext = str(meta.get("extension")).lower()
+    if ext in DOCUMENTS:
+        mime = meta.get("mime_type") or ""
+        if mime in DOCUMENTS[ext] or (ext in ("xls", "svg") and not mime):
+            return ext
+        return None
     if (ext, meta.get("mime_type")) in (
         ("jpe", "image/jpeg"),
         ("jpg", "image/jpeg"),
@@ -49,6 +67,21 @@ def kind(x):
     ):
         return ext
     return None
+
+
+def check_document(x, data):
+    """Some amoCRM XLS and SVG entries have no MIME. Never render or execute them."""
+    if x["metadata"].get("mime_type"):
+        return
+    if kind(x) == "xls":
+        require(
+            data.startswith(bytes.fromhex("d0cf11e0a1b11ae1"))
+            and any(name.encode("utf-16-le") in data for name in ("Workbook", "Book")),
+            "XLS signature",
+        )
+    elif kind(x) == "svg":
+        prefix = data[:4096].removeprefix(bytes.fromhex("efbbbf")).lstrip()
+        require(re.match(rb"(?:<\?xml[^>]*\?>\s*)?<svg[\s>]", prefix), "SVG signature")
 
 
 def client():
@@ -254,6 +287,7 @@ class Archive:
         require(kind(x) and 0 < x["size"] <= 100 * 1024**2, "ineligible")
         targets = self.entities(uid)
         data = self.source(x)
+        check_document(x, data)
         fid = self.copy(x, data)
         self.verify(fid, data)
         text = f"Google Drive | {kind(x).upper()} | {uid}\nhttps://drive.google.com/file/d/{fid}/view"
@@ -288,7 +322,7 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--limit", type=int, default=1)
     parser.add_argument(
-        "--type", choices=["jpe", "jpg", "mp4", "mov", "mp3", "png", "tgs"]
+        "--type", choices=[*DOCUMENTS, "jpe", "jpg", "mp4", "mov", "mp3", "png", "tgs"]
     )
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
