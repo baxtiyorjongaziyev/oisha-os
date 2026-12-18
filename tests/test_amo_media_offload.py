@@ -119,3 +119,27 @@ def test_video_scope(sample, extension, mime, expected):
     assert kind(video) == expected
     assert not kind(dict(video, is_trashed=True))
     assert not kind(dict(video, has_multiple_versions=True))
+
+
+@pytest.mark.parametrize(
+    ("extension", "mime", "expected"),
+    [
+        ("JPG", "image/jpeg", "jpg"),
+        ("jpg", "image/jpeg", "jpg"),
+        ("png", "image/png", "png"),
+        ("PNG", "image/png", "png"),
+        ("jpg", "image/png", None),
+        ("png", "image/jpeg", None),
+        ("jpg", None, None),
+        ("jpe", "image/jpeg", None),
+        ("webp", "image/webp", None),
+    ],
+)
+def test_image_scope(sample, extension, mime, expected):
+    photo = dict(
+        sample, name="photo", metadata={"extension": extension, "mime_type": mime}
+    )
+    assert kind(photo) == expected
+    assert not kind(dict(photo, is_trashed=True))
+    assert not kind(dict(photo, has_multiple_versions=True))
+    assert not kind(dict(photo, deleted_at=1))
