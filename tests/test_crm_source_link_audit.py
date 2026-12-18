@@ -35,3 +35,22 @@ def test_checkpoint_reader_never_creates_missing_database(tmp_path):
 def test_invalid_checkpoint_does_not_turn_into_a_clean_report():
     with pytest.raises(ValueError):
         summarize([(" ", 1)], [])
+
+
+def test_note_evidence_keeps_multiple_sources_and_ignores_free_text():
+    from scripts.crm_source_link_audit import note_evidence
+
+    def note(lead, key, prefix=""):
+        header = "Facebook Lead Ads orqali avtomatik tushdi."
+        return {"lead": lead, "prefix": f"{prefix}{header}\r\nLeadgen ID: {key}\r\nSynthetic"}
+
+    links = [("111", 1), ("222", 2), ("333", 3), ("444", 4), ("555", 5)]
+    rows = [{"id": n, "source_id": "999" if n == 3 else None} for n in range(1, 5)]
+    notes = [note(1, "111"), note(1, "111"), note(2, "222", "Synthetic\n"), note(2, "888"),
+             note(3, "333"), note(3, "999"), note(5, "555"), note(4, "444 extra"),
+             {"lead": 4, "prefix": "Leadgen ID: 444"}]
+    assert note_evidence(links, rows, notes) == {
+        "blank_single_match": 1, "blank_multiple_including_match": 1,
+        "differing_ids_both_in_notes": 1,
+    }
+    assert summarize(links, rows)["matched"] == 0
