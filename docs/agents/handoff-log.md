@@ -4719,3 +4719,8 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 
 ### 2026-12-18 Codex | Fleet verification and review fixes
 - PR 1541 deployed 7d5b475f. Private gateway rejected missing auth, three role probes 200. Isolated server run completed three coaching and one strategy draft, one shared rule. Native GPT primaries preserved. Follow-up normalizer and sales_learning distinguish observed zero from missing ratings. ai_control reads Anthropic counts. Tests in test_fleet_control. Linux 6611 passed, 14 skipped. Bandit zero medium/high. Live Telegram delivery still unverified.
+
+## 2026-12-18 Codex | Oisha Drive Viewer
+- apps/oisha-drive-viewer: build.py produces dist/widget.zip and icons. script.js adds a private Google preview dialog to Drive file links. No backend, archive changes or Drive sharing. Run node test.js to check URL allowlist.
+- Local one-request browser QA with actual authorized links: JPG displayed, MP3 player 0:47, MOV preview controls, Next/Close OK. No playback or manager identity test. amoMarket requires at least one API scope. Owner selection and live card verification pending.
+- Linux 6614 passed, 14 skipped. Bandit zero medium/high. ZIP integrity and staged text checks clean.
