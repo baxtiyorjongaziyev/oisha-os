@@ -196,6 +196,49 @@ async def _send(
 
 
 
+async def dispatch_webhook_decision(
+    decision: brain.Decision, *, comment_id: str, text: str, user_id: str, name: str,
+    media_id: str, caption: str, source: str, token: str, db: Any,
+) -> None:
+    """Route webhook-only lead/team decisions without relying on the media backfill."""
+    from src.services.core.instagram.webhook_events import allow_dm_reply
+    from src.services.core.instagram_agent import notify_crm, send_ig_private_reply
+
+    note = "AVTOJAVOB YOʻQ. Izohga qoʻlda javob bering."
+    if db is None:
+        await asyncio.to_thread(notify_crm, source, name, user_id, text, note)
+        return
+    try:
+        if not await db.claim_job_run(_CLAIM_JOB, comment_id):
+            return
+    except Exception as exc:  # noqa: BLE001 - never send without a durable claim
+        logger.warning("[IG-AI] Webhook claim failed", error=type(exc).__name__)
+        await asyncio.to_thread(notify_crm, source, name, user_id, text, note)
+        return
+
+    if decision.kind == brain.LEAD:
+        try:
+            # Webhook changes do not always carry a comment timestamp. Meta enforces
+            # private-reply eligibility; never fabricate a timestamp or a public ack.
+            if not token or not brain.clean_reply(decision.dm):
+                note = "DM YUBORILMADI. Directʼni qoʻlda tekshiring."
+            elif await has_dialog(db, user_id) or (
+                media_id and not await db.claim_job_run(_FIRST_DM_JOB, f"{user_id}:{media_id}")
+            ):
+                note = "Bu odamga DM oldin yuborilgan yoki urinib koʻrilgan. Directʼni tekshiring."
+            elif not allow_dm_reply(user_id):
+                note = "AVTOJAVOB CHEKLOVI. Directʼni qoʻlda tekshiring."
+            elif await asyncio.to_thread(send_ig_private_reply, comment_id, decision.dm, token):
+                await open_dialog(db, user_id, name, media_id, caption, text, decision.dm)
+                note = "Directʼga javob yuborildi. " + decision.dm
+            else:
+                note = "DM YUBORILMADI. Directʼni qoʻlda tekshiring."
+        except Exception as exc:  # noqa: BLE001 - preserve the lead for manual handling
+            logger.warning("[IG-AI] Webhook private reply failed", error=type(exc).__name__)
+            note = "DM holati tasdiqlanmadi. Directʼni qoʻlda tekshiring."
+    await asyncio.to_thread(notify_crm, f"{source}: {decision.kind}", name, user_id, text, note)
+
+
 async def _capture_phone(comment: dict, phone: str, user_id: str, name: str, token: str, db: Any) -> str:
     """Izohda raqam: izoh yashiriladi, lid amoCRM ga va «Kim oladi?» guruhiga tushadi."""
     from src.database_pool import db_pool
