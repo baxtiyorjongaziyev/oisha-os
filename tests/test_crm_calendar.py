@@ -63,3 +63,18 @@ def test_budget_history_roundtrip_preserves_units():
     assert stored.budget_text(stored.pipeline_value) == "nomaʼlum"
     legacy = models.CRMStats.from_dict({"revenue": 1750})
     assert legacy.budget_text(legacy.revenue) == "nomaʼlum"
+
+
+def test_daily_tiers_count_each_lead_once_and_keep_unknowns():
+    from src.services.core.crm.daily_report.fetcher import _recorded_tiers
+
+    def field(enum):
+        return {"field_id": 1551693, "values": [{"enum_id": enum}]}
+
+    fields = [[field(1377101)], [field(1377103)], [field(1377105)], None,
+              [field(1377101), field(1377103)], [field(123)], [field("1377101")]]
+    counts = _recorded_tiers([{"custom_fields_values": f} for f in fields])
+    assert counts == {"A": 1, "B": 1, "C": 1, "unknown": 4}
+    stats = models.CRMStats.from_dict({"total_leads": 7, "recorded_tiers": counts})
+    assert "A 1 | B 1 | C 1 | Nomaʼlum 4" in stats.new_lead_breakdown()
+    assert "CRM toifalari" not in models.CRMStats.from_dict({"total_leads": 7}).new_lead_breakdown()

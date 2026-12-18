@@ -4765,3 +4765,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM daily lead evidence
 - daily_report fetcher, models, formatter, admin_commands and handlers_crm_coach: open stages no longer count as conversations. Removed invented one-third qualification calculation. New daily cohort shows open/lost/won. Legacy stored data left untouched. Missing status prevents an open count.
 - test_crm_calendar and dispatcher checks 5 passed. WSL 6634 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed output without sending and investigate actual qualification signals.
+
+### 2026-12-18 Codex CRM recorded lead categories
+- Hetzner 46bbac32 read-only: field 1551693 present on 81 lead field rows. 269 distinct nonempty Meta Lead IDs, each linked to one live lead. No merging.
+- daily_report/fetcher.py and models.py count recorded A/B/C tiers, separate unknown and ambiguous assignments. No qualification or conversation inferred. test_crm_calendar 5 passed, Ruff clean. WSL 6635 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next compare deployed counts to SQL.

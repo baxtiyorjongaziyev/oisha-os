@@ -230,6 +230,7 @@ class CRMStats:
         self.contacted: Optional[int] = None
         self.qualified: Optional[int] = None
         self.open_new: Optional[int] = None
+        self.recorded_tiers: Optional[Dict[str, int]] = None
         self.won: int = 0                  # Muvaffaqiyatli
         self.revenue: Optional[int] = None  # Won budget, not cash received
         self.budget_currency: Optional[str] = None
@@ -242,7 +243,11 @@ class CRMStats:
 
     def new_lead_breakdown(self) -> str:
         active = self.open_new if self.open_new is not None else "nomaʼlum"
-        return f"Yangi lidlardan ochiq: {active} | Yutqazilgan: {self.lost}"
+        summary = f"Yangi lidlardan ochiq: {active} | Yutqazilgan: {self.lost}"
+        if self.recorded_tiers and self.total_leads:
+            a, b, c, unknown = (self.recorded_tiers[k] for k in ("A", "B", "C", "unknown"))
+            summary += f"\nCRM toifalari: A {a} | B {b} | C {c} | Nomaʼlum {unknown}"
+        return summary
 
     def budget_text(self, amount: Optional[int]) -> str:
         if self.budget_currency != "UZS" or amount is None:
