@@ -2,9 +2,11 @@
 import re
 from collections import defaultdict
 
+from ..amocrm.phone_format import normalize_amocrm_phone
+
 
 def digits(value):
-    number = re.sub(r"[^0-9]", "", str(value or ""))
+    number = re.sub(r"[^0-9]", "", normalize_amocrm_phone(value))
     if len(number) == 9:
         number = "998" + number
     return number if 10 <= len(number) <= 15 else ""

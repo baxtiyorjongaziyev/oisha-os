@@ -701,3 +701,9 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
     assert contacts["998000000001"] == {1}
     assert deals["998000000001"] == {101}
     assert await phone_index(store, (SELLER, 4)) == ({}, {})
+
+
+@pytest.mark.parametrize("raw", ["998901234567.0", "00998901234567", "90 123 45 67"])
+def test_phone_index_uses_intake_normalization(raw):
+    from src.services.core.crm.parallel.duplicates import digits
+    assert digits(raw) == digits("+998901234567")
