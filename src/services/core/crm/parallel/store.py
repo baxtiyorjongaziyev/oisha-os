@@ -150,15 +150,34 @@ class Store:
 
     # A lead belongs to a seller through its "Sotuvchi" select field: the
     # stored amoCRM payload holds the field's enum_id, so this filters in SQL.
-    _FIELD_MATCH = """EXISTS (SELECT 1 FROM json_each({col},'$.custom_fields_values') f,
+    _SINGLE_ENUM = """(SELECT CASE WHEN COUNT(*)=1
+            AND MAX(json_type(v.value,'$.enum_id'))='integer'
+            AND MAX(json_extract(v.value,'$.enum_id'))>0
+            THEN MAX(json_extract(v.value,'$.enum_id')) END
+            FROM json_each({col},'$.custom_fields_values') f,
             json_each(f.value,'$.values') v
-            WHERE json_extract(f.value,'$.field_id')=? AND json_extract(v.value,'$.enum_id')=?)"""
+            WHERE json_extract(f.value,'$.field_id')=?)"""
+
+    async def assignment_gaps(self):
+        """Count open mirror leads without a single usable seller assignment."""
+        from ..seller_field import SELLER_FIELD_ID
+
+        condition = self._SINGLE_ENUM.format(col="l.payload") + " IS NULL"
+        # Fixed SQL predicate shared with board access. Field ID is bound.
+        rows = await self.sql(
+            """SELECT COUNT(*) AS gaps FROM parallel_crm_entities l
+               WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
+               AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
+               AND """ + condition,  # nosec B608
+            [SELLER_FIELD_ID],
+        )
+        return rows[0]["gaps"]
 
     def _field_clause(self, col, field_enum):
         if field_enum is None:
             return "", []
         field_id, enum_id = field_enum
-        return " AND " + self._FIELD_MATCH.format(col=col), [field_id, enum_id]
+        return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
     async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query=""):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

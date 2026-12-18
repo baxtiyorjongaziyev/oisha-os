@@ -4647,3 +4647,20 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - 60 focused tests passed before additional task recheck. Existing remote API race between final read and write remains. Verify deployment and inspect pending operations without customer mutations.
 
 - 2026-12-18 Codex: tez_meta.py, tez_sync.py, marketing_attribution_scheduler.py, test_tez_meta.py. Tez Natija won purchases and exact all-source loss 24466626. Verified CRM contact checkbox 1562973. 49 focused tests passed, Bandit and staged text clean, Windows suite 18 failures outside scope. Disabled until META_CRM_OUTCOMES_FROM (Unix seconds) and dedicated META_CRM_EXCLUSION_AUDIENCE_ID for exclusions. Ads Manager requires company linkage before customer list creation. Verify audience permissions, ad set exclusions, reversal/consent withdrawal handling, and real acceptance before activation. No new live customer sends.
+### 2026-12-18 Codex CRM seller isolation
+- seller_field.py, parallel/store.py and duplicates.py require one positive integer assignment for seller access. Managers retain review access.
+- tests/test_parallel_crm.py: three synthetic regressions failed before fix, all 64 tests passed after. Hetzner 02afb9cf read-only: 975 assigned leads with one integer assignment, 3954 normalized phones, 108 multi-contact and 10 multi-open. No records changed.
+- WSL 6541 passed, 14 skipped. Bandit medium/high 0 after documenting fixed SQL with bound parameters. Uzbek guard clean. Next: verify release and monitor malformed assignments.
+### 2026-12-18 Codex — Instagram USLUB
+- follow_gate.py, uslub.py, test_ig_uslub.py: direct-only checklist on standalone keyword. Local focused suite 22 passed. Simulated backfill: 1 send then 1 skip. No external test DM. Verify live after rollout.
+
+### 2026-12-18 Codex — USLUB delivery hardening
+- Follow-up to #1526 in uslub.py, follow_gate_store.py, test_ig_uslub.py. Untimed events check Graph timestamps. Deduplicate success per reader and limit failures per comment. Focused tests 22 passed. Live recipient verification requires an eligible comment.
+## 2026-12-18 Codex | MP4 and MOV offload
+- Extended scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service to include MP4/video/mp4 and MOV/video/quicktime with the same checksum, note/TXT read-back and deletion gates. Existing single-version and 100 MiB guards apply.
+- Hetzner timer active. Verified all 39 MP4 and 2 MOV, 94616529 bytes, 41 unique private Drive copies and no originals left in Files API. Rechecked links in 24 lead notes, 14 contact notes and 3 standalone TXT files. CRM active file sum 58.72 MiB at audit.
+- Linux SKIP_LIVE 6545 passed, 14 skipped, 17 targeted tests passed, Bandit zero medium/high, staged text guard clean. GitHub checks pending at handoff.
+
+### 2026-12-18 Codex CRM manager assignment monitor
+- Hetzner 72f725e5 read-only mirror: 147 of 656 open leads lacked one usable seller enum. No broken contact references. Of 3956 normalized phones, 108 multi-contact and 10 multi-open; one group spans sellers. No identity inference or changes.
+- parallel/store.py and parallel_crm.py + parallel_crm.js: manager-only global count, no customer details. tests/test_parallel_crm.py 65 passed, node syntax clean. WSL 6552 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify count after release and check assignment sources.

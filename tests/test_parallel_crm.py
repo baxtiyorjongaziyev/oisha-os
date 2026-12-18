@@ -306,6 +306,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
     assert "intake_review" not in snap
+    assert "assignment_gaps" not in snap
     assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
     current[0] = Principal("seller-b", Role.SELLER, "test")
@@ -314,6 +315,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
     assert snap["intake_review"] == {}
+    assert snap["assignment_gaps"] == 0
     assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
     current[0] = Principal("seller-a", Role.SELLER, "test")
     body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
@@ -884,3 +886,41 @@ async def test_transfer_during_task_eligibility_check_stops_post(store, monkeypa
     await Sync(store, remote, writeback=True).run()
     assert (await store.operation(op["id"]))["reason"] == "remote_changed"
     remote.request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fields", [
+    seller(5) + seller(6),
+    [{"field_id": SELLER, "values": [{"enum_id": 5}, {"enum_id": 6}]}],
+    seller("5"),
+])
+async def test_ambiguous_seller_is_manager_only(store, fields):
+    from src.services.core.crm.parallel.duplicates import phone_index
+    from src.services.core.crm.parallel.runtime import visible_to
+
+    item = lead(101, custom_fields_values=fields, _embedded={"contacts": [{"id": 1}]})
+    await store.upsert("leads", item, 100)
+    await store.upsert("contacts", {"id": 1, "custom_fields_values": [
+        {"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}
+    ]}, 100)
+    assert visible_to(item, None)
+    assert (await phone_index(store, None))[1]["998000000001"] == {101}
+    for enum in (5, 6):
+        scope = (SELLER, enum)
+        assert not visible_to(item, enum)
+        assert (await store.entities("leads", field_enum=scope))[1] == 0
+        assert await phone_index(store, scope) == ({}, {})
+
+
+@pytest.mark.asyncio
+async def test_assignment_gaps_count_only_open_live_leads(store):
+    for item in [
+        lead(1, custom_fields_values=[]),
+        lead(2, custom_fields_values=seller(1) + seller(2)),
+        lead(3, custom_fields_values=seller(2)),
+        lead(4, status_id=142),
+        lead(5, status_id=143),
+        lead(6, is_deleted=True),
+    ]:
+        await store.upsert("leads", item, 100)
+    assert await store.assignment_gaps() == 2
