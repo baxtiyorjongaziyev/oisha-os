@@ -4676,3 +4676,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - amocrm_integration.py: stop acknowledging failed reads or queue errors as HTTP success. Log stage and exception type only. test_parallel_crm_webhook.py synthetic cases; WSL 6566 passed, 14 skipped including valid-form coverage in the suite. Bandit medium/high 0; Uzbek clean. Next check deployed errors and sync freshness. Background processing still in memory.
 ### 2026-12-18 Codex — Instagram USLUB follow verification
 - uslub.py, follow_gate.py, follow_gate_store.py, test_ig_uslub.py. Require affirmative Meta follow status before delivery. Unconfirmed readers receive a prompt and may reply in Direct for a fresh check. Namespaced pending sessions preserve active lead conversations. Live delivery still needs a real eligible interaction.
+
+## 2026-12-18 Codex | JPE offload
+- scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
+- Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
+- 29 focused tests and Linux preflight 6572 passed, 14 skipped. Bandit 0 medium/high, text guard and Ruff clean. CI pending at handoff.
