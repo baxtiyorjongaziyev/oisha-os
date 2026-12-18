@@ -195,9 +195,18 @@ class Store:
         field_id, enum_id = field_enum
         return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
-    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query=""):
+    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="", sales_gaps=False):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         clause, extra = self._field_clause("payload", field_enum)
+        if sales_gaps:
+            from ..amocrm_pipeline_config import SALES_PIPELINE_ID
+            from ..seller_field import SELLER_FIELD_ID
+            if kind != "leads" or field_enum is not None:
+                raise ValueError("invalid_review_scope")
+            clause = (" AND json_extract(payload,'$.pipeline_id')=?"
+                      " AND json_extract(payload,'$.status_id') NOT IN (142,143) AND "
+                      + self._SINGLE_ENUM.format(col="payload") + " IS NULL")
+            extra = [SALES_PIPELINE_ID, SELLER_FIELD_ID]
         where = ("""kind=? AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
             AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
             LIKE ? ESCAPE '\\'""" + clause)

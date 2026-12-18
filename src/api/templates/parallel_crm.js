@@ -49,9 +49,25 @@ function showIntakeReview(counts, gaps, overlaps, salesGaps) {
   banner.hidden=parts.length===0;
   banner.textContent=parts.join(" ");
 }
-async function load() {
+let gapsOnly=false, boardVersion=0, boardLoading=false;
+$("sales-gaps").onclick=()=>{
+  clearTimeout(searchTimer);
+  offset=0;
+  $("search").value=$("pipeline").value=$("seller").value="";
+  load(!gapsOnly);
+};
+async function load(review=gapsOnly) {
+  const version=++boardVersion;
+  boardLoading=true;
   try {
-    const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
+    const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&q="+encodeURIComponent($("search").value));
+    if(version!==boardVersion)return;
+    gapsOnly=review===true;
+    const toggle=$("sales-gaps");
+    toggle.hidden=!gapsOnly && !(next.sales_assignment_gaps>0);
+    toggle.setAttribute("aria-pressed",String(gapsOnly));
+    toggle.textContent=gapsOnly?"Barcha bitimlarga qaytish":"Sotuvchisi belgilanmagan sotuv bitimlari";
+    $("seller").disabled=$("pipeline").disabled=gapsOnly;
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
     showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps);
@@ -86,10 +102,13 @@ async function load() {
     $("page").textContent=data.loaded_total ? (offset+1)+"–"+Math.min(offset+data.limit,data.loaded_total)+" / "+data.loaded_total : "Bitim yo‘q";
     renderBoard();renderOperations();error("");
   } catch(e) {
+    if(version!==boardVersion)return;
     showIntakeReview(undefined);
     error(e.message+" Oxirgi muvaffaqiyatli ko‘rinish saqlanib turibdi.");
     $("notice").textContent="CRM bilan aloqa uzildi. Ko‘rsatilgan ma’lumot joriyligi tasdiqlanmagan.";
     $("notice").className="warn";
+  } finally {
+    if(version===boardVersion)boardLoading=false;
   }
 }
 function renderBoard() {
@@ -313,7 +332,7 @@ async function submitLead(body,revision,confirmed){
     $("lead-name").readOnly=$("lead-phone").readOnly=true;
     const result=await request("/leads",{method:"POST",body:JSON.stringify(body)});
     $("intake-form").reset();$("intake-status").textContent="";$("intake").close();
-    offset=0;$("search").value="";await load();
+    offset=0;$("search").value="";await load(false);
     $("notice").textContent="Mijoz saqlandi. Bitim #"+result.lead_id;
   }catch(e){if(revision===intakeRevision)$("intake-status").textContent=e.message;}
   finally{
@@ -326,4 +345,4 @@ $("intake-form").onsubmit=event=>{
   const body={name:$("lead-name").value,phone:$("lead-phone").value};
   return submitLead(body,intakeRevision,false);
 };
-load();setInterval(()=>{if(!document.hidden)load();},15000);
+load();setInterval(()=>{if(!document.hidden && !boardLoading)load();},15000);

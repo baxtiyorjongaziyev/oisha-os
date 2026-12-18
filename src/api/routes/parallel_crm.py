@@ -84,10 +84,14 @@ async def asset(asset: str):
 
 @router.get("/snapshot")
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
-                   q: str = Query("", max_length=100)):
+                   q: str = Query("", max_length=100), sales_gaps: bool = False):
     store = await runtime.get_store()
     scope = _scope(principal)
-    leads, total = await store.entities("leads", field_enum=scope, limit=200,
+    manager = (scope is None and has_permission(principal, Permission.LEAD_READ_ALL)
+               and has_permission(principal, Permission.USERS_MANAGE_LIMITED))
+    if sales_gaps and not manager:
+        raise HTTPException(403, "Manager access required")
+    leads, total = await store.entities("leads", field_enum=scope, limit=200, sales_gaps=sales_gaps,
                                         offset=offset, query=q)
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
@@ -97,7 +101,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     sync = metadata.get("sync", {"state": "never_synced"})
     account = metadata.get("account")
     review = {}
-    if scope is None and has_permission(principal, Permission.USERS_MANAGE_LIMITED):
+    if manager:
         from src.services.core.crm.parallel.intake import review_counts
         review["intake_review"] = await review_counts(store)
         try:
