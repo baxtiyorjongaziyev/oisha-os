@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.amo_media_offload import FILES, Archive, kind
+from scripts.amo_media_offload import FILES, Archive, batch, kind
 
 
 @pytest.fixture
@@ -89,3 +89,12 @@ def test_reuse_existing_receipt(sample):
     a.source.return_value = b"link\n"
     Archive.standalone(a, sample["uuid"], "link")
     a.http.post.assert_not_called()
+
+
+def test_failed_first_batch_does_not_starve_queue():
+    queue = list(range(12))
+    assert batch(queue, 5, 0) == [0, 1, 2, 3, 4]
+    assert batch(queue, 5, 900) == [5, 6, 7, 8, 9]
+    assert batch(queue, 5, 1800) == [10, 11, 0, 1, 2]
+    assert batch([], 5, 0) == []
+    assert sorted(batch(queue, 250, 900)) == queue
