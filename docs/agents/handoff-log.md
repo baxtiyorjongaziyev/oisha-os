@@ -4825,3 +4825,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner ea47aa4b read-only audit at 02:08 Tashkent. Of 4219 PHONE values, 72 failed intake validation (21 without ASCII digits, 48 with 1-8 digits, 3 with over 15). None linked to an open lead. No corrections inferred.
 - Shared phone_format.has_phone_syntax between simple_crm and parallel/duplicates. Imported extension text or slash-separated strings can no longer collapse into a false phone match. Synthetic owner and seller regression in test_parallel_crm.py.
 - WSL 6661 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next compare deployed phone_index to 3958 numbers, 108 shared-contact groups and 10 open-deal groups.
+
+### 2026-12-19 Codex CRM pipeline context for phone matches
+- Hetzner 961efd73 read-only phone_index at 02:23 Tashkent. 10 groups cover 20 open deals. Four groups contain two sales deals, four contain one, two contain none. Four seller scopes matched expected visibility, six groups visible in full across those scopes. Shared numbers do not establish identity.
+- parallel/duplicates.py returns pipelines from the same scoped snapshot. parallel_crm.py restricts the mapping to returned IDs. parallel_crm.js labels matching links for intake and overlap review with a fallback to ID. test_parallel_crm.py checks scoped results.
+- Node syntax and four synthetic label checks passed. WSL 6661 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployed snapshot and template.

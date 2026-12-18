@@ -271,6 +271,11 @@ function clearOverlaps(){
   $("overlap-result").textContent="";
 }
 $("overlap-review").ontoggle=clearOverlaps;
+function matchLabel(id,result){
+  const pipelineId=result.pipeline_ids?.[id];
+  const name=data?.pipelines?.find(p=>p.id===pipelineId)?.name;
+  return (name ? name+" / " : "")+"Bitim #"+id;
+}
 $("check-overlaps").onclick=async()=>{
   const button=$("check-overlaps");
   button.disabled=true;
@@ -284,7 +289,7 @@ $("check-overlaps").onclick=async()=>{
     for(const [index,ids] of result.groups.entries()){
       const row=el("p","Raqam "+(index+1)+" · ");
       for(const id of ids){
-        const link=el("button","Bitim #"+id);
+        const link=el("button",matchLabel(id,result));
         link.type="button";
         link.onclick=()=>openLead(id);
         row.append(link);
@@ -309,7 +314,7 @@ function showMatches(check,body,revision){
     ? "CRM yangilanmoqda. Bu raqamni tekshirib boʻlmadi. "
     : "Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+". ";
   for(const id of check.lead_ids || []){
-    const link=el("button","Bitim #"+id+" ni ochish");
+    const link=el("button",matchLabel(id,check)+" ni ochish");
     link.type="button";
     link.onclick=async()=>{
       $("intake").close();

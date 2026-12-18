@@ -730,7 +730,7 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
         fields = [{"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}]
         await store.upsert("contacts", {"id": cid, "custom_fields_values": fields,
                                         "is_deleted": cid == 3}, 100)
-        item = lead(100 + cid, custom_fields_values=seller(cid),
+        item = lead(100 + cid, pipeline_id=cid, custom_fields_values=seller(cid),
                     _embedded={"contacts": [{"id": cid}]})
         await store.upsert("leads", item, 100)
     contacts, deals = await phone_index(store, None)
@@ -752,10 +752,12 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
         response = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                          None, None, None)
         scoped = await api.overlaps(None)
-        assert json.loads(scoped.body) == {"shared_numbers": 0, "groups": []}
+        assert json.loads(scoped.body) == {"shared_numbers": 0, "groups": [], "pipeline_ids": {}}
         with patch.object(api, "_scope", return_value=None), patch.object(api, "has_permission", return_value=True):
             all_visible = await api.overlaps(None)
-            assert json.loads(all_visible.body) == {"shared_numbers": 1, "groups": [[102, 101]]}
+            assert json.loads(all_visible.body) == {
+                "shared_numbers": 1, "groups": [[102, 101]], "pipeline_ids": {"101": 1, "102": 2}
+            }
         await store.set_meta("cursor_leads", now - 1900)
         with pytest.raises(api.HTTPException) as unavailable:
             await api.overlaps(None)
@@ -763,7 +765,9 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
         stale = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                       None, None, None)
         assert json.loads(stale.body) == {"matched": None}
-    assert json.loads(response.body) == {"matched": True, "open": 1, "lead_ids": [101]}
+    assert json.loads(response.body) == {
+        "matched": True, "open": 1, "lead_ids": [101], "pipeline_ids": {"101": 1}
+    }
     assert await phone_index(store, (SELLER, 4)) == ({}, {})
 
 
