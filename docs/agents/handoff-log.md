@@ -4855,3 +4855,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner December journal showed nine NotSupportedChoice errors at custom field indices 3 (7) and 2 (2). All nine affected hunter payloads used unsupported sector 965745 at those positions. Live amoCRM field 1034673 has Other 965759, goal 1034669 has Other 965737.
 - leadgen_custom_fields.py maps present but unsupported categories to the corresponding Other option and leaves absent answers blank. No historical writes. tests/test_meta_form_options.py covers configured choices and source preservation.
 - WSL 6689 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next compare deployed options against live schema and watch natural submissions.
+
+### 2026-12-19 Codex CRM contact write guard
+- 03:58 Hetzner 5ffa9161 readyz 200, sync unavailable. Journal contained repeated HTTP 429 and 403 on lead lookups and 403 on contact phone updates. Cause not yet confirmed. Failed contact reads previously fell through to a phone PATCH with no existing numbers.
+- amocrm/chats.py now stops before PATCH on missing, deleted, mismatched or incomplete contact reads, preserves enum IDs and accepts explicit null/empty fields. Synthetic tests/test_tg_amo_phone_enrichment.py coverage. No live contact edits in verification.
+- WSL 6698 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployment, automatic sync state and request pressure.

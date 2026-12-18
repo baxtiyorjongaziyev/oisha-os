@@ -140,3 +140,24 @@ async def test_automerge_enriches_contact_by_username_when_no_chat_id():
     assert outcome.target_contact_id == 888
     assert outcome.target_lead_id == 999
     crm.add_phone_to_contact_async.assert_awaited_once_with(888, "+998508815028")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("details", [
+    None, {}, {"id": 101}, {"id": 102, "custom_fields_values": []},
+    {"id": 101, "is_deleted": True, "custom_fields_values": None},
+    {"id": 101, "custom_fields_values": [{"field_code": "PHONE", "values": None}]},
+    {"id": 101, "custom_fields_values": [{"field_code": "PHONE", "values": [{}]}]},
+])
+async def test_phone_append_never_patches_after_failed_or_incomplete_read(details):
+    client = _FakeChatsClient(details=details)
+    assert not await client.add_phone_to_contact_async(101, "998000000001")
+    assert not client.patched
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fields", [None, []])
+async def test_phone_append_accepts_explicitly_empty_contact(fields):
+    client = _FakeChatsClient(details={"id": 101, "custom_fields_values": fields})
+    assert await client.add_phone_to_contact_async(101, "998000000001")
+    assert len(client.patched) == 1
