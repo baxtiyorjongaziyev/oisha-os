@@ -326,13 +326,15 @@ async def _queue_handoff(
     return res
 
 
-_PRIVATE_MARKERS = ("shaxsiy", "oilaviy", "oila", "личн", "семей")
+_PRIVATE_MARKERS = ("shaxsiy", "oilaviy", "oila", "личн", "семей", "семья", "личка", "шахсий", "оила")
 
 
 def _is_private_matter(reason: str) -> bool:
     """Shaxsiy/oilaviy masala sotuv guruhiga chiqmaydi, faqat egasida qoladi."""
     low = (reason or "").lower()
-    return any(marker in low for marker in _PRIVATE_MARKERS)
+    import re
+
+    return any(re.search(r"\b" + marker, low) for marker in _PRIVATE_MARKERS)
 
 
 async def execute_draft_action(
@@ -412,7 +414,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         if auto:
             return {"status": "skipped", "reason": "handoff_unknown"}
         handoff_state = None
-    if handoff_state in ("claimed", "seller"):
+    coaching = auto and handoff_state == "claimed"
+    if handoff_state == "seller" or (not auto and handoff_state == "claimed"):
         return {"status": "skipped", "reason": "seller_has_chat"}
 
     ctx = await ctx_mod.gather(
@@ -429,7 +432,7 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
 
     if auto and negotiation.excluded(ctx):
         return {"status": "skipped", "reason": "private_contact"}
-    sales_auto = auto and automatic.eligible(ctx, text)
+    sales_auto = auto and (coaching or automatic.eligible(ctx, text))
     if sales_auto and (await _personal_contact_reason(chat_id) or await _kill_switch_pulled()):
         return {"status": "skipped", "reason": "paused"}
     if not auto and msg_date and not handoff_state and handoff.enabled() and handoff.sales_wait.customer({
@@ -449,6 +452,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if media.kind(message):
         content = await media.read(message, client)
         if not content:
+            if coaching:
+                return {"status": "skipped", "reason": "seller_has_chat"}
             note = "⚠️ Faylni oʻqib boʻlmadi. Mijozga javob yuborilmadi."
             if sales_auto:
                 return await automatic.deliver(client, message, connection, ctx, text, None, owner_id, unreadable=True)
@@ -464,6 +469,12 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     draft = await llm.generate(block, text or "Ilovadagi murojaat")
     if auto and automatic.private_turn(incoming, draft):
         return {"status": "skipped", "reason": "private_matter"}
+    if coaching:
+        if (draft and not draft.owner_reason and not draft.silent
+                and not await _kill_switch_pulled() and not await _personal_contact_reason(chat_id)
+                and await ctx_mod.still_latest(chat_id, owner_id=owner_id, message_id=msg_id, expected_text=text[:1000])):
+            await handoff.on_client_message(chat_id, text)
+        return {"status": "skipped", "reason": "seller_has_chat"}
     if sales_auto:
         return await automatic.deliver(client, message, connection, ctx, incoming, draft, owner_id)
     if draft is None:
