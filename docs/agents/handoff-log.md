@@ -4820,3 +4820,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 26ff437f phone_index 3958 numbers, 108 shared by contacts, 10 linked to multiple open leads. No identity inference or changes.
 - simple_crm.py and parallel_crm.py share input validation before checking a phone and creating a lead. Reject letters, slash, misplaced plus and extension text before stripping separators. Synthetic test_parallel_crm.py verifies HTTP 422 without mirror lookup or writer access. Existing seller isolation and foreign number tests passed.
 - WSL 6660 passed, 14 skipped, 15 warnings. Bandit medium/high 0, Uzbek clean. Next verify deployed code and check phone handling on imported contact records.
+
+### 2026-12-19 Codex CRM imported phone matching
+- Hetzner ea47aa4b read-only audit at 02:08 Tashkent. Of 4219 PHONE values, 72 failed intake validation (21 without ASCII digits, 48 with 1-8 digits, 3 with over 15). None linked to an open lead. No corrections inferred.
+- Shared phone_format.has_phone_syntax between simple_crm and parallel/duplicates. Imported extension text or slash-separated strings can no longer collapse into a false phone match. Synthetic owner and seller regression in test_parallel_crm.py.
+- WSL 6661 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next compare deployed phone_index to 3958 numbers, 108 shared-contact groups and 10 open-deal groups.

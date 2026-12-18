@@ -18,6 +18,12 @@ _FLOAT_ZERO_RE = re.compile(r"^(\+?\d+)\.0+$")
 _PHONE_CHARS_RE = re.compile(r"^\(?\+?[\d\s\-().]+$")
 
 
+def has_phone_syntax(value: Any) -> bool:
+    """Exclude annotations and mixed values before extracting digits for CRM matches."""
+    raw = str(value or "")
+    return re.fullmatch(r"\(?\+?[0-9 ()\u00a0\u202f.\-]+", raw.strip()) is not None
+
+
 def normalize_amocrm_phone(phone: Any) -> str:
     """Normalize Uzbekistan phone numbers to E.164 ``+998XXXXXXXXX`` format.
 

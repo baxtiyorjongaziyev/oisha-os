@@ -34,7 +34,7 @@ from src.api.rbac import (
     require_permissions,
 )
 from src.api.routes.state import api_state
-from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
+from src.services.core.crm.amocrm.phone_format import has_phone_syntax, normalize_amocrm_phone
 from src.services.core.crm.amocrm_pipeline_config import (
     SALES_CLOSING_STATUS_ID,
     SALES_CONTACT_STATUS_ID,
@@ -113,7 +113,7 @@ def _who(principal: Principal) -> str:
 
 def normalize_lead_phone(raw: str) -> str:
     # Never turn a note, an extension or multiple numbers into one phone.
-    if not re.fullmatch(r"\(?\+?[0-9 ()\u00a0\u202f.\-]+", raw.strip()):
+    if not has_phone_syntax(raw):
         raise HTTPException(status_code=422, detail="Telefon raqamini tekshiring")
     phone = normalize_amocrm_phone(raw)
     digits = _NON_DIGIT.sub("", phone)
