@@ -123,12 +123,14 @@ def test_full_ladder_then_answered(harness, monkeypatch):
     assert stl.load_state()["leads"]["1"]["stage"] == stl.STAGE_DONE
 
 
-def test_answered_on_time_is_silent(harness, monkeypatch):
+@pytest.mark.parametrize("seconds", [300, 900, 901])
+def test_timely_answer_praised_once(harness, monkeypatch, seconds):
     stl.save_state({"since": _ago(600), "leads": {}}, NOW)
-    chat = [{"type": "outgoing_chat_message", "created_by": 7, "created_at": _ago(25)}]
+    chat = [{"type": "outgoing_chat_message", "created_by": 7, "created_at": _ago(30) + seconds}]
     amo = _FakeAmo([{"id": 1, "created_at": _ago(30), "status_id": 1, "responsible_user_id": 7}], {})
     _run(amo, {1: chat}, monkeypatch)
-    assert harness == []
+    _run(amo, {1: chat}, monkeypatch)
+    assert harness == ([("answered", 1)] if seconds <= 900 else [])
     assert stl.load_state()["leads"]["1"]["stage"] == stl.STAGE_DONE
 
 
@@ -141,7 +143,9 @@ def test_duration_title_and_late_warning():
     assert t.clean_title("Одил |", 5) == "Одил" and t.clean_title("", 5) == "Lid #5"
     late = stl.build_text("answered", {"id": 1, "name": "Одил |"}, "<b>Rayxon</b>", 205)
     assert late.startswith("⚠️") and "3 soat 25 daqiqada" in late and "|" not in late
-    assert stl.build_text("answered", {"id": 1, "name": "X"}, "m", 10).startswith("✅")
+    assert "Barakalla, Rayxon!" in stl.build_text("answered", {"id": 1}, "Rayxon", 15)
+    quick = stl.build_text("answered", {"id": 1}, stl.seller_mention(None, "", {}), 0.5)
+    assert "Barakalla, jamoa!" in quick and "bir daqiqaga yetmay" in quick
 
 
 def test_bot_rules_for_touch():
