@@ -93,6 +93,14 @@ async def marketing_attribution_loop() -> None:
             logger.error("[ADS ATTRIBUTION] Revenue sync xatosi: %s", exc, exc_info=True)
 
         try:
+            from src.services.core.marketing.tez_sync import sync
+            await sync(_amocrm_instance())
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - keep the independent reporting loop alive
+            logger.warning("CRM outcomes deferred: %s", type(exc).__name__)
+
+        try:
             await asyncio.sleep(_INTERVAL_SEC)
         except asyncio.CancelledError:
             logger.info("[ADS ATTRIBUTION] Cancelled")

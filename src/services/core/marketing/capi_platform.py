@@ -37,6 +37,10 @@ async def dispatch(event_id: str, event_name: str):
     if not meta_capi.is_enabled():
         return {"status": "disabled"}
     mode = "test" if cfg["test_code"] else "live"
+    return await _dispatch_target(event_id, event_name, cfg, mode)
+
+
+async def _dispatch_target(event_id, event_name, cfg, mode):
     key = (event_id, event_name, cfg["dataset_id"], mode)
     claimed = await store.claim(*key)
     if not claimed:
