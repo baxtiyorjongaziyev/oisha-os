@@ -4625,3 +4625,9 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Seller phone warnings
 - Simple CRM now checks scoped phone matches before saving. Parallel CRM and simple CRM both ask before proceeding with an unverified mirror. Shared freshness logic in parallel reports. No auto merges.
 - Edge synthetic test dismissed match and stale prompts, created exactly once for fresh unmatched phone. API regression covers stale metadata and seller scope. Next verify deployed freshness and active seller usage.
+
+## 2026-12-18 Codex | amoCRM media offload
+- Added scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.{service,timer}. Hetzner timer enabled every 15 minutes, using the existing CRM Drive lock and owner-only OAuth folder. Install the script under /home/deploy/amo-media-v1/ alongside the deployed checkout.
+- Scope is single-version MP3 and named stickers. Re-read SHA-256 and CRM receipts before file deletion. For files without CRM entities, use a verified Drive_<UUID>.txt receipt. No note deletion or sharing changes.
+- Live first 82 verified again through Files API and Drive (79 notes, 3 TXT, no remaining originals in that subset). Backfill still running at handoff. Earlier transient Drive 403 recovered. Final totals recorded separately in Brain.
+- Linux SKIP_LIVE pytest 6531 passed, 14 skipped, Bandit 0 medium/high. Windows full run had 16 failures. Nine targeted tests passed. CI pending.
