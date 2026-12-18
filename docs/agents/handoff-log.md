@@ -4796,3 +4796,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-19 Codex CRM search during filter transition
 - Synthetic Chromium 850ms delayed review response reproduced a search resetting the manager filter (two rows instead of one). parallel_crm.js keeps requested and rendered scopes separate until success, restores rendered scope on failure.
 - After fix, 390px and 1280px retained one matching card and toggle back worked. Seller control hidden. Node syntax clean. WSL 6643 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed JS hash and natural intake.
+
+### 2026-12-19 Codex CRM late contacts
+- Hetzner 00:25 cursor was over two hours ahead of two missing contacts. Rechecked source account and timestamps, inserted only absent mirror IDs. Reconciliation 6224/6224 contacts and after next sync 3246/3246 leads. Phone groups 108/10 unchanged.
+- parallel/remote.py replays four hours for contacts. Read-only query returned six rows including both timestamps. Original upstream cause unconfirmed. test_parallel_crm.py reproduced the miss with a synthetic delayed contact and checks repeated reads and cursor advancement.
+- WSL 6644 passed, 14 skipped. Bandit medium/high 0. Next verify deployed contact reconciliation and monitor delays exceeding four hours.
