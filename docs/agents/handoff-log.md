@@ -4572,3 +4572,6 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 - Parallel route, console JS and test_parallel_crm.py. Show scoped open deal IDs and allow opening a card before creating a separate deal. Invalidate stale checks on edits or close. No merge or deletion.
 - Previous PR 1507 deployed on Hetzner at 1e3f1ae4. Verify scoped response and browser behavior before release.
 - Linux 6502 passed, 14 skipped. Bandit medium/high zero. Edge synthetic test opened a matching card without posting, cleared stale choices and created only after an explicit separate action. Live seller UI remains untested.
+
+### 2026-12-18 Codex | CRM card promise
+PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and verify the follow-up quality gate.
