@@ -4583,6 +4583,10 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
 
 
+## 2026-12-18 Codex | Timely lead replies
+- src/schedulers/speed_to_lead.py and tests/test_speed_to_lead.py: praise once at the normal check for replies within the business-minute threshold. Unassigned leads thank the team. Late notifications unchanged.
+- Focused 12 passed, Bandit -ll and Uzbek guard clean. Windows suite 13 failures outside feature. WSL 6505 passed, 14 skipped, four git check-ignore failures in archive passed after git init (41 passed on rerun). CI, deploy and live delivery pending.
+
 ### 2026-12-18 Codex — Call AI tahlili va audio zaxirasi
 - #1509 Hetzner deploy success. 07:06 UTC avtomatik 30 soniyali yozuvda 347 belgili transkript va 131 belgili xulosa doimiy bazada tasdiqlandi. Sifat muammosi bor, model misollarni takrorladi.
 - recordings.py, free_ai_router.py va test_call_recovery.py. Promptdan misollar olindi, natija va ishonch maydonlari, Drive /uc, Cloudflare Whisper large v3 turbo uchun uz tili. WSL 6509 passed, 14 skipped. Bandit, Uzbek guard toza.

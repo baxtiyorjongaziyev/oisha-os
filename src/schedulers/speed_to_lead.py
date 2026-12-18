@@ -4,8 +4,7 @@ Sotuv voronkasidagi yangi lid uchun ish soatlarida sanaladigan taymer:
   * 15 daqiqa ichida sotuvchi harakati (chiquvchi qo'ng'iroq/xabar, status) bo'lmasa —
     Target Leads guruhiga mas'ul sotuvchini teg qilib eslatma;
   * 45 daqiqa ichida ham bo'lmasa — Owner'ga shaxsiy xabar;
-  * javob topilsa — guruhga natija (faqat eslatma yuborilgan lidlar uchun); meʼyordan kech
-    boʻlsa ✅ emas, ⚠️ ogohlantirish. Vaqt "3 soat 25 daqiqa" koʻrinishida.
+  * oʻz vaqtida javob berilsa — guruhga tabrik, eslatmadan keyingi kech javobga ogohlantirish.
 
 Javob = ulangan qoʻngʻiroq yoki odam yuborgan xabar (speed_to_lead_touch). Bosqich
 oʻzgarishi yoki ulanmagan qoʻngʻiroq javob emas (egasi qoidasi, 2026-12-11).
@@ -109,7 +108,10 @@ def build_text(action: str, lead: Dict[str, Any], mention: str, minutes: float) 
     if minutes > REMIND_AFTER_MIN:
         return (f"⚠️ {mention} lidga <b>{dur}da</b> javob berdi — kech "
                 f"(meʼyor {REMIND_AFTER_MIN} daqiqa)\n📌 {title}")
-    return f"✅ {mention} lidga <b>{dur}da</b> javob berdi\n📌 {title}"
+    recipient = "jamoa" if mention == seller_mention(None, "", {}) else mention
+    timing = "bir daqiqaga yetmay" if minutes < 1 else f"{dur}da"
+    return (f"✅ Barakalla, {recipient}! 👏\n"
+            f"Lidga <b>{timing}</b> javob berdingiz. Shu tempda davom eting!\n📌 {title}")
 
 
 def lead_mention(lead: Dict[str, Any], name: str, seller_map: Dict[int, int]) -> str:
@@ -190,13 +192,13 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
     action = decide(stage, created, touch, now)
     if action is None:
         return
-    if action == "answered" and stage == STAGE_NONE:
-        entry["stage"] = STAGE_DONE  # eslatmasiz o'z vaqtida javob — shovqin qilmaymiz
+    minutes = elapsed_business_min(created, touch or now)
+    if action == "answered" and stage == STAGE_NONE and minutes > REMIND_AFTER_MIN:
+        entry["stage"] = STAGE_DONE
         return
     uid = lead.get("responsible_user_id")
     if uid and uid not in names:
         names[uid] = await asyncio.to_thread(amocrm.get_user_name, uid)
-    minutes = elapsed_business_min(created, touch or now)
     text = build_text(action, lead, lead_mention(lead, names.get(uid, ""), seller_map), minutes)
     if await _send(action, text, lead_id):
         entry["stage"] = {"remind": STAGE_REMINDED, "escalate": STAGE_ESCALATED}.get(action, STAGE_DONE)
