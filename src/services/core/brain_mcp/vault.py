@@ -1,20 +1,8 @@
-"""The owner's Obsidian vault (GitHub ``second-brain``) for cloud AI clients.
+"""Cloud access to the owner's Git-synced Obsidian vault.
 
-The server keeps a git clone of the vault and pulls it every few minutes. The
-owner's computer keeps editing the same vault and pushes it on its own
-(obsidian-git), so the cloud side only ever writes files that the computer
-does not edit:
-
-* new notes go to ``00-Inbox/Bulut AI/``;
-* an addition to an existing note goes to a companion note in
-  ``00-Inbox/Bulut AI/Qoʻshimchalar/`` (``brain_read`` shows it under the note);
-* the activity log and memory proposals have their own "(bulut)" files.
-
-Each write is committed and pushed at once. Because the two sides never touch
-the same file, a rebase onto the computer's newer commits does not conflict.
-Existing notes are never overwritten; archives, exports and hidden folders are
-not readable; protected notes accept changes only as proposals; text that looks
-like a secret is refused.
+Keep desktop edits separate by pushing new inbox notes, companion additions,
+cloud logs and proposals. Never overwrite existing notes. Reject secrets and
+links, restrict protected edits to proposals and exclude hidden or archived data.
 """
 
 from __future__ import annotations
