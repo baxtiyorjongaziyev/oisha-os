@@ -4692,3 +4692,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Added opt-in OISHA_ASTRA_BACKGROUND=1 for Codex GPT-6.3 Astra low in the shared routers, CRM, reporting, media and diagnostics. Retains extraction and existing failure paths. No authentication data committed.
 - Linux suite 6575 passed, 14 skipped, 4 git-ignore failures in archive all passed after git init. Updated media subset 147 passed. Server text and image synthetic probes passed. Bandit and Uzbek checks clean.
 - Telegram JB1908 replies from Mr.Jon and Amina. Oisha pending. Activate after deploy and recheck. Windows suite stopped after failures.
+
+## 2026-12-18 Codex | PDF, Word, Excel, ICO and SVG archive
+- scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include PDF, DOC/DOCX, XLS/XLSX, ICO and SVG. Require signature checks for XLS/SVG without MIME. TXT remains out of scope.
+- Live Drive and amoCRM API read-back: 35 private copies (7728166 bytes), 25 lead notes, 7 customer notes, 3 new TXT receipts, no remaining originals. The 25 pre-existing TXT UUID/version/size tuples matched. 28 TXT files, 3612 bytes total. 18:18 Tashkent scheduled run found 0 candidates.
+- 42 focused tests, Linux 6590 passed, 14 skipped, 13 warnings. Bandit zero medium/high, Ruff and staged text guard clean. CI pending at handoff.
