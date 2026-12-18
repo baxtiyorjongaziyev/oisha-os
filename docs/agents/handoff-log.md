@@ -4830,3 +4830,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 961efd73 read-only phone_index at 02:23 Tashkent. 10 groups cover 20 open deals. Four groups contain two sales deals, four contain one, two contain none. Four seller scopes matched expected visibility, six groups visible in full across those scopes. Shared numbers do not establish identity.
 - parallel/duplicates.py returns pipelines from the same scoped snapshot. parallel_crm.py restricts the mapping to returned IDs. parallel_crm.js labels matching links for intake and overlap review with a fallback to ID. test_parallel_crm.py checks scoped results.
 - Node syntax and four synthetic label checks passed. WSL 6661 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployed snapshot and template.
+
+### 2026-12-19 Codex CRM shared contact context
+- Hetzner ea72438c 02:38 Tashkent read-only audit. Seven of ten overlapping numbers had a contact shared by both deals. Three did not. Among 20 matching deals, 17 matched a primary contact alone, two both primary and secondary, one secondary alone. No identity or repeat inquiry inferred.
+- parallel/duplicates.py computes common contacts only within visible deals for each number. parallel_crm.py exposes booleans alongside sorted groups. parallel_crm.js displays the distinction without contact IDs or phone numbers. test_parallel_crm.py covers seller boundaries and partial overlap.
+- Synthetic Node label checks and syntax passed. WSL 6662 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployed group flags and scope against independent contact intersections.

@@ -142,13 +142,14 @@ async def overlaps(principal: Principal = read_access):
     store = await runtime.get_store()
     if not await mirror_fresh(store, ("contacts", "leads")):
         raise HTTPException(503, "CRM yangilanmoqda. Keyinroq qayta tekshiring.")
-    contacts, deals, pipelines = await phone_snapshot(store, scope)
+    contacts, deals, pipelines, common = await phone_snapshot(store, scope)
     shared = sum(len(ids) > 1 for ids in contacts.values())
-    groups = [sorted(ids, reverse=True) for ids in deals.values() if len(ids) > 1]
-    groups.sort(reverse=True)
+    matches = sorted(((sorted(ids, reverse=True), number in common)
+                      for number, ids in deals.items() if len(ids) > 1), reverse=True)
+    groups = [ids for ids, _ in matches]
     labels = {i: pipelines[i] for group in groups for i in group if i in pipelines}
-    return JSONResponse({"shared_numbers": shared, "groups": groups, "pipeline_ids": labels},
-                        headers=HEADERS)
+    return JSONResponse({"shared_numbers": shared, "groups": groups, "pipeline_ids": labels,
+                         "common_contact": [flag for _, flag in matches]}, headers=HEADERS)
 
 
 @router.post("/phone-check")
@@ -164,7 +165,7 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
     from src.services.core.crm.parallel.reports import mirror_fresh
     if not await mirror_fresh(store, ("contacts", "leads")):
         return JSONResponse({"matched": None}, headers=HEADERS)
-    contacts, deals, pipelines = await phone_snapshot(store, scope)
+    contacts, deals, pipelines, _ = await phone_snapshot(store, scope)
     ids = sorted(deals.get(number, ()), reverse=True)
     return JSONResponse({"matched": bool(contacts.get(number)),
                          "open": len(ids), "lead_ids": ids,

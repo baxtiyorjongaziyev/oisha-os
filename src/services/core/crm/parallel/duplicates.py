@@ -15,7 +15,7 @@ def digits(value):
 
 
 async def phone_index(store, scope):
-    contacts, deals, _ = await phone_snapshot(store, scope)
+    contacts, deals, _, _ = await phone_snapshot(store, scope)
     return contacts, deals
 
 
@@ -42,14 +42,20 @@ async def phone_snapshot(store, scope):
     rows = await store.sql(visible + clause + phones, [*params, int(scope is None)])
     contacts, deals = defaultdict(set), defaultdict(set)
     pipelines = {}
+    linked_leads = defaultdict(set)
     for row in rows:
         number = digits(row["phone"])
         if number:
             contacts[number].add(row["id"])
             if row["lead_id"] is not None:
                 deals[number].add(row["lead_id"])
+                linked_leads[row["id"]].add(row["lead_id"])
                 if type(row["pipeline_id"]) is int:
                     pipelines[row["lead_id"]] = row["pipeline_id"]
             else:
                 deals.setdefault(number, set())
-    return contacts, deals, pipelines
+    common = {
+        number for number, ids in deals.items()
+        if len(ids) > 1 and any(ids <= linked_leads[cid] for cid in contacts[number])
+    }
+    return contacts, deals, pipelines, common
