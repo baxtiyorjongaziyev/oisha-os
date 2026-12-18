@@ -620,6 +620,7 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
     monkeypatch.setattr(reports.runtime, "get_store", AsyncMock(return_value=store))
     await store.set_meta("sync", {"state": "ready"})
     for kind in ("leads", "contacts", "companies", "notes", "users", "tasks"):
+        await store.set_meta("cursor_" + kind, int(time.time()))
         await store.set_meta("checked_" + kind, int(time.time()))
     await store.upsert("leads", lead(created_at=10), 100)
     await store.upsert("leads", lead(102, created_at=10, is_deleted=True), 100)
@@ -632,6 +633,9 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
     await store.set_meta("deleted_leads", {"skipped": 2})
     assert await reports.period_snapshot(10, 20) is None
     await store.set_meta("deleted_leads", {"marked": 0})
+    await store.set_meta("cursor_notes", int(time.time()) - 1900)
+    assert await reports.period_snapshot(10, 20) is None
+    await store.set_meta("cursor_notes", await store.meta("checked_notes"))
     await store.set_meta("checked_notes", 1)
     assert await reports.period_snapshot(10, 20) is None
 
@@ -777,3 +781,28 @@ async def test_metadata_preserves_json_types_without_leaking_extra_keys(store):
     await store.set_meta("other", "excluded")
     assert await store.metadata(iter([*expected, "missing"])) == expected
     assert await store.metadata([]) == {}
+
+
+@pytest.mark.asyncio
+async def test_failed_sweep_does_not_publish_completion(store, monkeypatch):
+    from unittest.mock import AsyncMock
+    progress = {"page": 2, "start": 0, "end": 500}
+    await store.set_metadata({"progress_contacts": progress, "cursor_contacts": 100})
+    monkeypatch.setattr(store, "mark_missing", AsyncMock(side_effect=TimeoutError))
+    with pytest.raises(TimeoutError):
+        await Sync(store, FakeRemote()).pull("contacts")
+    assert await store.meta("cursor_contacts") == 100
+    assert await store.meta("progress_contacts") == progress
+    assert await store.meta("checked_contacts") is None
+    assert await store.meta("full_v2_contacts") is None
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_statement_rolls_back_every_key_on_error(store):
+    await store.set_meta("cursor_tasks", 123)
+    await store.sql("""CREATE TRIGGER reject_checkpoint BEFORE INSERT ON parallel_crm_meta
+                        WHEN NEW.key='checked_tasks' BEGIN SELECT RAISE(ABORT,'synthetic'); END""")
+    with pytest.raises(sqlite3.IntegrityError):
+        await store.set_metadata({"cursor_tasks": 456, "checked_tasks": 457})
+    assert await store.meta("cursor_tasks") == 123
+    assert await store.meta("checked_tasks") is None

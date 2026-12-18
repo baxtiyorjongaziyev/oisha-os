@@ -74,6 +74,16 @@ class Store:
             [key, json.dumps(value, ensure_ascii=False)],
         )
 
+    async def set_metadata(self, updates):
+        """Publish related checkpoint keys together or leave them all unchanged."""
+        encoded = {key: json.dumps(value, ensure_ascii=False) for key, value in updates.items()}
+        await self.sql(
+            """INSERT INTO parallel_crm_meta(key,value)
+               SELECT key,value FROM json_each(?) WHERE 1
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+            [json.dumps(encoded, ensure_ascii=False)],
+        )
+
     async def upsert(self, kind, item, now):
         await self.sql(
             """INSERT INTO parallel_crm_entities

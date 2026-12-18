@@ -4617,3 +4617,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ## 2026-12-18 Codex | First seller and owner phone offers
 - speed_to_lead, answered_claim, seller_ownership, owner_claim, ready_leads and ready_lead_claim: use first verified seller chat or connected conversation, ignore missed calls, exclude owner number. Offer unassigned open sales deals only. Two buttons share one atomic claim. Tests in test_owner_claim and test_seller_ownership.
 - 59 focused passed. Linux 6519 passed, 14 skipped. Uzbek text and Bandit -ll clean. Live read: 7 owner conversations across 5 numbers, no eligible unassigned open deals at check. CI, deploy and organic E2E pending.
+
+### 2026-12-18 Codex | CRM scan completion integrity
+- Parallel store/sync/reports and tests. Publish cursor, completion, progress and full-scan metadata atomically after the deletion sweep succeeds. Reports reject scans that began more than 30 minutes ago even if just finished.
+- 61 focused tests passed including forced sweep failure and SQLite rollback. Hetzner before change: 3949 normalized phones, 108 shared, 10 with multiple open deals. No customer mutations. Next verify live cursor consistency.
