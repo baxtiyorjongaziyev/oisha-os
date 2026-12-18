@@ -4801,3 +4801,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 00:25 cursor was over two hours ahead of two missing contacts. Rechecked source account and timestamps, inserted only absent mirror IDs. Reconciliation 6224/6224 contacts and after next sync 3246/3246 leads. Phone groups 108/10 unchanged.
 - parallel/remote.py replays four hours for contacts. Read-only query returned six rows including both timestamps. Original upstream cause unconfirmed. test_parallel_crm.py reproduced the miss with a synthetic delayed contact and checks repeated reads and cursor advancement.
 - WSL 6644 passed, 14 skipped. Bandit medium/high 0. Next verify deployed contact reconciliation and monitor delays exceeding four hours.
+
+### 2026-12-19 Codex CRM contact reconciliation
+- Hetzner baf5bad8, 01:01 sync. All seven kinds matched on crm_mirror_reconcile.py, including 6224 contacts and 3246 leads.
+- parallel/reconcile.py now counts missing contacts older than the incremental lower bound shared with parallel/remote.py. Unknown timestamps counted separately. Synthetic tests in test_parallel_crm_reconcile.py cover the boundary, unlisted IDs, missing cursor and incomplete scan.
+- WSL 6646 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed report and monitor naturally occurring gaps without altering source data.
