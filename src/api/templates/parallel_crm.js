@@ -18,6 +18,7 @@ function activeOp(id) {return data.operations.find(o=>o.lead_id===id && ["queued
 async function request(path, options={}) {
   const response = await fetch(API+path, {cache:"no-store",credentials:"same-origin",...options,
     headers:{"Content-Type":"application/json","X-Oisha-CRM":"1",...options.headers}});
+  if(path==="/phone-check" && response.status>=500)return {matched:null};
   const body = await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(typeof body.detail==="string" ? body.detail : "So‘rov bajarilmadi ("+response.status+")");
   return body;
