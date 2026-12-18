@@ -1,5 +1,5 @@
 [Unit]
-Description=Verified amoCRM MP3, MP4, MOV and sticker offload
+Description=Verified amoCRM JPG, PNG, MP3, MP4, MOV and sticker offload
 After=network-online.target
 
 [Service]
