@@ -4625,3 +4625,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Seller phone warnings
 - Simple CRM now checks scoped phone matches before saving. Parallel CRM and simple CRM both ask before proceeding with an unverified mirror. Shared freshness logic in parallel reports. No auto merges.
 - Edge synthetic test dismissed match and stale prompts, created exactly once for fresh unmatched phone. API regression covers stale metadata and seller scope. Next verify deployed freshness and active seller usage.
+
+### 2026-12-18 Codex | Phone-check service failures
+- Follow-up to PR 1520. Simple and parallel CRM handle phone-check 5xx as unknown with an explicit separate confirmation. Authorization and validation failures still block. Verify 503 dismissal and subsequent retries.
