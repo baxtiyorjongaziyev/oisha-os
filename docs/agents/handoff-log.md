@@ -4732,3 +4732,6 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 ### 2026-12-18 Codex | Internal and inbound negotiation
 - Owner approved bot-to-bot, team and inbound customer negotiation without per-turn approval. Changed fleet bridge and skill, task registry API/window policy, team scheduler/reply and counter logic, Telegram Business sales handling, focused tests. Existing global pause and private exclusions retained. No outreach or new financial terms. No silent acceptance.
 - Focused 152 passed. WSL snapshot 6622 passed, 14 skipped, 17 warnings including thread cleanup. Bandit zero medium/high. Newer upstream health check merged separately. Activate scoped systemd flags and verify isolated flows after green rollout.
+
+### 2026-12-18 Codex | Negotiation review safeguards
+- PR 1548 deployed. Isolated VPS role scheduling and direct reply counter passed. Kept new sales flag disabled during review. In business_reply/handler.py and automatic.py, defer sales writes until classification, exclude private matters, honor provider restrictions, correct Naming detection. tests/test_business_reply.py regressions passed. WSL 6625 passed, 14 skipped, Bandit zero medium/high. Runtime activation after green deployment.
