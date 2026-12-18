@@ -12,12 +12,15 @@ Hammasi 0 boʻlsa va amoCRM toʻliq oʻqilgan boʻlsa — nusxa ishonchli.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import time
 from typing import Any
 
-from .remote import CONTACT_OVERLAP_SECONDS
+import requests
+
+from .remote import CONTACT_OVERLAP_SECONDS, RemoteUnavailable
 
 KINDS = ("pipelines", "users", "leads", "contacts", "tasks", "companies", "notes")
 LABELS = {
@@ -55,6 +58,26 @@ def _entry(item: Any) -> tuple[int, int, str]:
     return entity_id, _stamp(item), _digest(item)
 
 
+_TRANSIENT = {"amocrm_http_500", "amocrm_http_502", "amocrm_http_503", "amocrm_http_504",
+              "network_timeout", "network_connection"}
+_SAFE_ERRORS = _TRANSIENT | {"amocrm_http_401", "amocrm_http_403", "amocrm_http_429",
+                             "amocrm_invalid_collection", "amocrm_invalid_response"}
+
+
+def error_code(exc: Exception) -> str:
+    """Keep response bodies, credentials and request URLs out of diagnostics."""
+    if isinstance(exc, RemoteUnavailable):
+        if str(exc) in _SAFE_ERRORS:
+            return str(exc)
+        if str(exc) == "amocrm_request_failed":
+            cause = exc.__cause__
+            if isinstance(cause, requests.Timeout):
+                return "network_timeout"
+            if isinstance(cause, requests.ConnectionError) and not isinstance(cause, requests.exceptions.SSLError):
+                return "network_connection"
+    return type(exc).__name__
+
+
 async def remote_index(remote, kind: str, *, max_pages: int = 400,
                        clock=time.time) -> tuple[dict[int, tuple[int, str]], bool]:
     """amoCRMʼdagi barcha yozuvlar: ``{id: (updated_at, digest)}`` va toʻliq oʻqildimi.
@@ -63,8 +86,17 @@ async def remote_index(remote, kind: str, *, max_pages: int = 400,
     """
     index: dict[int, tuple[int, str]] = {}
     end = int(clock())
+    retried = False
     for page in range(1, max_pages + 1):
-        rows, more = await remote.page(kind, page, 0, end)
+        try:
+            rows, more = await remote.page(kind, page, 0, end)
+        except RemoteUnavailable as exc:
+            # One extra GET per collection, keeping the original scan boundary.
+            if retried or error_code(exc) not in _TRANSIENT:
+                raise
+            retried = True
+            await asyncio.sleep(1)
+            rows, more = await remote.page(kind, page, 0, end)
         if not isinstance(rows, list):
             raise IncompleteScan("invalid_collection")
         for item in rows:
@@ -144,7 +176,7 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
             source, complete = await remote_index(remote, kind, max_pages=max_pages,
                                                   clock=clock)
         except Exception as exc:
-            result["kinds"][kind] = {"error": type(exc).__name__, "complete": False}
+            result["kinds"][kind] = {"error": error_code(exc), "complete": False}
             continue
         mirror = await mirror_index(store, kind)
         cursor = None

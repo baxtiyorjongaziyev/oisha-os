@@ -4811,3 +4811,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner f25e15cd, 01:21 reconciliation found one stale lead updated 23 seconds after the last lead checkpoint. This observation alone does not establish a missed update.
 - parallel/reconcile.py now reports how many stale leads or contacts changed after their respective checkpoints. Stale records still fail reconciliation. No IDs added to the text. Missing, invalid or future checkpoints and incomplete scans omit timing.
 - test_parallel_crm_reconcile.py covers the boundary and IDs beyond the sample. WSL 6651 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify next cursor and deployed report.
+
+### 2026-12-19 Codex CRM reconciliation read recovery
+- After two RemoteUnavailable contact scans on Hetzner 77a2b615 a subsequent read completed. Underlying HTTP cause unknown. parallel/reconcile.py retries a failed page once per collection on selected server or network errors. No write retry, no retry on 401 or 429. scripts/crm_mirror_reconcile.py no longer prints raw exception messages.
+- test_parallel_crm_reconcile.py covers synthetic timeouts, retained pages, limited retry, incomplete reads and redaction. WSL 6656 passed, 14 skipped, 15 warnings including an aiosqlite closed loop. Bandit medium/high 0, Uzbek clean. Next verify deployed seven-kind comparison and any recurring read error code.
