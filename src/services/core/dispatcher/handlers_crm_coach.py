@@ -73,8 +73,8 @@ async def handle_aiogram_crm_stats(
             f"Gaplashilgan: {stats.contacted} lead\n"
             f"Sifatli: {stats.qualified} lead\n"
             f"Muvaffaqiyatli (Won): {stats.won}\n"
-            f"Daromad: ${stats.revenue:,.0f}\n"
-            f"Pipeline qiymati: ${stats.pipeline_value:,.0f}"
+            f"Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}\n"
+            f"Ochiq bitimlar qiymati: {stats.budget_text(stats.pipeline_value)}"
         )
         await message.answer(text, parse_mode="markdown")
     except Exception as e:
@@ -102,7 +102,7 @@ async def handle_aiogram_crm_history(
         lines = ["📅 **So'nggi 7 kunlik hisobotlar tarixi:**"]
         for s in history:
             lines.append(
-                f"• {s.date_label}: {s.total_leads} lead | {s.won} won | ${s.revenue:,.0f}"
+                f"• {s.date_label}: {s.total_leads} lead | {s.won} won | {s.budget_text(s.revenue)}"
             )
         await message.answer("\n".join(lines), parse_mode="markdown")
     except Exception:

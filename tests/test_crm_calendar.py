@@ -50,3 +50,12 @@ def test_incomplete_budget_is_unknown():
     assert _budget_total([{"price": 10}, {}]) is None
     assert _budget_total([{"price": None}]) is None
     assert _budget_total([{"price": 0}]) == 0
+
+
+def test_budget_history_roundtrip_preserves_units():
+    current = models.CRMStats.from_dict({"revenue": 175000, "budget_currency": "UZS"})
+    stored = models.CRMStats.from_dict(current.to_dict())
+    assert stored.budget_text(stored.revenue) == "175,000 soʻm"
+    assert stored.budget_text(stored.pipeline_value) == "nomaʼlum"
+    legacy = models.CRMStats.from_dict({"revenue": 1750})
+    assert legacy.budget_text(legacy.revenue) == "nomaʼlum"
