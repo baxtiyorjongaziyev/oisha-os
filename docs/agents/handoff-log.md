@@ -4687,3 +4687,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
 - Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
 - 29 focused tests and Linux preflight 6572 passed, 14 skipped. Bandit 0 medium/high, text guard and Ruff clean. CI pending at handoff.
+
+## 2026-12-18 Codex | PDF, Word, Excel, ICO and SVG archive
+- scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include PDF, DOC/DOCX, XLS/XLSX, ICO and SVG. Require signature checks for XLS/SVG without MIME. TXT remains out of scope.
+- Live Drive and amoCRM API read-back: 35 private copies (7728166 bytes), 25 lead notes, 7 customer notes, 3 new TXT receipts, no remaining originals. The 25 pre-existing TXT UUID/version/size tuples matched. 28 TXT files, 3612 bytes total. 18:18 Tashkent scheduled run found 0 candidates.
+- 42 focused tests, Linux 6590 passed, 14 skipped, 13 warnings. Bandit zero medium/high, Ruff and staged text guard clean. CI pending at handoff.
