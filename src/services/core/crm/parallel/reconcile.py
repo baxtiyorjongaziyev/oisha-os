@@ -97,16 +97,19 @@ def _is_stale(source: tuple[int, str], mirror: tuple[int, str]) -> bool:
     return source[0] == 0 and mirror[1] != source[1]
 
 
-def compare(source: dict, mirror: dict) -> dict[str, Any]:
+def compare(source: dict, mirror: dict, *, cursor: int | None = None) -> dict[str, Any]:
     missing = sorted(set(source) - set(mirror))
     extra = sorted(set(mirror) - set(source))
     stale = sorted(i for i in set(source) & set(mirror) if _is_stale(source[i], mirror[i]))
-    return {
+    result = {
         "source": len(source), "mirror": len(mirror),
         "missing": len(missing), "stale": len(stale), "extra": len(extra),
         "missing_ids": missing[:SAMPLE], "stale_ids": stale[:SAMPLE],
         "extra_ids": extra[:SAMPLE],
     }
+    if cursor is not None and stale:
+        result["stale_after_cursor"] = sum(source[i][0] > cursor for i in stale)
+    return result
 
 
 def validate_kinds(kinds) -> list[str]:
@@ -144,14 +147,17 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
             result["kinds"][kind] = {"error": type(exc).__name__, "complete": False}
             continue
         mirror = await mirror_index(store, kind)
-        row = compare(source, mirror)
-        if kind == "contacts" and complete and row["missing"]:
-            cursor = await store.meta("cursor_contacts")
-            if type(cursor) is int and 0 < cursor <= result["checked_at"]:
-                cutoff = cursor - CONTACT_OVERLAP_SECONDS
-                stamps = [source[key][0] for key in source.keys() - mirror.keys()]
-                row["outside_replay"] = sum(0 < stamp < cutoff for stamp in stamps)
-                row["unknown_time"] = sum(stamp <= 0 for stamp in stamps)
+        cursor = None
+        if complete and kind in ("leads", "contacts"):
+            checkpoint = await store.meta("cursor_" + kind)
+            if type(checkpoint) is int and 0 < checkpoint <= result["checked_at"]:
+                cursor = checkpoint
+        row = compare(source, mirror, cursor=cursor)
+        if kind == "contacts" and row["missing"] and cursor is not None:
+            cutoff = cursor - CONTACT_OVERLAP_SECONDS
+            stamps = [source[key][0] for key in source.keys() - mirror.keys()]
+            row["outside_replay"] = sum(0 < stamp < cutoff for stamp in stamps)
+            row["unknown_time"] = sum(stamp <= 0 for stamp in stamps)
         # amoCRM boʻsh javob berdi, lekin nusxada yozuv bor: bu "0 ta" emas,
         # oʻqib boʻlmagan holat.
         if not source and row["mirror"]:
@@ -186,6 +192,8 @@ def format_uz(report: dict[str, Any]) -> str:
             continue
         text = (f"• {label}: amoCRM {row['source']}, Oisha {row['mirror']}; "
                 f"yoʻq {row['missing']}, eski {row['stale']}, ortiqcha {row['extra']}")
+        if "stale_after_cursor" in row:
+            text += f", shundan sinxronlash boshlanganidan keyin yangilangan {row['stale_after_cursor']}"
         if row.get("outside_replay"):
             text += f", qayta tekshirish davridan oldin yangilangan {row['outside_replay']}"
         if row.get("unknown_time"):

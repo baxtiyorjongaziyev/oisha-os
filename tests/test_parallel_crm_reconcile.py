@@ -177,3 +177,29 @@ async def test_no_replay_claim_without_cursor_or_complete_scan(store):
         remote = FakeRemote({("contacts", 1): (page, incomplete)})
         report = await reconcile.reconcile(store, remote, kinds=["contacts"], max_pages=1)
         assert "outside_replay" not in report["kinds"]["contacts"]
+
+
+@pytest.mark.asyncio
+async def test_stale_leads_after_cursor_are_still_gaps(store):
+    # Synthetic changes before, at and after the checkpoint, beyond the ID sample.
+    rows = [{"id": i, "updated_at": 100 + i} for i in range(1, 25)]
+    await store.upsert_many("leads", [{"id": i, "updated_at": 90} for i in range(1, 25)], 90)
+    await store.set_meta("cursor_leads", 121)
+    remote = FakeRemote({("leads", 1): (rows, False)})
+    report = await reconcile.reconcile(store, remote, kinds=["leads"], clock=lambda: 130)
+    row = report["kinds"]["leads"]
+    assert row["stale"] == 24
+    assert row["stale_after_cursor"] == 3
+    assert not report["ok"]
+    assert "keyin yangilangan 3" in reconcile.format_uz(report)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("checkpoint", [None, True, 0, 200])
+async def test_stale_timing_omitted_for_unusable_checkpoint(store, checkpoint):
+    await store.set_meta("cursor_leads", checkpoint)
+    await store.upsert("leads", {"id": 1, "updated_at": 90}, 90)
+    remote = FakeRemote({("leads", 1): ([{"id": 1, "updated_at": 110}], False)})
+    report = await reconcile.reconcile(store, remote, kinds=["leads"], clock=lambda: 130)
+    assert report["kinds"]["leads"]["stale"] == 1
+    assert "stale_after_cursor" not in report["kinds"]["leads"]
