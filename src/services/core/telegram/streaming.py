@@ -53,6 +53,12 @@ async def stream_gemini_response(
     last_flush = asyncio.get_event_loop().time()
 
     try:
+        from src.services.utils import astra_background as astra
+
+        answer = await astra.generate(prompt)
+        if answer:
+            await client.edit_message(chat_id, msg.id, answer.text[-_MAX_MESSAGE_LEN:])
+            return answer.text
         response = gemini_client.models.generate_content_stream(
             model=model,
             contents=prompt,

@@ -227,6 +227,11 @@ async def _attempts(prompt: str, system: str) -> Optional[Draft]:
 
 
 async def _try_providers(prompt: str, system: str, probe: bool = False) -> Optional[Draft]:
+    from src.services.utils import astra_background as astra
+
+    answer = await astra.generate(prompt, {"system_instruction": system})
+    if answer:
+        return parse(answer.text, "openai-codex")
     for provider in _providers():
         try:
             raw = await (
