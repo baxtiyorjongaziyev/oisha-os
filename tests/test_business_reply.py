@@ -1283,3 +1283,32 @@ async def test_inbound_autonomy_no_approval_and_sales_handoff(wired, monkeypatch
     wired["latest"] = False
     result = await handler.process_business_message(_message("Logo kerak"), client=bot, mode="live")
     assert result["reason"] == "conversation_moved_on"
+
+
+@pytest.mark.asyncio
+async def test_inbound_owner_private_never_enters_sales(wired, monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setenv("OISHA_INBOUND_NEGOTIATION", "1")
+    monkeypatch.setenv("MRJON_HANDOFF_ENABLED", "1")
+    write = AsyncMock()
+    monkeypatch.setattr(handler.handoff, "on_client_message", write)
+    monkeypatch.setattr(handler.handoff, "active_for_chat", AsyncMock(return_value={"state": "pending"}))
+    monkeypatch.setattr(handler, "_queue_handoff", write)
+    monkeypatch.setattr(handler.negotiation, "history", AsyncMock(return_value=""))
+    wired["ctx"].lead_ids = [999]
+    wired["draft"] = llm.Draft(text="Synthetic", provider="openai-codex", owner_reason="oilaviy masala")
+    bot = _FakeBot()
+    result = await handler.process_business_message(dict(_message("Salom"), date=1234), client=bot, mode="live")
+    assert result["reason"] == "private_matter"
+    assert not bot.calls
+    write.assert_not_awaited()
+
+
+def test_naming_word_and_explicit_provider_restriction(monkeypatch):
+    from src.services.core.business_reply.automatic import response
+    draft = llm.Draft(text="Naming qaysi soha uchun kerak?", provider="openai-codex")
+    monkeypatch.delenv("MRJON_LIVE_PROVIDERS", raising=False)
+    assert response("Naming", draft, "") == draft.text
+    monkeypatch.setenv("MRJON_LIVE_PROVIDERS", "gemini")
+    assert response("Naming", draft, "") is None
+    assert response("Naming", llm.Draft(text="100 ming", provider="gemini"), "") is None

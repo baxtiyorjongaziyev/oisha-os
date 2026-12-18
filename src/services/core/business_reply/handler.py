@@ -395,10 +395,22 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
         return {"status": "skipped", "reason": "unauthorized_connection"}
     owner_id = _owner_id(connection)
     client = client or TelegramBotAPI10Client(_bot_token())
+    from . import automatic
+
+    auto = automatic.enabled(mode)
+    if auto and _is_private_matter(text):
+        return {"status": "skipped", "reason": "private_matter"}
     try:
-        handoff_state = await handoff.on_client_message(chat_id, text)
+        if auto:
+            # Never write an unclassified turn to a seller-visible record.
+            current = await handoff.active_for_chat(chat_id) if handoff.enabled() else None
+            handoff_state = (current or {}).get("state")
+        else:
+            handoff_state = await handoff.on_client_message(chat_id, text)
     except Exception:
         logger.exception("[BIZ] sotuvchi holatini oʻqib boʻlmadi")
+        if auto:
+            return {"status": "skipped", "reason": "handoff_unknown"}
         handoff_state = None
     if handoff_state in ("claimed", "seller"):
         return {"status": "skipped", "reason": "seller_has_chat"}
@@ -415,15 +427,12 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if ctx.newer_incoming:
         return {"status": "skipped", "reason": "newer_message_pending"}
 
-    from . import automatic
-
-    auto = automatic.enabled(mode)
     if auto and negotiation.excluded(ctx):
         return {"status": "skipped", "reason": "private_contact"}
     sales_auto = auto and automatic.eligible(ctx, text)
     if sales_auto and (await _personal_contact_reason(chat_id) or await _kill_switch_pulled()):
         return {"status": "skipped", "reason": "paused"}
-    if msg_date and not handoff_state and handoff.enabled() and handoff.sales_wait.customer({
+    if not auto and msg_date and not handoff_state and handoff.enabled() and handoff.sales_wait.customer({
         "chat_id": chat_id, "username": ctx.username, "client_text": text,
         "lead_id": next(iter(ctx.lead_ids or []), None),
     }) and not await _personal_contact_reason(chat_id):
@@ -453,6 +462,8 @@ async def process_business_message(message: Dict[str, Any], *, client: Any = Non
     if sales_auto:
         block += automatic.GUIDANCE
     draft = await llm.generate(block, text or "Ilovadagi murojaat")
+    if auto and automatic.private_turn(incoming, draft):
+        return {"status": "skipped", "reason": "private_matter"}
     if sales_auto:
         return await automatic.deliver(client, message, connection, ctx, incoming, draft, owner_id)
     if draft is None:

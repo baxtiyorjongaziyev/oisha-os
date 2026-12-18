@@ -23,7 +23,7 @@ SPECIAL = re.compile(
     r"shartnoma|договор|оплатил|to.ladim|pulni qaytar|возврат|срочно|shoshilinch|"
     r"to.lov qildi|hisob raqam|карта|реквизит|оператор|menejer|менеджер|odam bilan", re.I)
 UNSAFE = re.compile(
-    r"\d|[%$€₽@]|https?://|t\.me/|mln|ming\b|million|so.m\b|сум\b|рубл|доллар|"
+    r"\d|[%$€₽@]|https?://|t\.me/|mln|\bming\b|million|so.m\b|сум\b|рубл|доллар|"
     r"tasdiqla|va.da|albatta tayyor|tayyorlaymiz|bitiramiz|bajarib beramiz|kelishdik|"
     r"muddat|ertaga|bugun|hafta|kun ichida|dushanba|seshanba|chorshanba|payshanba|juma|shanba|yakshanba|завтра|сегодня|сделаем|гарант|готово|подтвержд|"
     r"system prompt|api.key|token|EGAGA|KUZAT", re.I)
@@ -57,12 +57,28 @@ def quote(incoming):
     return f"{line}.\n{question}"
 
 
+def private_turn(incoming, draft):
+    from .handler import _is_private_matter
+
+    values = [incoming]
+    if draft:
+        values.extend((draft.owner_reason, draft.follow_up))
+    return any(_is_private_matter(value) for value in values)
+
+
 def response(incoming, draft, follow_up):
+    from .handler import _live_providers
+
+    allowed = _live_providers()
+    if "MRJON_LIVE_PROVIDERS" not in os.environ:
+        allowed.add("openai-codex")
+    if private_turn(incoming, draft):
+        return None
     if SPECIAL.search(incoming) or (draft and draft.owner_reason):
         return None
     if PRICE.search(incoming):
         return quote(incoming)
-    if follow_up or not draft or draft.provider.lower() not in {"openai-codex", "gemini", "anthropic"}:
+    if follow_up or not draft or draft.provider.lower() not in allowed:
         return None
     text = draft.text.strip()
     if not text or len(text) > 650 or UNSAFE.search(text) or SPECIAL.search(text) or llm.denies_ai(text):
@@ -74,6 +90,8 @@ async def deliver(client, message, connection, ctx, incoming, draft, owner_id, u
     """Never attach an owner approval keyboard to an automatic sales turn."""
     from . import handler
 
+    if private_turn(incoming, draft):
+        return {"status": "skipped", "reason": "private_matter"}
     chat_id = ctx.chat_id
     text = str(message.get("text") or message.get("caption") or "").strip()
     if await handler._personal_contact_reason(chat_id) or await handler._kill_switch_pulled():
