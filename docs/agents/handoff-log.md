@@ -4582,3 +4582,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Hetzner Moizvonki 14245 (88 s), izolyatsiyalangan sinov, call_analyses qayta oʻqildi. 1112 belgi transkript, 98 belgi alohida xulosa. CRM va Telegramga sinov xabari yuborilmadi. WSL 6491 passed, 14 skipped, Bandit va Uzbek guard toza.
 - PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
 
+
+## 2026-12-18 Codex | Timely lead replies
+- src/schedulers/speed_to_lead.py and tests/test_speed_to_lead.py: praise once at the normal check for replies within the business-minute threshold. Unassigned leads thank the team. Late notifications unchanged.
+- Focused 12 passed, Bandit -ll and Uzbek guard clean. Windows suite 13 failures outside feature. WSL 6505 passed, 14 skipped, four git check-ignore failures in archive passed after git init (41 passed on rerun). CI, deploy and live delivery pending.
