@@ -14,29 +14,31 @@ def digits(value):
 
 async def phone_index(store, scope):
     clause, params = store._field_clause("l.payload", scope)
-    # The column is fixed here. Seller IDs are bound separately.
-    links = await store.sql(
-        """SELECT l.id AS lead_id, json_extract(c.value,'$.id') AS contact_id
-           FROM parallel_crm_entities l, json_each(l.payload,'$._embedded.contacts') c
-           WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
-           AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
-           """ + clause, params)  # nosec B608
-    visible = defaultdict(set)
-    for row in links:
-        visible[row["contact_id"]].add(row["lead_id"])
-    rows = await store.sql(
-        """SELECT c.id, json_extract(v.value,'$.value') AS phone
-           FROM parallel_crm_entities c, json_each(c.payload,'$.custom_fields_values') f,
-                json_each(f.value,'$.values') v
+    # One statement keeps assignment and phone data on the same SQLite snapshot.
+    # The clause uses a fixed column name with bound field and enum IDs.
+    visible = """WITH visible AS MATERIALIZED (
+             SELECT l.id AS lead_id, json_extract(link.value,'$.id') AS contact_id
+             FROM parallel_crm_entities l, json_each(l.payload,'$._embedded.contacts') link
+             WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
+             AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
+             """
+    phones = """)
+           SELECT c.id, visible.lead_id, json_extract(v.value,'$.value') AS phone
+           FROM parallel_crm_entities c
+           LEFT JOIN visible ON visible.contact_id=c.id
+           CROSS JOIN json_each(c.payload,'$.custom_fields_values') f
+           CROSS JOIN json_each(f.value,'$.values') v
            WHERE c.kind='contacts' AND NOT COALESCE(json_extract(c.payload,'$.is_deleted'),0)
-           AND json_extract(f.value,'$.field_code')='PHONE'""")
+           AND (? OR visible.lead_id IS NOT NULL)
+           AND json_extract(f.value,'$.field_code')='PHONE'"""
+    rows = await store.sql(visible + clause + phones, [*params, int(scope is None)])
     contacts, deals = defaultdict(set), defaultdict(set)
     for row in rows:
-        cid = row["id"]
-        if scope is not None and cid not in visible:
-            continue
         number = digits(row["phone"])
         if number:
-            contacts[number].add(cid)
-            deals[number].update(visible.get(cid, ()))
+            contacts[number].add(row["id"])
+            if row["lead_id"] is not None:
+                deals[number].add(row["lead_id"])
+            else:
+                deals.setdefault(number, set())
     return contacts, deals
