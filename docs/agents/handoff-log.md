@@ -4840,3 +4840,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - scripts/crm_source_link_audit.py compares the read-only delivery database with fresh Oisha lead fields. Aggregate JSON only. Exit 0 for consistent checkpoint links, 1 for discrepancies, 2 for unavailable data. Synthetic coverage in tests/test_crm_source_link_audit.py.
 - Hetzner 02:56 Tashkent, 244 checkpoints, 117 matched, 120 missing field, 6 absent (September checkpoints, direct GET 204), one closed deal with differing IDs. Direct amoCRM field agreed with mirror. 270 mirror sources, none linked to multiple deals. No records amended.
 - WSL 6666 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed audit and investigate provenance before considering repairs.
+
+### 2026-12-19 Codex Meta note evidence
+- Read-only Hetzner audit 03:10 Tashkent. All 120 blank source fields had the corresponding checkpoint ID in a structured note on that deal. 119 had one distinct matching ID, one had multiple IDs. Checkpoint update months were September 98, November 13 and December 9. Both IDs appear in notes on the conflicting closed deal. This does not prove the reason or authorize changes.
+- scripts/crm_source_link_audit.py reports aggregate note evidence only when fresh and retains discrepancy exit status. tests/test_crm_source_link_audit.py covers repeated notes, multiple IDs, free text and absent deals.
+- WSL 6667 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed report and examine creation path for blank fields.

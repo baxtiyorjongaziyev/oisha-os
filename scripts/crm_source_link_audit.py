@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import sys
 from collections import defaultdict
@@ -56,6 +57,40 @@ def summarize(links, rows):
                 multiple_targets=sum(len(ids) > 1 for ids in reverse.values()))
 
 
+def note_evidence(links, rows, notes):
+    """Corroborating notes never override the checkpoint or the custom field."""
+    fields = defaultdict(set)
+    for row in rows:
+        values = fields[row["id"]]
+        key = str(row["source_id"] or "").strip()
+        if key:
+            values.add(key)
+    observed = defaultdict(set)
+    header = "Facebook Lead Ads orqali avtomatik tushdi."
+    for row in notes:
+        lines = str(row["prefix"] or "").splitlines()
+        for i in (0, 1):
+            if len(lines) <= i + 1 or lines[i] != header or len(lines[0]) > 80:
+                continue
+            match = re.fullmatch(r"Leadgen ID: ([0-9]{1,32})", lines[i + 1])
+            if match:
+                observed[row["lead"]].add(match.group(1))
+    counts = dict(blank_single_match=0, blank_multiple_including_match=0,
+                  differing_ids_both_in_notes=0)
+    for raw, lead in set(links):
+        key = str(raw).strip()
+        if lead not in fields or key not in observed[lead]:
+            continue
+        if not fields[lead]:
+            if observed[lead] == {key}:
+                counts["blank_single_match"] += 1
+            else:
+                counts["blank_multiple_including_match"] += 1
+        elif key not in fields[lead] and fields[lead] <= observed[lead]:
+            counts["differing_ids_both_in_notes"] += 1
+    return counts
+
+
 async def audit():
     from src.database_pool import db_pool
     from src.services.core.crm.parallel.store import Store
@@ -77,7 +112,18 @@ async def audit():
         [FIELD_META_LEAD_ID])
     if not rows or not links:
         raise RuntimeError("empty_source")
-    return summarize(links, rows)
+    report = summarize(links, rows)
+    if await mirror_fresh(store, ("notes",)):
+        notes = await store.sql(
+            """SELECT json_extract(payload,'$.entity_id') AS lead,
+                      substr(json_extract(payload,'$.params.text'),1,200) AS prefix
+               FROM parallel_crm_entities WHERE kind='notes'
+               AND NOT COALESCE(json_extract(payload,'$.is_deleted'),0)
+               AND json_extract(payload,'$.params.text') LIKE '%Leadgen ID:%'""")
+        report["note_evidence"] = note_evidence(links, rows, notes)
+    else:
+        report["note_evidence"] = None
+    return report
 
 
 if __name__ == "__main__":
