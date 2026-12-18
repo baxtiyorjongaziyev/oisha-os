@@ -238,11 +238,11 @@ def claim_checklist(key: str, attempt_key: str) -> bool:
         return True
 
 
-def finish_checklist(key: str, attempt_key: str, sent: bool) -> None:
+def finish_checklist(key: str, attempt_key: str, sent: bool, *, prompted: bool = False) -> None:
     with _conn() as conn:
         conn.execute("UPDATE ig_flow_comments SET status=? WHERE comment_id=?",
                      ("sent" if sent else "failed", attempt_key))
-        if sent:
+        if sent and not prompted:
             conn.execute("UPDATE ig_flow_comments SET status='sent' WHERE comment_id=?", (key,))
         else:
             conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='pending'", (key,))
