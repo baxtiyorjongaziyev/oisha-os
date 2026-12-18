@@ -3,13 +3,13 @@ import logging
 import time
 
 from src.services.call_analytics.moizvonki_roster import load_roster
-from src.services.call_analytics.sales_control import _answered, norm_phone
 from src.services.call_analytics.seller_ownership import (
     SELLER_ENUMS,
     UNASSIGNED,
     _is_open_sales_lead,
     _phones,
     contact_blocked,
+    hour_conversations,
     ownership_mode,
     seller_slug,
     tag_seller,
@@ -23,23 +23,43 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS answered_claims (
 
 
 def conversations(calls, roster, now):
-    by_phone = {}
-    for call in calls:
-        account = str(call.get("user_account") or "").lower()
-        if account not in roster or not _answered(call):
-            continue
-        slug = account.partition("@")[0]
-        phone = norm_phone(call.get("client_number"))
-        stamp = int(call.get("start_time") or 0)
-        if slug not in SELLER_ENUMS or not now - 3600 <= stamp <= now:
-            continue
-        if len(phone) != 9 or offers.excluded(call["client_number"]):
-            continue
-        by_phone.setdefault(phone, {}).setdefault(slug, []).append(stamp)
-    for phone, sellers in by_phone.items():
-        if len(sellers) == 1:
-            slug, stamps = next(iter(sellers.items()))
-            yield phone, slug, max(stamps)
+    accounts = {}
+    for member in offers.team_roster.get_active_staff(include_owner=True):
+        for account in member.moizvonki_emails:
+            if account.lower() in roster and member.role == "seller":
+                accounts[account.lower()] = member.slug
+    valid = [c for c in calls if not offers.excluded(c.get("client_number"))]
+    for phone, (slug, stamp) in hour_conversations(valid, accounts, now - 3600, now + 1, connected_only=True).items():
+        yield phone, slug, stamp
+
+
+def first_chat(events, created, until):
+    from src.schedulers.speed_to_lead import BOT_RESPONSIBLE_USER_ID
+
+    sellers = {m.amocrm_user_id: m.slug for m in offers.team_roster.get_active_staff()
+               if m.role == "seller" and m.slug in SELLER_ENUMS and m.amocrm_user_id
+               and m.amocrm_user_id != BOT_RESPONSIBLE_USER_ID}
+    chats = [(int(e["created_at"]), sellers[int(e["created_by"])]) for e in events
+             if e.get("type") == "outgoing_chat_message" and int(e.get("created_by") or 0) in sellers
+             and created <= int(e.get("created_at") or 0) <= until]
+    if not chats:
+        return None
+    stamp = min(chats)[0]
+    names = {slug for ts, slug in chats if ts == stamp}
+    return stamp, next(iter(names)) if len(names) == 1 else None
+
+
+async def claim_chat(amo, lid, rows, stamp):
+    if ownership_mode() != "live" or not rows or any(r.get("type") != "outgoing_chat_message" for r in rows):
+        return
+    match = first_chat(rows, stamp, stamp)
+    if not match or not match[1]:
+        return
+    from src.database_pool import db_pool
+
+    await offers._sql(db_pool, offers.SCHEMA)
+    await offers._sql(db_pool, SCHEMA)
+    await assign(db_pool, offers.ReadOnlyAmoClient(amo), lid, match[1], stamp)
 
 
 async def unique_lead(crm, phone, stamp):
@@ -63,7 +83,7 @@ async def unique_lead(crm, phone, stamp):
 
 
 def can_assign(lead, slug):
-    if not _is_open_sales_lead(lead) or seller_slug(lead) not in (UNASSIGNED, slug):
+    if slug not in SELLER_ENUMS or not _is_open_sales_lead(lead) or seller_slug(lead) not in (UNASSIGNED, slug):
         return False
     if is_private_contact(lead_id=lead["id"]):
         return False
@@ -74,6 +94,8 @@ def can_assign(lead, slug):
 
 
 async def assign(pool, crm, lid, slug, stamp):
+    if slug not in SELLER_ENUMS:
+        return
     sql = offers._sql
     if await sql(pool, "SELECT 1 FROM answered_claims WHERE lid=? AND call_at>=?", [lid, stamp]):
         return
@@ -108,6 +130,20 @@ async def reconcile(pool, crm, calls):
         try:
             lid = await unique_lead(crm, phone, stamp)
             if lid:
+                from src.services.core.marketing.attribution_sync import _fetch_lead_events
+
+                lead = await crm.get(f"/api/v4/leads/{lid}")
+                if not can_assign(lead, slug):
+                    continue
+                if seller_slug(lead) == slug:
+                    await assign(pool, crm, lid, slug, stamp)
+                    continue
+                events = await _fetch_lead_events(crm.amo, lid)
+                chat = first_chat(events, int(lead["created_at"]), stamp)
+                if chat:
+                    if not chat[1] or (chat[0] == stamp and chat[1] != slug):
+                        continue
+                    stamp, slug = chat
                 await assign(pool, crm, lid, slug, stamp)
         except Exception as exc:  # noqa: BLE001 - isolate one CRM lookup
             log.warning("Moizvonki seller reconciliation: %s", type(exc).__name__)

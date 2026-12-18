@@ -185,7 +185,7 @@ async def _send(action: str, text: str, lead_id: int) -> bool:
 
 
 async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any],
-                        seller_map: Dict[int, int], names: Dict[int, str], now: float) -> None:
+                        seller_map: Dict[int, int], names: Dict[int, str], now: float, on_chat=None) -> None:
     lead_id, created = int(lead["id"]), int(lead["created_at"])
     stage = int(entry.get("stage", STAGE_NONE))
     if stage == STAGE_NONE and elapsed_business_min(created, now) < REMIND_AFTER_MIN:
@@ -195,6 +195,8 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
     if action is None:
         return
     minutes = elapsed_business_min(created, touch or now)
+    if touch and on_chat:
+        await on_chat(amocrm, lead_id, rows, touch)
     if action == "answered" and stage == STAGE_NONE and minutes > REMIND_AFTER_MIN:
         entry["stage"] = STAGE_DONE
         return
@@ -210,7 +212,7 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
         entry["stage"] = {"remind": STAGE_REMINDED, "escalate": STAGE_ESCALATED}.get(action, STAGE_DONE)
 
 
-async def check_once(amocrm: Any, now: Optional[float] = None) -> int:
+async def check_once(amocrm: Any, now: Optional[float] = None, *, on_chat=None) -> int:
     now = now or time.time()
     state = load_state()
     if not state.get("since"):
@@ -228,7 +230,7 @@ async def check_once(amocrm: Any, now: Optional[float] = None) -> int:
         entry = state["leads"].setdefault(str(lead["id"]), {"created": int(lead["created_at"])})
         before = entry.get("stage", STAGE_NONE)
         try:
-            await _process_lead(amocrm, lead, entry, seller_map, names, now)
+            await _process_lead(amocrm, lead, entry, seller_map, names, now, on_chat)
         except Exception as exc:
             logger.warning("[SPEED-TO-LEAD] lid %s: %s", lead.get("id"), type(exc).__name__)
         handled += int(entry.get("stage", STAGE_NONE) != before)
@@ -243,10 +245,11 @@ async def speed_to_lead_loop() -> None:
     logger.info("[SPEED-TO-LEAD] ishga tushdi: %d/%d daqiqa", REMIND_AFTER_MIN, ESCALATE_AFTER_MIN)
     await asyncio.sleep(45)
     from src.services.core.instagram.leadgen_router import _amocrm_instance
+    from src.services.call_analytics.answered_claim import claim_chat
 
     while True:
         try:
-            changed = await check_once(_amocrm_instance())
+            changed = await check_once(_amocrm_instance(), on_chat=claim_chat)
             if changed:
                 logger.info("[SPEED-TO-LEAD] %d ta lid holati o'zgardi", changed)
         except asyncio.CancelledError:

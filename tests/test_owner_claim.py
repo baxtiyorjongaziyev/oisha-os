@@ -138,16 +138,74 @@ async def test_rejected_can_retry_but_unknown_cannot_duplicate(monkeypatch):
     assert api.call_count == 2
 
 
-def test_conversations_only_known_answered_single_seller():
+def test_conversations_only_known_answered_single_seller(monkeypatch):
     from src.services.call_analytics.answered_claim import conversations
 
     roster = {"mumtozmaxal@example.com": "Mumtozmaxal", "rayxona@example.com": "Rayxon"}
-    call = {"client_number": "222222222", "answered": 1, "start_time": 100,
+    monkeypatch.setattr(o.team_roster, "get_active_staff", lambda **_: [
+        SimpleNamespace(role="seller", slug=email.split("@")[0], moizvonki_emails=(email,))
+        for email in roster])
+    monkeypatch.setattr(o.team_roster, "find_staff", lambda _: SimpleNamespace(phone="+998336450097"))
+    call = {"client_number": "222222222", "answered": 1, "start_time": 100, "duration": 20,
             "user_account": "mumtozmaxal@example.com"}
     assert list(conversations([call], roster, 101)) == [("222222222", "mumtozmaxal", 100)]
     assert not list(conversations([dict(call, answered=0)], roster, 101))
     assert not list(conversations([call, dict(call, user_account="rayxona@example.com")], roster, 101))
     assert not list(conversations([call], {}, 101))
+    later = dict(call, user_account="rayxona@example.com", start_time=102)
+    assert list(conversations([later, call], roster, 103)) == [("222222222", "mumtozmaxal", 100)]
+    assert not list(conversations([dict(call, src_number="+998336450097")], roster, 103))
+
+
+def test_first_known_chat_excludes_admin_and_shared_account():
+    from src.services.call_analytics.answered_claim import first_chat
+
+    events = [{"type": "outgoing_chat_message", "created_by": uid, "created_at": stamp}
+              for uid, stamp in [(8128012, 101), (13021974, 103), (9000002, 109), (9000001, 105)]]
+    assert first_chat(events, 100, 104) is None
+    assert first_chat(events, 100, 110) == (105, "rayxona")
+
+
+@pytest.mark.asyncio
+async def test_owner_phone_offer_for_unassigned_open_deal(monkeypatch):
+    pool = Pool()
+    await o._sql(pool, o.SCHEMA)
+    lead = dict(sample(), status_id=87609522)
+    assert not o.eligible(lead) and o.eligible(lead, phone_offer=True)
+    assert not o.eligible(dict(lead, status_id=143), phone_offer=True)
+    api = MagicMock(return_value={"message_id": 77})
+    monkeypatch.setattr(o, "_bot_api", api)
+    crm = AsyncMock()
+    crm.get.return_value = lead
+    monkeypatch.setattr(o, "card", AsyncMock(return_value="Synthetic"))
+    for _ in range(2):
+        await o.offer(pool, crm, 42, "Phone", "222222222")
+    assert api.call_count == 1
+    buttons = api.call_args.args[1]["reply_markup"]["inline_keyboard"][0]
+    assert [b["callback_data"] for b in buttons] == ["owner_take:mine:42", "owner_take:42"]
+    row = (await o._sql(pool, "SELECT * FROM owner_offers"))[0]
+    assert row["card"].startswith(o.PHONE_PREFIX)
+    assert "Faqat" in await o.take(pool, crm, 42, 150074828, o.SALES_GROUP_ID, 77)
+    crm.write.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_call_claim_honors_earlier_verified_chat(monkeypatch):
+    from src.services.call_analytics import answered_claim as ac
+    from src.services.core.marketing import attribution_sync
+
+    crm = AsyncMock()
+    crm.get.return_value = dict(sample(), created_at=100)
+    monkeypatch.setattr(ac, "ownership_mode", lambda: "live")
+    monkeypatch.setattr(ac, "conversations", lambda *_: [("222222222", "mumtozmaxal", 200)])
+    monkeypatch.setattr(ac, "unique_lead", AsyncMock(return_value=42))
+    monkeypatch.setattr(attribution_sync, "_fetch_lead_events", AsyncMock(return_value=[
+        {"type": "outgoing_chat_message", "created_by": 9000001, "created_at": 120}]))
+    assign = AsyncMock()
+    monkeypatch.setattr(ac, "assign", assign)
+    pool = Pool()
+    await ac.reconcile(pool, crm, [{}])
+    assign.assert_awaited_once_with(pool, crm, 42, "rayxona", 120)
 
 
 @pytest.mark.asyncio

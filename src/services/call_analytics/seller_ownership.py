@@ -2,8 +2,7 @@
 
 Qoida (egasi, 2026-12-09): lid bilan 15 kun hech kim gaplashmagan boʻlsa, 16-kuni kim
 gaplashsa, lid (va sotuv) oʻsha sotuvchiga yoziladi.
-Qoida (egasi, 2026-12-16): «Sotuvchi» boʻsh lidga kim qoʻngʻiroq qilgan boʻlsa (mijoz koʻtarmagan
-boʻlsa ham), lid oʻsha sotuvchiga yoziladi. Band lidni javobsiz qoʻngʻiroq oʻtkazmaydi.
+Boʻsh lidga birinchi ulangan suhbat egasi yoziladi. Javobsiz urinish yetarli emas.
 
 Soatlik "Sotuv nazorati" har ishga tushganda:
 1. Oxirgi oraliqdagi javob berilgan Moizvonki qoʻngʻiroqlarini oladi. Har raqam uchun amoCRMdan
@@ -89,46 +88,32 @@ def last_contact_ts(events: Iterable[Dict[str, Any]], created_at: int, before_ts
 
 def hour_conversations(
     calls: Iterable[Dict[str, Any]], account_slugs: Dict[str, str], start_ts: int, end_ts: int,
+    *, connected_only: bool = False,
 ) -> Dict[str, Tuple[str, int]]:
     """Oraliqda gaplashilgan raqamlar: ``{raqam: (sotuvchi, bugungi birinchi qoʻngʻiroq vaqti)}``.
 
-    Bir raqam bilan oraliqda ikki sotuvchi gaplashgan boʻlsa, raqam tashlab ketiladi.
+    Birinchi ulangan suhbat egasi olinadi. Vaqt teng boʻlsa, taxmin qilinmaydi.
     """
     first: Dict[Tuple[str, str], int] = {}
-    spoke: Dict[str, set] = {}
+    spoke: Dict[str, Tuple[int, set]] = {}
+    from src.services.core.crm.team_roster import find_staff
+
+    owner_phone = norm_phone(find_staff("baxtiyorjon").phone)
     for c in calls:
         slug = account_slugs.get(str(c.get("user_account") or "").lower())
         phone = norm_phone(c.get("client_number"))
         ts = _int(c.get("start_time"))
-        if not slug or len(phone) < 9 or not ts:
+        if slug not in SELLER_ENUMS or len(phone) < 9 or not ts or norm_phone(c.get("src_number")) == owner_phone:
             continue
         key = (phone, slug)
         first[key] = min(first.get(key, ts), ts)
-        if _answered(c) and start_ts <= ts < end_ts:
-            spoke.setdefault(phone, set()).add(slug)
-    return {phone: (next(iter(s)), first[(phone, next(iter(s)))]) for phone, s in spoke.items() if len(s) == 1}
-
-
-def hour_attempts(
-    calls: Iterable[Dict[str, Any]], account_slugs: Dict[str, str], start_ts: int, end_ts: int,
-) -> Dict[str, Tuple[str, int]]:
-    """Oraliqda javobsiz qolgan chiquvchi qoʻngʻiroqlar: ``{raqam: (birinchi qoʻngʻiroq qilgan, vaqt)}``.
-
-    Oraliqda kimdir gaplashgan raqam bu yerga kirmaydi (u ``hour_conversations`` ishi).
-    """
-    first: Dict[str, Tuple[int, str]] = {}
-    spoke = set()
-    for c in calls:
-        slug = account_slugs.get(str(c.get("user_account") or "").lower())
-        phone = norm_phone(c.get("client_number"))
-        ts = _int(c.get("start_time"))
-        if not slug or len(phone) < 9 or not (start_ts <= ts < end_ts):
-            continue
-        if _answered(c):
-            spoke.add(phone)
-        elif _int(c.get("direction")) != 0 and (ts, slug) < first.get(phone, (end_ts, "")):
-            first[phone] = (ts, slug)
-    return {phone: (slug, ts) for phone, (ts, slug) in first.items() if phone not in spoke}
+        if _answered(c) and _int(c.get("duration")) > 0 and start_ts <= ts < end_ts:
+            if phone not in spoke or ts < spoke[phone][0]:
+                spoke[phone] = (ts, set())
+            if ts == spoke[phone][0]:
+                spoke[phone][1].add(slug)
+    return {phone: (slug, ts if connected_only else first[(phone, slug)]) for phone, (ts, sellers) in spoke.items()
+            if len(sellers) == 1 for slug in sellers}
 
 
 def decide(lead: Dict[str, Any], caller: str, last_ts: int, ref_ts: int) -> Optional[OwnershipItem]:
@@ -322,7 +307,7 @@ def early_changes(
 
 
 def _check_phone(
-    session: Any, base: str, phone: str, caller: str, first_ts: int, answered: bool = True,
+    session: Any, base: str, phone: str, caller: str, first_ts: int,
 ) -> Optional[OwnershipItem]:
     leads = open_leads_by_phone(session, base, phone)
     if len(leads) != 1:
@@ -331,13 +316,6 @@ def _check_phone(
     current = seller_slug(lead)
     if current == caller:
         return None
-    if not answered:  # javobsiz qoʻngʻiroq faqat boʻsh lidni biriktiradi
-        if current != UNASSIGNED:
-            return None
-        item = decide(lead, caller, 0, first_ts)
-        if item:
-            item.answered = False
-        return item
     events = lead_contact_events(session, base, _int(lead.get("id")), first_ts - OWNERSHIP_DAYS * DAY, first_ts - 60)
     return decide(lead, caller, last_contact_ts(events, _int(lead.get("created_at")), first_ts - 60), first_ts)
 
@@ -369,11 +347,10 @@ def run_ownership(
         session.headers.update({"Authorization": f"Bearer {token}"})
         base = base or _base_url()
         items: List[OwnershipItem] = []
-        todo = [(p, v, True) for p, v in sorted(hour_conversations(calls, account_slugs, start_ts, end_ts).items())]
-        todo += [(p, v, False) for p, v in sorted(hour_attempts(calls, account_slugs, start_ts, end_ts).items())]
-        for phone, (caller, first_ts), answered in todo:
+        todo = hour_conversations(calls, account_slugs, start_ts, end_ts)
+        for phone, (caller, first_ts) in sorted(todo.items()):
             try:
-                item = _check_phone(session, base, phone, caller, first_ts, answered)
+                item = _check_phone(session, base, phone, caller, first_ts)
             except Exception as exc:  # noqa: BLE001 - bitta raqam xatosi qolganlarini toʻxtatmaydi
                 logger.warning("[OWNERSHIP] raqam tekshirilmadi: %s", type(exc).__name__)
                 continue
