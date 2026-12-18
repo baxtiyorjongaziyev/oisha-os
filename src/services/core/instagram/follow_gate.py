@@ -18,6 +18,7 @@ import requests
 import structlog
 
 from src.services.core.instagram import follow_gate_store as store
+from src.services.core.instagram import uslub
 from src.services.core.instagram.graph_version import graph_base
 
 logger = structlog.get_logger("InstagramFollowGate")
@@ -62,7 +63,9 @@ def match_flow(permalink: Optional[str], comment_text: str) -> Optional[Dict[str
 
 def any_keyword(comment_text: str) -> bool:
     """Webhook permalink soʻrashdan oldin arzon tekshiruv."""
-    return any(keyword_matches(f, comment_text) for f in store.list_flows(active_only=True))
+    return uslub.matches(comment_text) or any(
+        keyword_matches(f, comment_text) for f in store.list_flows(active_only=True)
+    )
 
 
 def _payload(action: str, flow_id: int) -> str:
@@ -146,6 +149,8 @@ async def try_comment(
     """None: hech qaysi oqimga tegishli emas. "sent" / "failed" / "held" (ishlangan yoki eskirgan)."""
     if not commenter_id:
         return None
+    if uslub.matches(comment_text):
+        return await uslub.deliver(comment_id, commenter_id, timestamp, access_token, _post)
     flow = await asyncio.to_thread(match_flow, permalink, comment_text)
     if flow is None:
         return None
