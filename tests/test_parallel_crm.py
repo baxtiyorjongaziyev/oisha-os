@@ -1040,3 +1040,20 @@ async def test_bad_phone_rejected_before_lookup_or_creation(monkeypatch, phone):
     assert check.value.status_code == create.value.status_code == 422
     lookup.assert_not_awaited()
     writer.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_imported_annotations_cannot_create_false_shared_phone(store):
+    from src.services.core.crm.parallel.duplicates import phone_index
+
+    # All four synthetic values collapse to the same digits if punctuation and text are stripped.
+    values = ["+998 00 000-00-01", "9980000000 ext 01", "998000/000001", "998+000000001"]
+    for cid, raw in enumerate(values, 1):
+        fields = [{"field_code": "PHONE", "values": [{"value": raw}]}]
+        await store.upsert("contacts", {"id": cid, "custom_fields_values": fields}, 100)
+        item = lead(100 + cid, custom_fields_values=seller(cid),
+                    _embedded={"contacts": [{"id": cid}]})
+        await store.upsert("leads", item, 100)
+    number = "998000000001"
+    assert await phone_index(store, None) == ({number: {1}}, {number: {101}})
+    assert await phone_index(store, (SELLER, 2)) == ({}, {})
