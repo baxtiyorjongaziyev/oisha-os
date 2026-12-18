@@ -4582,3 +4582,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Hetzner Moizvonki 14245 (88 s), izolyatsiyalangan sinov, call_analyses qayta oʻqildi. 1112 belgi transkript, 98 belgi alohida xulosa. CRM va Telegramga sinov xabari yuborilmadi. WSL 6491 passed, 14 skipped, Bandit va Uzbek guard toza.
 - PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
 
+
+### 2026-12-18 Codex | Intake review counts
+- Parallel CRM route, intake.py, console JS/HTML and test_parallel_crm. Only unscoped managers see aggregate rejected, uncertain and stalled (15 minutes) intake counts. No automated retry or customer payload exposure.
+- Read-only Hetzner check at 12:18 Tashkent: 7 verified distinct remote IDs. Phone index 3945 numbers, 109 shared across contacts, 10 with multiple open deals. 51 focused tests passed. Next verify deployment and review ambiguous outcomes without replay.

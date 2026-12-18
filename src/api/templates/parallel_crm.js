@@ -28,11 +28,23 @@ function options(node, items, placeholder) {
   node.replaceChildren(new Option(placeholder,""),...items.map(i=>new Option(i.name,String(i.id))));
   node.value=previous;
 }
+function showIntakeReview(counts) {
+  const banner=$("intake-review");
+  const parts=[];
+  if(counts===null)parts.push("Yangi mijozlar qabulini tekshirib boʻlmadi.");
+  if(counts?.uncertain)parts.push("Natijasi nomaʼlum arizalar soni "+counts.uncertain+".");
+  if(counts?.sending)parts.push("Kamida 15 daqiqadan beri javob kutilayotgan arizalar soni "+counts.sending+".");
+  if(counts?.rejected)parts.push("Rad etilgan arizalar soni "+counts.rejected+".");
+  if(parts.length && counts)parts.push("Qayta yuborishdan avval amoCRMʼni tekshiring.");
+  banner.hidden=parts.length===0;
+  banner.textContent=parts.join(" ");
+}
 async function load() {
   try {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
+    showIntakeReview(next.intake_review);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
@@ -60,6 +72,7 @@ async function load() {
     $("page").textContent=data.loaded_total ? (offset+1)+"–"+Math.min(offset+data.limit,data.loaded_total)+" / "+data.loaded_total : "Bitim yo‘q";
     renderBoard();renderOperations();error("");
   } catch(e) {
+    showIntakeReview(undefined);
     error(e.message+" Oxirgi muvaffaqiyatli ko‘rinish saqlanib turibdi.");
     $("notice").textContent="CRM bilan aloqa uzildi. Ko‘rsatilgan ma’lumot joriyligi tasdiqlanmagan.";
     $("notice").className="warn";

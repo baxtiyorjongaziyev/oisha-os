@@ -305,6 +305,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     client = TestClient(app)
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
+    assert "intake_review" not in snap
     assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
     current[0] = Principal("seller-b", Role.SELLER, "test")
@@ -312,6 +313,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert client.get(path+"/leads/101").status_code == 404
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
+    assert snap["intake_review"] == {}
     assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
     current[0] = Principal("seller-a", Role.SELLER, "test")
     body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
@@ -718,3 +720,15 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
 def test_phone_index_uses_intake_normalization(raw):
     from src.services.core.crm.parallel.duplicates import digits
     assert digits(raw) == digits("+998901234567")
+
+
+@pytest.mark.asyncio
+async def test_intake_review_only_counts_exceptions_and_stalled_sends(store):
+    import time
+    from src.services.core.crm.parallel.intake import review_counts
+    now = int(time.time())
+    for index, state in enumerate(["sending", "uncertain", "rejected", "verified", "sending"]):
+        await store.sql(
+            "INSERT INTO parallel_crm_intake(fingerprint,payload,state,created_at) VALUES(?,?,?,?)",
+            [str(index), "synthetic private content", state, now if index == 0 else now - 901])
+    assert await review_counts(store) == {"sending": 1, "uncertain": 1, "rejected": 1}

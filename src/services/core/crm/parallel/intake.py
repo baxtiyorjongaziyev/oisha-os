@@ -71,3 +71,17 @@ async def accept(client, payload, create):
                WHERE fingerprint=? AND state='sending'""", [state, remote_id, state, key])
         runtime.wake()
     return remote_id
+
+
+async def review_counts(store):
+    """Only counts leave the DB. An interrupted publish must never be replayed here."""
+    try:
+        rows = await store.sql(
+            """SELECT state, COUNT(*) AS total FROM parallel_crm_intake
+               WHERE state IN ('uncertain','rejected')
+                  OR (state='sending' AND created_at<=?)
+               GROUP BY state""", [int(time.time()) - 900])
+        return {r["state"]: r["total"] for r in rows}
+    except Exception as exc:
+        logging.getLogger(__name__).warning("CRM intake check failed: %s", type(exc).__name__)
+        return None
