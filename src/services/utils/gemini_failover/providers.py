@@ -102,7 +102,8 @@ async def _call_openai_compatible(
         if "gpt-oss" in str(model or "").lower():
             payload["reasoning_effort"] = "low"
         async with httpx.AsyncClient(timeout=45) as http:
-            resp = await http.post(
+            from src.services.utils.ai_control import controlled
+            resp = await controlled(http.post,
                 f"{base_url.rstrip('/')}/chat/completions",
                 json=payload,
                 headers=headers,
@@ -140,7 +141,8 @@ async def _call_cloudflare(
             "Content-Type": "application/json",
         }
         async with httpx.AsyncClient(timeout=30) as http:
-            resp = await http.post(url, json={"messages": messages}, headers=headers)
+            from src.services.utils.ai_control import controlled
+            resp = await controlled(http.post, url, json={"messages": messages}, headers=headers)
             resp.raise_for_status()
             data = resp.json()
             text = data.get("result", {}).get("response", "")

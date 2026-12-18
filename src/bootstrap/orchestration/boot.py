@@ -216,6 +216,10 @@ async def boot_application():
     )
 
     from src.entrypoint.daemon_tasks import _brain_evolution_loop
+    if os.getenv("OISHA_AI_LEDGER"):
+        from src.services.core.sales_learning import run as sales_learning_loop
+        asyncio.create_task(sales_learning_loop(), name="sales_learning")
+
     asyncio.create_task(_brain_evolution_loop(), name="oisha_brain_evolution")
 
     from src.services.core.skill_learner import skill_learner_loop

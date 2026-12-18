@@ -63,6 +63,28 @@ def request(contents, config):
     return prompt, images
 
 
+def track(path, raw, failed, task):
+    from src.services.utils.ai_control import record
+
+    counts = {}
+    limited = False
+    for line in raw.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "turn.completed":
+            counts = event.get("usage") or {}
+        elif event.get("type") in ("error", "turn.failed"):
+            limited |= any(t in str(event).lower() for t in ("429", "usage limit", "rate_limit", "rate limit"))
+    metadata = SimpleNamespace(prompt_token_count=counts.get("input_tokens"),
+                               candidates_token_count=counts.get("output_tokens"))
+    record(path, "oisha", task, "openai-codex", MODEL, SimpleNamespace(usage_metadata=metadata),
+           (429 if limited else 502) if failed else 200)
+
+
 async def run(prompt, images):
     with tempfile.TemporaryDirectory(prefix="oisha-astra-") as folder:
         args = [str(CLI), "exec", "--ephemeral", "--ignore-user-config",
@@ -70,6 +92,13 @@ async def run(prompt, images):
                 "-c", 'model_reasoning_effort="low"', "--disable", "shell_tool",
                 "--disable", "unified_exec", "--disable", "shell_snapshot",
                 "--disable", "web_search_request"]
+        ledger = os.getenv("OISHA_AI_LEDGER")
+        last = Path(folder) / "result.txt"
+        if ledger:
+            from src.services.utils.ai_control import ready
+            if not ready(ledger, "openai-codex", MODEL):
+                raise RuntimeError("Codex cooldown")
+            args.extend(["--json", "--output-last-message", str(last)])
         for i, image in enumerate(images):
             path = Path(folder) / f"input-{i}.png"
             path.write_bytes(image)
@@ -88,6 +117,10 @@ async def run(prompt, images):
             if proc.returncode is None:
                 proc.kill()
                 await proc.wait()
+        if ledger:
+            output = last.read_bytes() if last.exists() else b""
+            track(ledger, raw, proc.returncode or not output.strip(), "vision" if images else "background")
+            raw = output
         if proc.returncode or not raw.strip():
             raise RuntimeError("No Codex response")
         return raw.decode().strip()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from src.context import app_ctx
+from src.services.utils.ai_control import controlled
 
 import base64
 import logging
@@ -149,17 +150,24 @@ class FreeAIProviderRouter:
         return False
 
     def _pause(self, provider: str, exc: Exception) -> None:
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
+            from src.services.utils.ai_control import HOSTS
+            import os
+            if os.getenv("OISHA_AI_LEDGER") and exc.request.url.host in HOSTS:
+                return
         value = str(exc).lower()
         self.blocked_until[provider] = time.time() + (
             900 if any(x in value for x in ("429", "quota", "rate")) else 60
         )
 
     async def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:
-        if self.http_client is not None:
-            response = await self.http_client.request(method, url, **kwargs)
-        else:
+        async def send(endpoint, **options):
+            if self.http_client is not None:
+                return await self.http_client.request(method, endpoint, **options)
             async with httpx.AsyncClient(timeout=self.timeout) as client:
-                response = await client.request(method, url, **kwargs)
+                return await client.request(method, endpoint, **options)
+
+        response = await controlled(send, url, task="audio" if "audio" in url or "whisper" in url else "text", **kwargs)
         response.raise_for_status()
         return response
 
