@@ -122,14 +122,29 @@ async def sync_attribution_revenue(
     pending = await asyncio.to_thread(pending_revenue_sync, days, limit)
     if not pending:
         return result
+    from src.services.core.crm.amocrm.leads_query import LeadBatchBlocked
+
     names: dict = {}
+    read = getattr(amocrm, "get_lead_for_batch", amocrm.get_lead)
+    denied = 0
     for row in pending:
+        if result.checked:
+            await asyncio.sleep(_REQUEST_DELAY_SECONDS)
         result.checked += 1
         leadgen_id = row["leadgen_id"]
         lead_id = row["lead_id"]
         try:
-            lead = await amocrm.get_lead(int(lead_id))
+            lead = await read(int(lead_id))
+            denied = 0
+        except LeadBatchBlocked as exc:
+            result.failed += 1
+            denied += 1
+            if exc.status == 403 and denied == 1:
+                continue
+            logger.warning("[ADS ATTRIBUTION] Batch paused after HTTP %s", exc.status)
+            break
         except Exception as exc:
+            denied = 0
             logger.warning("[ADS ATTRIBUTION] Bitim %s olinmadi: %s", lead_id, exc)
             result.failed += 1
             continue
@@ -167,7 +182,6 @@ async def sync_attribution_revenue(
         except Exception as exc:
             logger.warning("[ADS ATTRIBUTION] Sotuvchi ma'lumoti (%s): %s", leadgen_id, exc)
 
-        await asyncio.sleep(_REQUEST_DELAY_SECONDS)
 
     logger.info("[ADS ATTRIBUTION] Sinxronizatsiya: %s", result.to_dict())
     return result

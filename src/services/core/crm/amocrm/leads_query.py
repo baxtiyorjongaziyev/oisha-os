@@ -13,6 +13,14 @@ import structlog
 logger = structlog.get_logger()
 
 
+class LeadBatchBlocked(Exception):
+    """Stop bulk reads without treating a denied request as a missing deal."""
+
+    def __init__(self, status: int):
+        super().__init__(status)
+        self.status = status
+
+
 class AmoCRMLeadsQueryMixin:
     """Methods for querying leads from AmoCRM."""
 
@@ -57,6 +65,12 @@ class AmoCRMLeadsQueryMixin:
             return []
 
     async def get_lead(self, lead_id: int) -> Optional[Dict[str, Any]]:
+        return await self._read_lead(lead_id, batch=False)
+
+    async def get_lead_for_batch(self, lead_id: int) -> Optional[Dict[str, Any]]:
+        return await self._read_lead(lead_id, batch=True)
+
+    async def _read_lead(self, lead_id: int, *, batch: bool) -> Optional[Dict[str, Any]]:
         if not self.access_token:
             self._load_token()
         url = f"{self.base_url}/api/v4/leads/{lead_id}"
@@ -66,10 +80,14 @@ class AmoCRMLeadsQueryMixin:
                 response = await self._request_with_auth(requests.get, url, timeout=30)
             if response.status_code == 200:
                 return response.json()
+            if batch and response.status_code in (401, 403, 429):
+                raise LeadBatchBlocked(response.status_code)
             logger.warning(
                 f"[AMOCRM GET LEAD] {lead_id} -> HTTP {response.status_code}"
             )
             return None
+        except LeadBatchBlocked:
+            raise
         except Exception as e:
             logger.error(f"[AMOCRM GET LEAD ERROR] ID {lead_id}: {e}")
             return None
