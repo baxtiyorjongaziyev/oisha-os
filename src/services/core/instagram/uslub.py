@@ -27,16 +27,16 @@ def matches(text: str) -> bool:
 async def deliver(comment_id, user_id, timestamp, token, post):
     if not comment_id or not user_id or not token:
         return "held"
-    if timestamp is not None:
-        from src.services.core.instagram.comment_ai import is_recent, parse_time
-        if not is_recent(timestamp) or parse_time(timestamp) < START:
-            return "held"
-    # One shared claim across polling and webhook, including repeated comments.
+    # Untimed webhooks defer to the regular Graph scan with the creation time.
+    from src.services.core.instagram.comment_ai import is_recent, parse_time
+    if not is_recent(timestamp) or parse_time(timestamp) < START:
+        return "held"
     key = f"uslub:v1:{user_id}"
-    if not await asyncio.to_thread(store.claim_comment, key, 0):
+    attempt_key = f"uslub:attempt:{comment_id}"
+    if not await asyncio.to_thread(store.claim_checklist, key, attempt_key):
         return "held"
     sent = await asyncio.to_thread(
         post, {"comment_id": comment_id}, {"text": CHECKLIST}, token, "uslub"
     )
-    await asyncio.to_thread(store.finish_comment, key, sent)
+    await asyncio.to_thread(store.finish_checklist, key, attempt_key, sent)
     return "sent" if sent else "failed"
