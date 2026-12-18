@@ -4845,3 +4845,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Read-only Hetzner audit 03:10 Tashkent. All 120 blank source fields had the corresponding checkpoint ID in a structured note on that deal. 119 had one distinct matching ID, one had multiple IDs. Checkpoint update months were September 98, November 13 and December 9. Both IDs appear in notes on the conflicting closed deal. This does not prove the reason or authorize changes.
 - scripts/crm_source_link_audit.py reports aggregate note evidence only when fresh and retains discrepancy exit status. tests/test_crm_source_link_audit.py covers repeated notes, multiple IDs, free text and absent deals.
 - WSL 6667 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed report and examine creation path for blank fields.
+
+### 2026-12-19 Codex Meta source field fallback
+- Hetzner 03:25 Tashkent read-only audit. All nine December delivery checkpoints with missing Meta IDs had matching sent hunter candidates containing the ID and corresponding lead creation fallback log entries. The field that triggered HTTP 400 is unknown.
+- amocrm/leads_create.py now retains the Meta ID on reduced payloads after explicit 400, preserving the previous fieldless fallback only after another explicit 400 or when no smaller Meta subset exists. No historical edits. Removed response body from retry warnings.
+- tests/test_crm_meta_fallback.py synthetic contact and standalone paths, status and timeout cases. WSL 6675 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed code and await a natural rejected-field event.

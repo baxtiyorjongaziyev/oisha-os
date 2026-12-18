@@ -15,6 +15,22 @@ from src.services.core.crm.amocrm_pipeline_config import SALES_NEW_STATUS_ID, SA
 logger = structlog.get_logger()
 
 
+def _retry_rejected_fields(url, headers, lead_data):
+    """Only called after an explicit 400. Keep Meta attribution if other fields fail."""
+    from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
+
+    fields = lead_data["custom_fields_values"]
+    source = [f for f in fields if isinstance(f, dict) and f.get("field_id") == FIELD_META_LEAD_ID]
+    fallback = dict(lead_data)
+    if len(source) == 1 and len(fields) > 1:
+        fallback["custom_fields_values"] = source
+        response = requests.post(url, headers=headers, json=[fallback], timeout=30)
+        if response.status_code != 400:
+            return response
+    minimal = {key: value for key, value in lead_data.items() if key != "custom_fields_values"}
+    return requests.post(url, headers=headers, json=[minimal], timeout=30)
+
+
 class AmoCRMLeadsCreateMixin:
     """Methods for creating and ensuring leads in AmoCRM."""
 
@@ -65,14 +81,8 @@ class AmoCRMLeadsCreateMixin:
                 )
                 return lead_id
             if response.status_code == 400 and "custom_fields_values" in lead_data:
-                logger.warning(
-                    f"[AMOCRM LEAD RETRY] Status 400 with custom fields, retrying without: {response.text}"
-                )
-                fallback_data = dict(lead_data)
-                fallback_data.pop("custom_fields_values", None)
-                retry_resp = requests.post(
-                    url, headers=self._get_headers(), json=[fallback_data], timeout=30
-                )
+                logger.warning("[AMOCRM LEAD RETRY] HTTP 400, reducing custom fields")
+                retry_resp = _retry_rejected_fields(url, self._get_headers(), lead_data)
                 if retry_resp.status_code in [200, 201]:
                     lead_id = (
                         retry_resp.json()
@@ -81,7 +91,7 @@ class AmoCRMLeadsCreateMixin:
                         .get("id")
                     )
                     logger.info(
-                        f"[AMOCRM LEAD CREATED FALLBACK] ID: {lead_id} without custom fields for contact {contact_id}"
+                        f"[AMOCRM LEAD CREATED FALLBACK] ID: {lead_id} with reduced custom fields for contact {contact_id}"
                     )
                     return lead_id
                 response = retry_resp
@@ -199,17 +209,9 @@ class AmoCRMLeadsCreateMixin:
                     )
                 return lead_id
             if response.status_code == 400 and "custom_fields_values" in lead_data:
-                logger.warning(
-                    f"[AMOCRM STANDALONE RETRY] Status 400 with custom fields, retrying without: {response.text}"
-                )
-                fallback_data = dict(lead_data)
-                fallback_data.pop("custom_fields_values", None)
+                logger.warning("[AMOCRM STANDALONE RETRY] HTTP 400, reducing custom fields")
                 retry_resp = await asyncio.to_thread(
-                    requests.post,
-                    url,
-                    headers=self._get_headers(),
-                    json=[fallback_data],
-                    timeout=30,
+                    _retry_rejected_fields, url, self._get_headers(), lead_data
                 )
                 if retry_resp.status_code in [200, 201]:
                     lead_id = (
@@ -219,7 +221,7 @@ class AmoCRMLeadsCreateMixin:
                         .get("id")
                     )
                     logger.info(
-                        f"[AMOCRM STANDALONE LEAD CREATED FALLBACK] ID: {lead_id} without custom fields"
+                        f"[AMOCRM STANDALONE LEAD CREATED FALLBACK] ID: {lead_id} with reduced custom fields"
                     )
                     if note and lead_id:
                         await asyncio.to_thread(
