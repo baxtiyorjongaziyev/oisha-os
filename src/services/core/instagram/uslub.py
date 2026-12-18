@@ -1,4 +1,4 @@
-"""One requested brand checklist per Instagram user, without a subscription gate."""
+"""One checklist per reader, only after Instagram confirms the follow."""
 
 from __future__ import annotations
 
@@ -42,7 +42,24 @@ def _creation_time(comment_id, token):
     return None
 
 
-async def deliver(comment_id, user_id, timestamp, token, post):
+FOLLOW = (
+    "5 ta savolni olish uchun @baxtiyorjongaziyev sahifasiga obuna boʻling. "
+    "Keyin shu xabarga «Obuna boʻldim» deb javob yozing. Obunani tekshirib, savollarni yuboraman."
+)
+UNKNOWN = (
+    "Hozircha obunangizni tekshira olmadim. @baxtiyorjongaziyev sahifasiga obuna "
+    "boʻlgan boʻlsangiz, shu yerga «USLUB» deb yozing. Obunani qayta tekshiraman."
+)
+
+
+def _reply(text: str) -> bool:
+    words = re.sub(r"[ʼʻ‘’'\x60]", "", (text or "").casefold())
+    return matches(text) or re.fullmatch(
+        r"\W*(?:obuna\s+boldim|обуна\s+б[ўу]лдим|tayyor|тайёр)\W*", words
+    ) is not None
+
+
+async def deliver(comment_id, user_id, timestamp, token, post, check):
     if not comment_id or not user_id or not token:
         return "held"
     if timestamp is None:
@@ -54,8 +71,34 @@ async def deliver(comment_id, user_id, timestamp, token, post):
     attempt_key = f"uslub:attempt:{comment_id}"
     if not await asyncio.to_thread(store.claim_checklist, key, attempt_key):
         return "held"
-    sent = await asyncio.to_thread(
-        post, {"comment_id": comment_id}, {"text": CHECKLIST}, token, "uslub"
-    )
-    await asyncio.to_thread(store.finish_checklist, key, attempt_key, sent)
+    follows = await asyncio.to_thread(check, user_id, token)
+    prompted = follows is not True
+    message = CHECKLIST if not prompted else FOLLOW if follows is False else UNKNOWN
+    sent = await asyncio.to_thread(post, {"comment_id": comment_id}, {"text": message}, token, "uslub")
+    if sent and prompted:
+        # Namespace the pending request so an existing lead dialogue stays intact.
+        await asyncio.to_thread(store.set_session, key, 0, "uslub_wait", {"cid": comment_id}, restart=True)
+    elif sent:
+        await asyncio.to_thread(store.clear_session, key)
+    await asyncio.to_thread(store.finish_checklist, key, attempt_key, sent, prompted=prompted)
     return "sent" if sent else "failed"
+
+
+async def confirm(user_id, text, token, check, send):
+    if not user_id or not token or not _reply(text):
+        return False
+    key = f"uslub:v1:{user_id}"
+    pending = await asyncio.to_thread(store.get_session, key)
+    if not pending or pending["state"] != "uslub_wait":
+        return False
+    follows = await asyncio.to_thread(check, user_id, token)
+    if follows is not True:
+        await send(user_id, {"text": FOLLOW if follows is False else UNKNOWN}, token, "uslub check")
+        return True
+    attempt = f"uslub:confirmed:{pending['data']['cid']}"
+    if await asyncio.to_thread(store.claim_checklist, key, attempt):
+        sent = await send(user_id, {"text": CHECKLIST}, token, "uslub confirmed")
+        await asyncio.to_thread(store.finish_checklist, key, attempt, sent)
+        if sent:
+            await asyncio.to_thread(store.clear_session, key)
+    return True

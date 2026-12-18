@@ -150,7 +150,7 @@ async def try_comment(
     if not commenter_id:
         return None
     if uslub.matches(comment_text):
-        return await uslub.deliver(comment_id, commenter_id, timestamp, access_token, _post)
+        return await uslub.deliver(comment_id, commenter_id, timestamp, access_token, _post, is_following)
     flow = await asyncio.to_thread(match_flow, permalink, comment_text)
     if flow is None:
         return None
@@ -271,6 +271,8 @@ async def retry_pending_leads() -> int:
 
 async def handle_message(user_id: str, text: str, token: str) -> bool:
     """True: xabar oqimga tegishli, oddiy AI javobi yozilmaydi."""
+    if await uslub.confirm(user_id, text, token, is_following, _send):
+        return True
     session = await asyncio.to_thread(store.get_session, user_id)
     if not session or session["state"] not in (*_OPEN_STATES, *_LEAD_STATES):
         return False
