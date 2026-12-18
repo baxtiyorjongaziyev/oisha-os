@@ -4860,3 +4860,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - 03:58 Hetzner 5ffa9161 readyz 200, sync unavailable. Journal contained repeated HTTP 429 and 403 on lead lookups and 403 on contact phone updates. Cause not yet confirmed. Failed contact reads previously fell through to a phone PATCH with no existing numbers.
 - amocrm/chats.py now stops before PATCH on missing, deleted, mismatched or incomplete contact reads, preserves enum IDs and accepts explicit null/empty fields. Synthetic tests/test_tg_amo_phone_enrichment.py coverage. No live contact edits in verification.
 - WSL 6698 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployment, automatic sync state and request pressure.
+
+### 2026-12-19 Codex CRM denied attribution batch
+- Hetzner 04:04-04:08 Tashkent journal. All 99 denied lead GETs matched the 99 pending revenue attribution lead IDs in order. This identifies the burst, not the original cause of 403.
+- leads_query.py exposes a batch read with explicit denial status. attribution_sync.py spaces failed reads too and stops the pass on 429, unresolved 401 or two consecutive 403 responses. Pending rows remain for the next scheduled pass. Interactive get_lead behavior unchanged.
+- tests/test_crm_blocked_batch.py synthetic 99 denials stop at two requests with no writes or notifications. WSL 6704 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed request count and mirror state.
