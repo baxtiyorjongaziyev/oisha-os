@@ -237,7 +237,9 @@ $("intake").onclose=resetCheck;
 
 function showMatches(check,body,revision){
   const status=$("intake-status");
-  status.textContent="Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+". ";
+  status.textContent=check.matched===null
+    ? "CRM yangilanmoqda. Bu raqamni tekshirib boʻlmadi. "
+    : "Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+". ";
   for(const id of check.lead_ids || []){
     const link=el("button","Bitim #"+id+" ni ochish");
     link.type="button";
@@ -261,7 +263,7 @@ async function submitLead(body,revision,confirmed){
     if(!confirmed){
       const check=await request("/phone-check",{method:"POST",body:JSON.stringify(body)});
       if(revision!==intakeRevision || !$("intake").open)return;
-      if(check.matched){
+      if(check.matched!==false){
         showMatches(check,body,revision);
         return;
       }

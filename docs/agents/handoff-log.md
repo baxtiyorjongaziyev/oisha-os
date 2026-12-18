@@ -4621,3 +4621,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | CRM scan completion integrity
 - Parallel store/sync/reports and tests. Publish cursor, completion, progress and full-scan metadata atomically after the deletion sweep succeeds. Reports reject scans that began more than 30 minutes ago even if just finished.
 - 61 focused tests passed including forced sweep failure and SQLite rollback. Hetzner before change: 3949 normalized phones, 108 shared, 10 with multiple open deals. No customer mutations. Next verify live cursor consistency.
+
+### 2026-12-18 Codex | Seller phone warnings
+- Simple CRM now checks scoped phone matches before saving. Parallel CRM and simple CRM both ask before proceeding with an unverified mirror. Shared freshness logic in parallel reports. No auto merges.
+- Edge synthetic test dismissed match and stale prompts, created exactly once for fresh unmatched phone. API regression covers stale metadata and seller scope. Next verify deployed freshness and active seller usage.

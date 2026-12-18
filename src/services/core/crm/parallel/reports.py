@@ -6,28 +6,34 @@ import time
 from . import runtime
 
 
+async def mirror_fresh(store, kinds):
+    keys = [prefix + kind for kind in kinds for prefix in ("checked_", "cursor_", "deleted_", "progress_")]
+    meta = await store.metadata(["sync", *keys])
+    now = time.time()
+    sync = meta.get("sync", {})
+    if sync.get("state") != "ready":
+        return False
+    for kind in kinds:
+        # A resumed scan can finish now but only cover changes through its start.
+        cursor = meta.get("cursor_" + kind, 0)
+        checked = meta.get("checked_" + kind, 0)
+        if not now - 1800 <= cursor <= checked <= now:
+            return False
+        if (meta.get("deleted_" + kind, {})).get("skipped"):
+            return False
+        if meta.get("progress_" + kind):
+            return False
+    return True
+
+
 async def period_snapshot(start, end):
     if not runtime.enabled():
         return None
     try:
         store = await runtime.get_store()
         kinds = ("leads", "contacts", "companies", "notes", "tasks", "users")
-        keys = [prefix + kind for kind in kinds for prefix in ("checked_", "cursor_", "deleted_", "progress_")]
-        meta = await store.metadata(["sync", *keys])
-        now = time.time()
-        sync = meta.get("sync", {})
-        if sync.get("state") != "ready":
+        if not await mirror_fresh(store, kinds):
             return None
-        for kind in kinds:
-            # A resumed scan can finish now but only cover changes through its start.
-            cursor = meta.get("cursor_" + kind, 0)
-            checked = meta.get("checked_" + kind, 0)
-            if not now - 1800 <= cursor <= checked <= now:
-                return None
-            if (meta.get("deleted_" + kind, {})).get("skipped"):
-                return None
-            if meta.get("progress_" + kind):
-                return None
         rows = await store.sql(
             """SELECT kind,payload FROM parallel_crm_entities
             WHERE COALESCE(json_extract(payload,'$.is_deleted'),0)=0 AND
