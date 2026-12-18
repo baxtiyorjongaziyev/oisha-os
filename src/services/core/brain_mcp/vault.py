@@ -59,6 +59,10 @@ SECRET_PATTERNS = [
 ]
 
 
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or (os.name == "nt" and os.path.isjunction(path))
+
+
 class VaultError(Exception):
     """A refused request; the message is shown to the AI client."""
 
@@ -218,7 +222,7 @@ class BrainVault:
         step = self.root
         for part in PurePosixPath(rel).parts:
             step = step / part
-            if step.is_symlink():
+            if _is_link(step):
                 raise VaultError("Links inside the vault are closed")
         full = (self.root / rel).resolve()
         if self.root.resolve() not in full.parents:
@@ -242,7 +246,7 @@ class BrainVault:
         for full in sorted(self.root.rglob("*.md")):
             rel = full.relative_to(self.root).as_posix()
             if self.is_hidden(rel) or any(
-                    (self.root / PurePosixPath(*PurePosixPath(rel).parts[:i])).is_symlink()
+                    _is_link(self.root / PurePosixPath(*PurePosixPath(rel).parts[:i]))
                     for i in range(1, len(PurePosixPath(rel).parts) + 1)):
                 continue
             if self.is_history(rel) and not include_history:

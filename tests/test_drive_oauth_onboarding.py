@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
-import stat
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -80,12 +78,12 @@ def test_refuse_non_5tb_quota(monkeypatch):
     service.files.assert_not_called()
 
 
-def test_credentials_saved_privately_and_atomically(monkeypatch, tmp_path):
+def test_credentials_saved_privately_and_atomically(monkeypatch, tmp_path, assert_private_file):
     path = tmp_path / "gdrive_token.json"
     monkeypatch.setenv("GDRIVE_OAUTH_TOKEN_FILE", str(path))
     oauth._persist(SimpleNamespace(to_json=lambda: '{"refresh_token": "test"}'))
     assert path.read_text() == '{"refresh_token": "test"}'
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert_private_file(path)
 
 
 def test_invalid_oauth_state_never_exchanges_code(monkeypatch):

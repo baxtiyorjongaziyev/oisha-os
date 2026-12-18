@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-import os
-import stat
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,7 +25,7 @@ def test_replace_env_value_appends_when_missing_and_drops_duplicates():
     assert mod.replace_env_value(dup, "K", "v") == "K=v\nB=2\n"
 
 
-def test_save_session_everywhere_writes_private_files(tmp_path):
+def test_save_session_everywhere_writes_private_files(tmp_path, assert_private_file):
     env = tmp_path / ".env"
     env.write_text("API_ID=1\nUSERBOT_SESSION_STRING=eski\n", encoding="utf-8")
     sess = tmp_path / "data" / "userbot_session_string.txt"
@@ -43,7 +41,7 @@ def test_save_session_everywhere_writes_private_files(tmp_path):
     assert f"USERBOT_SESSION_STRING={'S' * 60}" in env.read_text(encoding="utf-8")
     assert "API_ID=1" in env.read_text(encoding="utf-8")
     for p in (env, sess):
-        assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+        assert_private_file(p)
 
 
 def test_save_session_everywhere_reports_db_failure(tmp_path, capsys):

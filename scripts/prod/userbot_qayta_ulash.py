@@ -70,6 +70,11 @@ def replace_env_value(text: str, key: str, value: str) -> str:
 def write_private(path: Path, text: str) -> None:
     """Faylni faqat egasi oʻqiy oladigan (600) qilib yozadi."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        from src.services.core.windows_private_file import write_private_windows
+
+        write_private_windows(path, text)
+        return
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(text)

@@ -8,10 +8,10 @@ sys.path.insert(0, str(ROOT / "src"))
 
 class DeploymentSecurityTests(unittest.TestCase):
     def test_units_bind_only_loopback(self):
-        upstream = (ROOT / "deploy/systemd/telegram-mcp-upstream.service").read_text()
+        upstream = (ROOT / "deploy/systemd/telegram-mcp-upstream.service").read_text(encoding="utf-8")
         gateway = (
             ROOT / "deploy/systemd/oisha-telegram-mcp-gateway.service"
-        ).read_text()
+        ).read_text(encoding="utf-8")
         self.assertIn("MCP_HOST=127.0.0.1", upstream)
         self.assertIn("TELEGRAM_MCP_GATEWAY_HOST=127.0.0.1", gateway)
         self.assertIn("http://127.0.0.1:8765/mcp", gateway)
@@ -20,14 +20,14 @@ class DeploymentSecurityTests(unittest.TestCase):
         self.assertIn("NoNewPrivileges=true", gateway)
 
     def test_upstream_wrapper_rejects_session_reuse(self):
-        wrapper = (ROOT / "scripts/run_telegram_mcp_upstream.py").read_text()
+        wrapper = (ROOT / "scripts/run_telegram_mcp_upstream.py").read_text(encoding="utf-8")
         self.assertIn("dedicated == production", wrapper)
         self.assertNotIn("print(dedicated", wrapper)
         self.assertNotIn("print(production", wrapper)
 
     def test_remote_connector_exposes_only_oauth_port(self):
-        nginx = (ROOT / "deploy/nginx-telegram-mcp.conf").read_text()
-        unit = (ROOT / "deploy/systemd/oisha-telegram-remote-mcp.service").read_text()
+        nginx = (ROOT / "deploy/nginx-telegram-mcp.conf").read_text(encoding="utf-8")
+        unit = (ROOT / "deploy/systemd/oisha-telegram-remote-mcp.service").read_text(encoding="utf-8")
         self.assertIn("127.0.0.1:8798", nginx)
         self.assertNotIn("8765", nginx)
         self.assertNotIn("8766", nginx)
@@ -36,7 +36,7 @@ class DeploymentSecurityTests(unittest.TestCase):
         self.assertIn("NoNewPrivileges=true", unit)
 
     def test_deploy_never_prints_the_session(self):
-        workflow = (ROOT / ".github/workflows/hetzner-deploy.yml").read_text()
+        workflow = (ROOT / ".github/workflows/hetzner-deploy.yml").read_text(encoding="utf-8")
         block = workflow[workflow.index("TG_KEY="):workflow.index("Telegram ulagichi oʻtkazib")]
         self.assertNotIn("echo \"$TELEGRAM_MCP_SESSION_SECRET", block)
         self.assertNotIn("cat .env", block)

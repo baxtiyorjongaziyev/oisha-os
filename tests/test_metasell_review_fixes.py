@@ -177,7 +177,7 @@ def test_pauses_empty_without_timestamps():
 
 def test_dashboard_calls_a_session_authorised_endpoint():
     """`/api/ai/...` yo'li OISHA_API_SECRET talab qiladi — sahifa bilolmaydi."""
-    html = open("src/api/templates/sales_quality_dashboard.html").read()
+    html = open("src/api/templates/sales_quality_dashboard.html", encoding="utf-8").read()
 
     assert "/api/sales-quality/conversion-overview" in html
     assert "/api/ai/conversion/overview" not in html
