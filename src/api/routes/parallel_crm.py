@@ -98,6 +98,12 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     if scope is None and has_permission(principal, Permission.USERS_MANAGE_LIMITED):
         from src.services.core.crm.parallel.intake import review_counts
         review["intake_review"] = await review_counts(store)
+        try:
+            review["assignment_gaps"] = await store.assignment_gaps()
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("CRM assignment check failed: %s", type(exc).__name__)
+            review["assignment_gaps"] = None
     return JSONResponse({
         **review,
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
