@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as RequestError
 
 from src.api.rbac import Permission, require_permissions
 from src.api.routes.state import api_state
@@ -160,7 +161,16 @@ async def amocrm_webhook(request: Request):
             form_data = await request.form()
             data = dict(form_data)
 
-        logger.info("[Webhook] AmoCRM event received: %s", list(data.keys()))
+        if not isinstance(data, dict) or not data:
+            raise ValueError("Invalid webhook object")
+    except (ValueError, RequestError) as exc:
+        logger.warning("[Webhook] Invalid body: %s", type(exc).__name__)
+        return JSONResponse(status_code=400, content={"status": "error", "message": "Invalid body"})
+    except Exception as exc:
+        return _receipt_failure("read", exc)
+
+    try:
+        logger.info("[Webhook] AmoCRM event received: %d fields", len(data))
         try:
             from src.services.core.crm.parallel import runtime as parallel_crm
             parallel_crm.nudge(data)
@@ -168,9 +178,16 @@ async def amocrm_webhook(request: Request):
             logger.debug("[Webhook] CRM mirror nudge skipped: %s", type(exc).__name__)
         asyncio.create_task(_process_amocrm_event(data))
         return {"status": "ok", "message": "Event queued"}
-    except Exception as e:
-        logger.error("[Webhook] Error: %s", e)
-        return {"status": "error", "message": "Webhook processing failed"}
+    except Exception as exc:
+        return _receipt_failure("queue", exc)
+
+
+def _receipt_failure(stage, exc):
+    # No event was accepted. Never log request data or exception messages.
+    logger.error("[Webhook] Receipt failed at %s: %s", stage, type(exc).__name__)
+    return JSONResponse(
+        status_code=503, content={"status": "error", "message": "Webhook processing failed"},
+    )
 
 
 async def _process_amocrm_event(data: Dict[str, Any]):
