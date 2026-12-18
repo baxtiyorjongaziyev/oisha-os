@@ -4732,3 +4732,6 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 ### 2026-12-18 Codex CRM concurrent readiness
 - Hetzner 27b9c03a showed CRM last in four slow readiness checks. amocrm/auth.py now shares only in-flight probes within one client and event loop. Cancelled waiters no longer queue another account request while the first is running.
 - test_amocrm_probe_pool.py failed before change, 10 focused tests passed after. No completed result cache. WSL full retry after unrelated timeout 6617 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed readiness, queue and mirror.
+### 2026-12-18 Codex | Internal and inbound negotiation
+- Owner approved bot-to-bot, team and inbound customer negotiation without per-turn approval. Changed fleet bridge and skill, task registry API/window policy, team scheduler/reply and counter logic, Telegram Business sales handling, focused tests. Existing global pause and private exclusions retained. No outreach or new financial terms. No silent acceptance.
+- Focused 152 passed. WSL snapshot 6622 passed, 14 skipped, 17 warnings including thread cleanup. Bandit zero medium/high. Newer upstream health check merged separately. Activate scoped systemd flags and verify isolated flows after green rollout.

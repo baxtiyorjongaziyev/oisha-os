@@ -285,3 +285,35 @@ async def test_non_numeric_assignee_does_not_block_scan():
     db.conn.execute("INSERT INTO tasks (title, assigned_to, deadline) VALUES ('Logo', 11, '2026-12-04')")
     assert await propose_new_tasks(n, db, 0, TUE.date()) == 2
     assert len(group) == 1 and "«Logo»" in group[0]
+
+
+@pytest.mark.asyncio
+async def test_auto_counter_requires_matching_reply_and_preserves_time(monkeypatch):
+    monkeypatch.setenv("OISHA_INTERNAL_NEGOTIATION", "1")
+    n, group, owner, clock, db = make()
+    await db.execute("UPDATE tasks SET deadline='2026-12-04 18:00'")
+    hid = await n.propose(title="Synthetic", assignee_id=11, assignee_name="Demo",
+                          deadline=FRI, task_id=7, deadline_time=" 18:00")
+    assert group[0].startswith(f"[M{hid}.0]")
+    assert await n.handle_reply(11, "ha") is None
+    assert await n.handle_reply(11, "yoʻq", reference=f"[M{hid}.0") is None
+    assert await n.handle_reply(11, "yoʻq", reference=f"[M{hid}.0]") == "counter"
+    assert await n.handle_reply(11, "ha", reference=f"[M{hid}.0]") is None
+    assert await n.handle_reply(11, "ha", reference=f"[M{hid}.1]") == "accepted"
+    assert db.conn.execute("SELECT deadline FROM tasks").fetchone()[0] == "2026-12-07 18:00"
+    assert not owner
+
+
+@pytest.mark.asyncio
+async def test_auto_no_silent_consent_or_owner_approval(monkeypatch):
+    monkeypatch.setenv("OISHA_INTERNAL_NEGOTIATION", "1")
+    n, group, owner, clock, db = make()
+    await db.execute("UPDATE tasks SET deadline='2026-12-04'")
+    await _propose(n)
+    clock.now += dt.timedelta(hours=4)
+    await n.tick()
+    clock.now += dt.timedelta(hours=4)
+    await n.tick()
+    assert db.conn.execute("SELECT status FROM agent_handoffs").fetchone()[0] == "cancelled"
+    assert db.conn.execute("SELECT deadline FROM tasks").fetchone()[0] == "2026-12-04"
+    assert not owner
