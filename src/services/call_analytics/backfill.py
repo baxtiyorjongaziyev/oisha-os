@@ -235,7 +235,7 @@ class CallBackfillMixin:
                     "[CALL] Gemini quota cooldown active; deferring remaining contact recordings."
                 )
                 break
-            if not self._find_audio_url(note.get("params") or {}):
+            if not self._find_audio_url(note):
                 continue
             contact_id = note.get("entity_id")
             if not contact_id:

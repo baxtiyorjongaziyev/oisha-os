@@ -129,6 +129,9 @@ class CallRunnerMixin(NoteExtractorMixin):
             duration_seconds=duration,
             omnichannel_context=omnichannel_context,
         )
+        if analysis and analysis.get("_analysis_failed"):
+            logger.warning("[CALL] Analysis unavailable, leaving call pending: %s", call_id)
+            return transcript, None
         return transcript, analysis
 
     def _queue_salescoach_voice(self, audio_bytes: bytes, phone: str, mime_type: str) -> None:

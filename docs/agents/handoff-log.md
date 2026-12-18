@@ -4573,5 +4573,12 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 - Previous PR 1507 deployed on Hetzner at 1e3f1ae4. Verify scoped response and browser behavior before release.
 - Linux 6502 passed, 14 skipped. Bandit medium/high zero. Edge synthetic test opened a matching card without posting, cleared stale choices and created only after an explicit separate action. Live seller UI remains untested.
 
+
 ### 2026-12-18 Codex | CRM card promise
 PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and verify the follow-up quality gate.
+
+### 2026-12-18 Codex — Call AI STT va tahlil
+- call_analytics/{recordings,backfill,transcriber,scorer,runner,normalizer}.py, gemini_failover/engine.py, tests/test_call_recovery.py. Audio uchun matn modeliga oʻtish toʻxtatildi. Gemini kvotasida Groq STT va Cloudflare JSON ishlaydi. Tahlil chiqmasa yozuv ochiq qoladi.
+- Hetzner Moizvonki 14245 (88 s), izolyatsiyalangan sinov, call_analyses qayta oʻqildi. 1112 belgi transkript, 98 belgi alohida xulosa. CRM va Telegramga sinov xabari yuborilmadi. WSL 6491 passed, 14 skipped, Bandit va Uzbek guard toza.
+- PR, deploy va doimiy bazani tekshirish kutilmoqda. Eski 404 yozuvlar tiklangani tasdiqlanmadi.
+

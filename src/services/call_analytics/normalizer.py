@@ -236,6 +236,7 @@ class CallNormalizerMixin:
             for p in detect_pauses(transcript, MAX_ACCEPTABLE_PAUSE_SECONDS)
         ]
         return {
+            "_analysis_failed": True,
             "summary": _clip(transcript or "Tahlil uchun transkripsiya topilmadi.", 350),
             "category": category,
             "client_mood": "Noaniq",
