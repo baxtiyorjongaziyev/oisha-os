@@ -219,6 +219,35 @@ def claim_comment(comment_id: str, flow_id: int) -> int:
         return int(row["attempts"])
 
 
+def claim_checklist(key: str, attempt_key: str) -> bool:
+    """Serialize per reader and limit unsuccessful retries per comment."""
+    with _conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # A failed reader claim from the previous schema was never delivered.
+        conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='failed'", (key,))
+        if conn.execute("SELECT 1 FROM ig_flow_comments WHERE comment_id=?", (key,)).fetchone():
+            return False
+        now = time.time()
+        if not conn.execute(
+            "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at) VALUES (?,0,?) "
+            "ON CONFLICT(comment_id) DO UPDATE SET attempts=attempts+1,status='pending' "
+            "WHERE status='failed' AND attempts<?", (attempt_key, now, MAX_ATTEMPTS),
+        ).rowcount:
+            return False
+        conn.execute("INSERT INTO ig_flow_comments (comment_id,flow_id,created_at) VALUES (?,0,?)", (key, now))
+        return True
+
+
+def finish_checklist(key: str, attempt_key: str, sent: bool) -> None:
+    with _conn() as conn:
+        conn.execute("UPDATE ig_flow_comments SET status=? WHERE comment_id=?",
+                     ("sent" if sent else "failed", attempt_key))
+        if sent:
+            conn.execute("UPDATE ig_flow_comments SET status='sent' WHERE comment_id=?", (key,))
+        else:
+            conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='pending'", (key,))
+
+
 def finish_comment(comment_id: str, sent: bool) -> None:
     with _conn() as conn:
         conn.execute("UPDATE ig_flow_comments SET status=? WHERE comment_id=?",
