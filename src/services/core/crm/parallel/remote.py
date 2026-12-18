@@ -83,7 +83,11 @@ class AmoRemote:
             # filter[updated_at][from]=0 on tasks and notes with an empty 204,
             # which looked like "amoCRM has 0 rows".
             if start > 0:
-                params["filter[updated_at][from]"] = max(0, start - 120)
+                # Contacts can appear hours behind the cursor. Replay by ID
+                # without changing the checkpoint or triggering deletion scans.
+                overlap = 4 * 3600 if kind == "contacts" else 120
+                if start > overlap:
+                    params["filter[updated_at][from]"] = start - overlap
             params["order[id]"] = "asc"
         if kind == "leads":
             params["with"] = "contacts"

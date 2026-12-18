@@ -993,3 +993,27 @@ async def test_meta_overlap_counts_distinct_live_leads_without_identifiers(store
     assert await store.lead_review_counts() == {
         "assignment_gaps": 0, "sales_assignment_gaps": 0, "meta_id_overlaps": 1,
     }
+
+
+@pytest.mark.asyncio
+async def test_late_contact_replayed_without_resetting_cursor_or_duplicating(store):
+    from src.services.core.crm.parallel.remote import AmoRemote
+
+    class DelayedContacts(AmoRemote):
+        async def request(self, method, path, params):
+            assert path == "/api/v4/contacts"
+            lower = params["filter[updated_at][from]"]
+            assert lower > 0
+            synthetic = {"id": 17, "updated_at": 90000}
+            rows = [synthetic] if lower <= synthetic["updated_at"] else []
+            return {"_embedded": {"contacts": rows}}
+
+    await store.set_meta("full_v2_contacts", 98000)
+    await store.set_meta("cursor_contacts", 100000)
+    now = 100900
+    sync = Sync(store, DelayedContacts(None), clock=lambda: now)
+    for now in (100900, 101800):
+        await sync.pull("contacts")
+        assert (await store.get("contacts", 17))["updated_at"] == 90000
+        assert (await store.entities("contacts"))[1] == 1
+        assert await store.meta("cursor_contacts") == now
