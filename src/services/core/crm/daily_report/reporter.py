@@ -116,8 +116,8 @@ class ReportBot:
             text  = (
                 f"📊 Bugungi holat ({stats.date_label})\n"
                 f"Tushgan: {stats.total_leads} lead\n"
-                f"Won: {stats.won} | Daromad: ${stats.revenue:,.0f}\n"
-                f"Pipeline: ${stats.pipeline_value:,.0f}"
+                f"Yutilgan: {stats.won} | Bitimlar qiymati: {stats.budget_text(stats.revenue)}\n"
+                f"Ochiq bitimlar qiymati: {stats.budget_text(stats.pipeline_value)}"
             )
             await event.respond(text)
 

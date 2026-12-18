@@ -56,8 +56,10 @@ class FormatMixin:
             + (f"  {_delta(stats.qualified, prev.qualified)}" if prev else ""),
             f"Muvaffaqiyatli: {stats.won}"
             + (f"  {_delta(stats.won, prev.won)}" if prev else ""),
-            f"Daromad: ${stats.revenue:,.0f}"
-            + (f"  {_delta(stats.revenue, prev.revenue)}" if prev else ""),
+            f"Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}"
+            + (f"  {_delta(stats.revenue, prev.revenue)}"
+               if prev and stats.budget_currency == prev.budget_currency == "UZS"
+               and stats.revenue is not None and prev.revenue is not None else ""),
         ]
 
         if stats.incoming_calls:
@@ -72,8 +74,7 @@ class FormatMixin:
         if stats.top_manager:
             lines.append(f"Top Sotuvchi: {stats.top_manager} ({stats.top_manager_count})")
 
-        if stats.pipeline_value > 0:
-            lines.append(f"Pipeline qiymati: ${stats.pipeline_value:,.0f}")
+        lines.append(f"Ochiq bitimlar qiymati: {stats.budget_text(stats.pipeline_value)}")
 
         lines.append("")
         lines.append("Sent via Oisha-OS")
