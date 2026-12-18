@@ -539,8 +539,17 @@ async def test_suspicious_full_scan_flags_nothing(store):
         await store.upsert("contacts", {"id": n, "name": "SYNTHETIC " + str(n)}, 1)
     remote = FakeRemote()
     remote.pages = {("contacts", 1): ([{"id": 1, "name": "SYNTHETIC 1"}], False)}
-    assert await Sync(store, remote, clock=lambda: 100_000).pull("contacts") is True
+    initial = await Sync(store, remote, clock=lambda: 100_000).run()
+    assert initial["state"] == "partial"
     assert (await store.meta("deleted_contacts"))["skipped"] == 9
+    assert "is_deleted" not in await store.get("contacts", 5)
+    result = await Sync(store, remote, clock=lambda: 100_001).run()
+    assert result["state"] == "partial"
+    assert result["untrusted_scans"] == ["contacts"]
+    remote.pages[("contacts", 1)] = ([{"id": n} for n in range(1, 11)], False)
+    recovered = await Sync(store, remote, clock=lambda: 200_000).run()
+    assert recovered["state"] == "ready"
+    assert "untrusted_scans" not in recovered
     assert "is_deleted" not in await store.get("contacts", 5)
 
 

@@ -52,7 +52,9 @@ async function load() {
     $("sync").hidden=!data.can_manage;
     const status=data.sync.state;
     const messages={ready:"amoCRM bilan oxirgi tekshiruv: "+time(data.leads_checked_at),
-      partial:"Ma’lumotlar qismlab olinmoqda. Hozir yuklangan bitimlar ko‘rsatilgan.",
+      partial:data.sync.untrusted_scans?.length
+        ? "Toʻliq tekshiruvda koʻp yozuv topilmadi. Ular saqlandi. Nusxada ortiqcha yozuvlar boʻlishi mumkin."
+        : "Ma’lumotlar qismlab olinmoqda. Hozir yuklangan bitimlar ko‘rsatilgan.",
       never_synced:"Hali ma’lumot olinmagan. Sinxronlashni sozlash kerak.",
       unavailable:"amoCRM bilan aloqa uzilgan. Oxirgi yuklangan nusxa ko‘rsatilgan: "+time(data.leads_checked_at)};
     $("notice").textContent=!data.enabled ? "Sinxronlash hali yoqilmagan. Ma’lumotlar joriy deb hisoblanmaydi." :

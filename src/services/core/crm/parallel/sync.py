@@ -154,9 +154,14 @@ class Sync:
             for kind in ("pipelines", "users", "leads", "contacts", "tasks",
                          "companies", "notes"):
                 completed.append(await self.pull(kind))
-            state = "ready" if all(completed) and not failures else "partial"
+            # Incremental pages cannot establish whether unseen records were deleted.
+            untrusted = [kind for kind in TOMBSTONE_KINDS
+                         if (await self.store.meta("deleted_" + kind, {})).get("skipped")]
+            state = "ready" if all(completed) and not failures and not untrusted else "partial"
             result = {"state": state, "checked_at": int(self.clock()),
                       "outbox_errors": failures}
+            if untrusted:
+                result["untrusted_scans"] = untrusted
             await self.store.set_meta("sync", result)
             return result
         except Exception as exc:

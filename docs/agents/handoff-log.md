@@ -4600,3 +4600,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ## 2026-12-18 Codex | First responder attribution
 - speed_to_lead.py + speed_to_lead_touch.py: first chat author or connected Moizvonki caller, neutral fallback. Shared fetch client in moizvonki_calls.py and daily_sales_calls_report.py. test_speed_to_lead.py covers attribution.
 - Matched live CRM note to calls.list by ID, timestamp, duration and active staff account. WSL 6511 passed / 14 skipped after restoring hourly report import, Bandit -ll and Uzbek guard clean. Deployment and live dry run pending.
+
+### 2026-12-18 Codex | CRM scan trust
+- Parallel sync, console JS and tests. Mark sync partial after a distrusted deletion sweep until a reliable full scan replaces it. No deletion threshold change.
+- 13:56 Tashkent mirror had 109 shared numbers and 11 numbers with multiple open leads. Reconciliation found drift in leads, contacts, tasks and notes. Started lease-protected pulls with remote writes off. Recheck after completion.
