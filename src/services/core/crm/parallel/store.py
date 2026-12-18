@@ -160,6 +160,7 @@ class Store:
 
     async def lead_review_counts(self):
         """Manager aggregates only. Do not return form identifiers or lead links."""
+        from ..amocrm_pipeline_config import SALES_PIPELINE_ID
         from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
         from ..seller_field import SELLER_FIELD_ID
 
@@ -167,6 +168,8 @@ class Store:
         # Fixed SQL predicate shared with board access. Field ID is bound.
         rows = await self.sql(
             """SELECT COUNT(*) AS assignment_gaps,
+                 COUNT(CASE WHEN json_extract(l.payload,'$.pipeline_id')=? THEN 1 END)
+                    AS sales_assignment_gaps,
                  (SELECT COUNT(*) FROM (
                     SELECT 1 FROM parallel_crm_entities m,
                         json_each(m.payload,'$.custom_fields_values') f,
@@ -182,9 +185,9 @@ class Store:
                WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
                AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
                AND """ + condition,  # nosec B608
-            [FIELD_META_LEAD_ID, SELLER_FIELD_ID],
+            [SALES_PIPELINE_ID, FIELD_META_LEAD_ID, SELLER_FIELD_ID],
         )
-        return {key: rows[0][key] for key in ("assignment_gaps", "meta_id_overlaps")}
+        return {key: rows[0][key] for key in ("assignment_gaps", "sales_assignment_gaps", "meta_id_overlaps")}
 
     def _field_clause(self, col, field_enum):
         if field_enum is None:

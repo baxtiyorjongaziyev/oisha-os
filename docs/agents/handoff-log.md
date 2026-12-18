@@ -4777,3 +4777,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM manager Meta ID monitor
 - parallel/store.py, parallel_crm.py and parallel_crm.js: count shared Meta submission IDs among distinct nondeleted leads in the manager review query. No extra round trip or seller exposure.
 - tests/test_parallel_crm.py 67 passed and node syntax clean. Read-only Turso candidate matched independent count of zero overlaps for 270 Meta IDs. 150 open assignment gaps. No natural new Meta sample since last deployment at the time of check. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployment.
+
+### 2026-12-18 Codex CRM sales assignment breakdown
+- Hetzner 050e77a3 independent read-only audit: 38 of 508 open sales deals lacked a single seller. Across all pipelines 150 of 658, including HR and partnerships. No reassignments.
+- parallel/store.py, parallel_crm route and JS now distinguish sales from global totals for managers. tests/test_parallel_crm.py 67 passed. Node syntax clean. Candidate SQL matched 38/150. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed aggregate.

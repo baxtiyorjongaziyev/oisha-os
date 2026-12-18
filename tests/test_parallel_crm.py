@@ -308,6 +308,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert "intake_review" not in snap
     assert "assignment_gaps" not in snap
     assert "meta_id_overlaps" not in snap
+    assert "sales_assignment_gaps" not in snap
     assert snap["leads_fresh"] is False
     import time
     now = int(time.time())
@@ -946,7 +947,11 @@ async def test_assignment_gaps_count_only_open_live_leads(store):
         lead(6, is_deleted=True),
     ]:
         await store.upsert("leads", item, 100)
-    assert (await store.lead_review_counts())["assignment_gaps"] == 2
+    from src.services.core.crm.amocrm_pipeline_config import SALES_PIPELINE_ID
+    await store.upsert("leads", lead(7, pipeline_id=SALES_PIPELINE_ID, custom_fields_values=[]), 100)
+    counts = await store.lead_review_counts()
+    assert counts["assignment_gaps"] == 3
+    assert counts["sales_assignment_gaps"] == 1
 
 
 @pytest.mark.asyncio
@@ -977,4 +982,6 @@ async def test_meta_overlap_counts_distinct_live_leads_without_identifiers(store
         await store.upsert("leads", item, 100)
         if i == 1:
             assert (await store.lead_review_counts())["meta_id_overlaps"] == 0
-    assert await store.lead_review_counts() == {"assignment_gaps": 0, "meta_id_overlaps": 1}
+    assert await store.lead_review_counts() == {
+        "assignment_gaps": 0, "sales_assignment_gaps": 0, "meta_id_overlaps": 1,
+    }
