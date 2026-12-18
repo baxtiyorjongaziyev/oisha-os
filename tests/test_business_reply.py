@@ -1312,3 +1312,31 @@ def test_naming_word_and_explicit_provider_restriction(monkeypatch):
     monkeypatch.setenv("MRJON_LIVE_PROVIDERS", "gemini")
     assert response("Naming", draft, "") is None
     assert response("Naming", llm.Draft(text="100 ming", provider="gemini"), "") is None
+
+
+def test_private_markers_at_word_boundaries():
+    assert not handler._is_private_matter("Отлично, нужен логотип")
+    assert not handler._is_private_matter("Можно оплатить наличными?")
+    assert handler._is_private_matter("По личному вопросу")
+    assert handler._is_private_matter("Это семейное дело")
+
+
+@pytest.mark.asyncio
+async def test_automatic_claimed_seller_coaching_only_after_checks(wired, monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setenv("OISHA_INBOUND_NEGOTIATION", "1")
+    monkeypatch.setenv("MRJON_HANDOFF_ENABLED", "1")
+    coach = AsyncMock(return_value="claimed")
+    monkeypatch.setattr(handler.handoff, "on_client_message", coach)
+    monkeypatch.setattr(handler.handoff, "active_for_chat", AsyncMock(return_value={"state": "claimed"}))
+    monkeypatch.setattr(handler.negotiation, "history", AsyncMock(return_value=""))
+    bot = _FakeBot()
+    text = "Отлично, нужен логотип"
+    wired["draft"] = llm.Draft(text="Synthetic", provider="openai-codex", owner_reason="личное дело")
+    await handler.process_business_message(_message(text), client=bot, mode="live")
+    coach.assert_not_awaited()
+    wired["draft"] = llm.Draft(text="Synthetic", provider="openai-codex")
+    result = await handler.process_business_message(_message(text), client=bot, mode="live")
+    assert result["reason"] == "seller_has_chat"
+    coach.assert_awaited_once_with(77, text)
+    assert not bot.calls
