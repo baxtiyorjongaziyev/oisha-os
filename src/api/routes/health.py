@@ -146,6 +146,42 @@ async def _probe_amocrm(*, control_plane_mode: bool) -> tuple[str, Optional[str]
     return "unavailable", detail, (None if control_plane_mode else "amocrm_unavailable")
 
 
+async def _measure_readiness(database, userbot, amocrm):
+    """Log only elapsed times for slow probes, including event loop delays."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    durations = {}
+    lag = 0.0
+
+    async def measure(name, probe):
+        try:
+            return await probe
+        finally:
+            durations[name] = loop.time() - started
+
+    def tick(expected):
+        nonlocal lag, timer
+        now = loop.time()
+        lag = max(lag, now - expected)
+        timer = loop.call_at(now + 0.25, tick, now + 0.25)
+
+    timer = loop.call_at(started + 0.25, tick, started + 0.25)
+    try:
+        return await asyncio.gather(
+            measure("db", database), measure("userbot", userbot), measure("crm", amocrm),
+        )
+    finally:
+        elapsed = loop.time() - started
+        lag = max(lag, loop.time() - timer.when())
+        timer.cancel()
+        if elapsed >= 3:
+            logger.warning(
+                "Slow readiness seconds total=%.2f loop_lag=%.2f db=%s userbot=%s crm=%s",
+                elapsed, lag, *(round(durations[k], 2) if k in durations else "pending"
+                                for k in ("db", "userbot", "crm")),
+            )
+
+
 @router.get("/readyz")
 @router.get("/readyz/")
 async def production_readiness_probe():
@@ -164,7 +200,7 @@ async def production_readiness_probe():
     vm_service_mode = runtime_source == "vm_service"
 
     (db_status, db_problem), (ub_status, ub_problem), (crm_status, crm_detail, crm_problem) = (
-        await asyncio.gather(
+        await _measure_readiness(
             _probe_database(),
             _probe_userbot(
                 control_plane_mode=control_plane_mode,

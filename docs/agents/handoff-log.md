@@ -4724,3 +4724,7 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 - apps/oisha-drive-viewer: build.py produces dist/widget.zip and icons. script.js adds a private Google preview dialog to Drive file links. No backend, archive changes or Drive sharing. Run node test.js to check URL allowlist.
 - Local one-request browser QA with actual authorized links: JPG displayed, MP3 player 0:47, MOV preview controls, Next/Close OK. No playback or manager identity test. amoMarket requires at least one API scope. Owner selection and live card verification pending.
 - Linux 6614 passed, 14 skipped. Bandit zero medium/high. ZIP integrity and staged text checks clean.
+
+### 2026-12-18 Codex CRM readiness timing
+- Hetzner 311a16c0: readyz timed out at 10s, health 200 in 6.63s. Ingress snapshot 33 delivered, highest retry count 6. No inference about downstream processing.
+- routes/health.py measures slow readiness completion by dependency and peak loop timer delay. No result data logged or changed. tests/test_production_readiness.py 7 passed. WSL 6616 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next compare live timing against request duration.
