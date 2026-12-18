@@ -4747,3 +4747,6 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - parallel/intake.py and parallel_crm.js show missing verified lead count to managers. Existing deleted records are accounted for. tests/test_parallel_crm.py covers null ID, wrong kind, recovery and deletion. WSL 6626 passed, 14 skipped. Bandit medium/high 0, Uzbek and node clean. Next verify deployed count against direct SQL.
 ### 2026-12-18 Codex | Keep seller coaching after classification
 - PR 1550 deployed, internal scheduling enabled on oisha and oisha-roles. Final review in business_reply/handler.py and tests/test_business_reply.py: word boundaries on privacy markers, no direct reply to claimed chats, seller coaching after classification. WSL 6628 passed, 14 skipped. Bandit zero medium/high. Inbound opt-in after green deployment. No test customer messages.
+
+### 2026-12-18 Codex CRM Turso follow-up
+- Hetzner c9bd5c5d review_counts returned None (ValueError) despite passing SQLite tests. Direct SQL verified all 13 intake IDs present. Replaced UNION in parallel/intake.py with a grouped LEFT JOIN. Live read-only candidate returned no exceptions, inverted filter matched 13. WSL 6628 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed review_counts.

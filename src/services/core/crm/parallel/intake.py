@@ -77,18 +77,15 @@ async def review_counts(store):
     """Only counts leave the DB. An interrupted publish must never be replayed here."""
     try:
         rows = await store.sql(
-            """SELECT state, COUNT(*) AS total FROM parallel_crm_intake
-               WHERE state IN ('uncertain','rejected')
-                  OR (state='sending' AND created_at<=?)
-               GROUP BY state
-               UNION ALL
-               SELECT 'missing_lead', COUNT(*) FROM parallel_crm_intake i
-               WHERE i.state='verified' AND NOT EXISTS (
-                   SELECT 1 FROM parallel_crm_entities l
-                   WHERE l.kind='leads' AND l.id=i.remote_id
-               )
-               HAVING COUNT(*) > 0""", [int(time.time()) - 900])
-        return {r["state"]: r["total"] for r in rows}
+            """SELECT CASE WHEN i.state='verified' THEN 'missing_lead' ELSE i.state END AS category,
+                      COUNT(*) AS total
+               FROM parallel_crm_intake i
+               LEFT JOIN parallel_crm_entities l ON l.kind='leads' AND l.id=i.remote_id
+               WHERE i.state IN ('uncertain','rejected')
+                  OR (i.state='sending' AND i.created_at<=?)
+                  OR (i.state='verified' AND l.id IS NULL)
+               GROUP BY category""", [int(time.time()) - 900])
+        return {r["category"]: r["total"] for r in rows}
     except Exception as exc:
         logging.getLogger(__name__).warning("CRM intake check failed: %s", type(exc).__name__)
         return None
