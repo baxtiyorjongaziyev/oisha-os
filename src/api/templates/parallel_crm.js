@@ -49,14 +49,15 @@ function showIntakeReview(counts, gaps, overlaps, salesGaps) {
   banner.hidden=parts.length===0;
   banner.textContent=parts.join(" ");
 }
-let gapsOnly=false, boardVersion=0, boardLoading=false;
+let gapsOnly=false, requestedGaps=false, boardVersion=0, boardLoading=false;
 $("sales-gaps").onclick=()=>{
   clearTimeout(searchTimer);
   offset=0;
   $("search").value=$("pipeline").value=$("seller").value="";
-  refreshBoard(!gapsOnly);
+  refreshBoard(!requestedGaps);
 };
-async function load(review=gapsOnly) {
+async function load(review=requestedGaps) {
+  requestedGaps=review;
   const version=++boardVersion;
   boardLoading=true;
   try {
@@ -104,6 +105,7 @@ async function load(review=gapsOnly) {
     renderBoard();renderOperations();error("");
   } catch(e) {
     if(version!==boardVersion)return;
+    requestedGaps=gapsOnly;
     showIntakeReview(undefined);
     error(e.message+" Oxirgi muvaffaqiyatli ko‘rinish saqlanib turibdi.");
     $("notice").textContent="CRM bilan aloqa uzildi. Ko‘rsatilgan ma’lumot joriyligi tasdiqlanmagan.";
@@ -351,7 +353,7 @@ $("intake-form").onsubmit=event=>{
   const body={name:$("lead-name").value,phone:$("lead-phone").value};
   return submitLead(body,intakeRevision,false);
 };
-function refreshBoard(review=gapsOnly){
+function refreshBoard(review=requestedGaps){
   load(review).catch(()=>error("Bitimlarni yangilab boʻlmadi."));
 }
 refreshBoard();
