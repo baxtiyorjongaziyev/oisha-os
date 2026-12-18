@@ -4761,3 +4761,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 
 ### 2026-12-18 Codex CRM budget consumers
 - #1557 review found stale dollar formatting in handlers_crm_coach, admin_commands and reporter history. Migrated to CRMStats.budget_text. test_crm_calendar covers UZS history, missing and legacy units. No outbound messages or history edits. test_admin_aiogram_dispatcher.py validates UZS. WSL 6634 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed commands without sending.
+
+### 2026-12-18 Codex CRM daily lead evidence
+- daily_report fetcher, models, formatter, admin_commands and handlers_crm_coach: open stages no longer count as conversations. Removed invented one-third qualification calculation. New daily cohort shows open/lost/won. Legacy stored data left untouched. Missing status prevents an open count.
+- test_crm_calendar and dispatcher checks 5 passed. WSL 6634 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed output without sending and investigate actual qualification signals.

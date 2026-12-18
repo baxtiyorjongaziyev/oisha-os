@@ -70,8 +70,7 @@ async def handle_aiogram_crm_stats(
         text = (
             f"📊 **Bugungi holat ({stats.date_label})**\n"
             f"Tushgan: {stats.total_leads} lead\n"
-            f"Gaplashilgan: {stats.contacted} lead\n"
-            f"Sifatli: {stats.qualified} lead\n"
+            f"{stats.new_lead_breakdown()}\n"
             f"Muvaffaqiyatli (Won): {stats.won}\n"
             f"Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}\n"
             f"Ochiq bitimlar qiymati: {stats.budget_text(stats.pipeline_value)}"
