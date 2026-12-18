@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, Mock
 
@@ -54,8 +55,17 @@ async def test_direct_only_once(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status,prompt", [(False, uslub.FOLLOW), (None, uslub.UNKNOWN)])
-async def test_confirm_requires_live_follow(tmp_path, monkeypatch, status, prompt):
+@pytest.mark.parametrize("legacy", [True, False])
+async def test_confirm_requires_live_follow(tmp_path, monkeypatch, status, prompt, legacy):
     monkeypatch.setenv("OISHA_IG_FLOW_DB_PATH", str(tmp_path / "test.db"))
+    if legacy:
+        with sqlite3.connect(tmp_path / "test.db") as db:
+            db.execute("CREATE TABLE ig_flow_comments (comment_id TEXT PRIMARY KEY, flow_id INTEGER, created_at REAL)")
+            db.execute("INSERT INTO ig_flow_comments VALUES ('old', 0, 1)")
+        assert uslub.store.claim_comment("old", 0) == 0
+        assert uslub.store.claim_comment("new", 0) == 1
+        with sqlite3.connect(tmp_path / "test.db") as db:
+            assert dict(db.execute("SELECT comment_id,status FROM ig_flow_comments")) == {"old": "sent", "new": "pending"}
     monkeypatch.setattr(uslub, "START", datetime(2020, 1, 1, tzinfo=timezone.utc))
     check, post, send = Mock(return_value=status), Mock(return_value=True), AsyncMock(return_value=True)
     monkeypatch.setattr(follow_gate, "is_following", check)
