@@ -1,4 +1,4 @@
-"""JonBranding MP3 and sticker archive. Dry run unless explicitly applied."""
+"""JonBranding MP3, video and sticker archive. Dry run unless explicitly applied."""
 
 import argparse
 import asyncio
@@ -34,6 +34,11 @@ def kind(x):
         return None
     meta = x.get("metadata") or {}
     ext = str(meta.get("extension")).lower()
+    if (ext, meta.get("mime_type")) in (
+        ("mp4", "video/mp4"),
+        ("mov", "video/quicktime"),
+    ):
+        return ext
     if ext == "mp3" and meta.get("mime_type") in ("audio/mpeg", "audio/mp3"):
         return ext
     if ext in ("png", "tgs", "webp", "webm") and re.fullmatch(
@@ -279,7 +284,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--limit", type=int, default=1)
-    parser.add_argument("--type", choices=["mp3", "png", "tgs"])
+    parser.add_argument("--type", choices=["mp4", "mov", "mp3", "png", "tgs"])
     args = parser.parse_args()
     logging.disable(logging.CRITICAL)
     archive = client()

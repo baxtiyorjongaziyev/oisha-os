@@ -31,6 +31,9 @@ async def test_direct_only_once(tmp_path, monkeypatch):
 
     assert await run("0", "2019-12-10T01:01:01+0000") == "held"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S%z")
+    response = Mock(ok=True)
+    response.json.return_value = {}
+    monkeypatch.setattr(uslub.requests, "get", Mock(return_value=response))
     assert await run("0") == "held"
     post.assert_not_called()
     post.return_value = False
@@ -39,7 +42,10 @@ async def test_direct_only_once(tmp_path, monkeypatch):
     assert await run("0", now) == "held"
     post.reset_mock()
     post.return_value = True
-    assert await run("1", now) == "sent"
+    assert uslub.store.claim_comment("uslub:v1:123", 0)
+    uslub.store.finish_comment("uslub:v1:123", False)
+    response.json.return_value = {"timestamp": now}
+    assert await run("1") == "sent"
     assert await asyncio.gather(run("1", now), run("2", now)) == ["held", "held"]
     post.assert_called_once_with({"comment_id": "1"}, {"text": uslub.CHECKLIST}, "test", "uslub")
     assert follow_gate.store.get_session("123") is None

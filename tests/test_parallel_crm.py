@@ -884,3 +884,27 @@ async def test_transfer_during_task_eligibility_check_stops_post(store, monkeypa
     await Sync(store, remote, writeback=True).run()
     assert (await store.operation(op["id"]))["reason"] == "remote_changed"
     remote.request.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fields", [
+    seller(5) + seller(6),
+    [{"field_id": SELLER, "values": [{"enum_id": 5}, {"enum_id": 6}]}],
+    seller("5"),
+])
+async def test_ambiguous_seller_is_manager_only(store, fields):
+    from src.services.core.crm.parallel.duplicates import phone_index
+    from src.services.core.crm.parallel.runtime import visible_to
+
+    item = lead(101, custom_fields_values=fields, _embedded={"contacts": [{"id": 1}]})
+    await store.upsert("leads", item, 100)
+    await store.upsert("contacts", {"id": 1, "custom_fields_values": [
+        {"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}
+    ]}, 100)
+    assert visible_to(item, None)
+    assert (await phone_index(store, None))[1]["998000000001"] == {101}
+    for enum in (5, 6):
+        scope = (SELLER, enum)
+        assert not visible_to(item, enum)
+        assert (await store.entities("leads", field_enum=scope))[1] == 0
+        assert await phone_index(store, scope) == ({}, {})

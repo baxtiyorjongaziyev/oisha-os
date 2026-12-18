@@ -150,9 +150,13 @@ class Store:
 
     # A lead belongs to a seller through its "Sotuvchi" select field: the
     # stored amoCRM payload holds the field's enum_id, so this filters in SQL.
-    _FIELD_MATCH = """EXISTS (SELECT 1 FROM json_each({col},'$.custom_fields_values') f,
+    _FIELD_MATCH = """(SELECT CASE WHEN COUNT(*)=1
+            AND MAX(json_type(v.value,'$.enum_id'))='integer'
+            AND MAX(json_extract(v.value,'$.enum_id'))>0
+            THEN MAX(json_extract(v.value,'$.enum_id')) END
+            FROM json_each({col},'$.custom_fields_values') f,
             json_each(f.value,'$.values') v
-            WHERE json_extract(f.value,'$.field_id')=? AND json_extract(v.value,'$.enum_id')=?)"""
+            WHERE json_extract(f.value,'$.field_id')=?)=?"""
 
     def _field_clause(self, col, field_enum):
         if field_enum is None:

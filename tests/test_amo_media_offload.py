@@ -98,3 +98,24 @@ def test_failed_first_batch_does_not_starve_queue():
     assert batch(queue, 5, 1800) == [10, 11, 0, 1, 2]
     assert batch([], 5, 0) == []
     assert sorted(batch(queue, 250, 900)) == queue
+
+
+@pytest.mark.parametrize(
+    ("extension", "mime", "expected"),
+    [
+        ("mp4", "video/mp4", "mp4"),
+        ("MP4", "video/mp4", "mp4"),
+        ("MOV", "video/quicktime", "mov"),
+        ("mov", "video/quicktime", "mov"),
+        ("mp4", "audio/mp4", None),
+        ("mov", "video/mp4", None),
+        ("webm", "video/webm", None),
+    ],
+)
+def test_video_scope(sample, extension, mime, expected):
+    video = dict(
+        sample, name="clip", metadata={"extension": extension, "mime_type": mime}
+    )
+    assert kind(video) == expected
+    assert not kind(dict(video, is_trashed=True))
+    assert not kind(dict(video, has_multiple_versions=True))

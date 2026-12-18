@@ -6,7 +6,10 @@ import asyncio
 import re
 from datetime import datetime, timezone
 
+import requests
+
 from src.services.core.instagram import follow_gate_store as store
+from src.services.core.instagram.graph_version import graph_base
 
 START = datetime(2026, 12, 18, 11, 31, tzinfo=timezone.utc)
 CHECKLIST = """Vaʼda qilgan beshta savolim. Instagram sahifangiz, qadoq va reklamangizni yonma-yon qoʻyib koʻring.
@@ -24,10 +27,26 @@ def matches(text: str) -> bool:
     return bool(re.fullmatch(r"[^\w@#]*(?:uslub|услуб)[^\w@#]*", text or "", re.IGNORECASE))
 
 
+def _creation_time(comment_id, token):
+    if not str(comment_id).isdecimal():
+        return None
+    try:
+        response = requests.get(
+            f"{graph_base()}/{comment_id}", params={"fields": "timestamp"},
+            headers={"Authorization": f"Bearer {token}"}, timeout=10,
+        )
+        if response.ok:
+            return response.json().get("timestamp")
+    except (requests.RequestException, ValueError):
+        return None
+    return None
+
+
 async def deliver(comment_id, user_id, timestamp, token, post):
     if not comment_id or not user_id or not token:
         return "held"
-    # Untimed webhooks defer to the regular Graph scan with the creation time.
+    if timestamp is None:
+        timestamp = await asyncio.to_thread(_creation_time, comment_id, token)
     from src.services.core.instagram.comment_ai import is_recent, parse_time
     if not is_recent(timestamp) or parse_time(timestamp) < START:
         return "held"

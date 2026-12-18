@@ -223,6 +223,8 @@ def claim_checklist(key: str, attempt_key: str) -> bool:
     """Serialize per reader and limit unsuccessful retries per comment."""
     with _conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
+        # A failed reader claim from the previous schema was never delivered.
+        conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='failed'", (key,))
         if conn.execute("SELECT 1 FROM ig_flow_comments WHERE comment_id=?", (key,)).fetchone():
             return False
         now = time.time()
