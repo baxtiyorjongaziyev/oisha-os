@@ -150,14 +150,20 @@ class CallScorerMixin:
             )
             if claude_result:
                 return claude_result
-            response = await self._gemini_generate_content(
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                ),
+            config = types.GenerateContentConfig(
+                response_mime_type="application/json", temperature=0.2,
             )
-            data = _extract_json_object(getattr(response, "text", "") or "")
+            for attempt in range(2):
+                response = await self._gemini_generate_content(contents=prompt, config=config)
+                try:
+                    data = _extract_json_object(getattr(response, "text", "") or "")
+                    if not isinstance(data, dict) or not str(data.get("summary") or "").strip():
+                        raise ValueError("Missing call summary")
+                    break
+                except ValueError:
+                    if attempt:
+                        raise
+                    prompt += "\nFaqat bitta toʻliq JSON obyekt qaytaring. summary majburiy."
             res = self._normalise_analysis(data, transcript, duration_seconds)
             if omnichannel_context:
                 res["omnichannel_context"] = omnichannel_context
@@ -336,17 +342,28 @@ class CallScorerMixin:
             "}\n\n"
             f"Transkripsiya:\n{transcript}"
         )
-        try:
-            result = await self.free_ai_router.generate_text(
-                prompt, system=system, max_tokens=1800, temperature=0.2
-            )
-            data = _extract_json_object(result.text if result else "")
-            if not data:
-                return None
-            res = self._normalise_analysis(data, transcript, duration_seconds)
-            if omnichannel_context:
-                res["omnichannel_context"] = omnichannel_context
-            return res
-        except Exception as exc:
-            logger.error("[CALL] free_ai_router analysis fallback failed: %s", exc)
-            return None
+        from src.services.utils.free_ai_router import DEFAULT_TEXT_PROVIDERS
+        from .text_quality import is_unusable_analysis
+
+        from .recordings import structured_call
+
+        providers = tuple(p for p in DEFAULT_TEXT_PROVIDERS if p not in {"cloudflare", "claude_max"})
+        for attempt in range(2):
+            try:
+                if attempt:
+                    raw = await structured_call(self.free_ai_router, transcript)
+                else:
+                    result = await self.free_ai_router.generate_text(
+                        prompt, system=system, max_tokens=2400, temperature=0.1, providers=providers,
+                    )
+                    raw = result.text if result else ""
+                data = raw if isinstance(raw, dict) else _extract_json_object(raw)
+                if not isinstance(data, dict) or is_unusable_analysis(data.get("summary")):
+                    raise ValueError("Missing call summary")
+                res = self._normalise_analysis(data, transcript, duration_seconds)
+                if omnichannel_context:
+                    res["omnichannel_context"] = omnichannel_context
+                return res
+            except Exception as exc:
+                logger.warning("[CALL] Analysis attempt %d failed: %s", attempt + 1, type(exc).__name__)
+        return None

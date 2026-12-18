@@ -29,6 +29,7 @@ async def generate_content_with_fallback(
     config: Any = None,
     env_name: Optional[str] = None,
     log_prefix: str = "[GEMINI]",
+    allow_text_fallback: bool = True,
 ) -> Tuple[Any, str]:
     aio_models = getattr(getattr(client, "aio", None), "models", None)
     models = aio_models or getattr(client, "models", None)
@@ -38,7 +39,12 @@ async def generate_content_with_fallback(
     last_error: Optional[Exception] = None
     candidates = model_candidates(primary_model, env_name=env_name)
     attempted_models = 0
+    audio = isinstance(contents, (list, tuple)) and any(
+        getattr(part, "inline_data", None) is not None for part in contents
+    )
     for model in candidates:
+        if audio and model == "gemini-flash-latest":
+            continue
         if _model_quota_cooling_down(model):
             logger.info("%s model=%s quota cooldown active; skipping", log_prefix, model)
             continue
@@ -71,7 +77,7 @@ async def generate_content_with_fallback(
     )
     fallback_fn = getattr(_facade, "_non_gemini_fallback", None)
     fallback_result = None
-    if callable(fallback_fn):
+    if not audio and allow_text_fallback and callable(fallback_fn):
         fallback_result = await fallback_fn(contents, config, log_prefix)
     if fallback_result is not None:
         return fallback_result
