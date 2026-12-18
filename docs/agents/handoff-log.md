@@ -4559,3 +4559,9 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 - Changed daily_report/fetcher, amocrm/leads_create, parallel reports/intake/activities/schema/store/remote/sync, parallel CRM routes/templates, tests/test_parallel_crm.py and CRM runbook.
 - Oisha period reads with a 30-minute freshness limit, protected assignee changes, queued note/task writes, and local intake before remote publication. Seller field mapping is unchanged.
 - QA: 110 focused tests passed. Synthetic Edge form and note submission passed. Server read-only report probe returned 3214 deals. Live publish and external channel end-to-end verification remain open. Inspect uncertain submissions before replay.
+
+
+### 2026-12-18 Codex | Instagram PR #1501 P2 regression fixes
+- Main snapshot 5efa3c003f75f978ecde2e1905b00b99cd1b431b: webhook LEAD/TEAM routed independently of public text; durable dedup, private reply failure/hold escalation, no public acknowledgement for webhook-only leads. Chronological DB message parts preserved (timestamp ties by id), Instagram flattens every part, Astra prioritizes current then newest user phone evidence.
+- Changed: src/db/repositories/messages.py, src/services/core/instagram/{astra_sales,comment_ai,webhook_processor}.py, tests/test_instagram_p2_regressions.py.
+- Isolated source snapshot test run with real temporary SQLite and fail-closed stubs for unavailable integration modules: original 8 failed/2 passed, fixed 10 passed. Compile and diff whitespace checks passed. No real Meta, CRM or model requests. Full checkout unavailable (Git authentication), full pytest, Bandit and Uzbek guard pre-flight not verified; branch only, no PR/merge/deploy. Run full pre-flight in authenticated checkout before PR.
