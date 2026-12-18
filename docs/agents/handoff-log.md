@@ -4738,3 +4738,6 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 
 ### 2026-12-18 Codex | Negotiation review safeguards
 - PR 1548 deployed. Isolated VPS role scheduling and direct reply counter passed. Kept new sales flag disabled during review. In business_reply/handler.py and automatic.py, defer sales writes until classification, exclude private matters, honor provider restrictions, correct Naming detection. tests/test_business_reply.py regressions passed. WSL 6625 passed, 14 skipped, Bandit zero medium/high. Runtime activation after green deployment.
+
+### 2026-12-18 Codex | Keep seller coaching after classification
+- PR 1550 deployed, internal scheduling enabled on oisha and oisha-roles. Final review in business_reply/handler.py and tests/test_business_reply.py: word boundaries on privacy markers, no direct reply to claimed chats, seller coaching after classification. WSL 6628 passed, 14 skipped. Bandit zero medium/high. Inbound opt-in after green deployment. No test customer messages.
