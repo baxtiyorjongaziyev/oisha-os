@@ -4712,3 +4712,6 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 ### 2026-12-18 Codex | Shared AI gateway and scoped sales review
 - Changed deploy/fleet, services/utils AI control, router, Gemini and Astra paths, business reply, call notifier, boot, sales_learning, runtime sync and tests/test_fleet_control.py. Owner approved local AI credentials and keeping native GPT subscriptions. Usage excludes direct external subscriptions. Missing prices remain unknown.
 - Linux full suite on AI changes plus #1538 passed 6593, 14 skipped. Further upstream CRM/media merges covered by CI. Bandit 0 medium/high. Synthetic review and recovery only. Activation requires loopback service and protected runtime configuration after green deployment. No customer or team messages sent by this change.
+
+### 2026-12-18 Codex | Fleet verification and review fixes
+- PR 1541 deployed 7d5b475f. Private gateway rejected missing auth, three role probes 200. Isolated server run completed three coaching and one strategy draft, one shared rule. Native GPT primaries preserved. Follow-up normalizer and sales_learning distinguish observed zero from missing ratings. ai_control reads Anthropic counts. Tests in test_fleet_control. Linux 6611 passed, 14 skipped. Bandit zero medium/high. Live Telegram delivery still unverified.

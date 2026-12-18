@@ -34,8 +34,11 @@ def enqueue(path, call_id, category, analysis):
     if not path or not call_id or category != "Mijoz" or analysis.get("rubrik_amal_qiladi") is not True:
         return
     scores = analysis.get("rubrik_baholar") or {}
-    valid = {k: v for k, v in scores.items() if k in RULES and type(v) is int and 0 < v < 60}
-    if not valid or not 0 < (analysis.get("sifat_bahosi") or 0) < 70:
+    measured = analysis.get("measured_stages")
+    valid = {k: v for k, v in scores.items() if k in RULES and type(v) is int and 0 <= v < 60
+             and (k in measured if measured is not None else v > 0)}
+    overall = analysis.get("sifat_bahosi")
+    if not valid or type(overall) not in (int, float) or not 0 <= overall < 70:
         return
     stage = min(valid, key=valid.get)
     ref = hashlib.sha256(str(call_id).encode()).hexdigest()
