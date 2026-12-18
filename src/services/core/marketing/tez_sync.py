@@ -1,6 +1,6 @@
 """Opt-in outcome sync. Use a dedicated exclusion audience per connected account."""
+
 import asyncio
-import json
 import logging
 import os
 import time
@@ -8,38 +8,23 @@ import time
 import requests
 
 from . import attribution_store, tez_meta
-from .meta_ads_client import MetaAdsClient
 
 log = logging.getLogger(__name__)
 
 
 def approved(contact, field_id):
-    return any(str(field.get("field_id")) == field_id and field.get("field_type") == "checkbox"
-               and any(v.get("value") is True for v in field.get("values") or [])
-               for field in contact.get("custom_fields_values") or [])
-
-
-def add_exclusions(audience, rows):
-    if not audience.isdecimal() or not rows:
-        return
-    client = MetaAdsClient()
-    if not client.access_token:
-        raise RuntimeError("ads access missing")
-    payload = {"schema": ["PHONE", "EMAIL"], "data": sorted(rows)}
-    response = requests.post(
-        f"https://graph.facebook.com/{client.api_version}/{audience}/users",
-        headers={"Authorization": "Bearer " + client.access_token},
-        data={"payload": json.dumps(payload)}, timeout=25, allow_redirects=False)
-    if response.status_code != 200:
-        raise RuntimeError("audience request failed")
-    result = response.json()
-    if result.get("num_received") != len(rows) or result.get("num_invalid_entries") != 0:
-        raise RuntimeError("audience acceptance unconfirmed")
+    return any(
+        str(field.get("field_id")) == field_id
+        and field.get("field_type") == "checkbox"
+        and any(v.get("value") is True for v in field.get("values") or [])
+        for field in contact.get("custom_fields_values") or []
+    )
 
 
 async def fetch(amo, path, params=None):
     response = await amo._request_with_auth(
-        requests.get, f"{amo.base_url}/api/v4/{path}", params=params, timeout=25)
+        requests.get, f"{amo.base_url}/api/v4/{path}", params=params, timeout=25
+    )
     if response.status_code == 204:
         return {}
     if response.status_code != 200:
@@ -49,11 +34,14 @@ async def fetch(amo, path, params=None):
 
 def attributed(deal):
     with attribution_store._connection() as conn:
-        return bool(conn.execute("SELECT 1 FROM lead_attribution WHERE lead_id=? LIMIT 1",
-                                 (deal,)).fetchone())
+        return bool(
+            conn.execute(
+                "SELECT 1 FROM lead_attribution WHERE lead_id=? LIMIT 1", (deal,)
+            ).fetchone()
+        )
 
 
-async def process(amo, lead, field, rows, currency):
+async def process(amo, lead, field, currency):
     lost = tez_meta.excluded(lead)
     if not lost and lead.get("status_id") != 142:
         return
@@ -65,38 +53,49 @@ async def process(amo, lead, field, rows, currency):
     if contact.get("id") != main[0]["id"] or not approved(contact, field):
         return
     if lost:
-        ids = tez_meta.identifiers(contact)
-        if ids:
-            rows.add(tuple(ids.get(key, [""])[0] for key in ("ph", "em")))
-        return
-    await tez_meta.queue_purchase(lead, contact, consent=True, currency=currency,
-                                  attributed=await asyncio.to_thread(attributed, lead["id"]))
+        event = tez_meta.rejection(lead, contact, consent=True)
+    else:
+        event = tez_meta.purchase(
+            lead,
+            contact,
+            consent=True,
+            currency=currency,
+            attributed=await asyncio.to_thread(attributed, lead["id"]),
+        )
+    if event:
+        status = await tez_meta.deliver(event)
+        if status != "not_due":
+            log.info("CRM outcome %s %s", event["event_name"], status)
 
 
 async def sync(amo):
     field = "1562973"
-    start = os.getenv("META_CRM_OUTCOMES_FROM", "")
+    start = os.getenv("META_CRM_OUTCOMES_FROM", "1797595986")
     if not start.isdecimal() or int(start) <= 0:
         return
     account = await fetch(amo, "account")
     if account.get("id") != 32681154:
         return
     since = max(int(start), int(time.time()) - 604800)
-    audience = os.getenv("META_CRM_EXCLUSION_AUDIENCE_ID", "")
     page = 1
     while True:
-        data = await fetch(amo, "leads", {"filter[closed_at][from]": since,
-                                         "with": "contacts", "limit": 100, "page": page})
-        rows = set()
+        data = await fetch(
+            amo,
+            "leads",
+            {
+                "filter[closed_at][from]": since,
+                "with": "contacts",
+                "limit": 100,
+                "page": page,
+            },
+        )
         for lead in data.get("_embedded", {}).get("leads", []):
             if (lead.get("closed_at") or 0) < since:
                 continue
             try:
-                await process(amo, lead, field, rows, account.get("currency"))
+                await process(amo, lead, field, account.get("currency"))
             except (RuntimeError, ValueError, requests.RequestException, OSError):
                 log.warning("CRM outcome deferred")
-        if rows and audience.isdecimal():
-            await asyncio.to_thread(add_exclusions, audience, rows)
         if not data.get("_links", {}).get("next"):
             break
         page += 1
