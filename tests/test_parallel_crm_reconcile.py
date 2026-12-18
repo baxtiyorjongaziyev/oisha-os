@@ -149,3 +149,31 @@ def test_format_uz_summary():
     assert "Bitimlar: amoCRM 2, Oisha 2" in text
     assert text.splitlines()[-1] == "Natija: farq yoʻq ✅"
     assert "hali bir marta ham" in text
+
+
+@pytest.mark.asyncio
+async def test_missing_contacts_outside_replay_include_unsampled_ids(store):
+    # Synthetic records cover the inclusive lower bound and a missing timestamp.
+    rows = [{"id": n, "updated_at": 85599} for n in range(1, 25)]
+    rows.extend([{"id": 25, "updated_at": 85600}, {"id": 26}])
+    await store.set_meta("cursor_contacts", 100000)
+    await store.upsert("contacts", rows[0], 100000)
+    remote = FakeRemote({("contacts", 1): (rows, False)})
+    report = await reconcile.reconcile(store, remote, kinds=["contacts"], clock=lambda: 101000)
+    row = report["kinds"]["contacts"]
+    assert not report["ok"]
+    assert row["missing"] == 25
+    assert row["outside_replay"] == 23
+    assert row["unknown_time"] == 1
+    assert "oldin yangilangan 23" in reconcile.format_uz(report)
+
+
+@pytest.mark.asyncio
+async def test_no_replay_claim_without_cursor_or_complete_scan(store):
+    page = [{"id": 1, "updated_at": 1}]
+    for incomplete in (False, True):
+        if incomplete:
+            await store.set_meta("cursor_contacts", 100000)
+        remote = FakeRemote({("contacts", 1): (page, incomplete)})
+        report = await reconcile.reconcile(store, remote, kinds=["contacts"], max_pages=1)
+        assert "outside_replay" not in report["kinds"]["contacts"]

@@ -17,6 +17,8 @@ import json
 import time
 from typing import Any
 
+from .remote import CONTACT_OVERLAP_SECONDS
+
 KINDS = ("pipelines", "users", "leads", "contacts", "tasks", "companies", "notes")
 LABELS = {
     "pipelines": "Voronkalar",
@@ -141,7 +143,15 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
         except Exception as exc:
             result["kinds"][kind] = {"error": type(exc).__name__, "complete": False}
             continue
-        row = compare(source, await mirror_index(store, kind))
+        mirror = await mirror_index(store, kind)
+        row = compare(source, mirror)
+        if kind == "contacts" and complete and row["missing"]:
+            cursor = await store.meta("cursor_contacts")
+            if type(cursor) is int and 0 < cursor <= result["checked_at"]:
+                cutoff = cursor - CONTACT_OVERLAP_SECONDS
+                stamps = [source[key][0] for key in source.keys() - mirror.keys()]
+                row["outside_replay"] = sum(0 < stamp < cutoff for stamp in stamps)
+                row["unknown_time"] = sum(stamp <= 0 for stamp in stamps)
         # amoCRM boʻsh javob berdi, lekin nusxada yozuv bor: bu "0 ta" emas,
         # oʻqib boʻlmagan holat.
         if not source and row["mirror"]:
@@ -176,6 +186,10 @@ def format_uz(report: dict[str, Any]) -> str:
             continue
         text = (f"• {label}: amoCRM {row['source']}, Oisha {row['mirror']}; "
                 f"yoʻq {row['missing']}, eski {row['stale']}, ortiqcha {row['extra']}")
+        if row.get("outside_replay"):
+            text += f", qayta tekshirish davridan oldin yangilangan {row['outside_replay']}"
+        if row.get("unknown_time"):
+            text += f", vaqti nomaʼlum {row['unknown_time']}"
         if not row["complete"]:
             text += " (amoCRM toʻliq oʻqilmadi)"
         lines.append(text)

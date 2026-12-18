@@ -8,6 +8,8 @@ import requests
 
 from .schema import RemoteLead
 
+CONTACT_OVERLAP_SECONDS = 4 * 3600
+
 
 class RemoteUnavailable(RuntimeError):
     pass
@@ -85,7 +87,7 @@ class AmoRemote:
             if start > 0:
                 # Contacts can appear hours behind the cursor. Replay by ID
                 # without changing the checkpoint or triggering deletion scans.
-                overlap = 4 * 3600 if kind == "contacts" else 120
+                overlap = CONTACT_OVERLAP_SECONDS if kind == "contacts" else 120
                 if start > overlap:
                     params["filter[updated_at][from]"] = start - overlap
             params["order[id]"] = "asc"
