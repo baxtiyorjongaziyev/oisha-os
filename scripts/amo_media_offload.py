@@ -267,6 +267,14 @@ class Archive:
         print("verified", uid, fid, x["size"], targets, flush=True)
 
 
+def batch(selected, limit, timestamp):
+    """Rotate the bounded window every timer interval so failures cannot block later files."""
+    if limit <= 0 or not selected:
+        return []
+    start = (int(timestamp) // 900 * limit) % len(selected)
+    return (selected[start:] + selected[:start])[:limit]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true")
@@ -276,7 +284,13 @@ def main():
     logging.disable(logging.CRITICAL)
     archive = client()
     rows = list(archive.rows(FILES, "files"))
-    selected = [x for x in rows if kind(x) and (not args.type or kind(x) == args.type)]
+    selected = [
+        x
+        for x in rows
+        if 0 < x["size"] <= 100 * 1024**2
+        and kind(x)
+        and (not args.type or kind(x) == args.type)
+    ]
     print(
         "inventory",
         len(rows),
@@ -292,7 +306,7 @@ def main():
         if x["name"].startswith("Drive_") and not x["is_trashed"]
     }
     skipped = 0
-    for x in selected[: args.limit]:
+    for x in batch(selected, args.limit, time.time()):
         try:
             archive.move(x)
         except Exception as exc:  # noqa: BLE001 - isolate failures without logging signed URLs
@@ -309,8 +323,6 @@ def main():
                 flush=True,
             )
             skipped += 1
-            if skipped >= 5:
-                break
     if skipped:
         raise SystemExit(2)
 
