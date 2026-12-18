@@ -4850,3 +4850,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 03:25 Tashkent read-only audit. All nine December delivery checkpoints with missing Meta IDs had matching sent hunter candidates containing the ID and corresponding lead creation fallback log entries. The field that triggered HTTP 400 is unknown.
 - amocrm/leads_create.py now retains the Meta ID on reduced payloads after explicit 400, preserving the previous fieldless fallback only after another explicit 400 or when no smaller Meta subset exists. No historical edits. Removed response body from retry warnings.
 - tests/test_crm_meta_fallback.py synthetic contact and standalone paths, status and timeout cases. WSL 6675 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed code and await a natural rejected-field event.
+
+### 2026-12-19 Codex Meta form option IDs
+- Hetzner December journal showed nine NotSupportedChoice errors at custom field indices 3 (7) and 2 (2). All nine affected hunter payloads used unsupported sector 965745 at those positions. Live amoCRM field 1034673 has Other 965759, goal 1034669 has Other 965737.
+- leadgen_custom_fields.py maps present but unsupported categories to the corresponding Other option and leaves absent answers blank. No historical writes. tests/test_meta_form_options.py covers configured choices and source preservation.
+- WSL 6689 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next compare deployed options against live schema and watch natural submissions.
