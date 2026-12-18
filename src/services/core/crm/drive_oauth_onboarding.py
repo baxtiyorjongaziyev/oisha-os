@@ -208,6 +208,11 @@ def _validate_google_account(credentials) -> dict:
 def _persist(credentials) -> None:
     path = token_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if os.name == "nt":
+        from src.services.core.windows_private_file import write_private_windows
+
+        write_private_windows(path, credentials.to_json())
+        return
     temp_name = None
     try:
         with tempfile.NamedTemporaryFile(

@@ -8,6 +8,21 @@ import subprocess
 import pytest
 import yaml
 
+
+# Windows jq emits CRLF unless binary mode is selected for Git Bash.
+_JQ_MODE = 'jq() { command jq -b "$@"; }\n' if os.name == "nt" else ""
+
+
+def _add_jq(env):
+    if os.name != "nt" or shutil.which("jq"):
+        return
+    packages = Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Packages"
+    for exe in [ROOT / ".review-tools/jq.exe", *packages.glob("jqlang.jq_*/jq.exe")]:
+        if exe.is_file():
+            env["PATH"] = str(exe.parent) + os.pathsep + env["PATH"]
+            return
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -46,12 +61,10 @@ def test_reconcile_live_state(tmp_path, updates, token, pending, disable_exit, r
     }
     """
     script_path = tmp_path / "run.sh"
-    script_path.write_text(prelude + script, encoding="utf-8")
+    script_path.write_text(_JQ_MODE + prelude + script, encoding="utf-8", newline="\n")
     env = dict(os.environ, PR="1190", REPO="synthetic/repo", GH_TOKEN="synthetic-read",
                MERGE_TOKEN=token, DISABLE_EXIT=disable_exit, READBACK=readback)
-    local_jq = ROOT / ".review-tools" / "jq.exe"
-    if local_jq.exists():
-        env["PATH"] = str(local_jq.parent) + os.pathsep + env["PATH"]
+    _add_jq(env)
     result = subprocess.run([bash, "run.sh"], cwd=tmp_path, env=env,
                             capture_output=True, text=True, timeout=15)
     assert (result.returncode == 0) == success, result.stderr
@@ -95,8 +108,10 @@ def test_sweep_disables_only_opted_out_pending_prs(tmp_path):
     }
     """
     script = _workflow()["jobs"]["sweep-opt-outs"]["steps"][0]["run"]
-    (tmp_path / "run.sh").write_text(prelude + script, encoding="utf-8")
-    result = subprocess.run([bash, "run.sh"], cwd=tmp_path, env=dict(os.environ, REPO="synthetic/repo"),
+    (tmp_path / "run.sh").write_text(_JQ_MODE + prelude + script, encoding="utf-8", newline="\n")
+    env = dict(os.environ, REPO="synthetic/repo")
+    _add_jq(env)
+    result = subprocess.run([bash, "run.sh"], cwd=tmp_path, env=env,
                             capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "actions.txt").read_text().splitlines() == [

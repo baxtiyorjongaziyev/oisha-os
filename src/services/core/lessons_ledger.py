@@ -108,6 +108,9 @@ def add(items: list[dict], scope: str, rule: str, evidence: str, key: str | None
         item["evidence"] = (item["evidence"] + [evidence])[-MAX_EVIDENCE:]
     item["updated"] = now
     if len(item["evidence"]) >= ADOPT_THRESHOLD and item["status"] != "adopted":
+        # Stable timestamp sorting must break ties by adoption, not proposal order.
+        items.remove(item)
+        items.append(item)
         item["status"] = "adopted"
         item["adopted_at"] = datetime.now(timezone.utc).isoformat(timespec="microseconds")
     return item

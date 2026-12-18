@@ -1,20 +1,8 @@
-"""The owner's Obsidian vault (GitHub ``second-brain``) for cloud AI clients.
+"""Cloud access to the owner's Git-synced Obsidian vault.
 
-The server keeps a git clone of the vault and pulls it every few minutes. The
-owner's computer keeps editing the same vault and pushes it on its own
-(obsidian-git), so the cloud side only ever writes files that the computer
-does not edit:
-
-* new notes go to ``00-Inbox/Bulut AI/``;
-* an addition to an existing note goes to a companion note in
-  ``00-Inbox/Bulut AI/Qoʻshimchalar/`` (``brain_read`` shows it under the note);
-* the activity log and memory proposals have their own "(bulut)" files.
-
-Each write is committed and pushed at once. Because the two sides never touch
-the same file, a rebase onto the computer's newer commits does not conflict.
-Existing notes are never overwritten; archives, exports and hidden folders are
-not readable; protected notes accept changes only as proposals; text that looks
-like a secret is refused.
+Keep desktop edits separate by pushing new inbox notes, companion additions,
+cloud logs and proposals. Never overwrite existing notes. Reject secrets and
+links, restrict protected edits to proposals and exclude hidden or archived data.
 """
 
 from __future__ import annotations
@@ -57,6 +45,10 @@ SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
     re.compile(r"\b1[A-Za-z0-9_-]{300,}={0,2}"),               # Telethon session strings
 ]
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or (os.name == "nt" and os.path.isjunction(path))
 
 
 class VaultError(Exception):
@@ -218,7 +210,7 @@ class BrainVault:
         step = self.root
         for part in PurePosixPath(rel).parts:
             step = step / part
-            if step.is_symlink():
+            if _is_link(step):
                 raise VaultError("Links inside the vault are closed")
         full = (self.root / rel).resolve()
         if self.root.resolve() not in full.parents:
@@ -242,7 +234,7 @@ class BrainVault:
         for full in sorted(self.root.rglob("*.md")):
             rel = full.relative_to(self.root).as_posix()
             if self.is_hidden(rel) or any(
-                    (self.root / PurePosixPath(*PurePosixPath(rel).parts[:i])).is_symlink()
+                    _is_link(self.root / PurePosixPath(*PurePosixPath(rel).parts[:i]))
                     for i in range(1, len(PurePosixPath(rel).parts) + 1)):
                 continue
             if self.is_history(rel) and not include_history:

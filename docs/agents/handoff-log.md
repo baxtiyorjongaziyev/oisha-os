@@ -4739,6 +4739,9 @@ Resolved handoff conflict preserving both entries. Linux Git checkout with jq an
 ### 2026-12-18 Codex | Negotiation review safeguards
 - PR 1548 deployed. Isolated VPS role scheduling and direct reply counter passed. Kept new sales flag disabled during review. In business_reply/handler.py and automatic.py, defer sales writes until classification, exclude private matters, honor provider restrictions, correct Naming detection. tests/test_business_reply.py regressions passed. WSL 6625 passed, 14 skipped, Bandit zero medium/high. Runtime activation after green deployment.
 
+### 2026-12-18 Codex Windows QA
+Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest -q --tb=short -rs returned 6624 passed, 18 existing skips, 52 subtests passed. Installed jq via winget jqlang.jq, fpdf2 2.9.0 and the requirements.txt telegram-mcp commit. Updated UTF-8 and Git Bash tests, protected Windows DACL writes for Drive and userbot, vault junction guard and shutdown probe timing. Equal adoption timestamps reproduced from temporary test ledger and covered with frozen clock. WSL sequential preflight 6628 passed, 14 skipped, 63.89% coverage. Both Bandit modes, Ruff and Uzbek guard passed. Concurrent full runs under heavy load had subprocess timeouts. CI pending.
+
 ### 2026-12-18 Codex CRM intake reconciliation
 - Hetzner b2f3ed91 read-only: 13 verified intake rows, 13 distinct IDs, all found in leads with contact links and none marked deleted. Ingress snapshot 15 HTTP 200. No replay.
 - parallel/intake.py and parallel_crm.js show missing verified lead count to managers. Existing deleted records are accounted for. tests/test_parallel_crm.py covers null ID, wrong kind, recovery and deletion. WSL 6626 passed, 14 skipped. Bandit medium/high 0, Uzbek and node clean. Next verify deployed count against direct SQL.

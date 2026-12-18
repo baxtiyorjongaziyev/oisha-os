@@ -11,6 +11,7 @@ Tests that specifically exercise Turso paths must opt in via the
 """
 
 import os
+from contextlib import closing
 import asyncio
 import sys
 import pytest
@@ -136,3 +137,29 @@ def _isolated_ig_flow_db(tmp_path, monkeypatch):
     """Instagram obuna-darvoza oqimlari testda repo `data/` ga yozilmasin."""
     if "OISHA_IG_FLOW_DB_PATH" not in os.environ:
         monkeypatch.setenv("OISHA_IG_FLOW_DB_PATH", str(tmp_path / "ig_flows.db"))
+
+
+@pytest.fixture
+def assert_private_file():
+    def check(path):
+        if os.name != "nt":
+            import stat
+
+            assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+            return
+        import win32api
+        import win32con
+        import win32file
+        import win32security as security
+
+        with closing(security.OpenProcessToken(win32api.GetCurrentProcess(), win32con.TOKEN_QUERY)) as token:
+            user = security.GetTokenInformation(token, security.TokenUser)[0]
+        sd = security.GetFileSecurity(str(path), security.DACL_SECURITY_INFORMATION)
+        assert sd.GetSecurityDescriptorControl()[0] & security.SE_DACL_PROTECTED
+        acl = sd.GetSecurityDescriptorDacl()
+        assert acl.GetAceCount() == 1
+        header, mask, sid = acl.GetAce(0)
+        assert header == (security.ACCESS_ALLOWED_ACE_TYPE, 0)
+        assert sid == user and mask == win32file.FILE_ALL_ACCESS
+
+    return check

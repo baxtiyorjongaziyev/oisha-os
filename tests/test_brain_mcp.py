@@ -76,16 +76,16 @@ def test_read_rules(vault):
 def test_write_goes_to_cloud_folder_and_never_overwrites(vault):
     out = run(vault.write_new("10-Projects/Yangi reja.md", "Reja matni"))
     assert out["path"] == f"{CLOUD_DIR}/Yangi reja.md"
-    assert "Reja matni" in (vault.root / out["path"]).read_text()
+    assert "Reja matni" in (vault.root / out["path"]).read_text(encoding="utf-8")
     with pytest.raises(VaultError, match="already exists"):
         run(vault.write_new(out["path"], "boshqa"))
-    assert (vault.root / "10-Projects/Oisha-OS.md").read_text() == NOTES["10-Projects/Oisha-OS.md"]
+    assert (vault.root / "10-Projects/Oisha-OS.md").read_text(encoding="utf-8") == NOTES["10-Projects/Oisha-OS.md"]
 
 
 def test_append_uses_companion_note_shown_by_read(vault):
     out = run(vault.append("10-Projects/Oisha-OS.md", "Yangi fakt: brain serverga ko'chdi."))
     assert out["written_to"].startswith(ADDITIONS_DIR + "/")
-    assert (vault.root / "10-Projects/Oisha-OS.md").read_text() == NOTES["10-Projects/Oisha-OS.md"]
+    assert (vault.root / "10-Projects/Oisha-OS.md").read_text(encoding="utf-8") == NOTES["10-Projects/Oisha-OS.md"]
     read = vault.read("10-Projects/Oisha-OS.md")
     assert "brain serverga" in read["cloud_additions"]
     with pytest.raises(VaultError, match="protected"):
@@ -105,8 +105,8 @@ def test_secrets_are_refused(vault):
 def test_log_and_proposal_and_context(vault):
     run(vault.log("brain test", "hammasi joyida"))
     run(vault.memory_proposal("Asosiy telefon", "Yangi raqam qo'shilsin", "owner aytdi", "90-AI/Context.md"))
-    assert "brain test" in (vault.root / CLOUD_LOG).read_text()
-    assert "owner tasdigʻi kutilmoqda" in (vault.root / CLOUD_PROPOSALS).read_text()
+    assert "brain test" in (vault.root / CLOUD_LOG).read_text(encoding="utf-8")
+    assert "owner tasdigʻi kutilmoqda" in (vault.root / CLOUD_PROPOSALS).read_text(encoding="utf-8")
     ctx = vault.context()
     assert "90-AI/Context.md" in ctx["core_notes"]
     assert any("brain test" in line for line in ctx["recent_activity"])
@@ -140,7 +140,7 @@ def test_server_and_computer_writes_do_not_conflict(repos):
     assert git.sync() and git.ready
     vault = BrainVault(git.root, git)
     # The computer edits the same project note and pushes first.
-    with (pc / "10-Projects/Oisha-OS.md").open("a") as fh:
+    with (pc / "10-Projects/Oisha-OS.md").open("a", encoding="utf-8") as fh:
         fh.write("Kompyuterdan qoʻshimcha.\n")
     _git(pc, "commit", "-qam", "pc edit")
     _git(pc, "push", "-q", "origin", "HEAD:master")
@@ -148,9 +148,9 @@ def test_server_and_computer_writes_do_not_conflict(repos):
     assert run(vault.append("10-Projects/Oisha-OS.md", "Serverdan fakt."))["pushed"] is True
     assert run(vault.write_new("Yangi", "Bulutdan nota"))["pushed"] is True
     _git(pc, "pull", "-q", "--rebase", "origin", "master")
-    assert "Kompyuterdan" in (pc / "10-Projects/Oisha-OS.md").read_text()
+    assert "Kompyuterdan" in (pc / "10-Projects/Oisha-OS.md").read_text(encoding="utf-8")
     assert (pc / CLOUD_DIR / "Yangi.md").is_file()
-    assert any("Serverdan fakt" in p.read_text() for p in (pc / ADDITIONS_DIR).iterdir())
+    assert any("Serverdan fakt" in p.read_text(encoding="utf-8") for p in (pc / ADDITIONS_DIR).iterdir())
     # The server copy follows the computer's later changes.
     _write(pc, {"20-Areas/SOP.md": "# SOP\n"})
     _git(pc, "add", "-A")
@@ -226,11 +226,11 @@ def test_build_app_requires_oauth(vault):
 
 def test_deploy_exposes_only_loopback_oauth_port_and_never_the_private_key():
     root = Path(__file__).parents[1]
-    unit = (root / "deploy/systemd/oisha-brain-mcp.service").read_text()
-    nginx = (root / "deploy/nginx-brain-mcp.conf").read_text()
+    unit = (root / "deploy/systemd/oisha-brain-mcp.service").read_text(encoding="utf-8")
+    nginx = (root / "deploy/nginx-brain-mcp.conf").read_text(encoding="utf-8")
     assert "BRAIN_MCP_HOST=127.0.0.1" in unit and "NoNewPrivileges=true" in unit
     assert "127.0.0.1:8796" in nginx and "0.0.0.0" not in nginx + unit
-    workflow = (root / ".github/workflows/hetzner-deploy.yml").read_text()
+    workflow = (root / ".github/workflows/hetzner-deploy.yml").read_text(encoding="utf-8")
     block = workflow[workflow.index("Second brain (Obsidian) ulagichi"):workflow.index("brain mcp public:")]
     assert "cat data/brain_vault_key.pub" in block
     assert "cat data/brain_vault_key)" not in block and "cat data/brain_vault_key " not in block
@@ -247,10 +247,20 @@ def test_review_fixes_secret_paths_links_and_names(vault):
     # A link in the cloud folder cannot reach a protected note.
     link = vault.root / CLOUD_DIR / "ctx.md"
     link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(vault.root / "90-AI/Context.md")
+    try:
+        link.symlink_to(vault.root / "90-AI/Context.md")
+    except OSError as exc:
+        if getattr(exc, "winerror", None) != 1314:
+            raise
+        # A real NTFS junction requires no symlink privilege.
+        import _winapi
+
+        _winapi.CreateJunction(str(vault.root / "90-AI"), str(link))
+        link = link / "Context.md"
+    relative = link.relative_to(vault.root).as_posix()
     with pytest.raises(VaultError):
-        run(vault.append(f"{CLOUD_DIR}/ctx.md", "yangi qator"))
-    assert all(h["path"] != f"{CLOUD_DIR}/ctx.md" for h in vault.search("Jon Branding"))
+        run(vault.append(relative, "yangi qator"))
+    assert all(h["path"] != relative for h in vault.search("Jon Branding"))
     assert "yangi qator" not in (vault.root / "90-AI/Context.md").read_text(encoding="utf-8")
 
 

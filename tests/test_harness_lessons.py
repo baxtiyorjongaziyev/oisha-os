@@ -228,6 +228,22 @@ def test_newly_adopted_lesson_not_cut_by_limit(tmp_path):
     assert ledger.adopted_rules(path, limit=3)[-1] == "Eski taklif qilingan qoida"
 
 
+def test_equal_timestamps_keep_adoption_order(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from unittest.mock import Mock
+
+    from src.services.core import lessons_ledger as ledger
+
+    clock = Mock()
+    clock.now.return_value = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(ledger, "datetime", clock)
+    path = tmp_path / "ties.jsonl"
+    for rule, evidence in [("First", "a"), ("Second", "a"), ("Second", "b"),
+                           ("First", "b"), ("Second", "c")]:
+        ledger.record("shared", rule, evidence, path=path)
+    assert ledger.adopted_rules(path, limit=1) == ["First"]
+
+
 def test_evidence_is_bounded_and_save_is_atomic(tmp_path):
     from src.services.core import lessons_ledger as ledger
 
