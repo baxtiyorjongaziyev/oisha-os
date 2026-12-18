@@ -4704,3 +4704,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex amoCRM webhook recovery
 2026-12-18 Toshkent. amoCRM GET /api/v4/webhooks showed main disabled, tasks active. Nginx 499/502/503 and six Oisha starts 17:00–17:45, startup middleware returns 503. Installed independent oisha-amo.service and nginx include on Hetzner, durable SQLite queue at /var/lib/oisha-amo, retry until upstream HTTP 200. Re-enabled existing main subscription with unchanged settings. Both enabled on readback. 17:58 two real requests 200 in 14/11 ms, both accepted by Oisha journal. crm_mirror_reconcile.py checked seven types, refreshed one stale mirror lead from API, rechecked 3241 leads with no missing/stale/extra. Historical alert delivery unknown. Files deploy/amo_inbox/* and tests/test_amo_inbox.py. Focused pytest, Bandit and Uzbek guard passed. Windows full pytest showed failures, PR pending green preflight.
 
+
+### 2026-12-18 Codex amo-inbox preflight
+Resolved handoff conflict preserving both entries. Linux Git checkout with jq and POSIX permissions: 6598 passed, 14 skipped, 63.82 percent coverage. After integrating #1540, 80 CRM and webhook tests passed. Both Bandit gates and Ruff passed. No tests weakened. Hetzner recorded 56 delivered, none pending. GitHub checks pending.
