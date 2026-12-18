@@ -120,3 +120,13 @@ def test_review_access():
     assert route("amina", ["reviews"]) == ("/api/tasks?status=done&limit=50", None)
     with pytest.raises(ValueError):
         route("amina", ["reviews", "mrjon"])
+
+
+def test_native_codex_usage_and_limit(tmp_path):
+    from src.services.utils.astra_background import MODEL, track
+    path = str(tmp_path / "meter")
+    track(path, b'{"type":"turn.completed","usage":{"input_tokens":34,"output_tokens":5}}', False, "background")
+    track(path, b'{"type":"turn.failed","error":"rate_limit"}', True, "background")
+    assert not control.ready(path, "openai-codex", MODEL)
+    entry = control.report(path)[0]
+    assert entry["input_tokens"] == 34 and entry["output_tokens"] == 5 and entry["limited"] == 1
