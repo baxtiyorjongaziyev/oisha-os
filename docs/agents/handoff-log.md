@@ -4668,3 +4668,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Extended scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service for JPG/image/jpeg and PNG/image/png. Retained all original verification and receipt gates. No expansion to JPE.
 - Hetzner timer active, script SHA-256 matched. Initial inventory 636 JPG + 24 PNG, 53214798 bytes. Both pilot receipts verified. Scoped backfill running under existing lock, retry pending connection failures and reconcile Drive, CRM and notes after completion.
 - 26 focused tests and 6561 Linux tests passed, 14 skipped. Bandit zero medium/high, text guard and Ruff passed. Final results to Brain.
+
+### 2026-12-18 Codex CRM webhook receipt
+- Hetzner 826c40f9: readiness timeouts, backlog 163 then zero after systemd restart. Webhook error messages were empty, cause unconfirmed. Mirror checkpoint advanced from 1797595737 to 1797596157. 806c334e readyz 200.
+- amocrm_integration.py: stop acknowledging failed reads or queue errors as HTTP success. Log stage and exception type only. test_parallel_crm_webhook.py synthetic cases; WSL 6566 passed, 14 skipped including valid-form coverage in the suite. Bandit medium/high 0; Uzbek clean. Next check deployed errors and sync freshness. Background processing still in memory.

@@ -90,3 +90,52 @@ def test_deletion_hints_store_only_known_kinds(mirror_on, monkeypatch):
     runtime.nudge({"task[delete][0][id]": "synthetic", "contacts": {"delete": []},
                    "leads[update][0][id]": "delete", "unsorted[delete]": "synthetic"})
     assert hints == {"tasks", "contacts"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body, status", [
+    ([], 400), ({}, 400), (ValueError("synthetic-private"), 400),
+    (TimeoutError("synthetic-private"), 503),
+])
+async def test_failed_webhook_is_not_acknowledged(monkeypatch, caplog, body, status):
+    from src.api.routes import amocrm_integration as route
+
+    class Request:
+        headers = {"content-type": "application/json"}
+
+        async def json(self):
+            if isinstance(body, Exception):
+                raise body
+            return body
+
+    monkeypatch.setattr(route, "_is_authorized_amocrm_webhook", lambda request: True)
+    response = await route.amocrm_webhook(Request())
+    assert response.status_code == status
+    assert "synthetic-private" not in caplog.text
+    assert b"synthetic-private" not in response.body
+    if status == 503:
+        assert "read: TimeoutError" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_valid_form_still_queues_one_event(monkeypatch, mirror_on):
+    from src.api.routes import amocrm_integration as route
+
+    payload = {"leads[status][0][id]": "101"}
+    received = []
+
+    class Request:
+        headers = {}
+
+        async def form(self):
+            return payload
+
+    async def capture(event):
+        received.append(event)
+
+    monkeypatch.setattr(route, "_is_authorized_amocrm_webhook", lambda request: True)
+    monkeypatch.setattr(route, "_process_amocrm_event", capture)
+    assert (await route.amocrm_webhook(Request()))["status"] == "ok"
+    await asyncio.sleep(0)
+    assert received == [payload]
+    assert runtime._wake.is_set()
