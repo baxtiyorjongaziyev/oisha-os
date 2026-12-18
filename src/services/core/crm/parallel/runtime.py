@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import HTTPException
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
 _store = None
 _initialized = False
 _wake = asyncio.Event()
+_disconnect_retry_at = 0.0
 _lock = asyncio.Lock()
 
 
@@ -137,6 +139,17 @@ def wake():
 
 
 NUDGE_KINDS = {"leads", "contacts", "companies", "customers", "notes", "task", "tasks", "talks"}
+
+
+def wake_after_disconnect() -> bool:
+    """Coalesce interrupted deliveries without inferring events or deletions."""
+    global _disconnect_retry_at
+    now = time.monotonic()
+    if not worker_enabled() or now < _disconnect_retry_at or _wake.is_set():
+        return False
+    wake()
+    _disconnect_retry_at = now + 60
+    return True
 
 
 def nudge(event) -> bool:
