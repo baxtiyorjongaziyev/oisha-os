@@ -287,7 +287,12 @@ $("check-overlaps").onclick=async()=>{
     $("overlap-result").textContent="Bir nechta kontaktdagi raqamlar soni "+result.shared_numbers+
       ". Bir nechta ochiq bitimdagi raqamlar soni "+result.groups.length+".";
     for(const [index,ids] of result.groups.entries()){
-      const row=el("p","Raqam "+(index+1)+" · ");
+      const row=el("p","Raqam "+(index+1)+" ");
+      const common=result.common_contact?.[index];
+      if(typeof common==="boolean"){
+        row.append(el("span",common ? "Barcha bitimlarda umumiy kontakt bor. "
+          : "Bu raqam uchun barcha bitimlarga umumiy kontakt yoʻq. "));
+      }
       for(const id of ids){
         const link=el("button",matchLabel(id,result));
         link.type="button";

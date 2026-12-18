@@ -752,11 +752,14 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
         response = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                          None, None, None)
         scoped = await api.overlaps(None)
-        assert json.loads(scoped.body) == {"shared_numbers": 0, "groups": [], "pipeline_ids": {}}
+        assert json.loads(scoped.body) == {
+            "shared_numbers": 0, "groups": [], "pipeline_ids": {}, "common_contact": []
+        }
         with patch.object(api, "_scope", return_value=None), patch.object(api, "has_permission", return_value=True):
             all_visible = await api.overlaps(None)
             assert json.loads(all_visible.body) == {
-                "shared_numbers": 1, "groups": [[102, 101]], "pipeline_ids": {"101": 1, "102": 2}
+                "shared_numbers": 1, "groups": [[102, 101]], "pipeline_ids": {"101": 1, "102": 2},
+                "common_contact": [False],
             }
         await store.set_meta("cursor_leads", now - 1900)
         with pytest.raises(api.HTTPException) as unavailable:
@@ -1061,3 +1064,21 @@ async def test_imported_annotations_cannot_create_false_shared_phone(store):
     number = "998000000001"
     assert await phone_index(store, None) == ({number: {1}}, {number: {101}})
     assert await phone_index(store, (SELLER, 2)) == ({}, {})
+
+
+@pytest.mark.asyncio
+async def test_shared_contact_requires_all_visible_leads_for_that_number(store):
+    from src.services.core.crm.parallel.duplicates import phone_snapshot
+
+    # Synthetic numbers overlap on two leads but only the first has a common contact.
+    first, second = "998000000001", "998000000002"
+    for cid, phone in enumerate([first, second, second, first], 1):
+        fields = [{"field_code": "PHONE", "values": [{"value": phone}]}]
+        await store.upsert("contacts", {"id": cid, "custom_fields_values": fields}, 100)
+    for lid, owner, links in [(101, 1, [1, 2]), (102, 1, [1, 3]), (103, 2, [4])]:
+        item = lead(lid, custom_fields_values=seller(owner),
+                    _embedded={"contacts": [{"id": cid} for cid in links]})
+        await store.upsert("leads", item, 100)
+    assert (await phone_snapshot(store, (SELLER, 1)))[3] == {first}
+    assert (await phone_snapshot(store, (SELLER, 2)))[3] == set()
+    assert (await phone_snapshot(store, None))[3] == set()
