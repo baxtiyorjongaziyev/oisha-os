@@ -68,6 +68,16 @@ class Sync:
             raise
         return progress
 
+    async def _finish_scan(self, kind, progress):
+        updates = {"cursor_" + kind: progress["end"], "progress_" + kind: None}
+        if progress["start"] == 0:
+            if kind in TOMBSTONE_KINDS:
+                result = await self.store.mark_missing(kind, progress["end"])
+                updates["deleted_" + kind] = {**result, "at": int(self.clock())}
+            updates[FULL_KEY + kind] = int(self.clock())
+        updates["checked_" + kind] = int(self.clock())
+        await self.store.set_metadata(updates)
+
     async def pull(self, kind, max_pages=20):
         progress = await self._scan_progress(kind)
         for _ in range(max_pages):
@@ -85,17 +95,7 @@ class Sync:
             # Validate the whole page first, then write it in a few statements.
             await self.store.upsert_many(kind, items, int(self.clock()))
             if not more:
-                await self.store.set_meta("cursor_" + kind, progress["end"])
-                await self.store.set_meta("progress_" + kind, None)
-                await self.store.set_meta("checked_" + kind, int(self.clock()))
-                if progress["start"] == 0:
-                    await self.store.set_meta(FULL_KEY + kind, int(self.clock()))
-                    if kind in TOMBSTONE_KINDS:
-                        # Every live row was re-read since the scan began; what
-                        # was not is gone from amoCRM.
-                        result = await self.store.mark_missing(kind, progress["end"])
-                        await self.store.set_meta("deleted_" + kind, {
-                            **result, "at": int(self.clock())})
+                await self._finish_scan(kind, progress)
                 return True
             if not rows:
                 raise ValueError("empty_page_with_next")

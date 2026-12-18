@@ -12,14 +12,17 @@ async def period_snapshot(start, end):
     try:
         store = await runtime.get_store()
         kinds = ("leads", "contacts", "companies", "notes", "tasks", "users")
-        keys = [prefix + kind for kind in kinds for prefix in ("checked_", "deleted_", "progress_")]
+        keys = [prefix + kind for kind in kinds for prefix in ("checked_", "cursor_", "deleted_", "progress_")]
         meta = await store.metadata(["sync", *keys])
         now = time.time()
         sync = meta.get("sync", {})
         if sync.get("state") != "ready":
             return None
         for kind in kinds:
-            if not 0 <= now - meta.get("checked_" + kind, 0) <= 1800:
+            # A resumed scan can finish now but only cover changes through its start.
+            cursor = meta.get("cursor_" + kind, 0)
+            checked = meta.get("checked_" + kind, 0)
+            if not now - 1800 <= cursor <= checked <= now:
                 return None
             if (meta.get("deleted_" + kind, {})).get("skipped"):
                 return None
