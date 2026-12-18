@@ -63,15 +63,9 @@ class AmoFetcherMixin:
             lead for lead in leads if lead.get("status_id") == self.WON_STATUS
         )
 
-        # Gaplashilgan = created today AND has at least 1 note/event (approximation:
-        # any lead that is NOT in the very first "new" status — status_id == first pipeline status)
-        # Simple proxy: leads that are NOT in first status
-        stats.contacted = sum(
-            1 for l in leads
-            if l.get("status_id") not in [None, self.WON_STATUS, self.LOST_STATUS]
-        )
-        # Sifatli = won + negotiation stages (non-trivial approximation)
-        stats.qualified = max(stats.won, stats.contacted // 3)
+        # A current open stage proves neither contact nor qualification.
+        if all(type(lead.get("status_id")) is int and lead["status_id"] > 0 for lead in leads):
+            stats.open_new = stats.total_leads - stats.won - stats.lost
 
         # Pipeline value
         stats.pipeline_value = _budget_total(

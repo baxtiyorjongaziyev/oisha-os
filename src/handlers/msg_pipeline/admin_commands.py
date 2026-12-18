@@ -77,7 +77,7 @@ async def _handle_reports(event: Any, text: str, msg_controller: Any, get_surgic
             if text == "/report":
                 report_text = reporter.format_report(stats, reporter._load_prev_stats())
             else:
-                report_text = f"📊 **Bugungi holat ({stats.date_label})**\nTushgan: {stats.total_leads} | Gaplashilgan: {stats.contacted} | Sifatli: {stats.qualified} | Won: {stats.won} | Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}"
+                report_text = f"📊 **Bugungi holat ({stats.date_label})**\nTushgan: {stats.total_leads} | {stats.new_lead_breakdown()} | Won: {stats.won} | Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}"
             await event.respond(report_text)
         except Exception as e:
             logger.error("[ADMIN_CMD] Report error: %s", e)

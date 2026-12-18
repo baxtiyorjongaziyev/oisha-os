@@ -227,8 +227,9 @@ class CRMStats:
     def __init__(self):
         self.date_label: str = ""
         self.total_leads: int = 0          # Tushgan leadlar
-        self.contacted: int = 0            # Gaplashilgan
-        self.qualified: int = 0            # Sifatli leadlar
+        self.contacted: Optional[int] = None
+        self.qualified: Optional[int] = None
+        self.open_new: Optional[int] = None
         self.won: int = 0                  # Muvaffaqiyatli
         self.revenue: Optional[int] = None  # Won budget, not cash received
         self.budget_currency: Optional[str] = None
@@ -238,6 +239,10 @@ class CRMStats:
         self.top_manager_count: int = 0
         self.pipeline_value: Optional[int] = None
         self.lost: int = 0                 # Yutqazilgan
+
+    def new_lead_breakdown(self) -> str:
+        active = self.open_new if self.open_new is not None else "nomaʼlum"
+        return f"Yangi lidlardan ochiq: {active} | Yutqazilgan: {self.lost}"
 
     def budget_text(self, amount: Optional[int]) -> str:
         if self.budget_currency != "UZS" or amount is None:

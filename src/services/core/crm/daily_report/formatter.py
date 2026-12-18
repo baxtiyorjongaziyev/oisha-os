@@ -50,10 +50,7 @@ class FormatMixin:
             DIVIDER,
             f"Tushgan Leadlar: {stats.total_leads}"
             + (f"  {_delta(stats.total_leads, prev.total_leads)}" if prev else ""),
-            f"Gaplashilgan Leadlar: {stats.contacted}"
-            + (f"  {_delta(stats.contacted, prev.contacted)}" if prev else ""),
-            f"Sifatli Leadlar: {stats.qualified}"
-            + (f"  {_delta(stats.qualified, prev.qualified)}" if prev else ""),
+            stats.new_lead_breakdown(),
             f"Muvaffaqiyatli: {stats.won}"
             + (f"  {_delta(stats.won, prev.won)}" if prev else ""),
             f"Yutilgan bitimlar qiymati: {stats.budget_text(stats.revenue)}"

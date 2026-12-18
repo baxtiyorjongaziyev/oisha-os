@@ -36,10 +36,14 @@ def test_daily_report_uses_selected_day_and_snapshot(monkeypatch):
     assert stats.date_label == target.strftime("%b %d, %Y")
     client._save_stats.assert_called_once_with(target, stats)
     from src.services.core.crm.daily_report.formatter import FormatMixin
+    assert stats.contacted is None and stats.qualified is None
+    assert stats.open_new == 1 and stats.won == 1 and stats.lost == 0
     assert stats.revenue == 1234567 and stats.pipeline_value == 8765432
     old = models.CRMStats.from_dict({"revenue": 123.45})
     text = FormatMixin()._format_legacy_report(stats, old)
     assert "1,234,567 soʻm" in text and "8,765,432 soʻm" in text
+    assert "Yangi lidlardan ochiq: 1" in text
+    assert "Gaplashilgan" not in text and "Sifatli" not in text
     assert "$" not in text and "Daromad" not in text
     assert old.budget_text(old.revenue) == "nomaʼlum"
 
