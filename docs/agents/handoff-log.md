@@ -4634,3 +4634,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Scope is single-version MP3 and named stickers. Re-read SHA-256 and CRM receipts before file deletion. For files without CRM entities, use a verified Drive_<UUID>.txt receipt. No note deletion or sharing changes.
 - Live first 82 verified again through Files API and Drive (79 notes, 3 TXT, no remaining originals in that subset). Backfill still running at handoff. Earlier transient Drive 403 recovered. Final totals recorded separately in Brain.
 - Linux SKIP_LIVE pytest 6531 passed, 14 skipped, Bandit 0 medium/high. Windows full run had 16 failures. Nine targeted tests passed. CI pending.
+
+## 2026-12-18 Codex | amoCRM archive retries
+- scripts/amo_media_offload.py and tests/test_amo_media_offload.py now rotate bounded batches and skip unsupported sizes before selection. A failed file no longer prevents later records in its batch from being tried.
+- 10 focused tests and Linux preflight (6532 passed, 14 skipped), Bandit 0 medium/high, staged text guard passed. Pending CI and live timer verification. Backfill encountered one connection failure for retry.
