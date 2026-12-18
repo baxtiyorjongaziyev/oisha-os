@@ -54,9 +54,9 @@ UNKNOWN = (
 
 def _reply(text: str) -> bool:
     words = re.sub(r"[ʼʻ‘’'\x60]", "", (text or "").casefold())
-    return matches(text) or re.fullmatch(
-        r"\W*(?:obuna\s+boldim|обуна\s+б[ўу]лдим|tayyor|тайёр)\W*", words
-    ) is not None
+    return matches(text) or " ".join(re.findall(r"\w+", words)) in {
+        "obuna boldim", "обуна бўлдим", "обуна булдим", "tayyor", "тайёр",
+    }
 
 
 async def deliver(comment_id, user_id, timestamp, token, post, check):
@@ -96,7 +96,7 @@ async def confirm(user_id, text, token, check, send):
         await send(user_id, {"text": FOLLOW if follows is False else UNKNOWN}, token, "uslub check")
         return True
     attempt = f"uslub:confirmed:{pending['data']['cid']}"
-    if await asyncio.to_thread(store.claim_checklist, key, attempt):
+    if await asyncio.to_thread(store.claim_checklist, key, attempt, confirmation=True):
         sent = await send(user_id, {"text": CHECKLIST}, token, "uslub confirmed")
         await asyncio.to_thread(store.finish_checklist, key, attempt, sent)
         if sent:

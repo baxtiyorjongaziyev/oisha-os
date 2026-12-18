@@ -219,7 +219,7 @@ def claim_comment(comment_id: str, flow_id: int) -> int:
         return int(row["attempts"])
 
 
-def claim_checklist(key: str, attempt_key: str) -> bool:
+def claim_checklist(key: str, attempt_key: str, *, confirmation: bool = False) -> bool:
     """Serialize per reader and limit unsuccessful retries per comment."""
     with _conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -228,6 +228,10 @@ def claim_checklist(key: str, attempt_key: str) -> bool:
         if conn.execute("SELECT 1 FROM ig_flow_comments WHERE comment_id=?", (key,)).fetchone():
             return False
         now = time.time()
+        # A new inbound confirmation explicitly requests a retry. The polling
+        # limit still applies to comments, and sent/pending claims stay intact.
+        if confirmation:
+            conn.execute("DELETE FROM ig_flow_comments WHERE comment_id=? AND status='failed'", (attempt_key,))
         if not conn.execute(
             "INSERT INTO ig_flow_comments (comment_id,flow_id,created_at) VALUES (?,0,?) "
             "ON CONFLICT(comment_id) DO UPDATE SET attempts=attempts+1,status='pending' "

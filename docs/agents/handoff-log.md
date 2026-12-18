@@ -4677,6 +4677,9 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex — Instagram USLUB follow verification
 - uslub.py, follow_gate.py, follow_gate_store.py, test_ig_uslub.py. Require affirmative Meta follow status before delivery. Unconfirmed readers receive a prompt and may reply in Direct for a fresh check. Namespaced pending sessions preserve active lead conversations. Live delivery still needs a real eligible interaction.
 
+### 2026-12-18 Codex — USLUB confirmation review
+- uslub.py and follow_gate_store.py: tokenize confirmations and let a new verified inbound request retry a failed DM. test_ig_uslub.py covers recovery after three failures.
+
 ## 2026-12-18 Codex | JPE offload
 - scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
 - Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
