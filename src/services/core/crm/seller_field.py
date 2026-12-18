@@ -74,12 +74,16 @@ def is_mapped_seller(user_id: int) -> bool:
 
 
 def lead_seller_enum(lead: Dict[str, Any]) -> Optional[int]:
-    for field in lead.get("custom_fields_values") or []:
-        if field.get("field_id") == SELLER_FIELD_ID:
-            for value in field.get("values") or []:
-                if value.get("enum_id"):
-                    return int(value["enum_id"])
-    return None
+    assignments = [
+        value
+        for field in lead.get("custom_fields_values") or []
+        if isinstance(field, dict) and field.get("field_id") == SELLER_FIELD_ID
+        for value in field.get("values") or []
+    ]
+    if len(assignments) != 1 or not isinstance(assignments[0], dict):
+        return None
+    enum = assignments[0].get("enum_id")
+    return enum if type(enum) is int and enum > 0 else None
 
 
 def seller_field_payload(enum_id: int) -> list:
