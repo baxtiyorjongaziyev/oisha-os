@@ -31,7 +31,9 @@ async def parse_receipt_image(client: Any, image_path: str) -> Optional[dict]:
     )
 
     try:
-        upload = client.files.upload(path=image_path)
+        from src.services.utils.astra_background import image_input
+
+        upload = image_input(client, image_path)
         response, model = await generate_content_with_fallback(
             client=client,
             primary_model=getattr(settings, "GEMINI_VISION_MODEL", None) or settings.GEMINI_CALL_MODEL,

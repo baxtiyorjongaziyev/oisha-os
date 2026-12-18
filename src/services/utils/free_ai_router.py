@@ -174,6 +174,11 @@ class FreeAIProviderRouter:
         reasoning_effort: Optional[str] = None,
         timeout_seconds: Optional[float] = None,
     ) -> ProviderResult:
+        from src.services.utils import astra_background as astra
+
+        answer = await astra.generate(prompt, {"system_instruction": system}, timeout_seconds)
+        if answer:
+            return ProviderResult(answer.text, "openai-codex", astra.MODEL)
         errors: list[str] = []
         for provider in providers:
             if not self.available(provider):

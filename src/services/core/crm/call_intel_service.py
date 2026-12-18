@@ -178,6 +178,10 @@ Talab qilinadigan JSON formati (faqat JSON qaytaring):
 }}"""
 
         gemini_key = os.getenv("GEMINI_API_KEY", "")
+        from src.services.utils import astra_background as astra
+
+        if astra.enabled():
+            gemini_key = ""
         if gemini_key:
             try:
                 from google import genai
