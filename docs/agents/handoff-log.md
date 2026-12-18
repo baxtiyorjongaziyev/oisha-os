@@ -4676,3 +4676,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - amocrm_integration.py: stop acknowledging failed reads or queue errors as HTTP success. Log stage and exception type only. test_parallel_crm_webhook.py synthetic cases; WSL 6566 passed, 14 skipped including valid-form coverage in the suite. Bandit medium/high 0; Uzbek clean. Next check deployed errors and sync freshness. Background processing still in memory.
 ### 2026-12-18 Codex — Instagram USLUB follow verification
 - uslub.py, follow_gate.py, follow_gate_store.py, test_ig_uslub.py. Require affirmative Meta follow status before delivery. Unconfirmed readers receive a prompt and may reply in Direct for a fresh check. Namespaced pending sessions preserve active lead conversations. Live delivery still needs a real eligible interaction.
+
+### 2026-12-18 Codex — USLUB confirmation review
+- uslub.py and follow_gate_store.py: tokenize confirmations and let a new verified inbound request retry a failed DM. test_ig_uslub.py covers recovery after three failures.
