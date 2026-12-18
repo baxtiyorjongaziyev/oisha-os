@@ -4645,3 +4645,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Seller transfer protection
 - Parallel sync, schema, remote, activities, console JS and tests. Include Sotuvchi in queued baselines even for same-second changes and shared amoCRM users. Check task ownership again after eligibility checks. Reject mismatched readback IDs.
 - 60 focused tests passed before additional task recheck. Existing remote API race between final read and write remains. Verify deployment and inspect pending operations without customer mutations.
+
+## 2026-12-18 Codex | MP4 and MOV offload
+- Extended scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service to include MP4/video/mp4 and MOV/video/quicktime with the same checksum, note/TXT read-back and deletion gates. Existing single-version and 100 MiB guards apply.
+- Hetzner timer active. Verified all 39 MP4 and 2 MOV, 94616529 bytes, 41 unique private Drive copies and no originals left in Files API. Rechecked links in 24 lead notes, 14 contact notes and 3 standalone TXT files. CRM active file sum 58.72 MiB at audit.
+- Linux SKIP_LIVE 6545 passed, 14 skipped, 17 targeted tests passed, Bandit zero medium/high, staged text guard clean. GitHub checks pending at handoff.
