@@ -40,6 +40,7 @@ async def test_backup_accepts_speech_and_rejects_loops():
     analyzer = SimpleNamespace(free_ai_router=router)
     assert await backup_stt(analyzer, b"audio", "audio/mpeg") == result.text
     assert analyzer._last_stt_source == "groq/test"
+    assert router.transcribe_audio.await_args.kwargs["cloudflare_model"] == "@cf/openai/whisper-large-v3-turbo"
     result.text = "әр " * 30
     assert await backup_stt(analyzer, b"audio", "audio/mpeg") is None
 
@@ -57,3 +58,26 @@ async def test_invalid_provider_json_retries_structured_analysis(monkeypatch):
     result = await analyzer._analyze_transcript_free_ai("Logotip qancha turadi?", 15)
     assert result["summary"] == "Mijoz narxni soʻradi."
     fallback.assert_awaited_once()
+
+
+def test_drive_download_link_preserves_parameters_only_for_recordings():
+    url = "https://drive.google.com/uc?export=download&id=example&resourcekey=abc"
+    assert recording_url({"note_type": "call_in", "params": {"link": url}}) == url
+    assert recording_url({"record_url": url}) == url
+    assert recording_url({"note_type": "common", "params": {"link": url}}) is None
+
+
+@pytest.mark.asyncio
+async def test_structured_call_requests_outcome_and_confidence():
+    from src.services.call_analytics.recordings import structured_call
+    from src.services.core.sales_playbook import ALL_OUTCOMES
+    from unittest.mock import MagicMock
+
+    router = MagicMock()
+    router._request = AsyncMock()
+    router._request.return_value.json = lambda: {"result": {"response": {"natija": "aniqlanmadi"}}}
+    await structured_call(router, "Salom")
+    schema = router._request.await_args.kwargs["json"]["response_format"]["json_schema"]
+    assert {"natija", "natija_ishonch"} <= set(schema["required"])
+    assert schema["properties"]["natija"]["enum"] == list(ALL_OUTCOMES)
+    assert schema["properties"]["natija_ishonch"]["maximum"] == 1
