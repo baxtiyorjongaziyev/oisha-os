@@ -99,6 +99,7 @@ class Candidate:
     external_id: Optional[str] = None
     note: str = ""
     custom_fields: Optional[List[Dict[str, Any]]] = None
+    require_sender_match: bool = False
 
 
 @dataclass(frozen=True)
@@ -293,6 +294,11 @@ class HunterWriter:
             )
 
     async def _append(self, candidate: Candidate, keys, lead_id: int, log) -> WriteResult:
+        if candidate.require_sender_match:
+            sender = candidate.external_id
+            if not sender or await self._known_lead([f"ext:{sender}"]) != lead_id:
+                await log(FAILED, lead_id, "unverified_sender")
+                return WriteResult(False, FAILED, error="unverified_sender")
         text = f"[Hunter] Yana murojaat: {candidate.source}."
         if candidate.note:
             text += f"\n{candidate.note}"

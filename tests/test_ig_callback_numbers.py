@@ -47,6 +47,7 @@ async def test_existing_lead_requires_sender_binding(monkeypatch, bound, expecte
     from src.services.core.leads import hunter
 
     writer = Mock()
+    writer.init = AsyncMock()
     writer._known_lead = AsyncMock(return_value=bound)
     writer.submit = AsyncMock(return_value=hunter.WriteResult(True, hunter.DUPLICATE, 7))
     monkeypatch.setattr(hunter, "HunterWriter", Mock(return_value=writer))
@@ -59,8 +60,36 @@ async def test_existing_lead_requires_sender_binding(monkeypatch, bound, expecte
         "Synthetic", nums[0], ig_user_id="fixture", callbacks=nums,
     )
     assert result == expected
+    writer.init.assert_awaited_once()
+    assert writer.submit.await_args.args[0].require_sender_match
     writer._known_lead.assert_awaited_once_with(["ext:ig:fixture"])
     if expected:
         append.assert_awaited_once_with(amo, 7, nums)
     else:
         append.assert_not_awaited()
+
+
+def test_restart():
+    from src.services.core.instagram.dm_manager import rebuild_lead
+
+    lead = rebuild_lead([
+        {"role": "user", "content": "901112233 A 912223344 B"},
+        {"role": "assistant", "content": "932223344"},
+    ])
+    assert lead.callbacks == ("+998901112233", "+998912223344")
+    assert lead.data["phone"] == lead.callbacks[0]
+
+
+@pytest.mark.asyncio
+async def test_unverified_match_cannot_bind_on_retry():
+    from src.services.core.leads import hunter
+
+    writer = Mock()
+    writer._known_lead = AsyncMock(return_value=None)
+    writer._bind = AsyncMock()
+    candidate = hunter.Candidate(hunter.INSTAGRAM, "Synthetic", external_id="ig:test", require_sender_match=True)
+    for _ in range(2):
+        result = await hunter.HunterWriter._append(writer, candidate, [], 7, AsyncMock())
+        assert not result.ok
+    writer._bind.assert_not_awaited()
+    writer.amocrm.add_lead_note.assert_not_called()

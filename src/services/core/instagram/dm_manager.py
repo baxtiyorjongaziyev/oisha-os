@@ -199,14 +199,16 @@ def summary(lead: DMLead, history: List[Dict[str, str]], last_text: str) -> str:
 
 def rebuild_lead(history: List[Dict[str, str]]) -> DMLead:
     """Oldingi Oisha javoblaridagi LEAD_DATA teglaridan holatni tiklaydi (restartga chidamli)."""
+    from .dm_phones import phones
+
     lead = DMLead()
     for h in history:
         if h.get("role") == "assistant":
             merge(lead, parse_lead_data(h.get("content", "")), "")
-        else:
-            phone = extract_phone(h.get("content", ""))
-            if phone:
-                lead.data["phone"] = phone
+        elif h.get("role") == "user":
+            lead.callbacks = tuple(dict.fromkeys(lead.callbacks + phones(h.get("content", ""))))
+    if lead.callbacks:
+        lead.data["phone"] = lead.callbacks[0]
     return lead
 
 

@@ -262,10 +262,12 @@ async def sync_lead_to_amocrm(
         writer = HunterWriter(amo, db_pool)
         bound = None
         if len(callbacks) > 1 and ig_user_id:
+            await writer.init()
             bound = await writer._known_lead([f"ext:ig:{ig_user_id}"])
         result = await writer.submit(
             Candidate(
                 source=INSTAGRAM,
+                require_sender_match=len(callbacks) > 1,
                 kind=INBOUND,
                 # Kontakt nomi sof ism boʻlsin; manba "hunter:instagram" tegida koʻrinadi.
                 name=name or lead_name or "Instagram mijoz",
