@@ -169,3 +169,22 @@ async def test_readiness_rejects_cached_unauthorized_userbot_on_vm_service(monke
     assert b'"userbot":"unauthorized"' in response.body
     assert b'"userbot_unauthorized"' in response.body
     user_client.is_user_authorized.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_readiness_timings_keep_results_private_and_cancel_timer(monkeypatch, caplog):
+    from unittest.mock import Mock
+    from src.api.routes import health
+
+    loop = Mock()
+    loop.time.side_effect = [0, 1, 2, 4, 4, 4]
+    loop.call_at.return_value.when.return_value = 0.25
+    monkeypatch.setattr(health.asyncio, "get_running_loop", lambda: loop)
+    results = await health._measure_readiness(
+        AsyncMock(return_value="synthetic-private")(), AsyncMock(return_value=2)(),
+        AsyncMock(return_value=3)(),
+    )
+    assert results == ["synthetic-private", 2, 3]
+    assert "synthetic-private" not in caplog.text
+    assert "loop_lag=3.75 db=1 userbot=2 crm=4" in caplog.text
+    loop.call_at.return_value.cancel.assert_called_once()
