@@ -936,3 +936,23 @@ async def test_assignment_gaps_count_only_open_live_leads(store):
     ]:
         await store.upsert("leads", item, 100)
     assert await store.assignment_gaps() == 2
+
+
+@pytest.mark.asyncio
+async def test_phone_scope_and_numbers_share_one_snapshot(store, monkeypatch):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel.duplicates import phone_index
+
+    for cid in (1, 2):
+        await store.upsert("contacts", {"id": cid, "custom_fields_values": [
+            {"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}
+        ]}, 100)
+    for enum in (1, 2):
+        await store.upsert("leads", lead(100 + enum, custom_fields_values=seller(enum),
+                                        _embedded={"contacts": [{"id": 1}]}), 100)
+    query = AsyncMock(wraps=store.sql)
+    monkeypatch.setattr(store, "sql", query)
+    number = "998000000001"
+    assert await phone_index(store, (SELLER, 1)) == ({number: {1}}, {number: {101}})
+    assert query.await_count == 1
+    assert await phone_index(store, None) == ({number: {1, 2}}, {number: {101, 102}})
