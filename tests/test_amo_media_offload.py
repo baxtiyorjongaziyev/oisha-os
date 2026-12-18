@@ -1,0 +1,91 @@
+from unittest.mock import Mock
+
+import pytest
+
+from scripts.amo_media_offload import FILES, Archive, kind
+
+
+@pytest.fixture
+def sample():
+    return {
+        "uuid": "00000000-0000-4000-8000-000000000001",
+        "size": 3,
+        "version_uuid": "one",
+        "name": "sticker",
+        "metadata": {"extension": "png"},
+        "is_trashed": False,
+        "deleted_at": None,
+        "has_multiple_versions": False,
+    }
+
+
+def test_scope(sample):
+    assert kind(sample) == "png"
+    assert kind(dict(sample, name="tg_123_sticker")) == "png"
+    assert (
+        kind(dict(sample, name="AnimatedSticker", metadata={"extension": "tgs"}))
+        == "tgs"
+    )
+    assert not kind(dict(sample, name="sticker-contract"))
+    assert not kind(dict(sample, has_multiple_versions=True))
+    assert not kind(dict(sample, is_trashed=True))
+    assert (
+        kind(dict(sample, metadata={"extension": "mp3", "mime_type": "audio/mpeg"}))
+        == "mp3"
+    )
+
+
+@pytest.mark.parametrize("failure", ["verify", "receipt", "changed", "links", "none"])
+def test_delete_gate(sample, failure):
+    a = Mock()
+    a.entities.side_effect = [
+        [("leads", 1)],
+        [("leads", 2 if failure == "links" else 1)],
+    ]
+    a.call.side_effect = [
+        dict(sample, version_uuid="two" if failure == "changed" else "one"),
+        {},
+        None,
+    ]
+    if failure in ("verify", "receipt"):
+        getattr(a, failure).side_effect = ValueError("test")
+    if failure != "none":
+        with pytest.raises(ValueError):
+            Archive.move(a, sample)
+        assert all("DELETE" not in c.args for c in a.call.call_args_list)
+    else:
+        Archive.move(a, sample)
+        a.call.assert_any_call(FILES, "DELETE", [{"uuid": sample["uuid"]}])
+        assert a.verify.call_count == 2
+        a.receipt.assert_called_once()
+
+
+def test_same_length_corruption():
+    a = Mock(root="root")
+    a.files.get.return_value.execute.return_value = {
+        "trashed": False,
+        "shared": False,
+        "parents": ["root"],
+        "size": 3,
+    }
+    a.files.get_media.return_value.execute.return_value = b"bad"
+    with pytest.raises(ValueError, match="checksum"):
+        Archive.verify(a, "file", b"abc")
+
+
+def test_orphan_requires_receipt(sample):
+    a = Mock()
+    a.entities.return_value = []
+    a.standalone.side_effect = ValueError("missing TXT")
+    with pytest.raises(ValueError, match="missing TXT"):
+        Archive.move(a, sample)
+    a.call.assert_not_called()
+    a.receipt.assert_not_called()
+
+
+def test_reuse_existing_receipt(sample):
+    a = Mock(receipts={"Drive_" + sample["uuid"]: sample["uuid"]})
+    a.call.return_value = sample
+    a.source.return_value = b"link\n"
+    Archive.standalone(a, sample["uuid"], "link")
+    a.http.post.assert_not_called()
