@@ -30,7 +30,7 @@ function options(node, items, placeholder) {
   node.replaceChildren(new Option(placeholder,""),...items.map(i=>new Option(i.name,String(i.id))));
   node.value=previous;
 }
-function showIntakeReview(counts) {
+function showIntakeReview(counts, gaps) {
   const banner=$("intake-review");
   const parts=[];
   if(counts===null)parts.push("Yangi mijozlar qabulini tekshirib boʻlmadi.");
@@ -38,6 +38,8 @@ function showIntakeReview(counts) {
   if(counts?.sending)parts.push("Kamida 15 daqiqadan beri javob kutilayotgan arizalar soni "+counts.sending+".");
   if(counts?.rejected)parts.push("Rad etilgan arizalar soni "+counts.rejected+".");
   if(parts.length && counts)parts.push("Qayta yuborishdan avval amoCRMʼni tekshiring.");
+  if(gaps===null)parts.push("Bitimlarga sotuvchi biriktirilganini tekshirib boʻlmadi.");
+  if(gaps>0)parts.push("Oisha nusxasida sotuvchisi aniq belgilanmagan ochiq bitimlar soni "+gaps+".");
   banner.hidden=parts.length===0;
   banner.textContent=parts.join(" ");
 }
@@ -46,7 +48,7 @@ async function load() {
     const next=await request("/snapshot?offset="+offset+"&q="+encodeURIComponent($("search").value));
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
-    showIntakeReview(next.intake_review);
+    showIntakeReview(next.intake_review, next.assignment_gaps);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");

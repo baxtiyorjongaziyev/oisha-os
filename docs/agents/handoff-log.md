@@ -4657,3 +4657,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Extended scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service to include MP4/video/mp4 and MOV/video/quicktime with the same checksum, note/TXT read-back and deletion gates. Existing single-version and 100 MiB guards apply.
 - Hetzner timer active. Verified all 39 MP4 and 2 MOV, 94616529 bytes, 41 unique private Drive copies and no originals left in Files API. Rechecked links in 24 lead notes, 14 contact notes and 3 standalone TXT files. CRM active file sum 58.72 MiB at audit.
 - Linux SKIP_LIVE 6545 passed, 14 skipped, 17 targeted tests passed, Bandit zero medium/high, staged text guard clean. GitHub checks pending at handoff.
+
+### 2026-12-18 Codex CRM manager assignment monitor
+- Hetzner 72f725e5 read-only mirror: 147 of 656 open leads lacked one usable seller enum. No broken contact references. Of 3956 normalized phones, 108 multi-contact and 10 multi-open; one group spans sellers. No identity inference or changes.
+- parallel/store.py and parallel_crm.py + parallel_crm.js: manager-only global count, no customer details. tests/test_parallel_crm.py 65 passed, node syntax clean. WSL 6552 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify count after release and check assignment sources.

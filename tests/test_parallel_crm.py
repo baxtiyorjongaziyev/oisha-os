@@ -306,6 +306,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
     assert "intake_review" not in snap
+    assert "assignment_gaps" not in snap
     assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
     current[0] = Principal("seller-b", Role.SELLER, "test")
@@ -314,6 +315,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
     assert snap["intake_review"] == {}
+    assert snap["assignment_gaps"] == 0
     assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
     current[0] = Principal("seller-a", Role.SELLER, "test")
     body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
@@ -908,3 +910,17 @@ async def test_ambiguous_seller_is_manager_only(store, fields):
         assert not visible_to(item, enum)
         assert (await store.entities("leads", field_enum=scope))[1] == 0
         assert await phone_index(store, scope) == ({}, {})
+
+
+@pytest.mark.asyncio
+async def test_assignment_gaps_count_only_open_live_leads(store):
+    for item in [
+        lead(1, custom_fields_values=[]),
+        lead(2, custom_fields_values=seller(1) + seller(2)),
+        lead(3, custom_fields_values=seller(2)),
+        lead(4, status_id=142),
+        lead(5, status_id=143),
+        lead(6, is_deleted=True),
+    ]:
+        await store.upsert("leads", item, 100)
+    assert await store.assignment_gaps() == 2
