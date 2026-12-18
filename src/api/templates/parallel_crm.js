@@ -228,6 +228,35 @@ $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{
 }catch(e){error(e.message);}finally{$("sync").disabled=false;}};
 $("add-lead").onclick=()=>$("intake").showModal();
 $("cancel-intake").onclick=()=>$("intake").close();
+function clearOverlaps(){
+  $("overlap-groups").replaceChildren();
+  $("overlap-result").textContent="";
+}
+$("overlap-review").ontoggle=clearOverlaps;
+$("check-overlaps").onclick=async()=>{
+  const button=$("check-overlaps");
+  button.disabled=true;
+  clearOverlaps();
+  $("overlap-result").textContent="Tekshirilmoqda…";
+  try{
+    const result=await request("/overlaps");
+    if(!$("overlap-review").open)return;
+    $("overlap-result").textContent="Bir nechta kontaktdagi raqamlar soni "+result.shared_numbers+
+      ". Bir nechta ochiq bitimdagi raqamlar soni "+result.groups.length+".";
+    for(const [index,ids] of result.groups.entries()){
+      const row=el("p","Raqam "+(index+1)+" · ");
+      for(const id of ids){
+        const link=el("button","Bitim #"+id);
+        link.type="button";
+        link.onclick=()=>openLead(id);
+        row.append(link);
+      }
+      $("overlap-groups").append(row);
+    }
+  }catch(e){$("overlap-result").textContent=e.message;}
+  finally{button.disabled=false;}
+};
+
 let intakeRevision=0;
 function resetCheck(){
   intakeRevision++;

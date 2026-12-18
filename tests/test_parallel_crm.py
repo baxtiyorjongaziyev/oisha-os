@@ -731,7 +731,15 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
     ), patch.object(api, "same_origin"):
         response = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                          None, None, None)
+        scoped = await api.overlaps(None)
+        assert json.loads(scoped.body) == {"shared_numbers": 0, "groups": []}
+        with patch.object(api, "_scope", return_value=None), patch.object(api, "has_permission", return_value=True):
+            all_visible = await api.overlaps(None)
+            assert json.loads(all_visible.body) == {"shared_numbers": 1, "groups": [[102, 101]]}
         await store.set_meta("cursor_leads", now - 1900)
+        with pytest.raises(api.HTTPException) as unavailable:
+            await api.overlaps(None)
+        assert unavailable.value.status_code == 503
         stale = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                       None, None, None)
         assert json.loads(stale.body) == {"matched": None}
