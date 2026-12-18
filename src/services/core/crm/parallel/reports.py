@@ -6,9 +6,16 @@ import time
 from . import runtime
 
 
+def freshness_keys(kinds):
+    return [prefix + kind for kind in kinds for prefix in ("checked_", "cursor_", "deleted_", "progress_")]
+
+
 async def mirror_fresh(store, kinds):
-    keys = [prefix + kind for kind in kinds for prefix in ("checked_", "cursor_", "deleted_", "progress_")]
-    meta = await store.metadata(["sync", *keys])
+    meta = await store.metadata(["sync", *freshness_keys(kinds)])
+    return coverage_fresh(meta, kinds)
+
+
+def coverage_fresh(meta, kinds):
     now = time.time()
     sync = meta.get("sync", {})
     if sync.get("state") != "ready":

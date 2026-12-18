@@ -4680,6 +4680,9 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex — USLUB confirmation review
 - uslub.py and follow_gate_store.py: tokenize confirmations and let a new verified inbound request retry a failed DM. test_ig_uslub.py covers recovery after three failures.
 
+### 2026-12-18 Codex CRM board coverage
+- parallel/reports.py, routes/parallel_crm.py, parallel_crm.js: share coverage checks with reports. Warn when a recent finish conceals an old lead cursor or an incomplete scan. Existing short sync warning retained.
+- tests/test_parallel_crm.py: 65 passed, node syntax clean. WSL 6574 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify release, monitor natural webhook traffic and compare coverage with mirror checkpoints.
 ## 2026-12-18 Codex | JPE offload
 - scripts/amo_media_offload.py, tests/test_amo_media_offload.py and deploy/systemd/oisha-amo-media.service now include JPE with image/jpeg under the existing private copy, checksum, receipt and unchanged-version gates.
 - Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.

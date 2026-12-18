@@ -307,6 +307,18 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     snap = client.get(path+"/snapshot").json()
     assert "intake_review" not in snap
     assert "assignment_gaps" not in snap
+    assert snap["leads_fresh"] is False
+    import time
+    now = int(time.time())
+    asyncio.run(store.set_metadata({"sync": {"state": "ready", "checked_at": now},
+                                    "checked_leads": now, "cursor_leads": now - 2000}))
+    resumed = client.get(path+"/snapshot").json()
+    assert not resumed["leads_fresh"] and resumed["leads_covered_until"] == now - 2000
+    asyncio.run(store.set_meta("cursor_leads", now))
+    assert client.get(path+"/snapshot").json()["leads_fresh"]
+    asyncio.run(store.set_meta("progress_leads", {"page": 2}))
+    assert not client.get(path+"/snapshot").json()["leads_fresh"]
+    asyncio.run(store.set_meta("progress_leads", None))
     assert [r["id"] for r in snap["leads"]] == [101] and snap["seller_view"] is True
     assert client.get(path+"/leads/102").status_code == 404
     current[0] = Principal("seller-b", Role.SELLER, "test")
