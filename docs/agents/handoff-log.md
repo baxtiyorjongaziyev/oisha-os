@@ -4769,3 +4769,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM recorded lead categories
 - Hetzner 46bbac32 read-only: field 1551693 present on 81 lead field rows. 269 distinct nonempty Meta Lead IDs, each linked to one live lead. No merging.
 - daily_report/fetcher.py and models.py count recorded A/B/C tiers, separate unknown and ambiguous assignments. No qualification or conversation inferred. test_crm_calendar 5 passed, Ruff clean. WSL 6635 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next compare deployed counts to SQL.
+
+### 2026-12-18 Codex CRM Meta intake category
+- Hetzner 2dfad3fa read-only: 44 active mirror records with B and no business stage. This does not prove how those values were assigned. No historical edits.
+- instagram/leadgen_custom_fields.py no longer writes a default B for missing or unrecognized stages. Preserved recognized mappings and Meta IDs. test_crm_tier_intake.py plus calendar 12 passed. WSL 6642 passed, 14 skipped, 13 warnings. Bandit medium/high 0, Uzbek clean. Next verify synthetic mapping on server without sending.

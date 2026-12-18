@@ -144,18 +144,17 @@ def extract_lead_custom_fields(fields: Dict[str, str], leadgen_id: str = "") -> 
             "values": [{"enum_id": goal_enum}],
         })
 
-    # 6. Avtomatik Lead Toifasi (A/B tier initial qualification)
-    # Agar mahsuloti tayyor bo'lsa va brend himoyasi kerak bo'lsa -> A toifa
-    # Agar yangi biznes bo'lsa -> B toifa
-    tier_enum = ENUM_TIER_B
-    if stage_enum == ENUM_STAGE_PRODUCT_EXISTS:
-        tier_enum = ENUM_TIER_A
-    elif stage_enum == ENUM_STAGE_NEW_BIZ:
-        tier_enum = ENUM_TIER_B
-
-    custom_fields.append({
-        "field_id": FIELD_LEAD_TIER,
-        "values": [{"enum_id": tier_enum}],
-    })
+    # Preserve existing mappings only when the form supplied a recognized stage.
+    tier_enum = {
+        ENUM_STAGE_PRODUCT_EXISTS: ENUM_TIER_A,
+        ENUM_STAGE_NEW_BIZ: ENUM_TIER_B,
+        ENUM_STAGE_REBRAND: ENUM_TIER_B,
+        ENUM_STAGE_SCALE: ENUM_TIER_B,
+    }.get(stage_enum)
+    if tier_enum is not None:
+        custom_fields.append({
+            "field_id": FIELD_LEAD_TIER,
+            "values": [{"enum_id": tier_enum}],
+        })
 
     return custom_fields
