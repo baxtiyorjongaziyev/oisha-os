@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 import httpx
+from src.services.utils.ai_control import controlled
 
 logger = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ async def _anthropic(prompt: str, system: str) -> Optional[str]:
     }
     headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
     async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post("https://api.anthropic.com/v1/messages", json=body, headers=headers)
+        resp = await controlled(client.post, "https://api.anthropic.com/v1/messages", task="business", json=body, headers=headers)
         resp.raise_for_status()
         blocks = resp.json().get("content") or []
     return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip() or None
