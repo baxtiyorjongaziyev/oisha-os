@@ -114,10 +114,11 @@ async def _process_dm(sender_id: str, text: str, my_ig_id: str, db: Optional[Any
             rows = await db.get_recent_messages(user_id_str, limit=12)
             for r in (rows or []):
                 role = "assistant" if r.get("role") == "model" else "user"
-                parts = r.get("parts") or []
-                content = parts[0].get("text", "") if parts else r.get("content", "")
-                if content:
-                    history.append({"role": role, "content": content})
+                parts = r.get("parts") or [{"text": r.get("content", "")}]
+                for part in parts:
+                    content = part.get("text", "")
+                    if content:
+                        history.append({"role": role, "content": content})
         except Exception:
             history = []
 
@@ -305,7 +306,18 @@ async def _handle_comment_event(
     from src.services.core.instagram import astra_sales, comment_brain
     if astra_sales.enabled() and not emoji_mirror:
         decision = await comment_brain.decide_comment(comment_text, post_caption)
-        if not decision or not decision.public:
+        if not decision:
+            return
+        if decision.kind in {comment_brain.LEAD, comment_brain.TEAM}:
+            from src.services.core.instagram.comment_ai import dispatch_webhook_decision
+            await dispatch_webhook_decision(
+                decision, comment_id=comment_id, text=comment_text, user_id=commenter_id,
+                name=commenter_name, media_id=media_id, caption=post_caption,
+                source="Instagram Mention" if field in {"mentions", "mention"} else "Instagram Comment",
+                token=access_token, db=db,
+            )
+            return
+        if not decision.public:
             return
         emoji_mirror = decision.public
     clean_reply = ai_reply = emoji_mirror if emoji_mirror else strip_bracket_tags(
