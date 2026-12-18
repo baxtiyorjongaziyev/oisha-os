@@ -4673,3 +4673,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 
 ### 2026-12-18 Codex — Instagram USLUB follow verification
 - uslub.py, follow_gate.py, follow_gate_store.py, test_ig_uslub.py. Require affirmative Meta follow status before delivery. Unconfirmed readers receive a prompt and may reply in Direct for a fresh check. Namespaced pending sessions preserve active lead conversations. Live delivery still needs a real eligible interaction.
+
+### 2026-12-18 Codex — USLUB confirmation review
+- uslub.py and follow_gate_store.py: tokenize confirmations and let a new verified inbound request retry a failed DM. test_ig_uslub.py covers recovery after three failures.

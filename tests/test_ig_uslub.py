@@ -77,8 +77,12 @@ async def test_confirm_requires_live_follow(tmp_path, monkeypatch, status, promp
     assert await follow_gate.handle_message("123", "Obuna bo'ldim", "test")
     assert send.await_args.args[1] == {"text": prompt}
     check.return_value = True
+    send.return_value = False
+    for _ in range(3):
+        assert await follow_gate.handle_message("123", "USLUB", "test")
+    send.return_value = True
     assert await follow_gate.handle_message("123", "Obuna boʻldim!", "test")
     assert send.await_args.args[1] == {"text": uslub.CHECKLIST}
     assert await comment("2") == "held"
-    assert send.await_count == 2
-    assert check.call_count == 3
+    assert send.await_count == 5
+    assert check.call_count == 6
