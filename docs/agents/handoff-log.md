@@ -4648,3 +4648,6 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 
 ### 2026-12-18 Codex — Instagram USLUB
 - follow_gate.py, uslub.py, test_ig_uslub.py: direct-only checklist on standalone keyword. Local focused suite 22 passed. Simulated backfill: 1 send then 1 skip. No external test DM. Verify live after rollout.
+
+### 2026-12-18 Codex — USLUB delivery hardening
+- Follow-up to #1526 in uslub.py, follow_gate_store.py, test_ig_uslub.py. Untimed events wait for polling. Deduplicate success per reader and limit failures per comment. Focused tests 22 passed. Live recipient verification requires an eligible comment.
