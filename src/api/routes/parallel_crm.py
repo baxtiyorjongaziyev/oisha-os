@@ -127,9 +127,9 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
     if not number:
         raise HTTPException(422, "Telefon raqamini tekshiring")
     store = await runtime.get_store()
-    checked = await store.metadata(("checked_contacts", "checked_leads"))
-    if not checked.get("checked_contacts") or not checked.get("checked_leads"):
-        raise HTTPException(503, "CRM hali yangilanmagan")
+    from src.services.core.crm.parallel.reports import mirror_fresh
+    if not await mirror_fresh(store, ("contacts", "leads")):
+        return JSONResponse({"matched": None}, headers=HEADERS)
     contacts, deals = await phone_index(store, scope)
     return JSONResponse({"matched": bool(contacts.get(number)),
                          "open": len(deals.get(number, ())),

@@ -722,13 +722,19 @@ async def test_phone_overlap_respects_seller_and_deleted_records(store):
     from src.api.routes import parallel_crm as api
     from unittest.mock import AsyncMock, patch
     import json
-    await store.set_meta("checked_contacts", 100)
-    await store.set_meta("checked_leads", 100)
+    import time
+    now = int(time.time())
+    await store.set_metadata({"sync": {"state": "ready"}, "checked_contacts": now,
+                              "checked_leads": now, "cursor_leads": now, "cursor_contacts": now})
     with patch.object(api.runtime, "get_store", AsyncMock(return_value=store)), (
         patch.object(api, "_scope", return_value=(SELLER, 1))
     ), patch.object(api, "same_origin"):
         response = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
                                          None, None, None)
+        await store.set_meta("cursor_leads", now - 1900)
+        stale = await api.phone_check(api.NewLead(name="Synthetic", phone="000000001"),
+                                      None, None, None)
+        assert json.loads(stale.body) == {"matched": None}
     assert json.loads(response.body) == {"matched": True, "open": 1, "lead_ids": [101]}
     assert await phone_index(store, (SELLER, 4)) == ({}, {})
 

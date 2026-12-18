@@ -325,7 +325,7 @@ label{font-weight:600;display:block;margin:8px 0 4px}
 let meta={stages:[],call_results:{}},busy=false;
 const $=id=>document.getElementById(id);
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)}
-async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Oisha-CRM':'1'},body:body?JSON.stringify(body):undefined});
  if(r.status===401){location.href='/api/auth/telegram/login';throw 0}
  const d=await r.json().catch(()=>({}));if(!r.ok){toast(typeof d.detail==='string'?d.detail:'Xatolik, qayta urinib ko\\'ring');throw 0}return d}
 async function act(fn){if(busy)return;busy=true;const bs=document.querySelectorAll('dialog button');bs.forEach(b=>b.disabled=true);
@@ -351,7 +351,15 @@ $('closeLead').onclick=()=>$('leadDlg').close();
 $('addBtn').onclick=()=>$('addDlg').showModal();
 $('addCancel').onclick=()=>$('addDlg').close();
 $('addForm').addEventListener('submit',e=>{e.preventDefault();act(async()=>{
- const d=await api('/api/simple-crm/leads',{name:$('n').value,phone:$('p').value,note:$('t').value});
+ const body={name:$('n').value,phone:$('p').value,note:$('t').value};
+ const check=await api('/api/crm/parallel/phone-check',{name:body.name,phone:body.phone})
+  .catch(err=>{if(err===0)throw err;return {matched:null}});
+ if(!$('addDlg').open || body.name!==$('n').value || body.phone!==$('p').value || body.note!==$('t').value)return;
+ if(check.matched!==false){
+  const warning=check.matched?"Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+".":"Raqamni tekshirib boʻlmadi.";
+  if(!window.confirm(warning+" Alohida yangi bitim ochasizmi?"))return;
+ }
+ const d=await api('/api/simple-crm/leads',body);
  $('addForm').reset();$('addDlg').close();saved(d,'Mijoz qo\\'shildi');load().catch(()=>{})})});
 load().catch(()=>{});
 </script></body></html>"""
