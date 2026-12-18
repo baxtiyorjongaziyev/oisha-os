@@ -4645,3 +4645,8 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ### 2026-12-18 Codex | Seller transfer protection
 - Parallel sync, schema, remote, activities, console JS and tests. Include Sotuvchi in queued baselines even for same-second changes and shared amoCRM users. Check task ownership again after eligibility checks. Reject mismatched readback IDs.
 - 60 focused tests passed before additional task recheck. Existing remote API race between final read and write remains. Verify deployment and inspect pending operations without customer mutations.
+
+### 2026-12-18 Codex CRM seller isolation
+- seller_field.py, parallel/store.py and duplicates.py require one positive integer assignment for seller access. Managers retain review access.
+- tests/test_parallel_crm.py: three synthetic regressions failed before fix, all 64 tests passed after. Hetzner 02afb9cf read-only: 975 assigned leads with one integer assignment, 3954 normalized phones, 108 multi-contact and 10 multi-open. No records changed.
+- WSL 6541 passed, 14 skipped. Bandit medium/high 0 after documenting fixed SQL with bound parameters. Uzbek guard clean. Next: verify release and monitor malformed assignments.
