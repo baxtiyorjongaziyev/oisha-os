@@ -54,7 +54,7 @@ $("sales-gaps").onclick=()=>{
   clearTimeout(searchTimer);
   offset=0;
   $("search").value=$("pipeline").value=$("seller").value="";
-  load(!gapsOnly);
+  refreshBoard(!gapsOnly);
 };
 async function load(review=gapsOnly) {
   const version=++boardVersion;
@@ -250,9 +250,9 @@ $("edit").addEventListener("submit",async event=>{
 $("detail").addEventListener("close",()=>{detailVersion++;selected=null;});
 $("close").onclick=()=>$("detail").close();
 $("pipeline").onchange=renderBoard;$("seller").onchange=renderBoard;
-$("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;load();},300);};
-$("prev").onclick=()=>{offset=Math.max(0,offset-200);load();};
-$("next").onclick=()=>{offset+=200;load();};
+$("search").oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{offset=0;refreshBoard();},300);};
+$("prev").onclick=()=>{offset=Math.max(0,offset-200);refreshBoard();};
+$("next").onclick=()=>{offset+=200;refreshBoard();};
 $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{method:"POST"});
   $("notice").textContent="Yangilash so‘raldi. Natija keyingi tekshiruvda ko‘rinadi.";
 }catch(e){error(e.message);}finally{$("sync").disabled=false;}};
@@ -345,4 +345,8 @@ $("intake-form").onsubmit=event=>{
   const body={name:$("lead-name").value,phone:$("lead-phone").value};
   return submitLead(body,intakeRevision,false);
 };
-load();setInterval(()=>{if(!document.hidden && !boardLoading)load();},15000);
+function refreshBoard(review=gapsOnly){
+  load(review).catch(()=>error("Bitimlarni yangilab boʻlmadi."));
+}
+refreshBoard();
+setInterval(()=>{if(!document.hidden && !boardLoading)refreshBoard();},15000);

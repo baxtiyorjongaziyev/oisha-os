@@ -4785,3 +4785,6 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM sales assignment review
 - Manager-only sales_gaps filter in parallel/store.py, parallel_crm route, template and JS. Filters before pagination, keeps search and suppresses stale board responses. No assignment changes.
 - tests/test_parallel_crm.py 67 passed including restricted seller, owner, pagination and store rejection. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek and node clean. Next verify server result count against independent pipeline audit.
+
+### 2026-12-18 Codex board refresh follow-up
+- #1564 auto-merged with SonarCloud flagging three floating promises. parallel_crm.js now handles rejected refreshes for initial load, timer, filter, pagination and search. Hetzner 7b3c87e8 matched 38/38 with sales scope. WSL 6643 passed, 14 skipped. Bandit medium/high 0, node and Uzbek clean. Next confirm quality gate and deployment.
