@@ -307,6 +307,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     snap = client.get(path+"/snapshot").json()
     assert "intake_review" not in snap
     assert "assignment_gaps" not in snap
+    assert "meta_id_overlaps" not in snap
     assert snap["leads_fresh"] is False
     import time
     now = int(time.time())
@@ -328,6 +329,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     snap = client.get(path+"/snapshot").json()
     assert snap["intake_review"] == {}
     assert snap["assignment_gaps"] == 0
+    assert snap["meta_id_overlaps"] == 0
     assert sorted(r["id"] for r in snap["leads"]) == [101, 102] and snap["seller_view"] is False
     current[0] = Principal("seller-a", Role.SELLER, "test")
     body = {"request_id": str(uuid4()), "revision": revision(lead(custom_fields_values=seller(5))),
@@ -944,7 +946,7 @@ async def test_assignment_gaps_count_only_open_live_leads(store):
         lead(6, is_deleted=True),
     ]:
         await store.upsert("leads", item, 100)
-    assert await store.assignment_gaps() == 2
+    assert (await store.lead_review_counts())["assignment_gaps"] == 2
 
 
 @pytest.mark.asyncio
@@ -965,3 +967,14 @@ async def test_phone_scope_and_numbers_share_one_snapshot(store, monkeypatch):
     assert await phone_index(store, (SELLER, 1)) == ({number: {1}}, {number: {101}})
     assert query.await_count == 1
     assert await phone_index(store, None) == ({number: {1, 2}}, {number: {101, 102}})
+
+
+@pytest.mark.asyncio
+async def test_meta_overlap_counts_distinct_live_leads_without_identifiers(store):
+    for i, values in enumerate([[" 123 ", "123"], [123], ["456"], ["456"], [" "], [" "]], 1):
+        fields = [{"field_id": 1554007, "values": [{"value": v} for v in values]}]
+        item = lead(i, custom_fields_values=fields, status_id=142, is_deleted=i == 4)
+        await store.upsert("leads", item, 100)
+        if i == 1:
+            assert (await store.lead_review_counts())["meta_id_overlaps"] == 0
+    assert await store.lead_review_counts() == {"assignment_gaps": 0, "meta_id_overlaps": 1}

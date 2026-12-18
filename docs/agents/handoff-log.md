@@ -4773,3 +4773,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 ### 2026-12-18 Codex CRM Meta intake category
 - Hetzner 2dfad3fa read-only: 44 active mirror records with B and no business stage. This does not prove how those values were assigned. No historical edits.
 - instagram/leadgen_custom_fields.py no longer writes a default B for missing or unrecognized stages. Preserved recognized mappings and Meta IDs. test_crm_tier_intake.py plus calendar 12 passed. WSL 6642 passed, 14 skipped, 13 warnings. Bandit medium/high 0, Uzbek clean. Next verify synthetic mapping on server without sending.
+
+### 2026-12-18 Codex CRM manager Meta ID monitor
+- parallel/store.py, parallel_crm.py and parallel_crm.js: count shared Meta submission IDs among distinct nondeleted leads in the manager review query. No extra round trip or seller exposure.
+- tests/test_parallel_crm.py 67 passed and node syntax clean. Read-only Turso candidate matched independent count of zero overlaps for 270 Meta IDs. 150 open assignment gaps. No natural new Meta sample since last deployment at the time of check. WSL 6643 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployment.

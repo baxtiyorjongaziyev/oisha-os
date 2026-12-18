@@ -158,20 +158,33 @@ class Store:
             json_each(f.value,'$.values') v
             WHERE json_extract(f.value,'$.field_id')=?)"""
 
-    async def assignment_gaps(self):
-        """Count open mirror leads without a single usable seller assignment."""
+    async def lead_review_counts(self):
+        """Manager aggregates only. Do not return form identifiers or lead links."""
+        from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
         from ..seller_field import SELLER_FIELD_ID
 
         condition = self._SINGLE_ENUM.format(col="l.payload") + " IS NULL"
         # Fixed SQL predicate shared with board access. Field ID is bound.
         rows = await self.sql(
-            """SELECT COUNT(*) AS gaps FROM parallel_crm_entities l
+            """SELECT COUNT(*) AS assignment_gaps,
+                 (SELECT COUNT(*) FROM (
+                    SELECT 1 FROM parallel_crm_entities m,
+                        json_each(m.payload,'$.custom_fields_values') f,
+                        json_each(f.value,'$.values') v
+                    WHERE m.kind='leads' AND NOT COALESCE(json_extract(m.payload,'$.is_deleted'),0)
+                      AND json_extract(f.value,'$.field_id')=?
+                      AND json_type(v.value,'$.value') IN ('text','integer')
+                      AND trim(CAST(json_extract(v.value,'$.value') AS TEXT)) <> ''
+                    GROUP BY trim(CAST(json_extract(v.value,'$.value') AS TEXT))
+                    HAVING COUNT(DISTINCT m.id)>1
+                 )) AS meta_id_overlaps
+               FROM parallel_crm_entities l
                WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
                AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
                AND """ + condition,  # nosec B608
-            [SELLER_FIELD_ID],
+            [FIELD_META_LEAD_ID, SELLER_FIELD_ID],
         )
-        return rows[0]["gaps"]
+        return {key: rows[0][key] for key in ("assignment_gaps", "meta_id_overlaps")}
 
     def _field_clause(self, col, field_enum):
         if field_enum is None:
