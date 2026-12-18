@@ -4641,3 +4641,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 ## 2026-12-18 Codex | amoCRM archive retries
 - scripts/amo_media_offload.py and tests/test_amo_media_offload.py now rotate bounded batches and skip unsupported sizes before selection. A failed file no longer prevents later records in its batch from being tried.
 - 10 focused tests and Linux preflight (6532 passed, 14 skipped), Bandit 0 medium/high, staged text guard passed. Pending CI and live timer verification. Backfill encountered one connection failure for retry.
+
+### 2026-12-18 Codex | Seller transfer protection
+- Parallel sync, schema, remote, activities, console JS and tests. Include Sotuvchi in queued baselines even for same-second changes and shared amoCRM users. Check task ownership again after eligibility checks. Reject mismatched readback IDs.
+- 60 focused tests passed before additional task recheck. Existing remote API race between final read and write remains. Verify deployment and inspect pending operations without customer mutations.

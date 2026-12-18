@@ -101,7 +101,10 @@ class AmoRemote:
     async def lead(self, lead_id: int) -> dict:
         data = await self.request("get", f"/api/v4/leads/{lead_id}",
                                   params={"with": "contacts"})
-        return RemoteLead.model_validate(data).model_dump()
+        lead = RemoteLead.model_validate(data)
+        if lead.id != lead_id:
+            raise RemoteUnavailable("amocrm_lead_id_mismatch")
+        return lead.model_dump()
 
     async def patch(self, lead_id: int, patch: dict) -> None:
         # No automatic retry after a PATCH: a timeout is an ambiguous outcome.

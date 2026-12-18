@@ -63,9 +63,10 @@ def revision(lead: dict[str, Any]) -> str:
 
 
 def baseline(lead: dict[str, Any]) -> dict[str, Any]:
-    return {key: lead.get(key) for key in (
-        "name", "status_id", "pipeline_id", "responsible_user_id", "updated_at"
-    )}
+    from ..seller_field import lead_seller_enum
+    # Several sellers share one responsible_user_id. Changes can share a timestamp.
+    fields = ("name", "status_id", "pipeline_id", "responsible_user_id", "updated_at")
+    return {**{key: lead.get(key) for key in fields}, "seller_enum": lead_seller_enum(lead)}
 
 
 def matches(lead: dict, patch: dict) -> bool:

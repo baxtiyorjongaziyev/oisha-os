@@ -43,6 +43,12 @@ async def dispatch_activity(sync, operation, lead, patch):
             await sync.store.transition(key, "queued", "conflict", "task_not_allowed")
             return
         await sync.renew()
+        from .schema import baseline
+        latest = await sync.remote.lead(lead["id"])
+        if latest.get("is_deleted") or baseline(latest) != baseline(lead):
+            await sync.store.upsert("leads", latest, int(sync.clock()))
+            await sync.store.transition(key, "queued", "conflict", "remote_changed")
+            return
     if not await sync.store.transition(key, "queued", "sending"):
         return
     try:
