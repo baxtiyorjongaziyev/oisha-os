@@ -227,6 +227,9 @@ async def _phone_step(session: Dict[str, Any], flow: Dict[str, Any], data: Dict[
     if not phone:
         await _send(user_id, {"text": flow["lead_phone_ask"]}, token, "phone ask again")
         return
+    from .dm_phones import phones
+
+    data["callbacks"] = list(phones(text))
     data["phone"] = phone
     await _set(session, flow, "lead_sync", data)  # jarayon toʻxtasa, retry_pending_leads yuboradi
     await _save_lead({**session, "data": data}, flow)
@@ -242,7 +245,8 @@ async def _save_lead(session: Dict[str, Any], flow: Dict[str, Any]) -> None:
     try:
         lead_id = await sync_lead_to_amocrm(
             data.get("name") or "Instagram", data["phone"], f"Instagram {video}: {data.get('brand', '')}",
-            details, source=f"Instagram {video}", ig_user_id=session["user_id"])
+            details, source=f"Instagram {video}", ig_user_id=session["user_id"],
+            callbacks=tuple(data.get("callbacks", ())))
     except Exception as exc:  # noqa: BLE001 - lid yoʻqolmasin, jamoa qoʻlda kiritadi
         logger.error("[IG-FG] amoCRM sync failed", error=type(exc).__name__)
     await asyncio.to_thread(store.set_session, session["user_id"], flow["id"], "lead_done", data)

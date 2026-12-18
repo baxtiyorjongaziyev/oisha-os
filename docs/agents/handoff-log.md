@@ -4560,6 +4560,7 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 - Oisha period reads with a 30-minute freshness limit, protected assignee changes, queued note/task writes, and local intake before remote publication. Seller field mapping is unchanged.
 - QA: 110 focused tests passed. Synthetic Edge form and note submission passed. Server read-only report probe returned 3214 deals. Live publish and external channel end-to-end verification remain open. Inspect uncertain submissions before replay.
 
+2026-12-18 Codex | Instagram DM callback numbers. dm_manager, dm_phones, follow_gate, lead_dialog, lead_qualifier and tests. WSL 6488 passed, 14 skipped, 4 git-ignore checks failed outside Git then all 29 regression tests passed after git init. Callback tests 10 passed. Bandit and staged language check passed. Windows suite had platform failures and stale mocks, focused rerun passed. Meta pending_submission, browser unavailable, production DM and CRM delivery unverified.
 ### 2026-12-18 Codex | CRM phone overlap warning
 - Parallel CRM route, duplicates.py, console JS and test_parallel_crm.py. Warn before submitting a new deal. Restrict sellers to their own open deals.
 - Read-only Hetzner probe 11:02 Tashkent counted 3942 normalized numbers, 108 shared by contacts, 10 with multiple open deals. No automatic merges. Next verify deploy and investigate overlap categories.

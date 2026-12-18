@@ -242,6 +242,7 @@ async def sync_lead_to_amocrm(
     details: str = "",
     source: str = "Instagram",
     ig_user_id: str = "",
+    callbacks: tuple[str, ...] = (),
 ) -> Optional[int]:
     """Telefon bergan Instagram lidini Hunter orqali amoCRM "Sotuv → Yangi" ga yozadi.
 
@@ -255,11 +256,18 @@ async def sync_lead_to_amocrm(
     try:
         from src.database_pool import db_pool
         from src.services.core.instagram.leadgen_router import _amocrm_instance
-        from src.services.core.leads.hunter import INBOUND, INSTAGRAM, Candidate, HunterWriter
+        from src.services.core.leads.hunter import INBOUND, INSTAGRAM, SENT, Candidate, HunterWriter
 
-        result = await HunterWriter(_amocrm_instance(), db_pool).submit(
+        amo = _amocrm_instance()
+        writer = HunterWriter(amo, db_pool)
+        bound = None
+        if len(callbacks) > 1 and ig_user_id:
+            await writer.init()
+            bound = await writer._known_lead([f"ext:ig:{ig_user_id}"])
+        result = await writer.submit(
             Candidate(
                 source=INSTAGRAM,
+                require_sender_match=len(callbacks) > 1,
                 kind=INBOUND,
                 # Kontakt nomi sof ism boʻlsin; manba "hunter:instagram" tegida koʻrinadi.
                 name=name or lead_name or "Instagram mijoz",
@@ -269,6 +277,15 @@ async def sync_lead_to_amocrm(
             )
         )
         logger.info("[AMOCRM] Instagram lead via Hunter", state=result.state, lead_id=result.lead_id)
+        if result.ok and result.lead_id and len(callbacks) > 1:
+            from .dm_phones import append_verified
+
+            if result.state != SENT and bound != result.lead_id:
+                logger.warning("[AMOCRM] Unverified Instagram conversation", lead_id=result.lead_id)
+                return None
+            if callbacks[0] != phone or not await append_verified(amo, result.lead_id, callbacks):
+                logger.warning("[AMOCRM] Additional phones unverified", lead_id=result.lead_id)
+                return None
         return result.lead_id if result.ok else None
     except Exception as exc:
         logger.warning("[AMOCRM] sync_lead_to_amocrm error: %s", type(exc).__name__)

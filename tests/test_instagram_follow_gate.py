@@ -20,7 +20,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(instagram_agent, "reply_to_comment", lambda c, t, tok: notes.append(("ack", t)) or True)
     monkeypatch.setattr(instagram_agent, "notify_crm", lambda *a: notes.append(a))
 
-    async def fake_sync(name, phone, lead_name, details, source="", ig_user_id=""):
+    async def fake_sync(name, phone, lead_name, details, source="", ig_user_id="", callbacks=()):
+        if len(callbacks) > 1:
+            leads.append({"callbacks": callbacks})
         leads.append({"phone": phone, "source": source, "details": details})
         return 77
 
@@ -109,7 +111,8 @@ def test_lead_flow_to_amocrm(env):
     run(follow_gate.handle_message("u1", "Kiyim", "tok"))
     run(follow_gate.handle_message("u1", "bilmadim", "tok"))
     assert store.get_session("u1")["state"] == "lead_phone"
-    run(follow_gate.handle_message("u1", "+998 90 123-45-67", "tok"))
+    run(follow_gate.handle_message("u1", "+998 90 123-45-67 A, 91 222 33 44 B", "tok"))
+    assert env["leads"].pop(0) == {"callbacks": ("+998901234567", "+998912223344")}
     assert env["leads"] == [{"phone": "+998901234567", "source": "Instagram SJ-05",
                              "details": env["leads"][0]["details"]}]
     assert "Brend nomi: LUNA" in env["leads"][0]["details"] and "Soha: Kiyim" in env["leads"][0]["details"]
