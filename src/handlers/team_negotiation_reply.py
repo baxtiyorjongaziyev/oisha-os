@@ -32,6 +32,12 @@ async def try_handle_reply(message: Any, negotiator: Any, group_id: Optional[int
         own_id = getattr(bot, "id", None)
         # Faqat Oishaning oʻz xabariga reply hisoblanadi (boshqa botlarga emas)
         to_bot = bool(reply_user is not None and own_id is not None and getattr(reply_user, "id", None) == own_id)
+        from src.services.core.team_negotiation.autonomous import enabled
+        if enabled():
+            parts = (getattr(reply, "text", "") or "").split()
+            if not to_bot or not parts:
+                return False
+            return await negotiator.handle_reply(int(user.id), text, reference=parts[0]) is not None
         if not to_bot and len(text) > MAX_SHORT:
             return False
         return await negotiator.handle_reply(int(user.id), text) is not None

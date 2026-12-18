@@ -11,7 +11,10 @@ Pul, ishdan boʻshatish, mijozga vaʼda — bu modul hal qilmaydi, faqat muddat.
 """
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+
+from . import autonomous as auto
 import re
 from typing import Any, Awaitable, Callable, Dict, Optional, Tuple
 
@@ -97,7 +100,10 @@ def parse_date(text: str, today: dt.date) -> Optional[dt.date]:
             d = dt.date(today.year, int(m.group(2)), int(m.group(1)))
         except ValueError:
             return None
-        return d if d >= today else d.replace(year=today.year + 1)
+        try:
+            return d if d >= today else d.replace(year=today.year + 1)
+        except ValueError:
+            return None
     for tok in tokens:
         for idx, name in enumerate(WEEKDAYS):
             if tok.startswith(name):
@@ -134,6 +140,7 @@ class DeadlineNegotiator:
         remind_after_hours: float = 4,
         now_fn: Callable[[], dt.datetime] = get_local_now,
     ) -> None:
+        self.serial = asyncio.Lock()
         self.db = db
         self.targets = {"group": send_fn, "owner": owner_fn}
         self.max_shift_days = max_shift_days
@@ -163,9 +170,9 @@ class DeadlineNegotiator:
         )
 
     _KEYS = ("id", "task_id", "title", "assignee_id", "assignee_name", "deadline",
-             "deadline_time", "status", "updated_at")
+             "deadline_time", "status", "updated_at", "note")
     _SELECT = ("SELECT id, task_id, title, assignee_id, assignee_name, deadline, deadline_time, "
-               "status, updated_at FROM agent_handoffs WHERE ")
+               "status, updated_at, note FROM agent_handoffs WHERE ")
     _WHERE = {
         "by_id": _SELECT + "id = ? ORDER BY id",
         "asked": _SELECT + "assignee_id = ? AND status IN (?, ?) ORDER BY id",
@@ -199,6 +206,8 @@ class DeadlineNegotiator:
         sent = 0
         for raw in await self._exec("SELECT id, target, text FROM negotiation_outbox ORDER BY id"):
             oid, target, text = row_values(raw, 3)
+            if auto.enabled() and target == "owner":
+                continue
             try:
                 await self.targets[target](text)
             except Exception as exc:
@@ -220,9 +229,16 @@ class DeadlineNegotiator:
         """Faqat kunduzi va aʼzoga boshqa ochiq savol boʻlmasa yuboradi."""
         if is_quiet_hours(self.now_fn()) or await self._asked_for(row["assignee_id"]):
             return False
+        if auto.enabled() and not await auto.matches(self, row, row["deadline"] + row["deadline_time"]):
+            await self._set(row["id"], CANCELLED, note="stale")
+            return False
+        prefix = auto.marker(row) + " " if auto.enabled() else ""
         try:
-            await self.targets["group"](self._ask_text(
-                row["assignee_name"], row["title"], dt.date.fromisoformat(row["deadline"])))
+            question = self._ask_text(row["assignee_name"], row["title"], dt.date.fromisoformat(row["deadline"]))
+            if prefix:
+                question = question.split("\n")[0].replace(" gacha", row["deadline_time"] + " gacha")
+                question += "\nShu xabarga «ha», «yoʻq» yoki aniq kun bilan javob bering."
+            await self.targets["group"](prefix + question)
         except Exception as exc:
             logger.warning("team_negotiation.send_failed", error=str(exc))
             return False
@@ -236,6 +252,7 @@ class DeadlineNegotiator:
                                  f"Sabab: {reason}\nQaror sizda.")
 
     # --- Ommaviy API ------------------------------------------------------
+    @auto.serialized
     async def propose(self, *, title: str, assignee_id: int, assignee_name: str,
                       deadline: dt.date, task_id: Optional[int] = None,
                       from_agent: str = "oisha", deadline_time: str = "") -> int:
@@ -258,12 +275,15 @@ class DeadlineNegotiator:
             await self._send_ask(row)
         return hid
 
-    async def handle_reply(self, assignee_id: int, text: str) -> Optional[str]:
+    @auto.serialized
+    async def handle_reply(self, assignee_id: int, text: str, *, reference=None) -> Optional[str]:
         """Aʼzoning javobini qayta ishlaydi. Ochiq savol yoki tushunarsiz javob → None."""
         await self._init()
         row = await self._asked_for(assignee_id)
         if row is None:
             return None
+        if auto.enabled():
+            return await auto.reply(self, row, text, reference)
         kind, date = classify_reply(text, self.now_fn().date())
         if kind == "unknown":
             return None
@@ -306,6 +326,7 @@ class DeadlineNegotiator:
             return True  # tasks jadvali yoʻq/oʻqilmasa — kelishuvni toʻxtatmaymiz
         return bool(found)
 
+    @auto.serialized
     async def tick(self) -> Dict[str, int]:
         """Outbox, navbatdagi savollar, eslatma va egaga koʻtarish."""
         stats = {"sent": 0, "reminded": 0, "escalated": 0, "outbox": 0}
@@ -324,10 +345,19 @@ class DeadlineNegotiator:
             if now - dt.datetime.fromisoformat(row["updated_at"]) < self.remind_after:
                 continue
             if row["status"] == PROPOSED:
-                await self._say("group", f"{row['assignee_name']}, «{row['title']}» boʻyicha javobingizni kutyapman 🙂")
+                prefix = auto.marker(row) + " " if auto.enabled() else ""
+                if auto.enabled():
+                    date = dt.date.fromisoformat(row["deadline"])
+                    if row.get("note") == "counter":
+                        date += dt.timedelta(days=self.max_shift_days)
+                    prefix += fmt_date(date) + row["deadline_time"] + " · "
+                await self._say("group", f"{prefix}{row['assignee_name']}, «{row['title']}» boʻyicha javobingizni kutyapman 🙂")
                 await self._set(row["id"], REMINDED)
                 stats["reminded"] += 1
             else:
+                if auto.enabled():
+                    await auto.close(self, row, "no response")
+                    continue
                 await self._escalate(row, "eslatmadan keyin ham javob boʻlmadi")
                 stats["escalated"] += 1
         return stats

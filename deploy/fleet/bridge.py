@@ -44,6 +44,14 @@ def route(role, args):
         if not 1 <= page <= 1000000:
             raise ValueError
         return f"/api/tasks?owner={role}&status=active&limit=50&offset={(page - 1) * 50}", None
+    if op == "negotiate":
+        domain, key, days, title = rest
+        if not re.fullmatch(r"[1-9]|[12][0-9]|30", days):
+            raise ValueError
+        path, data = route(role, ["handoff", domain, key, title])
+        if data["owner"] == role:
+            raise ValueError
+        return path, dict(data, payload={"protocol": "internal-window-v1", "days": int(days)})
     if op == "handoff":
         domain, key, title = rest
         owner = next(k for k, domains in DOMAINS.items() if domain in domains)
@@ -70,6 +78,8 @@ def route(role, args):
 
 def request(role, args, tokens):
     path, data = route(role, args)
+    if args[0] == "handoff" and data["owner"] != role and os.getenv("OISHA_INTERNAL_NEGOTIATION") == "1":
+        data["payload"] = {"protocol": "internal-window-v1", "days": 1}
     connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=12)
     try:
         headers = {"Authorization": "Bearer " + tokens[role], "Content-Type": "application/json"}

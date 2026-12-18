@@ -117,6 +117,10 @@ async def _propose_one(negotiator: Any, db: Any, t: dict, today: dt.date) -> Non
     if deadline < today:
         return
     name = await _member_name(db, assignee)
+    if os.getenv("OISHA_INTERNAL_NEGOTIATION") == "1":
+        from src.services.core.jamoa_ritm.config import load_config
+        if assignee <= 0 or assignee == load_config().owner_id or name == DEFAULT_NAME:
+            return
     await negotiator.propose(title=t["title"] or "Vazifa", assignee_id=assignee,
                              assignee_name=name, deadline=deadline, task_id=int(t["id"]),
                              deadline_time=time_part)

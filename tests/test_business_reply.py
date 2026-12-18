@@ -1259,3 +1259,27 @@ async def test_live_sales_reply_at_night_only(wired, monkeypatch):
     assert result["status"] == "sent"
     result = await handler.process_business_message(_message("Salom"), client=_FakeBot(), mode="live")
     assert result["status"] == "draft"
+
+
+@pytest.mark.asyncio
+async def test_inbound_autonomy_no_approval_and_sales_handoff(wired, monkeypatch):
+    from unittest.mock import AsyncMock
+    monkeypatch.setenv("OISHA_INBOUND_NEGOTIATION", "1")
+    monkeypatch.setattr(handler.handoff, "active_for_chat", AsyncMock(return_value=None))
+    monkeypatch.setattr(handler.handoff, "resolve", AsyncMock())
+    monkeypatch.setattr(handler, "_queue_handoff", AsyncMock(return_value={"status": "scheduled"}))
+    monkeypatch.setattr(handler.negotiation, "history", AsyncMock(return_value=""))
+    bot = _FakeBot()
+    wired["draft"] = llm.Draft(text="Logotip qaysi soha uchun kerak?", provider="openai-codex")
+    result = await handler.process_business_message(_message("Logotip kerak"), client=bot, mode="live")
+    assert result["status"] == "sent"
+    assert len(bot.calls) == 1 and bot.calls[0][1]["chat_id"] == 77
+    wired["draft"] = llm.Draft(text="99 mln", provider="openai-codex")
+    result = await handler.process_business_message(_message("Logo narxi qancha?"), client=bot, mode="live")
+    assert result["provider"] == "catalog" and "99" not in bot.calls[-1][1]["text"]
+    result = await handler.process_business_message(_message("Logo uchun chegirma bormi?"), client=bot, mode="live")
+    assert result["status"] == "handoff" and len(bot.calls) == 2
+    assert not handler._PENDING_DRAFTS
+    wired["latest"] = False
+    result = await handler.process_business_message(_message("Logo kerak"), client=bot, mode="live")
+    assert result["reason"] == "conversation_moved_on"

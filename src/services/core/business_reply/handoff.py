@@ -155,8 +155,8 @@ async def schedule(
         return {"status": "scheduled", "id": rows[0]["id"], "after_hours": not is_work_time(now)}
     current = await active_for_chat(chat_id, pool)
     if current:
-        await _sql(pool, "UPDATE biz_handoffs SET client_text=? WHERE id=?",
-                   [sales_wait.followup(current, client_text), current["id"]])
+        await _sql(pool, "UPDATE biz_handoffs SET client_text=?, reason=COALESCE(?, reason) WHERE id=?",
+                   [sales_wait.followup(current, client_text), reason if reason == "Sotuvchi javobi kerak" else None, current["id"]])
         return {"status": "updated", "id": current["id"], "state": current["state"]}
     return {"status": "skipped"}
 
@@ -261,7 +261,12 @@ async def announce_due(pool: Any = None, now: Optional[datetime] = None) -> int:
     posted = 0
     for raw in rows:
         row = dict(raw)
-        if not sales_wait.customer(row) or await sales_wait.answered(pool, row):
+        sales = sales_wait.customer(row)
+        if row.get("reason") == "Sotuvchi javobi kerak" and not sales:
+            from src.services.core.crm.privacy_exclusions import is_private_contact
+            sales = not is_private_contact(user_id=row["chat_id"], username=row.get("username"),
+                                           lead_id=row.get("lead_id"))
+        if not sales or await sales_wait.answered(pool, row):
             await resolve(row["chat_id"], pool=pool)
             continue
         again = " (qaytgan)" if row.get("claimed_at") else ""
