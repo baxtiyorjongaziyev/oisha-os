@@ -91,8 +91,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                                         offset=offset, query=q)
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
-    sync = await store.meta("sync", {"state": "never_synced"})
-    account = await store.meta("account")
+    metadata = await store.metadata(("sync", "account", "checked_leads"))
+    sync = metadata.get("sync", {"state": "never_synced"})
+    account = metadata.get("account")
     review = {}
     if scope is None and has_permission(principal, Permission.USERS_MANAGE_LIMITED):
         from src.services.core.crm.parallel.intake import review_counts
@@ -104,7 +105,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "can_manage": has_permission(principal, Permission.USERS_MANAGE_LIMITED),
         "sync": sync, "account": account,
         "source_url": (account or {}).get("source_url"),
-        "leads_checked_at": await store.meta("checked_leads"),
+        "leads_checked_at": metadata.get("checked_leads"),
         "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead)}
                   for lead in leads],
         "loaded_total": total, "offset": offset, "limit": 200,
@@ -126,7 +127,8 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
     if not number:
         raise HTTPException(422, "Telefon raqamini tekshiring")
     store = await runtime.get_store()
-    if not await store.meta("checked_contacts") or not await store.meta("checked_leads"):
+    checked = await store.metadata(("checked_contacts", "checked_leads"))
+    if not checked.get("checked_contacts") or not checked.get("checked_leads"):
         raise HTTPException(503, "CRM hali yangilanmagan")
     contacts, deals = await phone_index(store, scope)
     return JSONResponse({"matched": bool(contacts.get(number)),

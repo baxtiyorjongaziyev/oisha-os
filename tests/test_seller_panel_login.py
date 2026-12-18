@@ -119,6 +119,9 @@ def test_seller_session_reaches_crm_console_only_for_own_leads(monkeypatch):
             async def entities(self, kind, **_):
                 return [], 0
 
+            async def metadata(self, keys):
+                return {}
+
             async def meta(self, key, default=None):
                 return default
 
