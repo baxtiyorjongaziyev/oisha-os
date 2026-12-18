@@ -66,7 +66,9 @@ async def _run(coro):
 
 @router.post("")
 async def create_task(body: CreateTask, bot: str = Depends(current_bot)):
-    return await _run(get_registry().create(created_by=bot, **body.model_dump()))
+    from src.services.core.task_registry.negotiation import schedule
+
+    return await _run(schedule(get_registry(), bot, body.model_dump()))
 
 
 @router.get("")

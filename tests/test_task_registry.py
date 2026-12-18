@@ -167,3 +167,22 @@ def test_production_app_allows_task_registry_tokens_through_security_middleware(
     list_res = prod_client.get("/api/tasks", headers={"Authorization": "Bearer tok-a"})
     assert list_res.status_code == 200
     assert len(list_res.json()) == 1
+
+
+@pytest.mark.asyncio
+async def test_auto_internal_window_retry_and_load(registry, monkeypatch):
+    import datetime as dt
+    from deploy.fleet.bridge import route
+    from src.services.core.task_registry.negotiation import schedule
+    monkeypatch.setenv("OISHA_INTERNAL_NEGOTIATION", "1")
+    for i in range(5):
+        await registry.create(created_by="oisha", owner="amina", title=f"Synthetic {i}")
+    _, fields = route("mrjon", ["negotiate", "training", "test", "1", "Synthetic"])
+    start = dt.datetime(2026, 12, 18, 14, tzinfo=dt.timezone.utc)
+    result = await schedule(registry, "mrjon", fields, now=start)
+    assert result["due_at"].startswith("2026-12-22")
+    assert result["payload"]["resolution"] == "counter_accepted"
+    assert result["status"] == "open"
+    assert (await schedule(registry, "mrjon", fields))["id"] == result["id"]
+    with pytest.raises(TaskRegistryError):
+        await schedule(registry, "oisha", fields)
