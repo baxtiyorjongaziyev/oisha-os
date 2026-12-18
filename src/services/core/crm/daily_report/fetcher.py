@@ -33,6 +33,8 @@ class AmoFetcherMixin:
         """AmoCRM'dan bugungi (yoki berilgan kun) statistika olish."""
         target = for_date or report_today()
         t_from, t_to = report_bounds(target, target)
+        stats = CRMStats()
+        stats.date_label = target.strftime("%b %d, %Y")
 
         from ..parallel.reports import period_snapshot
         snapshot = await period_snapshot(t_from, t_to)
