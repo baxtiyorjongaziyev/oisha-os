@@ -26,6 +26,26 @@ logger = logging.getLogger(__name__)
 from src.services.core.crm.daily_report.metrics_aggregator import call_answered as _call_answered
 
 
+def _recorded_tiers(leads):
+    """Read the recorded category; never infer a tier from status or price."""
+    from src.services.core.instagram.leadgen_custom_fields import (
+        ENUM_TIER_A, ENUM_TIER_B, ENUM_TIER_C, FIELD_LEAD_TIER,
+    )
+
+    labels = {ENUM_TIER_A: "A", ENUM_TIER_B: "B", ENUM_TIER_C: "C"}
+    counts = {"A": 0, "B": 0, "C": 0, "unknown": 0}
+    for lead in leads:
+        fields = [f for f in lead.get("custom_fields_values") or []
+                  if isinstance(f, dict) and f.get("field_id") == FIELD_LEAD_TIER]
+        values = fields[0].get("values") if len(fields) == 1 else None
+        tier = None
+        if isinstance(values, list) and len(values) == 1 and isinstance(values[0], dict):
+            tier = values[0].get("enum_id")
+        key = labels.get(tier, "unknown") if type(tier) is int else "unknown"
+        counts[key] += 1
+    return counts
+
+
 def _budget_total(leads):
     total = 0
     for lead in leads:
@@ -56,6 +76,7 @@ class AmoFetcherMixin:
             all_leads, leads = snapshot[:2]
 
         stats.total_leads   = len(leads)
+        stats.recorded_tiers = _recorded_tiers(leads)
         stats.won           = sum(1 for l in leads if l.get("status_id") == self.WON_STATUS)
         stats.lost          = sum(1 for l in leads if l.get("status_id") == self.LOST_STATUS)
         stats.budget_currency = "UZS"
