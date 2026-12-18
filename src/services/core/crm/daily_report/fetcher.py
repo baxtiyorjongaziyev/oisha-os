@@ -5,7 +5,7 @@ import asyncio
 import logging
 import time
 import requests
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Dict, List, Optional
 
 from src.services.core.crm.daily_report.models import (
@@ -16,6 +16,8 @@ from src.services.core.crm.daily_report.models import (
     PeriodType,
     period_range,
     previous_week_range,
+    report_bounds,
+    report_today,
 )
 
 logger = logging.getLogger(__name__)
@@ -29,15 +31,14 @@ class AmoFetcherMixin:
 
     async def fetch_stats(self, for_date: Optional[date] = None) -> CRMStats:
         """AmoCRM'dan bugungi (yoki berilgan kun) statistika olish."""
-        target = for_date or date.today()
-        t_from = int(datetime(target.year, target.month, target.day, 0, 0, 0).timestamp())
-        t_to   = int(datetime(target.year, target.month, target.day, 23, 59, 59).timestamp())
-
+        target = for_date or report_today()
+        t_from, t_to = report_bounds(target, target)
         stats = CRMStats()
         stats.date_label = target.strftime("%b %d, %Y")
 
         from ..parallel.reports import period_snapshot
         snapshot = await period_snapshot(t_from, t_to)
+        logger.info("CRM report daily source=%s", "oisha" if snapshot is not None else "amocrm")
         if snapshot is None:
             leads = await self._get_leads_by_range(t_from, t_to)
             all_leads = await self._get_all_active_leads()
@@ -114,29 +115,11 @@ class AmoFetcherMixin:
         if not period_start or not period_end:
             period_start, period_end = previous_week_range()
 
-        t_from = int(
-            datetime(
-                period_start.year,
-                period_start.month,
-                period_start.day,
-                0,
-                0,
-                0,
-            ).timestamp()
-        )
-        t_to = int(
-            datetime(
-                period_end.year,
-                period_end.month,
-                period_end.day,
-                23,
-                59,
-                59,
-            ).timestamp()
-        )
+        t_from, t_to = report_bounds(period_start, period_end)
 
         from ..parallel.reports import period_snapshot
         snapshot = await period_snapshot(t_from, t_to)
+        logger.info("CRM report weekly source=%s", "oisha" if snapshot is not None else "amocrm")
         if snapshot:
             active_leads, new_leads, closed_leads, new_contacts, new_companies = snapshot[:5]
         else:
@@ -318,13 +301,13 @@ class AmoFetcherMixin:
 
 
     async def fetch_metrics(self, ptype, anchor=None) -> PeriodMetrics:
-        anchor = anchor or date.today()
+        anchor = anchor or report_today()
         start, end = period_range(ptype, anchor)
-        t_from = int(datetime(start.year, start.month, start.day, 0, 0, 0).timestamp())
-        t_to = int(datetime(end.year, end.month, end.day, 23, 59, 59).timestamp())
+        t_from, t_to = report_bounds(start, end)
 
         from ..parallel.reports import period_snapshot
         snapshot = await period_snapshot(t_from, t_to)
+        logger.info("CRM report period source=%s", "oisha" if snapshot is not None else "amocrm")
         if snapshot is not None:
             keys = ("leads_all", "leads_created", "leads_closed", "contacts_new",
                     "companies_new", "calls", "tasks_all", "tasks_created",

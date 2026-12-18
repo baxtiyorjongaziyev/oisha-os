@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from src.time_utils import get_local_timezone
 
 import pytest
 
@@ -82,7 +83,7 @@ def test_format_weekly_report_uz_contains_reportagram_style_fields(tmp_path):
 async def test_fetch_weekly_stats_paginates_and_counts_entities(tmp_path):
     start = date(2026, 5, 25)
     end = date(2026, 5, 31)
-    created_from = int(datetime(2026, 5, 25, 0, 0, 0).timestamp())
+    created_from = int(datetime(2026, 5, 25, tzinfo=get_local_timezone()).timestamp())
     closed_from = created_from
 
     active_page_1 = [{"status_id": 1, "price": 1000} for _ in range(250)]

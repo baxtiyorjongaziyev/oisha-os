@@ -2,6 +2,7 @@
 Data classes and time range utilities for CRM daily and weekly reporting.
 """
 import calendar
+from src.time_utils import get_local_now, get_local_timezone
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timedelta, date
 from enum import Enum
@@ -164,19 +165,26 @@ def compute_deltas(cur: "PeriodMetrics", prev: "PeriodMetrics | None") -> Dict[s
     return {f: getattr(cur, f) - getattr(prev, f) for f in _DELTA_FIELDS}
 
 
+def report_today() -> date:
+    return get_local_now().date()
+
+
+def report_bounds(start: date, end: date) -> Tuple[int, int]:
+    """Inclusive Unix seconds for the configured business calendar."""
+    zone = get_local_timezone()
+    first = datetime.combine(start, datetime.min.time(), tzinfo=zone)
+    following = datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    return int(first.timestamp()), int(following.timestamp()) - 1
+
+
 def _ts_today() -> Tuple[int, int]:
-    """Bugungi kunning Unix timestamp [from, to]."""
-    today = date.today()
-    t_from = int(datetime(today.year, today.month, today.day, 0, 0, 0).timestamp())
-    t_to   = int(datetime(today.year, today.month, today.day, 23, 59, 59).timestamp())
-    return t_from, t_to
+    today = report_today()
+    return report_bounds(today, today)
 
 
 def _ts_yesterday() -> Tuple[int, int]:
-    yesterday = date.today() - timedelta(days=1)
-    t_from = int(datetime(yesterday.year, yesterday.month, yesterday.day, 0, 0, 0).timestamp())
-    t_to   = int(datetime(yesterday.year, yesterday.month, yesterday.day, 23, 59, 59).timestamp())
-    return t_from, t_to
+    yesterday = report_today() - timedelta(days=1)
+    return report_bounds(yesterday, yesterday)
 
 
 def _delta(today: int | float, yesterday: int | float) -> str:
@@ -202,7 +210,7 @@ def _fmt_duration(seconds: float) -> str:
 
 def previous_week_range(today: Optional[date] = None) -> Tuple[date, date]:
     """Return previous Monday-Sunday range for weekly CRM reports."""
-    anchor = today or date.today()
+    anchor = today or report_today()
     this_monday = anchor - timedelta(days=anchor.weekday())
     start = this_monday - timedelta(days=7)
     end = this_monday - timedelta(days=1)

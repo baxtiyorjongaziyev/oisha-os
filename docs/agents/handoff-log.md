@@ -4750,3 +4750,7 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 
 ### 2026-12-18 Codex CRM Turso follow-up
 - Hetzner c9bd5c5d review_counts returned None (ValueError) despite passing SQLite tests. Direct SQL verified all 13 intake IDs present. Replaced UNION in parallel/intake.py with a grouped LEFT JOIN. Live read-only candidate returned no exceptions, inverted filter matched 13. WSL 6628 passed, 14 skipped. Bandit medium/high 0 and Uzbek clean. Next verify deployed review_counts.
+
+### 2026-12-18 Codex CRM calendar and parity
+- Hetzner 4f63b541, 21:08-21:12 Tashkent. Read-only amoCRM pagination vs forced Oisha period_snapshot: 3241 lead IDs matched including status, price, pipeline, responsible user and created/closed times. Today 30 new, 19 closed, 42 contacts, 50 tasks, 870 open tasks and two call notes matched by ID. No audio or historical completeness claim.
+- daily_report/models.py, history_db.py, fetcher.py: use business timezone for calendar boundaries and history defaults; log selected source only. Server shell UTC; previous process timezone not inferred. Synthetic test_crm_calendar.py passed. WSL 6631 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. CI caught missing stats initialization before release. Restored and added daily fetch regression, two calendar tests and Ruff passed. Weekly test fixture now uses configured timezone instead of host midnight, five focused tests passed. Next verify deployed bounds and source.
