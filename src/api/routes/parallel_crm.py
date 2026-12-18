@@ -134,7 +134,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
 @router.get("/overlaps")
 async def overlaps(principal: Principal = read_access):
     """Review only visible active deals. Never return phone numbers or contact IDs."""
-    from src.services.core.crm.parallel.duplicates import phone_index
+    from src.services.core.crm.parallel.duplicates import phone_snapshot
     from src.services.core.crm.parallel.reports import mirror_fresh
     scope = _scope(principal)
     if scope is None and not has_permission(principal, Permission.LEAD_READ_ALL):
@@ -142,17 +142,19 @@ async def overlaps(principal: Principal = read_access):
     store = await runtime.get_store()
     if not await mirror_fresh(store, ("contacts", "leads")):
         raise HTTPException(503, "CRM yangilanmoqda. Keyinroq qayta tekshiring.")
-    contacts, deals = await phone_index(store, scope)
+    contacts, deals, pipelines = await phone_snapshot(store, scope)
     shared = sum(len(ids) > 1 for ids in contacts.values())
     groups = [sorted(ids, reverse=True) for ids in deals.values() if len(ids) > 1]
     groups.sort(reverse=True)
-    return JSONResponse({"shared_numbers": shared, "groups": groups}, headers=HEADERS)
+    labels = {i: pipelines[i] for group in groups for i in group if i in pipelines}
+    return JSONResponse({"shared_numbers": shared, "groups": groups, "pipeline_ids": labels},
+                        headers=HEADERS)
 
 
 @router.post("/phone-check")
 async def phone_check(body: NewLead, request: Request, principal: Principal = write_access,
                       reader: Principal = read_access):
-    from src.services.core.crm.parallel.duplicates import digits, phone_index
+    from src.services.core.crm.parallel.duplicates import digits, phone_snapshot
     same_origin(request)
     scope = _scope(reader)
     number = digits(normalize_lead_phone(body.phone))
@@ -162,10 +164,12 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
     from src.services.core.crm.parallel.reports import mirror_fresh
     if not await mirror_fresh(store, ("contacts", "leads")):
         return JSONResponse({"matched": None}, headers=HEADERS)
-    contacts, deals = await phone_index(store, scope)
+    contacts, deals, pipelines = await phone_snapshot(store, scope)
+    ids = sorted(deals.get(number, ()), reverse=True)
     return JSONResponse({"matched": bool(contacts.get(number)),
-                         "open": len(deals.get(number, ())),
-                         "lead_ids": sorted(deals.get(number, ()), reverse=True)}, headers=HEADERS)
+                         "open": len(ids), "lead_ids": ids,
+                         "pipeline_ids": {i: pipelines[i] for i in ids if i in pipelines}},
+                        headers=HEADERS)
 
 
 @router.post("/leads", status_code=201)
