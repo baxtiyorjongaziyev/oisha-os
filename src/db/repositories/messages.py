@@ -80,7 +80,7 @@ class MessageRepository(BaseRepository):
         """Get recent messages for a user formatted for Gemini."""
         conn = await self._get_conn()
         async with conn.execute(
-            "SELECT message_text, is_ai_reply FROM message_logs WHERE user_id = ? AND message_text IS NOT NULL AND message_text != '' ORDER BY created_at DESC LIMIT ?",
+            "SELECT message_text, is_ai_reply FROM message_logs WHERE user_id = ? AND message_text IS NOT NULL AND message_text != '' ORDER BY created_at DESC, id DESC LIMIT ?",
             (user_id, limit),
         ) as cursor:
             rows = await cursor.fetchall()
@@ -93,11 +93,12 @@ class MessageRepository(BaseRepository):
             if history and history[0]["role"] == "model":
                 history.pop(0)
             sanitized = []
-            last_role = None
             for entry in history:
-                if entry["role"] != last_role:
+                if sanitized and sanitized[-1]["role"] == entry["role"]:
+                    # Keep each message as a separate part while preserving alternating roles.
+                    sanitized[-1]["parts"].extend(entry["parts"])
+                else:
                     sanitized.append(entry)
-                    last_role = entry["role"]
             return sanitized
 
     async def get_chat_summary(self, user_id: int) -> str | None:
