@@ -4835,3 +4835,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner ea72438c 02:38 Tashkent read-only audit. Seven of ten overlapping numbers had a contact shared by both deals. Three did not. Among 20 matching deals, 17 matched a primary contact alone, two both primary and secondary, one secondary alone. No identity or repeat inquiry inferred.
 - parallel/duplicates.py computes common contacts only within visible deals for each number. parallel_crm.py exposes booleans alongside sorted groups. parallel_crm.js displays the distinction without contact IDs or phone numbers. test_parallel_crm.py covers seller boundaries and partial overlap.
 - Synthetic Node label checks and syntax passed. WSL 6662 passed, 14 skipped, Bandit medium/high 0, Uzbek clean. Next verify deployed group flags and scope against independent contact intersections.
+
+### 2026-12-19 Codex CRM Meta checkpoint audit
+- scripts/crm_source_link_audit.py compares the read-only delivery database with fresh Oisha lead fields. Aggregate JSON only. Exit 0 for consistent checkpoint links, 1 for discrepancies, 2 for unavailable data. Synthetic coverage in tests/test_crm_source_link_audit.py.
+- Hetzner 02:56 Tashkent, 244 checkpoints, 117 matched, 120 missing field, 6 absent (September checkpoints, direct GET 204), one closed deal with differing IDs. Direct amoCRM field agreed with mirror. 270 mirror sources, none linked to multiple deals. No records amended.
+- WSL 6666 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed audit and investigate provenance before considering repairs.
