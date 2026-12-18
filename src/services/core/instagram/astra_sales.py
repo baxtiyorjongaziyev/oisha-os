@@ -52,7 +52,7 @@ async def direct(prompt: str, history: list, message: str) -> str:
         return ""
     if raw.count("[LEAD_DATA:") != 1 or not tag.rstrip().endswith("]"):
         return ""
-    evidence = [message, *(h.get("content", "") for h in history if h.get("role") == "user")]
+    evidence = [message, *(h.get("content", "") for h in reversed(history) if h.get("role") == "user")]
     for field in ("name", "activity", "need", "budget"):
         value = data.get(field)
         if not isinstance(value, str) or not any(value.casefold() in text.casefold() for text in evidence):
