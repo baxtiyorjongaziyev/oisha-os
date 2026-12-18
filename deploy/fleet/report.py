@@ -56,6 +56,13 @@ def snapshot():
         info["pending_calls"] = pending_calls()
     except sqlite3.Error:
         info["pending_calls"] = None
+    try:
+        from ai_control import report
+        path = Path("/var/lib/oisha-ai/usage.sqlite")
+        if path.is_file():
+            info["usage"] = report(str(path), readonly=True)
+    except (ImportError, OSError, sqlite3.Error):
+        info["usage"] = None
     return info
 
 

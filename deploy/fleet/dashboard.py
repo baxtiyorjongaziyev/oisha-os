@@ -5,6 +5,23 @@ import json
 import sys
 
 
+def usage_table(data):
+    rows = []
+    for item in data.get("usage") or []:
+        keys = ("role", "task", "provider", "model", "attempts", "ok", "limited", "input_tokens",
+                "output_tokens", "reported_usd", "unpriced", "unmetered")
+        cells = [html.escape(str(item[k])) if item.get(k) is not None else "—" for k in keys]
+        rows.append("<tr><td>" + "</td><td>".join(cells) + "</td></tr>")
+    if not rows:
+        return "<p>AI sarfi boʻyicha maʼlumot mavjud emas.</p>"
+    return ("<h2>AI Gateway · oxirgi 24 soat</h2><p>Faqat xizmat orqali oʻtgan soʻrovlar. "
+            "USD faqat provayder qaytargan xarajatni koʻrsatadi.</p>"
+            "<section style='overflow:auto'><table><thead><tr><th>Bot</th><th>Vazifa</th>"
+            "<th>Provayder</th><th>Model</th><th>Urinish</th><th>HTTP 200</th><th>429</th>"
+            "<th>Kirish</th><th>Chiqish</th><th>USD</th><th>Narxsiz</th><th>Tokensiz</th>"
+            "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></section>")
+
+
 def render(data):
     when = dt.datetime.fromisoformat(data["as_of"]).astimezone(dt.timezone(dt.timedelta(hours=5)))
     rows = []
@@ -34,7 +51,7 @@ thead{{font-size:14px;color:#526479}}p{{color:#475866}}td:nth-child(2){{font-wei
 <tbody>{"".join(rows)}</tbody></table></section>
 <p>Telefoniya navbati — {queue}</p>
 <p>Bir urinish bir nechta satrga yozilishi mumkin. Chiziq maʼlumot yetishmasligini bildiradi.
-Xizmat faolligi Telegram orqali javob yetib kelganini tasdiqlamaydi.</p></html>"""
+Xizmat faolligi Telegram orqali javob yetib kelganini tasdiqlamaydi.</p>{usage_table(data)}</html>"""
 
 
 if __name__ == "__main__":

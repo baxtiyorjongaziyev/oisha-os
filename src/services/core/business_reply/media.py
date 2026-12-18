@@ -6,6 +6,7 @@ import re
 from pathlib import PurePosixPath
 
 import httpx
+from src.services.utils.ai_control import controlled
 
 from .office import extract
 
@@ -71,7 +72,7 @@ async def gemini(parts, system, model, tokens):
                 continue
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
             try:
-                response = await client.post(url, json=body, headers={"x-goog-api-key": key})
+                response = await controlled(client.post, url, task="business", model=name, json=body, headers={"x-goog-api-key": key})
                 if response.status_code in (404, 429) or response.status_code >= 500:
                     continue
                 response.raise_for_status()

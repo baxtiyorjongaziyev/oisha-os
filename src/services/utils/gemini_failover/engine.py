@@ -38,12 +38,18 @@ async def generate_content_with_fallback(
 
     last_error: Optional[Exception] = None
     candidates = model_candidates(primary_model, env_name=env_name)
+    import os
+    from src.services.utils.ai_control import ready, record
+
+    ledger = os.getenv("OISHA_AI_LEDGER")
     attempted_models = 0
     audio = isinstance(contents, (list, tuple)) and any(
         getattr(part, "inline_data", None) is not None for part in contents
     )
     for model in candidates:
         if audio and model == "gemini-flash-latest":
+            continue
+        if ledger and not ready(ledger, "gemini", model):
             continue
         if _model_quota_cooling_down(model):
             logger.info("%s model=%s quota cooldown active; skipping", log_prefix, model)
@@ -55,12 +61,16 @@ async def generate_content_with_fallback(
             kwargs["config"] = config
         try:
             response = await _maybe_await(models.generate_content(**kwargs))
+            if ledger:
+                record(ledger, "oisha", "audio" if audio else "text", "gemini", model, response, 200)
             if model != primary_model:
                 logger.warning("%s recovered with fallback model=%s", log_prefix, model)
             return response, model
         except Exception as exc:
             last_error = exc
             if is_quota_error(exc):
+                if ledger:
+                    record(ledger, "oisha", "audio" if audio else "text", "gemini", model, None, 429)
                 _pause_model_for_quota(model, exc)
             if not (is_transient_error(exc) or is_model_not_found_error(exc)):
                 raise

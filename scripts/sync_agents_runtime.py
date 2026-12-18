@@ -255,7 +255,7 @@ def sync_hermes_agent(hermes_dir: pathlib.Path | None = None, *, restart: bool =
 
     if os.name != "nt":
         cfg_txt = (hermes_home / "config.yaml").read_text(encoding="utf-8", errors="ignore") if (hermes_home / "config.yaml").is_file() else ""
-        if "provider: anthropic" not in cfg_txt:
+        if not re.search(r"(?m)^\s*provider:\s*\S+", cfg_txt):
             for c in ("hermes config set model.provider gemini || true", "hermes config set model.default gemini-3.5-flash-lite || true"):
                 subprocess.run(["sudo", "-iu", "hermes", "bash", "-c", c], check=False)
         if restart:
