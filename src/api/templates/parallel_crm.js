@@ -62,6 +62,7 @@ async function load(review=gapsOnly) {
   try {
     const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&q="+encodeURIComponent($("search").value));
     if(version!==boardVersion)return;
+    if(gapsOnly!==(review===true))$("board").scrollLeft=0;
     gapsOnly=review===true;
     const toggle=$("sales-gaps");
     toggle.hidden=!gapsOnly && !(next.sales_assignment_gaps>0);
@@ -127,9 +128,14 @@ function renderBoard() {
     known.add(l.pipeline_id+":"+l.status_id);
   }
   const board=$("board");board.replaceChildren();
+  if(gapsOnly && !leads.length){
+    board.append(el("p","Bu sahifada filtrga mos bitim yoʻq.","empty"));
+    return;
+  }
   if(!stages.length){board.append(el("p",data.enabled?"Hali bitim yoki voronka yuklanmagan.":"Sinxronlash yoqilgach bitimlar shu yerda ko‘rinadi.","empty"));return;}
   for(const stage of stages){
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&l.status_id===stage.id);
+    if(gapsOnly && !items.length)continue;
     const col=el("section",undefined,"column"),head=el("div",undefined,"column-head");
     head.append(el("h2",stage.title),el("span",String(items.length)));col.append(head);
     for(const lead of items){
