@@ -230,13 +230,19 @@ class CRMStats:
         self.contacted: int = 0            # Gaplashilgan
         self.qualified: int = 0            # Sifatli leadlar
         self.won: int = 0                  # Muvaffaqiyatli
-        self.revenue: float = 0.0          # Daromad ($)
+        self.revenue: Optional[int] = None  # Won budget, not cash received
+        self.budget_currency: Optional[str] = None
         self.incoming_calls: int = 0       # Kiruvchi qo'ng'iroqlar
         self.avg_response_sec: float = 0.0 # Bog'lanish tezligi (sekund)
         self.top_manager: str = ""         # Top sotuvchi
         self.top_manager_count: int = 0
-        self.pipeline_value: float = 0.0   # Umumiy pipeline qiymati
+        self.pipeline_value: Optional[int] = None
         self.lost: int = 0                 # Yutqazilgan
+
+    def budget_text(self, amount: Optional[int]) -> str:
+        if self.budget_currency != "UZS" or amount is None:
+            return "nomaʼlum"
+        return f"{amount:,.0f} soʻm"
 
     def to_dict(self) -> Dict[str, Any]:
         return self.__dict__.copy()

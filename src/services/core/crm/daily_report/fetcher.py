@@ -26,6 +26,16 @@ logger = logging.getLogger(__name__)
 from src.services.core.crm.daily_report.metrics_aggregator import call_answered as _call_answered
 
 
+def _budget_total(leads):
+    total = 0
+    for lead in leads:
+        price = lead.get("price")
+        if type(price) is not int:
+            return None
+        total += price
+    return total
+
+
 class AmoFetcherMixin:
     """Handles AmoCRM leads, calls, notes, and metrics fetching."""
 
@@ -48,9 +58,10 @@ class AmoFetcherMixin:
         stats.total_leads   = len(leads)
         stats.won           = sum(1 for l in leads if l.get("status_id") == self.WON_STATUS)
         stats.lost          = sum(1 for l in leads if l.get("status_id") == self.LOST_STATUS)
-        stats.revenue       = sum(
-            l.get("price", 0) for l in leads if l.get("status_id") == self.WON_STATUS
-        ) / 100  # amocrm stores in tiyin/cent → dollars if configured
+        stats.budget_currency = "UZS"
+        stats.revenue = _budget_total(
+            lead for lead in leads if lead.get("status_id") == self.WON_STATUS
+        )
 
         # Gaplashilgan = created today AND has at least 1 note/event (approximation:
         # any lead that is NOT in the very first "new" status — status_id == first pipeline status)
@@ -63,10 +74,10 @@ class AmoFetcherMixin:
         stats.qualified = max(stats.won, stats.contacted // 3)
 
         # Pipeline value
-        stats.pipeline_value = sum(
-            l.get("price", 0) for l in all_leads
-            if l.get("status_id") not in [self.WON_STATUS, self.LOST_STATUS]
-        ) / 100
+        stats.pipeline_value = _budget_total(
+            lead for lead in all_leads
+            if lead.get("status_id") not in [self.WON_STATUS, self.LOST_STATUS]
+        )
 
         # Top manager by most leads in time range
         manager_counts: Dict[int, int] = {}

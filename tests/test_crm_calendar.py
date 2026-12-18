@@ -23,12 +23,30 @@ def test_daily_report_uses_selected_day_and_snapshot(monkeypatch):
     from src.services.core.crm.parallel import reports
 
     target = date(2026, 12, 18)
-    snapshot = AsyncMock(return_value=([], [], [], [], [], [], [], [], [], {}))
+    # Synthetic budgets in whole UZS.
+    leads = [{"status_id": 142, "price": 1234567}, {"status_id": 1, "price": 8765432}]
+    snapshot = AsyncMock(return_value=(leads, leads, [], [], [], [], [], [], [], {}))
     monkeypatch.setattr(reports, "period_snapshot", snapshot)
     client = AmoFetcherMixin()
-    client._calc_avg_response = AsyncMock(return_value=None)
+    client.WON_STATUS, client.LOST_STATUS = 142, 143
+    client._calc_avg_response = AsyncMock(return_value=0)
     client._save_stats = Mock()
     stats = asyncio.run(client.fetch_stats(target))
     snapshot.assert_awaited_once_with(*models.report_bounds(target, target))
     assert stats.date_label == target.strftime("%b %d, %Y")
     client._save_stats.assert_called_once_with(target, stats)
+    from src.services.core.crm.daily_report.formatter import FormatMixin
+    assert stats.revenue == 1234567 and stats.pipeline_value == 8765432
+    old = models.CRMStats.from_dict({"revenue": 123.45})
+    text = FormatMixin()._format_legacy_report(stats, old)
+    assert "1,234,567 soʻm" in text and "8,765,432 soʻm" in text
+    assert "$" not in text and "Daromad" not in text
+    assert old.budget_text(old.revenue) == "nomaʼlum"
+
+
+def test_incomplete_budget_is_unknown():
+    from src.services.core.crm.daily_report.fetcher import _budget_total
+
+    assert _budget_total([{"price": 10}, {}]) is None
+    assert _budget_total([{"price": None}]) is None
+    assert _budget_total([{"price": 0}]) == 0
