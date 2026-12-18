@@ -59,8 +59,8 @@ def usage(response):
     try:
         data = response.json()
         u = data.get("usage") or data.get("usageMetadata") or data.get("result", {}).get("usage") or {}
-        return (u.get("prompt_tokens", u.get("promptTokenCount")),
-                u.get("completion_tokens", u.get("candidatesTokenCount")), u.get("cost"))
+        return (u.get("prompt_tokens", u.get("promptTokenCount", u.get("input_tokens"))),
+                u.get("completion_tokens", u.get("candidatesTokenCount", u.get("output_tokens"))), u.get("cost"))
     except (ValueError, AttributeError, TypeError):
         return None, None, None
 

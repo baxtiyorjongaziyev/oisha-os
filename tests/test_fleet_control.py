@@ -130,3 +130,19 @@ def test_native_codex_usage_and_limit(tmp_path):
     assert not control.ready(path, "openai-codex", MODEL)
     entry = control.report(path)[0]
     assert entry["input_tokens"] == 34 and entry["output_tokens"] == 5 and entry["limited"] == 1
+
+
+def test_anthropic_usage():
+    response = httpx.Response(200, json={"usage": {"input_tokens": 123, "output_tokens": 47}})
+    assert control.usage(response) == (123, 47, None)
+
+
+def test_measured_zero_and_absent_stages(tmp_path):
+    path = str(tmp_path / "learning")
+    rubric = {"ehtiyojlar": 0, "qiymat": 0, "yakunlash": 50}
+    sample = dict(rubrik_amal_qiladi=True, sifat_bahosi=30, rubrik_baholar=rubric)
+    learning.enqueue(path, "synthetic-1", "Mijoz", dict(sample, measured_stages=["qiymat", "yakunlash"]))
+    learning.enqueue(path, "synthetic-2", "Mijoz", dict(sample, measured_stages=[]))
+    with learning.database(path) as db:
+        rows = db.execute("SELECT stage, score FROM learning").fetchall()
+        assert [tuple(row) for row in rows] == [("qiymat", 0)]

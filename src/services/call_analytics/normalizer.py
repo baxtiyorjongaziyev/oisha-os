@@ -91,7 +91,12 @@ class CallNormalizerMixin:
 
         # --- Rubrik baholar ---
         rubrik_raw = data.get("rubrik_baholar") or {}
+        measured = []
         if rubrik_raw and isinstance(rubrik_raw, dict):
+            for key, value in rubrik_raw.items():
+                score = value.get("ball") if isinstance(value, dict) else value
+                if key in STAGE_WEIGHTS and type(score) in (int, float) and 0 <= score <= 100:
+                    measured.append(key)
             def _stage(key: str) -> int:
                 s = rubrik_raw.get(key, {})
                 return _clamp_score(s.get("ball", 0) if isinstance(s, dict) else s)
@@ -159,6 +164,7 @@ class CallNormalizerMixin:
             "joylashuv": str(data.get("joylashuv") or "N/A"),
             "mijoz_malumotlari": list(mijoz_info),
             "rubrik_baholar": rubrik_baholar,
+            "measured_stages": measured if rubrik_amal_qiladi else [],
             # Murabbiylik qatlami (sales_quality_coach, metasell_conversion)
             # aynan shu maydonlarni o'qiydi.
             "natija": natija,
