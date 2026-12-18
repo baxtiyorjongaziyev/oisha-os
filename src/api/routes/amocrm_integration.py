@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as RequestError
+from starlette.requests import ClientDisconnect
 
 from src.api.rbac import Permission, require_permissions
 from src.api.routes.state import api_state
@@ -163,6 +164,9 @@ async def amocrm_webhook(request: Request):
 
         if not isinstance(data, dict) or not data:
             raise ValueError("Invalid webhook object")
+    except ClientDisconnect as exc:
+        _recover_interrupted_delivery()
+        return _receipt_failure("read", exc)
     except (ValueError, RequestError) as exc:
         logger.warning("[Webhook] Invalid body: %s", type(exc).__name__)
         return JSONResponse(status_code=400, content={"status": "error", "message": "Invalid body"})
@@ -180,6 +184,17 @@ async def amocrm_webhook(request: Request):
         return {"status": "ok", "message": "Event queued"}
     except Exception as exc:
         return _receipt_failure("queue", exc)
+
+
+def _recover_interrupted_delivery():
+    # The route already checked authorization. Exclude legacy unsigned traffic.
+    try:
+        if _amocrm_webhook_secret_configured():
+            from src.services.core.crm.parallel.runtime import wake_after_disconnect
+            if wake_after_disconnect():
+                logger.info("[Webhook] Mirror wake after disconnect")
+    except Exception as exc:
+        logger.warning("[Webhook] Recovery wake failed: %s", type(exc).__name__)
 
 
 def _receipt_failure(stage, exc):

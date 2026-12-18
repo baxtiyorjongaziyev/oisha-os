@@ -4688,6 +4688,10 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - Hetzner timer active. Drive and CRM API audit verified 7 unique private copies (626845 bytes), 6 lead notes and one TXT receipt. No original JPE remained. Re-run showed 60 files and 0 candidates, 7.37 MiB total.
 - 29 focused tests and Linux preflight 6572 passed, 14 skipped. Bandit 0 medium/high, text guard and Ruff clean. CI pending at handoff.
 
+### 2026-12-18 Codex CRM interrupted delivery recovery
+- Hetzner logs 12:44:48 to 13:06 UTC showed five ClientDisconnect body reads. 36 receipt logs after 13:00 through next check. No proof of upstream retries.
+- amocrm_integration.py, parallel/runtime.py: a disconnected authenticated request may wake the existing worker once per minute. No inferred event, deletion or replay. Unsigned traffic excluded, failed receipt still returns 503.
+- test_parallel_crm_webhook.py 14 passed. WSL 6580 passed, 14 skipped. Bandit medium/high 0, Uzbek clean. Next verify deployed mirror readiness and monitor natural disconnects. Wake cannot guarantee delivery of event-only side effects.
 ### 2026-12-18 Codex | Oisha background Astra
 - Added opt-in OISHA_ASTRA_BACKGROUND=1 for Codex GPT-6.3 Astra low in the shared routers, CRM, reporting, media and diagnostics. Retains extraction and existing failure paths. No authentication data committed.
 - Linux suite 6575 passed, 14 skipped, 4 git-ignore failures in archive all passed after git init. Updated media subset 147 passed. Server text and image synthetic probes passed. Bandit and Uzbek checks clean.
