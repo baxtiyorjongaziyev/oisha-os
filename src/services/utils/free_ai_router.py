@@ -204,7 +204,7 @@ class FreeAIProviderRouter:
         raise AllProvidersUnavailableError(", ".join(errors) or "no provider configured")
 
     async def transcribe_audio(
-        self, audio_bytes: bytes, mime_type: str
+        self, audio_bytes: bytes, mime_type: str, *, cloudflare_model: Optional[str] = None
     ) -> Optional[ProviderResult]:
         for provider in ("groq", "cloudflare"):
             if not self.available(provider):
@@ -212,7 +212,7 @@ class FreeAIProviderRouter:
             try:
                 if provider == "groq":
                     return await self._groq_whisper(audio_bytes, mime_type)
-                return await self._cloudflare_whisper(audio_bytes)
+                return await self._cloudflare_whisper(audio_bytes, model=cloudflare_model)
             except Exception as exc:
                 self._pause(provider, exc)
                 detail = str(exc)
@@ -324,8 +324,8 @@ class FreeAIProviderRouter:
             raise ValueError("cloudflare: empty content")
         return ProviderResult(text, "cloudflare", model)
 
-    async def _cloudflare_whisper(self, audio_bytes: bytes) -> ProviderResult:
-        model = self.settings.CLOUDFLARE_WHISPER_MODEL
+    async def _cloudflare_whisper(self, audio_bytes: bytes, *, model: Optional[str] = None) -> ProviderResult:
+        model = model or self.settings.CLOUDFLARE_WHISPER_MODEL
         if "large-v3" in model:
             # whisper-large-v3-turbo accepts a language hint — pin Uzbek so it
             # does not free-guess (and "translate" into English) like the
