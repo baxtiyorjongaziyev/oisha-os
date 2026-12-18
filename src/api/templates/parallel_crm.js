@@ -212,23 +212,60 @@ $("sync").onclick=async()=>{ $("sync").disabled=true;try{await request("/sync",{
 }catch(e){error(e.message);}finally{$("sync").disabled=false;}};
 $("add-lead").onclick=()=>$("intake").showModal();
 $("cancel-intake").onclick=()=>$("intake").close();
-$("intake-form").onsubmit=async event=>{
-  event.preventDefault();
-  if($("submit-intake").disabled)return;
-  $("submit-intake").disabled=true;$("intake-status").textContent="Saqlanmoqda…";
+let intakeRevision=0;
+function resetCheck(){
+  intakeRevision++;
+  $("intake-status").replaceChildren();
+}
+$("intake-form").oninput=resetCheck;
+$("intake").onclose=resetCheck;
+
+function showMatches(check,body,revision){
+  const status=$("intake-status");
+  status.textContent="Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+". ";
+  for(const id of check.lead_ids || []){
+    const link=el("button","Bitim #"+id+" ni ochish");
+    link.type="button";
+    link.onclick=()=>{
+      $("intake").close();
+      openLead(id);
+    };
+    status.append(link);
+  }
+  const extra=el("button","Alohida yangi bitim ochish");
+  extra.type="button";
+  extra.onclick=()=>submitLead(body,revision,true);
+  status.append(extra);
+}
+
+async function submitLead(body,revision,confirmed){
+  if($("submit-intake").disabled || revision!==intakeRevision)return;
+  $("submit-intake").disabled=true;
+  $("intake-status").textContent="Tekshirilmoqda…";
   try{
-    const body={name:$("lead-name").value,phone:$("lead-phone").value};
-    const check=await request("/phone-check",{method:"POST",body:JSON.stringify(body)});
-    if(check.matched && !window.confirm("Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+
-      ". Yana bitta bitim ochasizmi?")){
-      $("intake-status").textContent="Yangi bitim ochilmadi.";
-      return;
+    if(!confirmed){
+      const check=await request("/phone-check",{method:"POST",body:JSON.stringify(body)});
+      if(revision!==intakeRevision || !$("intake").open)return;
+      if(check.matched){
+        showMatches(check,body,revision);
+        return;
+      }
     }
+    $("intake-status").textContent="Saqlanmoqda…";
+    $("lead-name").readOnly=$("lead-phone").readOnly=true;
     const result=await request("/leads",{method:"POST",body:JSON.stringify(body)});
     $("intake-form").reset();$("intake-status").textContent="";$("intake").close();
     offset=0;$("search").value="";await load();
     $("notice").textContent="Mijoz saqlandi. Bitim #"+result.lead_id;
-  }catch(e){$("intake-status").textContent=e.message;}
-  finally{$("submit-intake").disabled=false;}
+  }catch(e){if(revision===intakeRevision)$("intake-status").textContent=e.message;}
+  finally{
+    $("lead-name").readOnly=$("lead-phone").readOnly=false;
+    $("submit-intake").disabled=false;
+  }
+}
+$("intake-form").onsubmit=event=>{
+  event.preventDefault();
+  const body={name:$("lead-name").value,phone:$("lead-phone").value};
+  return submitLead(body,intakeRevision,false);
 };
 load();setInterval(()=>{if(!document.hidden)load();},15000);

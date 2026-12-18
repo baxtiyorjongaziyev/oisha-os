@@ -125,7 +125,8 @@ async def phone_check(body: NewLead, request: Request, principal: Principal = wr
         raise HTTPException(503, "CRM hali yangilanmagan")
     contacts, deals = await phone_index(store, scope)
     return JSONResponse({"matched": bool(contacts.get(number)),
-                         "open": len(deals.get(number, ()))}, headers=HEADERS)
+                         "open": len(deals.get(number, ())),
+                         "lead_ids": sorted(deals.get(number, ()), reverse=True)}, headers=HEADERS)
 
 
 @router.post("/leads", status_code=201)

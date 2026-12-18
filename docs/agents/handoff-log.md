@@ -4567,3 +4567,8 @@ Added scripts/project_sla.py, deploy/oisha-project-sla.service and .timer, tests
 
 ### 2026-12-18 Codex | Phone format parity
 - PR 1505 follow-up in parallel/duplicates.py and test_parallel_crm.py. Use the write-side phone normalizer for spreadsheet and international prefixes. Next verify the deployed endpoint.
+
+### 2026-12-18 Codex | Open existing deals during intake
+- Parallel route, console JS and test_parallel_crm.py. Show scoped open deal IDs and allow opening a card before creating a separate deal. Invalidate stale checks on edits or close. No merge or deletion.
+- Previous PR 1507 deployed on Hetzner at 1e3f1ae4. Verify scoped response and browser behavior before release.
+- Linux 6502 passed, 14 skipped. Bandit medium/high zero. Edge synthetic test opened a matching card without posting, cleared stale choices and created only after an explicit separate action. Live seller UI remains untested.
