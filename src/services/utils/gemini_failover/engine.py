@@ -31,6 +31,11 @@ async def generate_content_with_fallback(
     log_prefix: str = "[GEMINI]",
     allow_text_fallback: bool = True,
 ) -> Tuple[Any, str]:
+    from src.services.utils import astra_background as astra
+
+    answer = await astra.generate(contents, config)
+    if answer:
+        return answer, astra.MODEL
     aio_models = getattr(getattr(client, "aio", None), "models", None)
     models = aio_models or getattr(client, "models", None)
     if not models:

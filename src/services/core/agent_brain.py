@@ -133,6 +133,11 @@ class OishaBrain:
             return None
 
     async def _call_diagnose_llm(self, prompt: str) -> str:
+        from src.services.utils import astra_background as astra
+
+        answer = await astra.generate(prompt)
+        if answer:
+            return answer.text
         if self._client is not None:
             try:
                 import asyncio

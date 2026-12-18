@@ -168,6 +168,13 @@ class ErrorDiagnosisMixin:
 
     async def _get_root_cause_and_solution(self, error_msg: str) -> str:
         base_solution = self._suggest_error_fix(error_msg)
+        from src.services.utils import astra_background as astra
+
+        answer = await astra.generate(error_msg[:1000], {
+            "system_instruction": "Explain the likely cause and remedy in two Uzbek sentences."
+        })
+        if answer:
+            return answer.text + "\n" + base_solution
         if not self._gemini_api_key:
             return base_solution
             
