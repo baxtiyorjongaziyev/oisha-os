@@ -288,7 +288,20 @@ class AmoCRMAuthMixin(AmoCRMTokenLoaderMixin):
         the queue before amoCRM was even asked (``probe_timeout``).
         """
         loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(_PROBE_EXECUTOR, self._check_connection_sync)
+        # A timed-out HTTP waiter cannot stop the blocking request. Let other
+        # waiters share it, but never reuse a completed result or another loop.
+        pending = getattr(self, "_account_probe", None)
+        if pending is None or pending.done() or pending.get_loop() is not loop:
+            pending = loop.run_in_executor(_PROBE_EXECUTOR, self._check_connection_sync)
+            self._account_probe = pending
+            pending.add_done_callback(self._release_account_probe)
+        return await asyncio.shield(pending)
+
+    def _release_account_probe(self, pending):
+        if self._account_probe is pending:
+            self._account_probe = None
+        if not pending.cancelled():
+            pending.exception()  # Observe failure even if all HTTP waiters left.
 
     def _check_connection_sync(self) -> bool:
         """Blocking AmoCRM account probe; keep it off the asyncio event loop."""
