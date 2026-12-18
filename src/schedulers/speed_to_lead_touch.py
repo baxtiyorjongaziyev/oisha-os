@@ -9,7 +9,11 @@ Masʼul: avval lidning "Sotuvchi" maydoni, keyin sotuvchi tegi, keyin masʼul us
 """
 from __future__ import annotations
 
+import asyncio
 import html
+import logging
+import os
+import time
 from typing import Any, Dict, Iterable, List, Optional
 
 CHAT_EVENT = "outgoing_chat_message"
@@ -98,10 +102,69 @@ async def fetch_call_notes(amocrm: Any, lead: Dict[str, Any]) -> List[Dict[str, 
     return notes
 
 
-async def real_touch_ts(amocrm: Any, lead: Dict[str, Any], created: int) -> Optional[int]:
+async def first_touch(amocrm: Any, lead: dict, created: int) -> tuple[Optional[int], list]:
     from src.services.core.marketing.attribution_sync import _fetch_lead_events
 
-    chat = human_chat_ts(await _fetch_lead_events(amocrm, int(lead["id"])), created)
-    call = connected_call_ts(await fetch_call_notes(amocrm, lead), created)
-    times = [t for t in (chat, call) if t]
-    return min(times) if times else None
+    events = await _fetch_lead_events(amocrm, int(lead["id"]))
+    notes = await fetch_call_notes(amocrm, lead)
+    chats = [(ts, e) for e in events if (ts := human_chat_ts([e], created))]
+    calls = [(ts, n) for n in notes if (ts := connected_call_ts([n], created))]
+    earliest = min((ts for ts, _ in chats + calls), default=None)
+    return earliest, [row for ts, row in chats + calls if ts == earliest]
+
+
+def _call_history(stamp: int) -> list:
+    from src.services.call_analytics.moizvonki_calls import fetch_calls
+
+    email, key = os.getenv("MOIZVONKI_EMAIL"), os.getenv("MOIZVONKI_API_KEY")
+    if not email or not key:
+        return []
+    return fetch_calls(email, key, stamp - 60, stamp + 60, os.getenv("MOIZVONKI_DOMAIN", ""),
+                       deadline=time.monotonic() + 8)
+
+
+def call_staff(note: dict) -> Optional[Any]:
+    from src.services.core.crm.team_roster import get_active_staff
+
+    params = note["params"]
+    if params.get("source") != "moizvonkiru" or not params.get("uniq"):
+        return None
+    stamp = int(note["created_at"])
+    accounts = {
+        str(c.get("user_account") or "").strip().lower() for c in _call_history(stamp)
+        if str(c.get("db_call_id")) == str(params["uniq"])
+        and str(c.get("start_time")) == str(stamp)
+        and str(c.get("duration")) == str(params["duration"])
+        and str(c.get("answered")).lower() in {"1", "true"}
+    }
+    if len(accounts) != 1 or "" in accounts:
+        return None
+    matches = [m for m in get_active_staff(include_owner=True)
+               if accounts.intersection(email.lower() for email in m.moizvonki_emails)]
+    return matches[0] if len(matches) == 1 else None
+
+
+async def responder(rows: list, shared_id: int, seller_map: dict) -> str:
+    from src.services.core.crm.team_roster import get_active_staff
+
+    mentions = set()
+    try:
+        for row in rows:
+            if row.get("type") == CHAT_EVENT:
+                uid = int(row["created_by"])
+                if uid == shared_id:
+                    return ""
+                matches = [m for m in get_active_staff(include_owner=True) if m.amocrm_user_id == uid]
+                if not matches and seller_map.get(uid):
+                    mentions.add(f'<a href="tg://user?id={seller_map[uid]}">Menejer</a>')
+                    continue
+                staff = matches[0] if len(matches) == 1 else None
+            else:
+                staff = await asyncio.to_thread(call_staff, row)
+            if not staff:
+                return ""
+            mentions.add(staff_mention(staff))
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Responder lookup: %s", type(exc).__name__)
+        return ""
+    return mentions.pop() if len(mentions) == 1 else ""

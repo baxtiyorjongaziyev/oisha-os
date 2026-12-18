@@ -106,9 +106,11 @@ def build_text(action: str, lead: Dict[str, Any], mention: str, minutes: float) 
         return (f"🚨 <b>Lid {dur}dan beri javobsiz</b>\n📌 {title}\n"
                 f"👤 Masʼul: {mention}")
     if minutes > REMIND_AFTER_MIN:
-        return (f"⚠️ {mention} lidga <b>{dur}da</b> javob berdi — kech "
+        subject = f"{mention} lidga" if mention else "Lidga"
+        verb = "javob berdi" if mention else "javob berildi"
+        return (f"⚠️ {subject} <b>{dur}da</b> {verb} — kech "
                 f"(meʼyor {REMIND_AFTER_MIN} daqiqa)\n📌 {title}")
-    recipient = "jamoa" if mention == seller_mention(None, "", {}) else mention
+    recipient = mention or "jamoa"
     timing = "bir daqiqaga yetmay" if minutes < 1 else f"{dur}da"
     return (f"✅ Barakalla, {recipient}! 👏\n"
             f"Lidga <b>{timing}</b> javob berdingiz. Shu tempda davom eting!\n📌 {title}")
@@ -188,7 +190,7 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
     stage = int(entry.get("stage", STAGE_NONE))
     if stage == STAGE_NONE and elapsed_business_min(created, now) < REMIND_AFTER_MIN:
         return  # hali erta — AmoCRM events so'rovini tejaymiz
-    touch = await touchmod.real_touch_ts(amocrm, lead, created)
+    touch, rows = await touchmod.first_touch(amocrm, lead, created)
     action = decide(stage, created, touch, now)
     if action is None:
         return
@@ -196,10 +198,14 @@ async def _process_lead(amocrm: Any, lead: Dict[str, Any], entry: Dict[str, Any]
     if action == "answered" and stage == STAGE_NONE and minutes > REMIND_AFTER_MIN:
         entry["stage"] = STAGE_DONE
         return
-    uid = lead.get("responsible_user_id")
-    if uid and uid not in names:
-        names[uid] = await asyncio.to_thread(amocrm.get_user_name, uid)
-    text = build_text(action, lead, lead_mention(lead, names.get(uid, ""), seller_map), minutes)
+    if action == "answered":
+        mention = await touchmod.responder(rows, BOT_RESPONSIBLE_USER_ID, seller_map)
+    else:
+        uid = lead.get("responsible_user_id")
+        if uid and uid not in names:
+            names[uid] = await asyncio.to_thread(amocrm.get_user_name, uid)
+        mention = lead_mention(lead, names.get(uid, ""), seller_map)
+    text = build_text(action, lead, mention, minutes)
     if await _send(action, text, lead_id):
         entry["stage"] = {"remind": STAGE_REMINDED, "escalate": STAGE_ESCALATED}.get(action, STAGE_DONE)
 

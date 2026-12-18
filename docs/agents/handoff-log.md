@@ -4596,3 +4596,7 @@ PR 1508 merged automatically with S9383. Await openLead in parallel_crm.js and v
 - #1509 Hetzner deploy success. 07:06 UTC avtomatik 30 soniyali yozuvda 347 belgili transkript va 131 belgili xulosa doimiy bazada tasdiqlandi. Sifat muammosi bor, model misollarni takrorladi.
 - recordings.py, free_ai_router.py va test_call_recovery.py. Promptdan misollar olindi, natija va ishonch maydonlari, Drive /uc, Cloudflare Whisper large v3 turbo uchun uz tili. WSL 6509 passed, 14 skipped. Bandit, Uzbek guard toza.
 - Gemini bepul kunlik limit 429. Oldingi notoʻgʻri transkriptlarni qayta ishlash va ikkinchi deploy tekshiruvi ochiq.
+
+## 2026-12-18 Codex | First responder attribution
+- speed_to_lead.py + speed_to_lead_touch.py: first chat author or connected Moizvonki caller, neutral fallback. Shared fetch client in moizvonki_calls.py and daily_sales_calls_report.py. test_speed_to_lead.py covers attribution.
+- Matched live CRM note to calls.list by ID, timestamp, duration and active staff account. WSL 6511 passed / 14 skipped after restoring hourly report import, Bandit -ll and Uzbek guard clean. Deployment and live dry run pending.
