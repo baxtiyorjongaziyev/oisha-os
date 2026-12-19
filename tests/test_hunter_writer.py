@@ -488,3 +488,42 @@ async def test_meta_no_channel_replay_accepts_correction_and_distinct_id(setup):
     assert len(await pool.execute("SELECT id FROM hunter_candidates")) == 2
     assert (await writer.submit(replace(bad, phone="901234567"))).ok
     assert len(amo.ensured) == 1
+
+
+@pytest.mark.asyncio
+async def test_meta_old_chains_do_not_bypass_delay_or_replay_success(setup, monkeypatch):
+    amo, pool, writer = setup
+    monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:104")
+    amo.fail = True
+    await writer.submit(candidate)
+    await pool.execute("UPDATE hunter_candidates SET changed_at=0")
+    await writer._submit(candidate)
+    assert (await writer.retry_pending())["retried"] == 0
+    await pool.execute("UPDATE hunter_candidates SET changed_at=0")
+    amo.fail = False
+    assert (await writer.retry_pending(limit=1))["sent"] == 1
+    assert (await writer.retry_pending())["retried"] == 0
+    assert not amo.notes
+
+
+@pytest.mark.asyncio
+async def test_meta_claim_rechecks_event_and_keeps_separate_ids(setup, monkeypatch):
+    from dataclasses import replace
+    from src.services.core.leads.meta_replay import claim_retry
+
+    amo, pool, writer = setup
+    monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:105")
+    amo.fail = True
+    await writer.submit(candidate)
+    await writer._submit(candidate, attempts=hunter.MAX_ATTEMPTS)
+    await writer.submit(replace(candidate, external_id="leadgen:106"))
+    await pool.execute("UPDATE hunter_candidates SET changed_at=0")
+    assert not await claim_retry(writer, 1, "retried")
+    assert await writer.retry_pending() == {"retried": 1, "sent": 0, "failed": 1}
+    assert not await claim_retry(writer, 3, "retried")
+    assert (await writer.retry_pending())["retried"] == 0
+    assert await pool.execute("SELECT attempts FROM hunter_candidates WHERE id=4") == [{"attempts": 2}]
