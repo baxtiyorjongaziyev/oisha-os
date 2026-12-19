@@ -31,9 +31,9 @@ def _run(text=CASH_CARD, *, bot_sender=False, prior=None, quiet=False, repeat=Fa
     key = "sales_payment_congrats:-1001234500010:77"
     if prior:
         db.state[key] = prior
-    bot = SimpleNamespace(send_message=AsyncMock())
+    bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=98)))
     crm = SimpleNamespace(amocrm=AsyncMock())
-    ctx = SimpleNamespace(bot_client=bot, msg_controller=SimpleNamespace(db=None if no_db else db, crm=crm))
+    ctx = SimpleNamespace(bot_runtime=bot, msg_controller=SimpleNamespace(db=None if no_db else db, crm=crm))
     event = SimpleNamespace(
         message=SimpleNamespace(message=text), chat_id=-1001234500010, id=77,
         get_sender=AsyncMock(return_value=SimpleNamespace(bot=bot_sender)),
@@ -60,8 +60,9 @@ def test_seller_card_is_pending_not_confirmation():
     text = bot.send_message.await_args.args[1]
     assert text.startswith("Tekshiruvda.")
     assert "hali tasdiqlanmagan" in text
-    assert bot.send_message.await_args.kwargs["reply_to"] == 77
-    assert state == "pending_verification"
+    assert bot.send_message.await_args.kwargs["reply_to_message_id"] == 77
+    assert bot.send_message.await_args.kwargs["buttons"][0][0]["callback_data"] == "salespayok:77"
+    assert state == "pending_button:98"
 
 
 def test_existing_old_state_not_replayed():
@@ -94,20 +95,41 @@ def test_parses_real_card_variants():
     assert spc.parse_payment_card("💰 TO'LOV TASDIQLASH\n💵 Summa (so'm):\n🙋 Sotuvchi:") is None
 
 
-def test_oisha_reconnects_once_after_connection_error():
-    bot = SimpleNamespace(
-        send_message=AsyncMock(side_effect=[ConnectionError("disconnected"), None]),
-        connect=AsyncMock(),
-    )
-    with patch.object(spc, "app_ctx", SimpleNamespace(bot_client=bot)):
-        asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda"))
-    bot.connect.assert_awaited_once()
-    assert bot.send_message.await_count == 2
+def test_button_only_dilbar_correct_bot_message_and_one_reminder():
+    async def run():
+        db = FakeDb()
+        key = "sales_payment_congrats:-100:77"
+        db.state[key] = "pending_button:98"
+        bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=99)))
+        user = SimpleNamespace(send_message=AsyncMock())
+        ctx = SimpleNamespace(bot_runtime=bot, client=user, msg_controller=SimpleNamespace(db=db))
+        with (
+            patch.object(spc, "app_ctx", ctx),
+            patch.object(spc, "find_staff", return_value=SimpleNamespace(tg_user_id=100)),
+        ):
+            async def press(s=100, p=98, c=-100):
+                return await spc.confirm_sales_payment("salespayok:77", chat_id=c, prompt_id=p, sender_id=s)
+            assert "faqat Dilbar" in await press(s=200)
+            assert "bogʻlanmagan" in await press(p=97)
+            assert "bogʻlanmagan" in await press(c=-101)
+            bot.send_message.assert_not_awaited()
+            results = await asyncio.gather(press(), press())
+            assert "Toʻlov tasdiqlandi." in results
+            assert "Bu toʻlov allaqachon tasdiqlangan." in results
+            bot.send_message.assert_awaited_once()
+            text = bot.send_message.await_args.args[1]
+            assert "Tabriklaymiz" in text and "amoCRM" in text and "Airtable" not in text
+            assert bot.send_message.await_args.kwargs["reply_to_message_id"] == 77
+            user.send_message.assert_not_awaited()
+
+    asyncio.run(run())
 
 
-def test_oisha_falls_back_to_userbot_when_bot_client_fails():
-    bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("bot dead")))
-    user_client = SimpleNamespace(send_message=AsyncMock())
-    with patch.object(spc, "app_ctx", SimpleNamespace(bot_client=bot, client=user_client)):
-        asyncio.run(spc._send_as_oisha(-100, 7, "Tekshiruvda"))
-    user_client.send_message.assert_awaited_once_with(-100, "Tekshiruvda", reply_to=7, link_preview=False)
+def test_no_personal_fallback_when_bot_runtime_unavailable():
+    import pytest
+
+    user = SimpleNamespace(send_message=AsyncMock())
+    with patch.object(spc, "app_ctx", SimpleNamespace(bot_runtime=None, client=user)):
+        with pytest.raises(RuntimeError):
+            asyncio.run(spc._send_as_oisha(-100, 77, spc.PENDING_MESSAGE))
+    user.send_message.assert_not_awaited()
