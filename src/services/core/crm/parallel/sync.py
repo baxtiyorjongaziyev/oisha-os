@@ -120,8 +120,14 @@ class Sync:
         lead_id, op_id = operation["lead_id"], operation["id"]
         patch, base = json.loads(operation["patch"]), json.loads(operation["base"])
         await self.renew()
-        current = await self.remote.lead(lead_id)
-        await self.store.upsert("leads", current, int(self.clock()))
+        try:
+            current = await self.remote.lead(lead_id)
+        except RemoteMissing:
+            await self.store.transition(op_id, operation["state"], "conflict", "remote_deleted")
+            return
+        if not await self.store.upsert_for_operation(
+                "leads", current, int(self.clock()), op_id, operation["state"]):
+            return
         if current.get("is_deleted"):
             await self.store.transition(op_id, operation["state"], "conflict", "remote_deleted")
             return
@@ -151,14 +157,16 @@ class Sync:
         try:
             await self.remote.patch(lead_id, patch)
             actual = await self.remote.lead(lead_id)
-            await self.store.upsert("leads", actual, int(self.clock()))
+            if not await self.store.upsert_for_operation(
+                    "leads", actual, int(self.clock()), op_id, "sending"):
+                return
             verified = (not actual.get("is_deleted") and matches(actual, patch)
                         and baseline(actual)["seller_enum"] == live["seller_enum"])
             state = "applied" if verified else "conflict"
-            await self.store.state(op_id, state, "verified_by_readback" if state == "applied"
-                                   else "readback_mismatch")
+            reason = "verified_by_readback" if verified else "readback_mismatch"
+            await self.store.transition(op_id, "sending", state, reason)
         except Exception:
-            await self.store.state(op_id, "uncertain", "write_outcome_unknown")
+            await self.store.transition(op_id, "sending", "uncertain", "write_outcome_unknown")
             raise
 
     async def dispatch(self):
@@ -170,10 +178,6 @@ class Sync:
                 continue
             try:
                 await self.dispatch_one(operation)
-            except RemoteMissing:
-                current = await self.store.operation(operation["id"])
-                await self.store.transition(operation["id"], current["state"],
-                                            "conflict", "remote_deleted")
             except Exception:
                 failures += 1
                 # Rotate failed pre-write reads without pretending delivery.
