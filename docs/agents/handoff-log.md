@@ -4956,3 +4956,9 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/store.py and routes/parallel_crm.py restrict seller journal reads and atomic discard to the original actor with the same current, nondeleted assignment. Managers keep journal visibility. Synthetic tests in test_parallel_crm.py.
 - 18:03-18:04 UZT read-only comparison against 6237 amoCRM contacts and 3255 deals. All 109 multi-contact and 11 multi-open-deal phone groups had identical membership in Oisha. Seven of the latter shared a contact. No merge or test write.
 - WSL SKIP_LIVE 6795 passed, 12 skipped, 52 subtests passed, 127 focused passed, Bandit medium/high 0. Verify deployment, monitor a natural writeback and review the two outstanding Meta submissions.
+
+### 2026-12-19 Codex | Keep manual CRM contacts separate across sellers
+- simple_crm.py and parallel_crm.js ask before opening a separate contact and deal for visible matches or incomplete checks. The shared POST handler repeats the scoped check without exposing hidden matches. It rechecks seller ownership before adding a note or returning the deal ID.
+- amocrm/leads_create.py and parallel/intake.py skip global phone search for manual new customers. Equal numbers may legitimately create separate contacts. No existing contact is merged or attached automatically. Preserve the reservation fingerprint, prevent seller field fallback, stop retries after contact creation and block repeated manual notes.
+- Synthetic test_simple_crm.py and test_parallel_crm.py regressions. WSL SKIP_LIVE 6809 passed, 12 skipped, 52 subtests passed, 223 focused passed. Bandit medium/high 0, Uzbek guard clean. Node syntax and 13 simulated form interactions passed. No production test writes.
+- Next verify release and natural intake. Investigate unconfirmed Meta cases and automatic phone lookup separately. Do not infer customer identity from one number.

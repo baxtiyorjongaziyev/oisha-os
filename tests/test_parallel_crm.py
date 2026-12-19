@@ -1487,3 +1487,74 @@ async def test_discard_rechecks_actor_and_assignment_at_update_time(store):
 def test_single_lead_rejects_coerced_identity(invalid_id):
     with pytest.raises(ValueError):
         RemoteLead.model_validate(dict(lead(), id=invalid_id))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("visible", ["none", "hidden", "own", "mixed", "stale"])
+async def test_manual_customer_confirmation_is_scoped_on_direct_post(store, monkeypatch, visible):
+    import time
+    from unittest.mock import AsyncMock, Mock
+    from src.api.rbac import Principal, Role
+    from src.api.routes import parallel_crm as api, simple_crm
+
+    now = int(time.time())
+    await store.set_metadata({"sync": {"state": "ready"}, "checked_leads": now,
+                              "checked_contacts": now, "cursor_leads": now, "cursor_contacts": now})
+    if visible == "stale":
+        await store.set_meta("cursor_leads", now - 1900)
+    for scope in ([5, 6] if visible == "mixed" else {"own": [5], "hidden": [6]}.get(visible, [])):
+        fields = [{"field_code": "PHONE", "values": [{"value": "+998 00 000-00-01"}]}]
+        await store.upsert("contacts", {"id": scope, "custom_fields_values": fields}, now)
+        await store.upsert("leads", lead(100 + scope, custom_fields_values=seller(scope),
+                                        _embedded={"contacts": [{"id": scope}]}), now)
+    principal = Principal("synthetic", Role.SELLER, "test")
+    monkeypatch.setenv("OISHA_CRM_SELLER_ENUM_MAP_JSON", '{"synthetic":5}')
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_ENABLED", "1")
+    monkeypatch.setenv("OISHA_CRM_PARALLEL_WRITEBACK", "1")
+    monkeypatch.setattr(api.runtime, "get_store", AsyncMock(return_value=store))
+    monkeypatch.setattr(api, "same_origin", lambda request: None)
+    client = Mock(create_lead=AsyncMock(return_value=333),
+                  get_lead=AsyncMock(return_value=lead(333, pipeline_id=simple_crm.SALES_PIPELINE_ID,
+                                                       custom_fields_values=seller(5))))
+    monkeypatch.setattr(simple_crm, "_amocrm", lambda: client)
+    body = api.NewLead(name="Synthetic", phone="+998000000001")
+    if visible in ("own", "mixed", "stale"):
+        with pytest.raises(api.HTTPException) as exc:
+            await api.intake(body, None, principal)
+        assert exc.value.status_code == 409
+        client.create_lead.assert_not_awaited()
+        body = api.NewLead(**{**body.model_dump(), "confirm_separate": True})
+    result = await simple_crm.create_lead(body, principal)
+    assert result == {"ok": True, "lead_id": 333, "note_saved": True}
+    assert client.create_lead.await_args.kwargs["separate_contact"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [201, 400, 503])
+async def test_manual_contact_never_reuses_global_search_or_reposts_after_contact(store, monkeypatch, status):
+    from unittest.mock import AsyncMock, Mock
+    from src.services.core.crm.amocrm.leads_create import AmoCRMLeadsCreateMixin
+    from src.services.core.crm.parallel import intake
+
+    client = AmoCRMLeadsCreateMixin()
+    client.base_url = "https://synthetic.invalid"
+    client._load_token, client._get_headers = Mock(), Mock(return_value={})
+    client.get_contact_by_phone = Mock(return_value={"id": 555})
+    client.create_contact = Mock(return_value=88)
+    monkeypatch.setattr(intake.runtime, "writable", lambda: True)
+    monkeypatch.setattr(intake.runtime, "get_store", AsyncMock(return_value=store))
+    monkeypatch.setattr(intake, "AmoRemote", lambda client: FakeRemote())
+    reply = Mock(status_code=status, text="synthetic")
+    reply.json.return_value = {"_embedded": {"leads": [{"id": 101}]}}
+    post = Mock(return_value=reply)
+    monkeypatch.setattr("requests.post", post)
+    fields = dict(name="Synthetic", phone="+998000000001", custom_fields=seller(5), separate_contact=True)
+    assert await client.create_lead(**fields) == (101 if status == 201 else None)
+    with pytest.raises(intake.ManualIntakeReplay):
+        await client.create_lead(**fields)
+    client.get_contact_by_phone.assert_not_called()
+    client.create_contact.assert_called_once()
+    post.assert_called_once()
+    assert post.call_args.kwargs["json"][0]["_embedded"]["contacts"] == [{"id": 88}]
+    state = "verified" if status == 201 else "uncertain"
+    assert await store.sql("SELECT state FROM parallel_crm_intake") == [{"state": state}]

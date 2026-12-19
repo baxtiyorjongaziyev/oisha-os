@@ -43,6 +43,8 @@ class AmoCRMLeadsCreateMixin:
         pipeline_id: Optional[int] = None,
         status_id: Optional[int] = None,
         custom_fields: Optional[List[Dict[str, Any]]] = None,
+        *,
+        allow_field_fallback: bool = True,
     ) -> Optional[int]:
         """Kontaktga biriktirilgan yangi bitim yaratish."""
         self._load_token()
@@ -80,7 +82,7 @@ class AmoCRMLeadsCreateMixin:
                     f"[AMOCRM LEAD CREATED] ID: {lead_id} for contact {contact_id}"
                 )
                 return lead_id
-            if response.status_code == 400 and "custom_fields_values" in lead_data:
+            if allow_field_fallback and response.status_code == 400 and "custom_fields_values" in lead_data:
                 logger.warning("[AMOCRM LEAD RETRY] HTTP 400, reducing custom fields")
                 retry_resp = _retry_rejected_fields(url, self._get_headers(), lead_data)
                 if retry_resp.status_code in [200, 201]:
@@ -113,6 +115,8 @@ class AmoCRMLeadsCreateMixin:
         pipeline_id: Optional[int] = None,
         status_id: Optional[int] = None,
         custom_fields: Optional[List[Dict[str, Any]]] = None,
+        *,
+        separate_contact: bool = False,
     ) -> Optional[int]:
         """Telefon raqam orqali kontaktni qidiradi (yoki yaratadi) va unga bitim ochadi."""
         from src.services.core.crm.phone_blacklist import is_excluded_phone
@@ -125,23 +129,30 @@ class AmoCRMLeadsCreateMixin:
         from ..parallel.intake import accept
         payload = dict(name=name, phone=formatted_phone, price=price, pipeline_id=pipeline_id,
                        status_id=status_id, custom_fields=custom_fields)
-        return await accept(self, payload, lambda: self._publish_phone_lead(**payload))
+        # Keep the reservation fingerprint stable across the rollout.
+        return await accept(self, payload, lambda: self._publish_phone_lead(
+            **payload, separate_contact=separate_contact), manual=separate_contact)
 
-    async def _publish_phone_lead(self, name, phone, price, pipeline_id, status_id, custom_fields):
+    async def _publish_phone_lead(self, name, phone, price, pipeline_id, status_id, custom_fields,
+                                  *, separate_contact=False):
         formatted_phone = phone
-        from ..parallel.intake import ContactLookupUnavailable
-        try:
-            contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
-        except ContactLookupUnavailable:
-            return None
+        from ..parallel.intake import ContactLookupUnavailable, separate_contact_created
+        contact = None
+        if not separate_contact:
+            try:
+                contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
+            except ContactLookupUnavailable:
+                return None
 
         if not contact:
             contact_id = await asyncio.to_thread(
                 self.create_contact, name, formatted_phone
             )
-            if not contact_id:
+            if type(contact_id) is not int or contact_id <= 0:
                 logger.error(f"[AMOCRM] Kontakt yaratib boʻlmadi: {formatted_phone}")
                 return None
+            if separate_contact:
+                separate_contact_created()
         else:
             contact_id = contact.get("id")
 
@@ -153,6 +164,7 @@ class AmoCRMLeadsCreateMixin:
             pipeline_id=pipeline_id,
             status_id=status_id,
             custom_fields=custom_fields,
+            **({"allow_field_fallback": False} if separate_contact else {}),
         )
 
     async def create_standalone_lead(

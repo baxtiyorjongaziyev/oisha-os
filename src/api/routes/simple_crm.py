@@ -84,6 +84,7 @@ _BOARD_TIMEOUT_SECONDS = 60
 class NewLead(BaseModel):
     name: str = Field(max_length=120)
     phone: str = Field(max_length=25)
+    confirm_separate: bool = Field(default=False, strict=True)
     note: str = Field(default="", max_length=1000)
 
 
@@ -157,7 +158,8 @@ async def _owned_sales_lead(amocrm, lead_id: int, principal: Principal) -> None:
     owner = seller_enum(principal)
     lead = await amocrm.get_lead(lead_id)
     if (
-        not lead
+        not lead or lead.get("is_deleted")
+        or type(lead.get("id")) is not int or lead["id"] != lead_id
         or lead.get("pipeline_id") != SALES_PIPELINE_ID
         or (owner is not None and lead_seller_enum(lead) != owner)
     ):
@@ -220,21 +222,31 @@ async def create_lead(
         raise HTTPException(status_code=422, detail="Ismni yozing")
     phone = normalize_lead_phone(body.phone)
     owner = seller_enum(principal) if principal.role == Role.SELLER else None
+    from src.services.core.crm.parallel.intake import ManualIntakeReplay, needs_separate_confirmation
+    if not body.confirm_separate and await needs_separate_confirmation(phone, owner):
+        raise HTTPException(409, "Raqamni qayta tekshiring va alohida kontakt ochishni tasdiqlang.")
     custom_fields = (
         seller_field_payload(owner)
         if owner is not None
         else None
     )
     amocrm = _amocrm()
-    lead_id = await amocrm.create_lead(
-        name=name,
-        phone=phone,
-        pipeline_id=SALES_PIPELINE_ID,
-        status_id=SALES_NEW_STATUS_ID,
-        custom_fields=custom_fields,
-    )
-    if not lead_id:
-        raise HTTPException(status_code=502, detail="amoCRM mijozni saqlamadi")
+    try:
+        lead_id = await amocrm.create_lead(
+            name=name,
+            phone=phone,
+            pipeline_id=SALES_PIPELINE_ID,
+            status_id=SALES_NEW_STATUS_ID,
+            custom_fields=custom_fields,
+            separate_contact=True,
+        )
+    except ManualIntakeReplay as exc:
+        raise HTTPException(409, "Ariza avval qabul qilingan. Natijani tekshiring.") from exc
+    if type(lead_id) is not int or lead_id <= 0:
+        raise HTTPException(502, "Bitim tasdiqlanmadi. Qayta yuborishdan oldin tekshiring.")
+    if owner is not None:
+        # A transferred deal no longer belongs to this seller.
+        await _owned_sales_lead(amocrm, lead_id, principal)
     text = f"{_who(principal)} Yangi mijoz qo'shildi."
     if body.note.strip():
         text += f"\n{body.note.strip()}"
@@ -361,7 +373,8 @@ $('addForm').addEventListener('submit',e=>{e.preventDefault();act(async()=>{
  if(!$('addDlg').open || body.name!==$('n').value || body.phone!==$('p').value || body.note!==$('t').value)return;
  if(check.matched!==false){
   const warning=check.matched?"Bu raqam CRMʼda bor. Ochiq bitimlar soni "+check.open+".":"Raqamni tekshirib boʻlmadi.";
-  if(!window.confirm(warning+" Alohida yangi bitim ochasizmi?"))return;
+  if(!window.confirm(warning+" Alohida kontakt va yangi bitim ochasizmi?"))return;
+  body.confirm_separate=true;
  }
  const d=await api('/api/simple-crm/leads',body);
  $('addForm').reset();$('addDlg').close();saved(d,'Mijoz qo\\'shildi');load().catch(()=>{})})});

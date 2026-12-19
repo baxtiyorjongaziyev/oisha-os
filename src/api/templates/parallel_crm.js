@@ -340,7 +340,7 @@ function showMatches(check,body,revision){
     };
     status.append(link);
   }
-  const extra=el("button","Alohida yangi bitim ochish");
+  const extra=el("button","Alohida kontakt va yangi bitim ochish");
   extra.type="button";
   extra.onclick=()=>submitLead(body,revision,true);
   status.append(extra);
@@ -361,7 +361,7 @@ async function submitLead(body,revision,confirmed){
     }
     $("intake-status").textContent="Saqlanmoqda…";
     $("lead-name").readOnly=$("lead-phone").readOnly=true;
-    const result=await request("/leads",{method:"POST",body:JSON.stringify(body)});
+    const result=await request("/leads",{method:"POST",body:JSON.stringify({...body,confirm_separate:confirmed})});
     $("intake-form").reset();$("intake-status").textContent="";$("intake").close();
     offset=0;$("search").value="";await load(false);
     $("notice").textContent="Mijoz saqlandi. Bitim #"+result.lead_id;
