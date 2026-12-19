@@ -101,24 +101,37 @@ async def owned_lead(store, lead_id, principal):
     return lead
 
 
-async def run_once():
+async def run_once(*, pull_only=False):
     if not enabled():
         return {"state": "disabled"}
     store = await get_store()
     async with _lock:
-        return await Sync(store, get_remote(), writeback=writable(),
+        return await Sync(store, get_remote(), writeback=not pull_only and writable(),
                           delete_hints=_delete_hints).run()
 
 
+def _resume_scan(result, was_paging):
+    if not result or result.get("outbox_errors") or result.get("untrusted_scans"):
+        return False
+    # One incremental pass after the last page catches edits since the scan started.
+    return bool((result.get("state") == "partial" and result.get("pending_scans"))
+                or (was_paging and result.get("state") == "ready"))
+
+
 async def worker(interval=None, delay=None):
+    pull_only = was_paging = False
+    deadline = 0.0
     while True:
         # Cleared before the run: an event that arrives during a pull still
         # triggers the next one instead of being lost.
+        if _wake.is_set() or time.monotonic() >= deadline:
+            pull_only = False
         _wake.clear()
+        result = None
         try:
             if enabled():
                 await get_store()
-                await run_once()
+                result = await run_once(pull_only=True) if pull_only else await run_once()
         except Exception as exc:
             logger.warning("Parallel CRM sync unavailable: %s", type(exc).__name__)
         try:
@@ -127,11 +140,18 @@ async def worker(interval=None, delay=None):
                 await check(await get_store())
         except Exception as exc:
             logger.warning("Parallel CRM watch failed: %s", type(exc).__name__)
+        # Extra pulls must neither dispatch writes nor postpone the normal tick.
+        if not pull_only:
+            deadline = time.monotonic() + (interval or interval_seconds())
+        remaining = max(0, deadline - time.monotonic())
+        resume = _resume_scan(result, was_paging) and remaining > 60
+        was_paging = bool(result and result.get("pending_scans"))
         try:
-            await asyncio.wait_for(_wake.wait(), timeout=interval or interval_seconds())
+            await asyncio.wait_for(_wake.wait(), timeout=60 if resume else remaining)
+            pull_only = False
             await asyncio.sleep(wake_delay_seconds() if delay is None else delay)
         except TimeoutError:
-            pass
+            pull_only = resume
 
 
 def wake():

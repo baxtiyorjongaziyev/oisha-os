@@ -176,3 +176,43 @@ def test_disconnect_recovery_respects_worker_and_pending_wake(monkeypatch, mirro
     assert not runtime.wake_after_disconnect()
     runtime._wake.clear()
     assert runtime.wake_after_disconnect()
+
+
+@pytest.mark.parametrize("result", [
+    {"state": "partial", "outbox_errors": 1, "pending_scans": ["notes"]},
+    {"state": "partial", "untrusted_scans": ["notes"], "pending_scans": ["tasks"]},
+    {"state": "partial"}, {"state": "unavailable"}, {"state": "busy"}, None,
+])
+def test_no_accelerated_retry_after_failures(result):
+    assert not runtime._resume_scan(result, True)
+
+
+@pytest.mark.asyncio
+async def test_worker_resumes_read_only_then_catches_up_once(mirror_on, monkeypatch):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import watch
+
+    calls, waits = [], []
+
+    async def run(*, pull_only=False):
+        calls.append(pull_only)
+        if len(calls) == 1:
+            return {"state": "partial", "pending_scans": ["notes"]}
+        return {"state": "ready"}
+
+    async def wait(awaitable, timeout):
+        awaitable.close()
+        waits.append(timeout)
+        if len(waits) == 3:
+            raise asyncio.CancelledError
+        raise TimeoutError
+
+    monkeypatch.setattr(runtime, "get_store", AsyncMock(return_value=None))
+    monkeypatch.setattr(runtime, "run_once", run)
+    monkeypatch.setattr(watch, "check", AsyncMock())
+    monkeypatch.setattr(asyncio, "wait_for", wait)
+    with pytest.raises(asyncio.CancelledError):
+        await runtime.worker(interval=900)
+    assert calls == [False, True, True]
+    assert waits[:2] == [60, 60]
+    assert 890 < waits[2] <= 900
