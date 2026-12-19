@@ -26,6 +26,33 @@ class ContactLookupUnavailable(RuntimeError):
     pass
 
 
+async def needs_separate_confirmation(phone, owner):
+    """Only visible matches can affect what the caller sees."""
+    if not runtime.enabled():
+        return False
+    from ..seller_field import SELLER_FIELD_ID
+    from .duplicates import digits, phone_index
+    from .reports import mirror_fresh
+
+    scope = (SELLER_FIELD_ID, owner) if owner is not None else None
+    try:
+        store = await runtime.get_store()
+        if not await mirror_fresh(store, ("contacts", "leads")):
+            return True
+        contacts, _ = await phone_index(store, scope)
+        return bool(contacts.get(digits(phone)))
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Manual CRM check unavailable: %s", type(exc).__name__)
+        return True
+
+
+def separate_contact_created():
+    # If the subsequent deal is rejected, a retry would create a second contact.
+    outcome = _outcome.get()
+    if outcome is not None:
+        outcome["contact_created"] = True
+
+
 def rejected(status):
     outcome = _outcome.get()
     if outcome is not None and status in (400, 401, 403, 404, 422, 429):
@@ -67,12 +94,18 @@ async def reserve(store, payload):
     return None, prior[0]["remote_id"]
 
 
-async def accept(client, payload, create):
+class ManualIntakeReplay(RuntimeError):
+    """Do not expose an earlier deal or publish a second operator note."""
+
+
+async def accept(client, payload, create, *, manual=False):
     if not runtime.writable():
         return await create()
     store = await runtime.get_store()
     key, existing = await reserve(store, payload)
     if not key:
+        if manual:
+            raise ManualIntakeReplay
         return existing
     remote_id = None
     state = "uncertain"
@@ -92,7 +125,7 @@ async def accept(client, payload, create):
             raise
     finally:
         _outcome.reset(token)
-        if not remote_id and outcome.get("rejected"):
+        if not remote_id and outcome.get("rejected") and not outcome.get("contact_created"):
             state = "rejected"
         await store.sql(
             """UPDATE parallel_crm_intake SET state=?,remote_id=?,

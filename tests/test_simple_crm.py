@@ -74,6 +74,8 @@ class FakeAmo:
 
     async def create_lead(self, **kwargs):
         self.created.append(kwargs)
+        self.leads[77] = {"id": 77, "pipeline_id": kwargs["pipeline_id"],
+                          "custom_fields_values": kwargs["custom_fields"]}
         return 77
 
     def add_lead_note(self, lead_id, text):
@@ -279,3 +281,42 @@ def test_bad_field_id_env_falls_back(monkeypatch):
 
     monkeypatch.setenv("OISHA_CRM_SELLER_FIELD_ID", "abc")
     assert seller_field._field_id() == seller_field.DEFAULT_SELLER_FIELD_ID
+
+
+@pytest.mark.parametrize("change", [
+    {"custom_fields_values": _owned(OTHER_ENUM)}, {"is_deleted": True}, {"id": 123}, None,
+])
+def test_manual_retry_never_returns_reassigned_id_or_attaches_note(monkeypatch, amo, change):
+    from unittest.mock import AsyncMock
+    amo.create_lead = AsyncMock(return_value=77)
+    if change is not None:
+        amo.leads[77] = {"id": 77, "pipeline_id": SALES_PIPELINE_ID,
+                         "custom_fields_values": _owned(SELLER_ENUM), **change}
+    result = _client(monkeypatch).post(
+        "/api/simple-crm/leads", json={"name": "Synthetic", "phone": "+998000000001"}
+    )
+    assert result.status_code == 404
+    assert "lead_id" not in result.json()
+    assert amo.notes == []
+
+
+def test_manual_duplicate_confirmation_requires_boolean(monkeypatch, amo):
+    result = _client(monkeypatch).post(
+        "/api/simple-crm/leads",
+        json={"name": "Synthetic", "phone": "+998000000001", "confirm_separate": "true"},
+    )
+    assert result.status_code == 422
+    assert not amo.created
+
+
+def test_replayed_customer_does_not_append_another_note(monkeypatch, amo):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel.intake import ManualIntakeReplay
+    amo.create_lead = AsyncMock(side_effect=ManualIntakeReplay)
+    result = _client(monkeypatch).post(
+        "/api/simple-crm/leads",
+        json={"name": "Synthetic", "phone": "+998000000001", "confirm_separate": True},
+    )
+    assert result.status_code == 409
+    assert "lead_id" not in result.json()
+    assert amo.notes == []
