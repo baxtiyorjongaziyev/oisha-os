@@ -17,14 +17,15 @@ from ..crm.seller_field import SELLER_FIELD_ID
 TASHKENT = timezone(timedelta(hours=5))
 DAY = 86400
 _QUERY = """WITH sales AS MATERIALIZED (
-    SELECT payload FROM parallel_crm_entities
+    SELECT id,payload FROM parallel_crm_entities
     WHERE kind='leads' AND json_extract(payload,'$.pipeline_id')=?
     AND NOT COALESCE(json_extract(payload,'$.is_deleted'),0)
 )
 SELECT key,value FROM parallel_crm_meta WHERE key IN (SELECT value FROM json_each(?))
 UNION ALL SELECT 'count',COUNT(*) FROM sales
 UNION ALL SELECT 'lead',json_object(
-    'seller',{seller},
+    'id',id,'seller',{seller},
+    'created',CASE WHEN json_type(payload,'$.created_at')='integer' THEN json_extract(payload,'$.created_at') END,
     'status',CASE WHEN json_type(payload,'$.status_id')='integer' THEN json_extract(payload,'$.status_id') END,
     'updated',CASE WHEN json_type(payload,'$.updated_at')='integer' THEN json_extract(payload,'$.updated_at') END,
     'closed',CASE WHEN json_type(payload,'$.closed_at')='integer' THEN json_extract(payload,'$.closed_at') END,
@@ -103,7 +104,8 @@ def _breakdown(leads, names, now, currency):
     ]
 
 
-async def sales_snapshot(store=None, *, manager=False):
+async def sales_rows(store=None):
+    """Internal projection. Do not return individual rows in the shared report."""
     if not runtime.enabled():
         raise SalesUnavailable
     try:
@@ -111,7 +113,17 @@ async def sales_snapshot(store=None, *, manager=False):
             from src.database_pool import db_pool
 
             store = Store(db_pool)
-        meta, leads = await _read(store)
+        return await _read(store)
+    except SalesUnavailable:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Sales read unavailable: %s", type(exc).__name__)
+        raise SalesUnavailable from exc
+
+
+async def sales_snapshot(store=None, *, manager=False):
+    meta, leads = await sales_rows(store)
+    try:
         currency = (meta.get("account") or {}).get("currency")
         if not isinstance(currency, str) or not re.fullmatch("[A-Z]{3}", currency):
             currency = None

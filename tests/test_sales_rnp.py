@@ -1,13 +1,14 @@
-from datetime import datetime
+from datetime import datetime, timezone
+
+import pytest
 
 from src.services.core.crm import sales_rnp as r
 
-SELLER_FIELD = 1559389
+from src.services.core.sales_analytics.snapshot import TASHKENT
 
 
-def _lead(lid, seller=None, price=0, created=0, closed=0, status=0):
-    cf = [{"field_id": SELLER_FIELD, "values": [{"value": seller}]}] if seller else []
-    return {"id": lid, "price": price, "created_at": created, "closed_at": closed, "status_id": status, "custom_fields_values": cf}
+def _lead(seller, price=0, created=0):
+    return {"seller": seller, "created": created, "price": price}
 
 
 def test_bonus_tiers():
@@ -25,23 +26,28 @@ def test_next_tier():
 
 
 def test_compute_and_format():
-    now = datetime(2026, 12, 10, 19, 0)
-    today = int(now.replace(hour=9).timestamp())
-    month_leads = [_lead(1, "Rayxon", created=today), _lead(2, "Shahnoza", created=today - 5 * 86400), _lead(3, created=today)]
-    won = [_lead(10, "Rayxon", price=20_000_000), _lead(11, "Rayxon", price=0), _lead(12, "Mumtozmaxal", price=5_000_000)]
-    stats = r.compute(month_leads, won, {1: "rayxona", 99: None}, {"rayxona": 60_000_000, "shahnoza": 80_000_000}, now)
+    now = datetime(2026, 12, 10, 19, 0, tzinfo=TASHKENT)
+    today = int(now.replace(hour=0).timestamp())
+    month_leads = [_lead("rayxona", created=today), _lead("shahnoza", created=today - 1),
+                   _lead(None, created=today)]
+    won = [_lead("rayxona", 88_000_000), _lead("rayxona", 0), _lead("mumtozmaxal", 5_000_000)]
+    fin = {"rayxona": 20_000_000, "shahnoza": 0, "mumtozmaxal": 0}
+    stats = r.compute(month_leads, won, {1: "rayxona", 99: None}, {"rayxona": 60_000_000},
+                      now.astimezone(timezone.utc), fin)
     ra = stats["rayxona"]
     assert (ra["leads_today"], ra["talks_today"], ra["won"], ra["revenue"], ra["zero_price"]) == (1, 1, 2, 20_000_000, 1)
-    assert ra["pct"] == 33.3 and ra["forecast"] == 62_000_000
+    assert ra["pct"] == 33.3 and ra["forecast"] == 62_000_000 and ra["bonus"] == 600_000
     assert stats["shahnoza"]["leads_today"] == 0 and stats["shahnoza"]["leads_month"] == 1
     assert stats["_none"]["leads_today"] == 1 and stats["_none"]["talks_today"] == 1
-    assert stats["mumtozmaxal"]["pct"] == 0.0  # reja yoʻq
+    assert stats["mumtozmaxal"]["pct"] is None and stats["mumtozmaxal"]["revenue"] == 0
     txt = r.format_group(stats, now)
-    assert "Rayxona" in txt and "narx 0" in txt
-    p = r.format_personal("rayxona", ra)
-    assert "rejaga yetib boryapsizmi" in p and "Yana" in p
+    assert "Rayxona" not in txt and "20 000 000" not in txt and "600 000" not in txt
+    assert "20 000 000" in r.format_personal("rayxona", ra)
     recs = r.airtable_records(stats, now)
     assert recs[0]["fields"]["Kalit"] == "rayxona"
+    assert recs[0]["fields"]["Fakt tushum"] == 20_000_000
+    assert recs[0]["fields"]["Hozirgi bonus"] == 600_000
+    assert recs[1]["fields"]["Bajarilish"] is None
 
 
 def test_status_after():
@@ -57,11 +63,27 @@ def test_fin_revenue_overrides_amocrm():
         {"fields": {r.FIN_TURI: "Chiqim", r.FIN_MONTH: "2026-12", r.FIN_NET: 0, r.FIN_SELLER: ["rec8fmSHRpZi5Rx9N"]}},
         {"fields": {r.FIN_TURI: "Kirim", r.FIN_MONTH: "2026-12", r.FIN_NET: 24_000_000, r.FIN_SELLER: ["reccXjZIGIcRezKgB"]}},
     ]
+    for i, rec in enumerate(recs):
+        rec["id"] = f"synthetic{i}"
     fin = r.fin_revenue_from_records(recs, "2026-12")
     assert fin == {"rayxona": 0, "mumtozmaxal": 3_928_000, "shahnoza": 880_000}
-    won = [_lead(10, "Shahnoza", price=0)]
+    won = [_lead("shahnoza", price=0)]
     stats = r.compute([], won, {}, {}, now, fin)
     assert stats["shahnoza"]["revenue"] == 880_000 and stats["shahnoza"]["zero_price"] == 1
-    txt = r.format_group(stats, now)
-    assert "Airtable kirimlari" in txt and "narx 0" not in txt
-    assert "amoCRM narxi" in r.format_group(r.compute([], won, {}, {}, now), now)
+    assert "880 000" in r.format_personal("shahnoza", stats["shahnoza"])
+
+
+def test_failed_finance_never_uses_a_deal_for_revenue_or_bonus():
+    now = datetime(2026, 12, 10, 19, 0)
+    won = [_lead("rayxona", price=100_000_000)]
+    stats = r.compute([], won, None, {"rayxona": 40_000_000}, now)
+    row = stats["rayxona"]
+    assert row["won"] == 1 and row["talks_today"] is None
+    for key in ("revenue", "pct", "bonus", "next", "forecast", "forecast_pct", "left"):
+        assert row[key] is None
+    assert "100 000 000" not in r.format_personal("rayxona", row)
+    assert "nomaʼlum" in r.format_group(stats, now)
+    with pytest.raises(r.ReceiptsUnavailable):
+        r.airtable_records(stats, now)
+    with pytest.raises(r.ReceiptsUnavailable):
+        r.compute([], won, {}, {}, now, {"rayxona": 0})
