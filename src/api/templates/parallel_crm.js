@@ -30,7 +30,7 @@ function options(node, items, placeholder) {
   node.replaceChildren(new Option(placeholder,""),...items.map(i=>new Option(i.name,String(i.id))));
   node.value=previous;
 }
-function showIntakeReview(counts, gaps, overlaps, salesGaps, meta) {
+function showIntakeReview(counts, gaps, overlaps, salesGaps, meta, older, oldest) {
   const banner=$("intake-review");
   const parts=[];
   if(counts===null)parts.push("Yangi mijozlar qabulini tekshirib boʻlmadi.");
@@ -40,13 +40,15 @@ function showIntakeReview(counts, gaps, overlaps, salesGaps, meta) {
   if(counts?.missing_lead)parts.push("Qabul qilingan, ammo Oisha nusxasida bitimi topilmagan arizalar soni "+counts.missing_lead+".");
   if(parts.length && counts)parts.push("Qayta yuborishdan avval amoCRMʼni tekshiring.");
   if(meta===null)parts.push("Meta arizalari holatini tekshirib boʻlmadi.");
-  if(meta?.no_channel || meta?.failed || meta?.pending){
+  for(const [group,label] of [[meta,"Oxirgi 24 soatda tekshirilgan"],[older,"24 soatdan beri yangilanmagan"]]){
+    if(!group?.no_channel && !group?.failed && !group?.pending)continue;
     const reasons=[];
-    if(meta.no_channel)reasons.push(meta.no_channel+" tasida yaroqli aloqa maʼlumoti yoʻq");
-    if(meta.failed)reasons.push(meta.failed+" tasini CRMga yozib boʻlmadi");
-    if(meta.pending)reasons.push(meta.pending+" tasi tasdiq kutmoqda");
-    parts.push("Oxirgi 24 soatda qayta ishlangan Meta arizalaridan "+reasons.join(", ")+".");
+    if(group.no_channel)reasons.push(group.no_channel+" tasida yaroqli aloqa maʼlumoti yoʻq");
+    if(group.failed)reasons.push(group.failed+" tasini CRMga yozib boʻlmadi");
+    if(group.pending)reasons.push(group.pending+" tasi tasdiq kutmoqda");
+    parts.push(label+" Meta arizalaridan "+reasons.join(", ")+".");
   }
+  if(oldest)parts.push("Eng eski tasdiqlanmagan ariza "+time(oldest)+" da qayd etilgan.");
   if(overlaps===null)parts.push("Meta arizalarini tekshirib boʻlmadi.");
   if(overlaps>0)parts.push("Bir nechta bitimga bogʻlangan Meta arizalari soni "+overlaps+".");
   if(gaps===null)parts.push("Bitimlarga sotuvchi biriktirilganini tekshirib boʻlmadi.");
@@ -80,7 +82,8 @@ async function load(review=requestedGaps) {
     $("seller").disabled=$("pipeline").disabled=gapsOnly;
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
-    showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps, next.meta_delivery_24h);
+    showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps,
+      next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
