@@ -2,7 +2,10 @@
 import json
 import time
 
-from .hunter import DUPLICATE, FAILED, PENDING, SENT, WriteResult, normalize_phone
+from .hunter import (
+    DUPLICATE, FAILED, MAX_ATTEMPTS, PENDING, SALES_NEW_STATUS_ID,
+    SALES_PIPELINE_ID, SENT, WriteResult, normalize_phone,
+)
 
 
 async def prior_result(writer, candidate):
@@ -10,7 +13,7 @@ async def prior_result(writer, candidate):
             or not candidate.external_id.startswith("leadgen:") or not candidate.external_id[8:].strip()):
         return None
     rows = await writer._sql(
-        """SELECT state,error,lead_id,kind,name,phone,note,custom_fields
+        """SELECT state,error,lead_id,kind,name,phone,note,custom_fields,attempts
            FROM hunter_candidates WHERE source=? AND external_id=?
            ORDER BY id DESC LIMIT 1""",
         [candidate.source, candidate.external_id],
@@ -19,9 +22,10 @@ async def prior_result(writer, candidate):
         return None
     row = rows[0]
     confirmed = row["state"] in (SENT, DUPLICATE) and (row["lead_id"] or 0) > 0
-    if not confirmed and row["state"] != PENDING and not (
-        row["state"] == FAILED and row["error"] == "no_contact_channel"
-    ):
+    exhausted = (row["state"] == FAILED and row["error"] == "amocrm_rejected"
+                 and row["attempts"] >= MAX_ATTEMPTS and row["phone"])
+    no_channel = row["state"] == FAILED and row["error"] == "no_contact_channel"
+    if not (confirmed or exhausted or no_channel or row["state"] == PENDING):
         return None
     # A corrected submission must remain eligible even after a previous failure.
     if (row["kind"] != candidate.kind or row["phone"] != normalize_phone(candidate.phone)
@@ -29,6 +33,14 @@ async def prior_result(writer, candidate):
             or row["note"] != candidate.note
             or json.loads(row["custom_fields"] or "null") != (candidate.custom_fields or None)):
         return None
+    if exhausted:
+        from ..crm.parallel.intake import unresolved
+
+        payload = dict(name=row["name"], phone=row["phone"], price=0,
+                       pipeline_id=SALES_PIPELINE_ID, status_id=SALES_NEW_STATUS_ID,
+                       custom_fields=candidate.custom_fields)
+        if not await unresolved(payload):
+            return None
     if confirmed:
         # The scheduler may have succeeded before the delivery checkpoint was saved.
         return WriteResult(True, row["state"], row["lead_id"], replayed=True)
