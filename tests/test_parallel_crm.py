@@ -541,7 +541,7 @@ async def test_page_is_written_in_few_statements_not_per_row(store):
 
     store.pool.execute = counting
     assert await Sync(store, remote, clock=lambda: 1000).pull("contacts") is True
-    assert writes == [3]  # one page, three bound parameters
+    assert writes == [6]  # one page, three payload and three lease parameters
     rows = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind='contacts'")
     assert rows[0]["n"] == 250
 
@@ -1558,3 +1558,109 @@ async def test_manual_contact_never_reuses_global_search_or_reposts_after_contac
     assert post.call_args.kwargs["json"][0]["_embedded"]["contacts"] == [{"id": 88}]
     state = "verified" if status == 201 else "uncertain"
     assert await store.sql("SELECT state FROM parallel_crm_intake") == [{"state": state}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure,code", [
+    (RuntimeError("database_pool_commit_failed:SyntheticPanic"), "database_pool"),
+    (RuntimeError("Hrana: connection closed before message completed PRIVATE"), "database_connection"),
+    (RuntimeError("synthetic PRIVATE"), "runtime_error"),
+    (ValueError("synthetic PRIVATE"), "invalid_data"),
+    (TimeoutError("synthetic PRIVATE"), "timeout"),
+])
+async def test_failure_metadata_is_safe_and_survives_success(store, failure, code):
+    remote = FakeRemote()
+    original = remote.page
+
+    async def fail_contacts(kind, *args):
+        if kind == "contacts":
+            raise failure
+        return await original(kind, *args)
+
+    remote.page = fail_contacts
+    sync = Sync(store, remote)
+    result = await sync.run()
+    assert result["state"] == "unavailable"
+    assert (result["stage"], result["error"], result["outbox_errors"]) == ("contacts", code, 0)
+    assert "PRIVATE" not in str(result) and "SyntheticPanic" not in str(result)
+    assert await store.meta("sync") == result
+    remote.page = original
+    assert (await sync.run())["state"] == "ready"
+    assert await store.meta("last_sync_failure") == result
+
+
+@pytest.mark.asyncio
+async def test_inbound_recovery_does_not_reclassify_sending_edit(store):
+    remote = FakeRemote()
+    remote.pages["leads", 1] = ([remote.item], False)
+    op = await queue(store, remote)
+    await store.state(op["id"], "sending")
+    assert (await Sync(store, remote, writeback=False).run())["state"] == "ready"
+    assert (await store.operation(op["id"]))["state"] == "sending"
+    assert remote.patches == []
+
+
+@pytest.mark.asyncio
+async def test_stale_worker_cannot_publish_unavailability_after_losing_lease(store, monkeypatch):
+    from unittest.mock import AsyncMock
+    previous = {"state": "ready", "checked_at": 100}
+    await store.set_meta("sync", previous)
+    sync = Sync(store, FakeRemote())
+    assert await store.lease(sync.token)
+    monkeypatch.setattr(store, "lease", AsyncMock(side_effect=[True, False]))
+    result = await sync.run()
+    assert store.lease.await_count == 2
+    assert result["state"] == "busy"
+    assert await store.meta("sync") == previous
+    assert await store.meta("last_sync_failure") is None
+
+
+@pytest.mark.asyncio
+async def test_remote_outage_does_not_hide_outbox_failure(store):
+    from src.services.core.crm.parallel.remote import RemoteUnavailable
+    from unittest.mock import AsyncMock
+    remote = FakeRemote()
+    await queue(store, remote)
+    remote.fail_after_patch = True
+    remote.page = AsyncMock(side_effect=RemoteUnavailable("amocrm_http_503"))
+    result = await Sync(store, remote, writeback=True, can_dispatch=lambda: True).run()
+    assert result["outbox_errors"] == 1
+    assert result["error"] == "amocrm_http_503"
+    assert result["stage"] == "pipelines"
+    assert len(remote.patches) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed", [True, False])
+async def test_lease_handoff_during_remote_page_preserves_newer_status_and_cursor(store, failed):
+    remote = FakeRemote()
+    old = Sync(store, remote)
+    ready = {"state": "ready", "checked_at": 333}
+    latest = {"sync": ready, "cursor_pipelines": 333, "last_sync_failure": {"checked_at": 123}}
+
+    async def transfer(*args):
+        await store.release(old.token)
+        assert await store.lease("new-worker")
+        await store.set_metadata(latest, lease_token="new-worker")
+        await store.upsert("pipelines", {"id": 1, "name": "synthetic current"}, 333)
+        if failed:
+            raise TimeoutError("synthetic late failure")
+        return [{"id": 1, "name": "synthetic stale"}], False
+
+    remote.page = transfer
+    assert (await old.run())["state"] == "busy"
+    assert await store.metadata(latest) == latest
+    assert (await store.get("pipelines", 1))["name"] == "synthetic current"
+    assert not await store.lease(old.token)
+
+
+@pytest.mark.asyncio
+async def test_expired_lease_cannot_publish_checkpoints(store):
+    assert await store.lease("synthetic")
+    await store.sql("UPDATE parallel_crm_lease SET expires=1")
+    assert not await store.set_metadata({"sync": {"state": "ready"}}, lease_token="synthetic")
+    assert await store.meta("sync") is None
+    await store.upsert("contacts", {"id": 10}, 100)
+    await store.upsert("contacts", {"id": 20}, 300)
+    assert await store.mark_missing("contacts", 200, lease_token="synthetic") == {"marked": 0}
+    assert not (await store.get("contacts", 10)).get("is_deleted")

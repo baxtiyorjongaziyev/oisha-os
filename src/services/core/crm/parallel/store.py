@@ -97,15 +97,18 @@ class Store:
             [key, json.dumps(value, ensure_ascii=False)],
         )
 
-    async def set_metadata(self, updates):
-        """Publish related checkpoint keys together or leave them all unchanged."""
+    async def set_metadata(self, updates, *, lease_token=None):
+        """Publish related keys atomically, optionally fenced by the active worker."""
         encoded = {key: json.dumps(value, ensure_ascii=False) for key, value in updates.items()}
-        await self.sql(
+        rows = await self.sql(
             """INSERT INTO parallel_crm_meta(key,value)
-               SELECT key,value FROM json_each(?) WHERE 1
-               ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
-            [json.dumps(encoded, ensure_ascii=False)],
+               SELECT key,value FROM json_each(?) WHERE ? IS NULL OR EXISTS (
+                   SELECT 1 FROM parallel_crm_lease WHERE id=1 AND token=? AND expires>=?
+               )
+               ON CONFLICT(key) DO UPDATE SET value=excluded.value RETURNING key""",
+            [json.dumps(encoded, ensure_ascii=False), lease_token, lease_token, int(time.time())],
         )
+        return bool(rows)
 
     async def upsert(self, kind, item, now):
         await self.sql(
@@ -130,20 +133,22 @@ class Store:
              now, op_id, expected, item["id"] if kind == "leads" else item["entity_id"]],
         ))
 
-    async def upsert_many(self, kind, items, now, chunk=250):
+    async def upsert_many(self, kind, items, now, chunk=250, *, lease_token=None):
         """Bind one JSON array per batch to avoid per-row parameter limits on Turso."""
         latest = {item["id"]: item for item in items}
         for batch in _entity_batches(latest.values(), chunk):
             await self.sql(
                 """INSERT INTO parallel_crm_entities (kind,id,owner_id,payload,observed_at)
                    SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.responsible_user_id'),
-                          value,? FROM json_each(?) WHERE 1
+                          value,? FROM json_each(?) WHERE ? IS NULL OR EXISTS (
+                       SELECT 1 FROM parallel_crm_lease WHERE id=1 AND token=? AND expires>=?
+                   )
                    ON CONFLICT(kind,id) DO UPDATE SET owner_id=excluded.owner_id,
                    payload=excluded.payload,observed_at=excluded.observed_at""",
-                [kind, now, batch],
+                [kind, now, batch, lease_token, lease_token, int(time.time())],
             )
 
-    async def mark_missing(self, kind, seen_since, max_share=0.05):
+    async def mark_missing(self, kind, seen_since, max_share=0.05, *, lease_token=None):
         """After a complete full scan, flag rows amoCRM no longer returned as deleted.
 
         Rows are kept (``is_deleted`` in the payload), never removed, and the next
@@ -162,11 +167,13 @@ class Store:
         # A wholly empty source is not evidence that even the last record disappeared.
         if missing == total or missing > max(1, int(total * max_share)):
             return {"marked": 0, "skipped": missing}
-        await self.sql(
+        marked = await self.sql(
             """UPDATE parallel_crm_entities SET payload=json_set(payload,'$.is_deleted',json('true'))
-            WHERE kind=? AND observed_at<?
-            AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0""", [kind, seen_since])
-        return {"marked": missing}
+            WHERE kind=? AND observed_at<? AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
+            AND (? IS NULL OR EXISTS (
+                SELECT 1 FROM parallel_crm_lease WHERE id=1 AND token=? AND expires>=?
+            )) RETURNING id""", [kind, seen_since, lease_token, lease_token, int(time.time())])
+        return {"marked": len(marked)}
 
     async def get(self, kind, entity_id):
         rows = await self.sql(

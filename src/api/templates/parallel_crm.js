@@ -9,7 +9,7 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   remote_changed:"amoCRM’da bitim o‘zgargan",readback_mismatch:"Qayta tekshiruvda farq bor",
   remote_deleted:"amoCRM’da o‘chirilgan",ambiguous_write_review_required:"Natijani tekshirib, qayta tahrirlang",
   write_outcome_unknown:"Aloqa uzilgan, qayta tekshiriladi",interrupted_write:"Yuborish vaqtida tizim to‘xtagan",
-  quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda"};
+      unavailable:"Sinxronlash tugamadi. Bitimlar oxirgi marta tekshirilgan vaqt "+time(data.leads_checked_at)};
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ") : "Hali tekshirilmagan";}
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
