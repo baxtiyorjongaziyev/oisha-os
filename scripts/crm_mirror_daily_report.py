@@ -62,7 +62,8 @@ def _links(kind: str, row: dict, base: str | None) -> str:
     path = LINK_PATHS.get(kind)
     if not base or not path:
         return ""
-    ids = (row.get("missing_ids") or []) + (row.get("stale_ids") or [])
+    ids = ((row.get("missing_ids") or []) + (row.get("stale_ids") or [])
+           + (row.get("mirror_newer_ids") or []))
     links = [f'<a href="{escape(base + path + str(i))}">{i}</a>' for i in ids[:MAX_LINKS]]
     return ("   Misollar: " + ", ".join(links)) if links else ""
 
@@ -70,22 +71,33 @@ def _links(kind: str, row: dict, base: str | None) -> str:
 def _kind_lines(kind: str, row: dict, base: str | None) -> list[str]:
     name = NAMES.get(kind, kind)
     if "error" in row:
+        if row.get("stage") == "mirror":
+            return [f"• {name} boʻyicha Oisha nusxasini tekshirib boʻlmadi."]
+        if row.get("stage") == "invalid_source":
+            return [f"• {name} boʻyicha amoCRM javobida notoʻgʻri yoki takroriy yozuv bor. Solishtirilmadi."]
         return [f"• {name}: amoCRM javob bermadi, bugun tekshirilmadi."]
     if row.get("empty_source"):
         return [f"• {name}: amoCRMʼdan oʻqib boʻlmadi (boʻsh javob keldi), "
                 f"nusxada {_num(row['mirror'])} ta. Bugun solishtirilmadi."]
-    gaps = row["missing"] + row["stale"] + row["extra"]
-    if not gaps and row.get("complete"):
+    if not row.get("complete"):
+        return [f"• {name} boʻyicha amoCRM toʻliq oʻqilmadi. Farqni aniqlab boʻlmadi."]
+    gaps = row["missing"] + row["stale"] + row["extra"] + row.get("mirror_newer", 0)
+    if not gaps:
         return [f"• {name}: {_num(row['source'])} ta, bir xil ✅"]
     lines = [f"• {name}: amoCRMʼda {_num(row['source'])} ta, nusxada {_num(row['mirror'])} ta"]
     if row["missing"]:
         lines.append(f"   – {_num(row['missing'])} tasi nusxaga hali tushmagan")
-    if row["stale"]:
-        lines.append(f"   – {_num(row['stale'])} tasi nusxada eski holatda")
+    older, same, untimed = reconcile.stale_breakdown(row)
+    if older:
+        lines.append(f"   – {_num(older)} tasi nusxada eski holatda")
+    if same:
+        lines.append(f"   – {_num(same)} tasining yangilanish vaqti teng, mazmuni farq qiladi")
+    if untimed:
+        lines.append(f"   – {_num(untimed)} tasining vaqtini tasdiqlab boʻlmadi, mazmuni farq qiladi")
+    if row.get("mirror_newer"):
+        lines.append(f"   – {_num(row['mirror_newer'])} tasi Oishada yangiroq. Qayta tekshirish kerak.")
     if row["extra"]:
         lines.append(f"   – {_num(row['extra'])} tasi amoCRMʼda yoʻq (oʻchirilgan boʻlishi mumkin)")
-    if not row.get("complete"):
-        lines.append("   – amoCRMʼdan hammasini oʻqib boʻlmadi, son toʻliq emas")
     link = _links(kind, row, base)
     if link:
         lines.append(link)
@@ -104,9 +116,14 @@ def format_plain(report: dict, source_url: str | None = None,
     sync = report.get("last_sync") or {}
     sync_state = sync.get("state")
     sync_failed = bool(sync.get("checked_at")) and sync_state not in (None, "ready")
-    lines.append("Hammasi joyida ✅ Nusxa amoCRM bilan bir xil."
-                 if report.get("ok") and not sync_failed
-                 else "Nusxada farq bor ❗ amoCRM hali ham asosiy, ish toʻxtamaydi.")
+    if any(not row.get("complete") for row in report.get("kinds", {}).values()):
+        lines.append("Solishtirish toʻliq yakunlanmadi. Natijalar qisman.")
+    elif not report.get("ok"):
+        lines.append("Solishtirishda farq topildi. amoCRM hali ham asosiy tizim.")
+    elif sync_failed:
+        lines.append("Tekshirilgan yozuvlar mos. Oxirgi sinxronlash yakunlanmadi.")
+    else:
+        lines.append("Hammasi joyida ✅ Nusxa amoCRM bilan bir xil.")
     for kind, row in report.get("kinds", {}).items():
         lines.extend(_kind_lines(kind, row, source_url))
     lines.append(_sync_line(sync))
