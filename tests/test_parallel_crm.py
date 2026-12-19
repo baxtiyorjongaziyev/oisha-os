@@ -356,6 +356,16 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert client.patch(path+"/leads/101", json=body, headers=headers).json() == first.json()
     assert client.patch(path+"/leads/102", json=body, headers=headers).status_code == 404
     assert client.post(path+"/sync", headers=headers).status_code == 403
+    discard = path + "/operations/" + body["request_id"] + "/discard"
+    assert client.get(path+"/snapshot").json()["operations"] == [first.json()]
+    asyncio.run(store.upsert("leads", lead(custom_fields_values=seller(6)), 101))
+    assert client.get(path+"/snapshot").json()["operations"] == []
+    current[0] = Principal("seller-b", Role.SELLER, "test")
+    assert client.get(path+"/snapshot").json()["operations"] == []
+    assert client.post(discard, headers=headers).status_code == 404
+    current[0] = Principal("owner", Role.OWNER, "test")
+    assert client.get(path+"/snapshot").json()["operations"] == [first.json()]
+    assert client.post(discard, headers=headers).json() == {"state": "discarded"}
     current[0] = Principal("unmapped", Role.SELLER, "test")
     assert client.get(path+"/snapshot").status_code == 403
     current[0] = Principal("targetolog", Role.TARGETOLOG, "test")
@@ -1375,3 +1385,105 @@ async def test_note_readback_missing_is_not_a_deleted_lead(store, discarded):
     assert await store.get("notes", 99) is None
     await sync.dispatch()
     assert requests == ["post", "get"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["notes", "tasks"])
+@pytest.mark.parametrize("change", ["seller", "deleted", "timestamp", "missing"])
+async def test_activity_rechecks_seller_after_post(store, monkeypatch, kind, change):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel.remote import RemoteMissing
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(5))
+    remote.client = SimpleNamespace(CLOSED_LEAD_STATUS_IDS={142, 143})
+    monkeypatch.setattr("src.services.core.crm.non_client_filter.is_lead_marked_as_non_client",
+                        AsyncMock(return_value=(False, "")))
+    patch = ({"note": "synthetic"} if kind == "notes" else
+             {"task": {"text": "synthetic", "complete_till": 2000000000}})
+    op = await queue(store, remote, patch)
+    sent = []
+
+    async def request(method, path, **kwargs):
+        if method == "post":
+            sent.append(kwargs["json"][0])
+            return {"_embedded": {kind: [{"id": 99}]}}
+        if change == "seller":
+            remote.item["custom_fields_values"] = seller(6)
+        elif change == "deleted":
+            remote.item["is_deleted"] = True
+        elif change == "missing":
+            remote.lead = AsyncMock(side_effect=RemoteMissing("synthetic post-write failure"))
+        else:
+            remote.item["updated_at"] += 1
+        return {"id": 99, "entity_id": 101, **sent[0]}
+
+    remote.request = request
+    sync = Sync(store, remote, writeback=True, can_dispatch=lambda: True)
+    await sync.dispatch()
+    result = await store.operation(op["id"])
+    if change == "timestamp":
+        assert result["state"] == "applied"
+        assert (await store.get(kind, 99))["entity_id"] == 101
+    else:
+        expected = ("uncertain", "write_outcome_unknown") if change == "missing" else (
+            "conflict", "readback_mismatch")
+        assert (result["state"], result["reason"]) == expected
+        assert await store.get(kind, 99) is None
+    assert await store.get("leads", 101) == remote.item
+    await sync.dispatch()
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("receipt,readback", [
+    ([{"id": True}], {}), ([{"id": "1"}], {}), ([{"id": 1.5}], {}),
+    ([{"id": 1}, {"id": 2}], {}), ([{"id": 1}], {"id": True}),
+    ([{"id": 1}], {"entity_id": 101.0}), ([{"id": 1}], {"params": {"text": 123}}),
+    ([{"id": 1}], {"is_deleted": True}),
+])
+async def test_ambiguous_activity_receipt_never_applied_or_reposted(store, receipt, readback):
+    from unittest.mock import AsyncMock
+    remote = FakeRemote()
+    remote.request = AsyncMock(side_effect=[
+        {"_embedded": {"notes": receipt}},
+        {"id": 1, "entity_id": 101, "note_type": "common", "params": {"text": "123"}, **readback},
+    ])
+    op = await queue(store, remote, {"note": "123"})
+    sync = Sync(store, remote, writeback=True, can_dispatch=lambda: True)
+    await sync.dispatch()
+    assert (await store.operation(op["id"]))["state"] == "uncertain"
+    assert await store.get("notes", 1) is None
+    await sync.dispatch()
+    assert (await store.operation(op["id"]))["state"] == "conflict"
+    assert [c.args[0] for c in remote.request.await_args_list].count("post") == 1
+
+
+@pytest.mark.asyncio
+async def test_discard_rechecks_actor_and_assignment_at_update_time(store):
+    remote = FakeRemote()
+    remote.item = lead(custom_fields_values=seller(5))
+    op = await queue(store, remote)
+    key = op["id"]
+    access = {"field_enum": (SELLER, 5), "actor": op["actor"]}
+    assert await store.operation(key, **access)
+    assert not await store.operations(field_enum=(SELLER, 5), actor="other")
+    assert not await store.discard(key, field_enum=(SELLER, 5), actor="other")
+    await store.upsert("leads", lead(custom_fields_values=seller(6)), 200)
+    for enum in (5, 6):
+        scope = dict(access, field_enum=(SELLER, enum))
+        assert not await store.operations(**scope)
+        assert not await store.operation(key, **scope)
+        assert not await store.discard(key, **scope)
+    await store.upsert("leads", dict(remote.item, is_deleted=True), 201)
+    assert not await store.operations(**access)
+    assert not await store.discard(key, **access)
+    assert (await store.operation(key))["state"] == "queued"
+    await store.upsert("leads", remote.item, 202)
+    assert await store.discard(key, **access)
+
+
+@pytest.mark.parametrize("invalid_id", [True, "101", 101.0])
+def test_single_lead_rejects_coerced_identity(invalid_id):
+    with pytest.raises(ValueError):
+        RemoteLead.model_validate(dict(lead(), id=invalid_id))

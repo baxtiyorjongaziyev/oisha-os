@@ -130,7 +130,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}
                                          for u in users],
         "operations": [public_operation(op)
-                       for op in await store.operations(field_enum=scope)],
+                       for op in await store.operations(field_enum=scope, actor=principal.subject)],
         "seller_view": scope is not None,
     }, headers=HEADERS)
 
@@ -256,7 +256,7 @@ async def edit(lead_id: int, body: EditRequest, request: Request,
     lead = await runtime.owned_lead(store, lead_id, principal)
     patch = body.patch.model_dump(exclude_unset=True)
     request_id = str(body.request_id)
-    existing = await store.operation(request_id)
+    existing = await store.operation(request_id, field_enum=_scope(principal), actor=principal.subject)
     if existing:
         if (existing["actor"] != principal.subject or existing["lead_id"] != lead_id
                 or json.loads(existing["patch"]) != patch):
@@ -289,11 +289,12 @@ async def discard(operation_id: str, request: Request,
                   principal: Principal = write_access):
     same_origin(request)
     store = await runtime.get_store()
-    operation = await store.operation(operation_id)
+    scope = _scope(principal)
+    operation = await store.operation(operation_id, field_enum=scope, actor=principal.subject)
     if operation is None:
         raise HTTPException(404)
     await runtime.owned_lead(store, operation["lead_id"], principal)
-    if not await store.discard(operation_id):
+    if not await store.discard(operation_id, field_enum=scope, actor=principal.subject):
         raise HTTPException(409, "Hozir bu o'zgarishni bekor qilib bo'lmaydi")
     return {"state": "discarded"}
 

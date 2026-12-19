@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class RemoteLead(BaseModel):
     model_config = ConfigDict(extra="allow")
-    id: int = Field(gt=0)
+    id: int = Field(gt=0, strict=True)
     name: str
     updated_at: int = Field(ge=0)
     pipeline_id: int = Field(gt=0)
