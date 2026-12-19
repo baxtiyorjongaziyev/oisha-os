@@ -4903,3 +4903,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/sync.py and runtime.py track pending collections and allow an inbound continuation after 60s with one catch-up pass. Extra pulls disable outbound dispatch and preserve the scheduled deadline. No accelerated retries on failures or distrusted scans.
 - test_parallel_crm.py and test_parallel_crm_webhook.py cover 21 pages, progress clearing, worker timing and failure handling. WSL SKIP_LIVE 6752 passed, 12 skipped. Bandit medium/high 0.
 - 14:31 UZT scheduled Hetzner notes scan had completed 40 pages with 10000 observations. Verify continuation and parity on completion. No second pull started.
+
+### 2026-12-19 Codex | Reuse confirmed Meta event delivery
+- hunter.py, meta_replay.py and leadgen_router.py reuse an identical confirmed Meta event after a missing delivery checkpoint. Avoid duplicate notes, status resets and repeat claim buttons. Distinct submissions and corrections remain eligible.
+- test_hunter_writer.py and test_leadgen_created_at_and_campaigns.py cover post-retry success, linked deals and corrections. WSL SKIP_LIVE 6754 passed, 12 skipped. Bandit medium/high 0.
+- At 14:49 UZT the scheduled notes scan finished, marked two missing rows without deleting history, caught up and returned ready. One HTTP 503 readiness response recovered to 200. Verify live parity and deployment. No customer replay.

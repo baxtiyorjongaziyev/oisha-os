@@ -229,6 +229,7 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
     dest_tag = "inhouse"
     dest_label = DESTINATION_LABELS[destination]
     existing_lead = False
+    replayed = False
     if checkpoint:
         lead_id = checkpoint
     else:
@@ -247,6 +248,7 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
         )
         lead_id = written.lead_id if written.ok else None
         existing_lead = written.state == "duplicate"
+        replayed = written.replayed
 
     if not lead_id:
         return {"ok": False, "reason": "crm_delivery_failed", "leadgen_id": leadgen_id}
@@ -269,7 +271,7 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
             queue_capi=leadgen_capi.is_enabled(),
         )
         leadgen_capi.schedule_lead_event(leadgen_id, int(lead_id), phone=phone or "", email=email or "")
-        if not existing_lead:
+        if not existing_lead and not replayed:
             await amocrm.update_lead_status(
                 int(lead_id),
                 target_status_id,
@@ -315,7 +317,7 @@ async def _route_leadgen_event(value: Dict[str, Any], access_token: Optional[str
         if lead_id:
             buttons.append({"text": "🧾 AmoCRM bitimi", "url": f"https://jonbranding.amocrm.ru/leads/detail/{lead_id}"})
         reply_markup = lead_card_markup(buttons, leadgen_id)
-        if lead_id and not existing_lead and destination == "inhouse":
+        if lead_id and not existing_lead and not replayed and destination == "inhouse":
             from src.services.core.leads.owner_claim import SALES_GROUP_ID, facebook_button
 
             if getattr(settings, "TARGET_LEADS_GROUP_ID", None) == SALES_GROUP_ID:

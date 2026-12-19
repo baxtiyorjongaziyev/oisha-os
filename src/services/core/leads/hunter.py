@@ -109,6 +109,7 @@ class WriteResult:
     state: str
     lead_id: Optional[int] = None
     error: Optional[str] = None
+    replayed: bool = False
 
 
 def normalize_phone(raw: Optional[str]) -> Optional[str]:
@@ -172,9 +173,9 @@ class HunterWriter:
     async def submit(self, candidate: Candidate) -> WriteResult:
         await self.init()
         if candidate.source == "meta_lead_ads" and candidate.external_id:
-            from .meta_replay import prior_failure
+            from .meta_replay import prior_result
 
-            prior = await prior_failure(self, candidate)
+            prior = await prior_result(self, candidate)
             if prior:
                 return prior
         return await self._submit(candidate)

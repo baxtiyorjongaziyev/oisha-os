@@ -6,6 +6,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
 import requests
 
 from src.services.core.instagram.leadgen_parser import resolve_lead_created_at
@@ -50,7 +51,8 @@ def test_resolve_lead_created_at_supports_z_and_epoch_and_fallback():
     assert resolve_lead_created_at({"created_time": "not-a-date"}, fallback=fallback) == "2026-11-25T10:00:00+05:00"
 
 
-def test_router_saves_meta_created_time_not_routing_time(monkeypatch):
+@pytest.mark.parametrize("replayed", [False, True])
+def test_router_saves_meta_created_time_not_routing_time(monkeypatch, replayed):
     from unittest.mock import AsyncMock
     from src.services.core.instagram import leadgen_router as router
     from src.services.core.leads import hunter as hunter_mod
@@ -75,7 +77,7 @@ def test_router_saves_meta_created_time_not_routing_time(monkeypatch):
     monkeypatch.setattr(router.leadgen_capi, "schedule_lead_event", lambda *a, **k: None)
 
     async def fake_submit(self, candidate):
-        return SimpleNamespace(ok=True, lead_id=9001, state="created")
+        return hunter_mod.WriteResult(True, hunter_mod.SENT, 9001, replayed=replayed)
 
     monkeypatch.setattr(hunter_mod.HunterWriter, "submit", fake_submit)
 
@@ -100,6 +102,7 @@ def test_router_saves_meta_created_time_not_routing_time(monkeypatch):
     }
     res = asyncio.run(router.route_leadgen_event(event, access_token=_fake_val("router")))
     assert res["ok"] is True
+    assert amo.update_lead_status.await_count == (0 if replayed else 1)
     assert len(saved) == 1
     assert saved[0][6] == "2026-11-03T17:00:00+05:00"
 
