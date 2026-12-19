@@ -305,6 +305,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     client = TestClient(app)
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
+    assert "meta_delivery_24h" not in snap
     assert "intake_review" not in snap
     assert "assignment_gaps" not in snap
     assert "meta_id_overlaps" not in snap
@@ -329,6 +330,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert client.get(path+"/leads/101").status_code == 404
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
+    assert snap["meta_delivery_24h"] is None  # no Hunter table in this fixture
     assert snap["intake_review"] == {}
     assert snap["assignment_gaps"] == 0
     review = client.get(path+"/snapshot?sales_gaps=true")
@@ -1124,3 +1126,38 @@ async def test_contact_intake_retry_boundary(store, monkeypatch, lookup, creatio
     assert post.call_count == (0 if creation is None else 1 if expected == "uncertain" else 2)
     if creation is None:
         assert get.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
+    import time
+    from src.services.core.crm.parallel.intake import meta_delivery_counts
+    from src.services.core.leads.hunter import _SCHEMA
+
+    for statement in _SCHEMA:
+        await store.sql(statement)
+    now = int(time.time())
+
+    async def record(event, state, error=None, age=0, lead=None, source="meta_lead_ads"):
+        await store.sql(
+            """INSERT INTO hunter_candidates
+               (source, external_id, state, error, lead_id, changed_at, created_at,
+                dedup_key, name, kind, day, phone)
+               VALUES(?,?,?,?,?,?,?,'same','Synthetic','inbound','test','same')""",
+            [source, event, state, error, lead, now-age, now-age],
+        )
+
+    assert await meta_delivery_counts(store) == {}
+    await record("leadgen:1", "pending")
+    await record("leadgen:1", "failed", "no_contact_channel")
+    await record("leadgen:2", "failed", "amocrm_rejected")
+    await record("leadgen:3", "pending")
+    await record("leadgen:4", "failed", age=90000)
+    await record("leadgen:5", "failed", source="instagram")
+    await record("leadgen:", "failed")
+    await record("leadgen:6", "sent", age=90000, lead=101)
+    await record("leadgen:6", "pending")
+    assert await meta_delivery_counts(store) == {"no_channel": 1, "failed": 1, "pending": 1}
+    await record("leadgen:1", "duplicate", lead=102)
+    await record("leadgen:2", "sent", lead=103)
+    assert await meta_delivery_counts(store) == {"pending": 1}

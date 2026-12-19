@@ -4883,3 +4883,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - amocrm/contacts.py, leads_create.py, parallel/intake.py and test_parallel_crm.py distinguish failed pre-write search and rejected contact POST from ambiguous POST. The former can retry, the latter stays protected against replay.
 - WSL SKIP_LIVE 6727 passed, 12 skipped. Bandit medium/high 0. Eight focused cases passed.
 - 13:20 UZT Hetzner readback identified one exact contact creation failure at 11:26, no matching remote contact via full or short query, one other Meta event without phone. A newer event was sent and mirrored. Next verify deployed guard and reconcile the older events without triggering external notifications.
+
+### 2026-12-19 Codex | Meta delivery review
+- parallel/intake.py, parallel_crm.py, parallel_crm.js and test_parallel_crm.py show managers distinct unconfirmed Meta events active in the last 24h. No phone, event IDs or customer details returned. Seller snapshot omits counts.
+- WSL SKIP_LIVE 6728 passed, 12 skipped. Bandit medium/high 0. Node syntax and banner visibility checks passed.
+- Meta Graph readback found one invalid single-digit phone, no other valid phone for that event. Hetzner 13:40-13:44 UZT full mirror scan matched six collections, notes had two extras. Next verify notes independently and read back deployed counts. No manual replay.

@@ -101,3 +101,32 @@ async def review_counts(store):
     except Exception as exc:
         logging.getLogger(__name__).warning("CRM intake check failed: %s", type(exc).__name__)
         return None
+
+
+async def meta_delivery_counts(store):
+    """Count distinct Meta events with recent activity and no confirmed Hunter delivery."""
+    try:
+        rows = await store.sql(
+            """WITH recent AS (
+                SELECT external_id, MAX(id) AS last_id
+                FROM hunter_candidates
+                WHERE source='meta_lead_ads' AND external_id GLOB 'leadgen:?*'
+                  AND changed_at>=?
+                GROUP BY external_id
+            )
+            SELECT CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
+                        WHEN h.state='failed' THEN 'failed'
+                        ELSE 'pending' END AS category, COUNT(*) AS total
+            FROM recent r JOIN hunter_candidates h ON h.id=r.last_id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM hunter_candidates done
+                WHERE done.source='meta_lead_ads' AND done.external_id=r.external_id
+                  AND done.state IN ('sent','duplicate') AND done.lead_id>0
+            )
+            GROUP BY category""",
+            [int(time.time()) - 86400],
+        )
+        return {row["category"]: row["total"] for row in rows}
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Meta delivery review failed: %s", type(exc).__name__)
+        return None

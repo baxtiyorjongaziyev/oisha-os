@@ -102,7 +102,8 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     account = metadata.get("account")
     review = {}
     if manager:
-        from src.services.core.crm.parallel.intake import review_counts
+        from src.services.core.crm.parallel.intake import meta_delivery_counts, review_counts
+        review["meta_delivery_24h"] = await meta_delivery_counts(store)
         review["intake_review"] = await review_counts(store)
         try:
             review.update(await store.lead_review_counts())
