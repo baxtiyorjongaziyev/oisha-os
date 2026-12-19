@@ -4927,3 +4927,7 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/intake.py, parallel_crm.py and parallel_crm.js keep older unconfirmed events visible to managers after 24 hours, show oldest recorded time and preserve recent counts. Seller snapshots omit both aggregates and timestamps.
 - test_parallel_crm.py covers old failures, later retries, successful deliveries and scope. WSL SKIP_LIVE 6764 passed, 12 skipped, unrelated aiosqlite warnings in business reply tests. Bandit medium/high 0. Node syntax and banner reset checks passed.
 - At 16:28 UZT two unconfirmed event IDs in Hetzner. Verify manager aggregate after deploy and whether the capped event remains blocked. No customer messages or manual replay.
+
+## 2026-12-19 Codex — delegation clock correction
+- Server synthetic command exposed aware versus naive datetime comparison on create in #1593. src/services/core/delegation.py now normalizes to Tashkent wall time. tests/test_delegation.py exercises real clock with isolated DB.
+- Windows 6759 passed, 13 skipped, 15 warnings. Bandit medium/high 0, Uzbek guard clean. Local mock 7-step flow passed. Pending server recheck after deployment.

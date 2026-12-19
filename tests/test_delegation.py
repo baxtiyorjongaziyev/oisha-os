@@ -8,6 +8,14 @@ from src.handlers import delegation as h
 from src.services.core import delegation as d
 
 
+def test_real_tashkent_clock(tmp_path, monkeypatch):
+    monkeypatch.setattr(d, "DB", tmp_path / "test.db")
+    due = (d.now() + timedelta(days=1)).strftime(d.FMT)
+    assert d.process(1, "test", new=(2, "Test", due, "Test", "PDF"))[0] == 2
+    with pytest.raises(ValueError):
+        d.deadline(d.now().strftime(d.FMT), d.now())
+
+
 @pytest.fixture
 def run(tmp_path, monkeypatch):
     monkeypatch.setattr(d, "DB", tmp_path / "jobs.db")
