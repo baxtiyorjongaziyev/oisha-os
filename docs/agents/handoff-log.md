@@ -4918,3 +4918,7 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/intake.py and leads/meta_replay.py reuse the exact reservation fingerprint to stop new retry chains only after exhaustion and only while the matching publication remains uncertain without an ID. Corrections and explicitly rejected reservations remain eligible. No manual replay.
 - test_hunter_writer.py exercises blocked and released attempts. WSL SKIP_LIVE 6758 passed, 12 skipped, Bandit medium/high 0.
 - Hetzner readback 16:11-16:16 UZT: all 19075 notes and 6233 contacts matched, no missing or extra leads. One stale lead changed after the cursor. Verify after the next incremental scan. Phone overlap count at 16:00 was 108 and 10, seven shared a contact.
+
+## 2026-12-19 Codex — JonBranding internal delegation
+- docs/jonbranding-vazifa-reglamenti.md, mirrored jonbranding-delegation skill, src/handlers/delegation.py, src/services/core/delegation.py, dispatcher/builder.py and tests/test_delegation.py. Private commands, role and state checks, SQLite audit, reminders and review. No CRM writes.
+- Windows SKIP_LIVE suite 6756 passed, 13 skipped, 15 warnings. Final focused run 13 passed including mocked Telegram delivery. Bandit medium/high 0, Uzbek guard clean. Pending CI, deploy and live verification. No staff test messages sent.
