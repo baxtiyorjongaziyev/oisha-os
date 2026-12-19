@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import requests
 import structlog
+from .phone_lookup import PhoneLookupError, guard_write
 from src.services.core.crm.amocrm.auth import retry_with_backoff
 from src.services.core.crm.amocrm.phone_format import normalize_amocrm_phone
 from src.services.core.crm.amocrm_pipeline_config import SALES_NEW_STATUS_ID, SALES_PIPELINE_ID
@@ -107,6 +108,7 @@ class AmoCRMLeadsCreateMixin:
             logger.error(f"[AMOCRM LEAD CREATE ERROR] {e}")
             return None
 
+    @guard_write
     async def create_lead(
         self,
         name: str,
@@ -136,11 +138,14 @@ class AmoCRMLeadsCreateMixin:
     async def _publish_phone_lead(self, name, phone, price, pipeline_id, status_id, custom_fields,
                                   *, separate_contact=False):
         formatted_phone = phone
-        from ..parallel.intake import ContactLookupUnavailable, separate_contact_created
+        from ..parallel.intake import ContactLookupUnavailable, mark_lookup_failed, separate_contact_created
         contact = None
         if not separate_contact:
             try:
                 contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
+            except PhoneLookupError:
+                mark_lookup_failed()
+                raise
             except ContactLookupUnavailable:
                 return None
 
@@ -255,6 +260,7 @@ class AmoCRMLeadsCreateMixin:
             logger.error(f"[AMOCRM STANDALONE LEAD ERROR] {e}")
             return None
 
+    @guard_write
     async def ensure_lead(
         self,
         name: str,

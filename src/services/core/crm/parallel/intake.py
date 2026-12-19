@@ -14,11 +14,17 @@ from .remote import AmoRemote
 _outcome = ContextVar("lead_outcome", default=None)
 
 
-def lookup_failed():
+def mark_lookup_failed():
     """Only the pre-write contact lookup may signal that no POST has run."""
     outcome = _outcome.get()
     if outcome is not None:
         outcome["rejected"] = True
+        return True
+    return False
+
+
+def lookup_failed():
+    if mark_lookup_failed():
         raise ContactLookupUnavailable("Contact lookup failed before publication")
 
 

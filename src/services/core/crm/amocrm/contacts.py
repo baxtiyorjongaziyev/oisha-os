@@ -3,6 +3,7 @@ import requests  # type: ignore
 from typing import Optional, Dict, Any, List
 
 import structlog
+from . import phone_lookup
 
 logger = structlog.get_logger()
 
@@ -51,6 +52,8 @@ class AmoCRMContactsMixin:
     @retry_with_backoff(max_retries=3, initial_delay=1)
     def get_contact_by_phone(self, phone: str) -> Optional[dict]:
         """Suhbatdoshni telefon raqami orqali qidirish (Robust normalization bilan)."""
+        if phone_lookup.checking():
+            return phone_lookup.exact_contact(self, phone)
         if not phone or phone == "Raqam yo'q":
             return None
 
@@ -131,6 +134,8 @@ class AmoCRMContactsMixin:
         shu telefon bog'langan ochiq sdelkani topamiz va ishni o'sha ichiga
         qo'yamiz. Won/Lost yopiq sdelkalar hisobga olinmaydi.
         """
+        if phone_lookup.checking():
+            return phone_lookup.active_lead(self, phone, pipeline_id)
         contact = self.get_contact_by_phone(phone)
         contact_id = contact.get("id") if contact else None
         if not contact_id:

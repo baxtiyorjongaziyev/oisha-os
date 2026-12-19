@@ -24,28 +24,69 @@ async def _phone_check(phone):
     return None
 
 
+async def _hold(writer, candidate, phone, reason, attempts, prior):
+    if prior:
+        return prior
+    from src.time_utils import get_local_now
+    from .hunter import identity_keys
+
+    state = "review" if reason == "ambiguous_phone" or candidate.require_sender_match else PENDING
+    await writer._log(candidate, identity_keys(candidate)[0],
+                      (candidate.name or "").strip() or "Nomsiz", phone, state,
+                      None, reason, get_local_now().date().isoformat(), attempts)
+    return WriteResult(False, state, error=reason)
+
+
 async def submit_checked(writer, candidate, attempts=1):
+    from ..crm.amocrm.phone_lookup import PhoneLookupError, checked_writes
+
+    prior = None
+    phone = normalize_phone(candidate.phone)
     if candidate.source == "meta_lead_ads" and candidate.external_id:
         if attempts == 1:
             prior = await prior_result(writer, candidate)
             if prior and prior.state != "review":
                 return prior
-        else:
-            prior = None
-        phone = normalize_phone(candidate.phone)
         reason = await _phone_check(phone) if phone else None
         if reason:
-            if prior:
-                return prior
-            from src.time_utils import get_local_now
-            from .hunter import identity_keys
+            return await _hold(writer, candidate, phone, reason, attempts, prior)
+    with checked_writes():
+        try:
+            return await writer._submit(candidate, attempts=attempts)
+        except PhoneLookupError as exc:
+            return await _hold(writer, candidate, phone, exc.reason, attempts, prior)
 
-            state = "review" if reason == "ambiguous_phone" else PENDING
-            await writer._log(candidate, identity_keys(candidate)[0],
-                              (candidate.name or "").strip() or "Nomsiz", phone, state,
-                              None, reason, get_local_now().date().isoformat(), attempts)
-            return WriteResult(False, state, error=reason)
-    return await writer._submit(candidate, attempts=attempts)
+
+async def existing_target(writer, candidate, phone, known, is_dm):
+    import asyncio
+    from ..crm.amocrm.phone_lookup import PhoneLookupError, verify_known
+    from .hunter import _CLOSED_STATUSES, _SALES_ONLY_SOURCES
+
+    client = writer.amocrm
+    current = None
+    if known is not None:
+        lead = await client.get_lead(known)
+        if lead is None and not is_dm:
+            return None, "lead_check_failed"
+        if lead is not None:
+            status = lead.get("status_id")
+            if (type(lead.get("id")) is not int or lead["id"] != known or lead.get("is_deleted")
+                    or type(status) is not int or status <= 0):
+                raise PhoneLookupError
+            if status not in _CLOSED_STATUSES:
+                current = known
+    if phone and hasattr(client, "find_active_lead_by_phone"):
+        args = (SALES_PIPELINE_ID,) if candidate.source in _SALES_ONLY_SOURCES else ()
+        active = await asyncio.to_thread(client.find_active_lead_by_phone, phone, *args)
+        if current is not None:
+            sender = candidate.external_id or ""
+            confirmed = (not active and sender.startswith(("tg:", "ig:")) and bool(sender[3:])
+                         and await writer._known_lead([f"ext:{sender}"]) == current
+                         and await writer._known_lead([f"phone:{phone}"]) in (None, current))
+            verify_known(current, active, phone, confirmed)
+        if active and active.get("id"):
+            return int(active["id"]), None
+    return current, None
 
 
 async def prior_result(writer, candidate):
