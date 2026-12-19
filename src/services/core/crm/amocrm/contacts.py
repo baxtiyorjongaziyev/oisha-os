@@ -41,6 +41,8 @@ class AmoCRMContactsMixin:
                     .get("contacts", [{}])[0]
                     .get("id")
                 )
+            from ..parallel.intake import rejected
+            rejected(response.status_code)
             return None
         except Exception as e:
             logger.error(f"[AMOCRM CONTACT CREATE ERROR] {e}")
@@ -60,27 +62,33 @@ class AmoCRMContactsMixin:
 
         self._load_token()
         url = f"{self.base_url}/api/v4/contacts"
-        # Birinchi marta to'liq raqam bilan qidirish
-        params = {"query": clean_phone}
+        from ..parallel.intake import ContactLookupUnavailable, lookup_failed
 
         try:
-            response = requests.get(url, headers=self._get_headers(), params=params, timeout=30)
-            if response.status_code == 200:
-                contacts = response.json().get("_embedded", {}).get("contacts", [])
+            for query in dict.fromkeys((clean_phone, short_phone)):
+                response = requests.get(
+                    url, headers=self._get_headers(), params={"query": query}, timeout=30
+                )
+                if response.status_code == 204:
+                    continue
+                if response.status_code != 200:
+                    lookup_failed()
+                    continue
+                contacts = response.json().get("_embedded", {}).get("contacts")
+                if not isinstance(contacts, list):
+                    lookup_failed()
+                    continue
                 if contacts:
+                    if not isinstance(contacts[0], dict) or not contacts[0].get("id"):
+                        lookup_failed()
+                        return None
                     return contacts[0]
-
-            # Ikkinchi marta qisqa raqam bilan qidirish (agar birinchi marta topilmasa)
-            params = {"query": short_phone}
-            response = requests.get(url, headers=self._get_headers(), params=params, timeout=30)
-            if response.status_code == 200:
-                contacts = response.json().get("_embedded", {}).get("contacts", [])
-                if contacts:
-                    return contacts[0]
-
             return None
-        except Exception as e:
-            logger.error(f"[AMOCRM SEARCH PHONE ERROR] {e}")
+        except ContactLookupUnavailable:
+            raise
+        except Exception as exc:
+            logger.error("[AMOCRM SEARCH PHONE ERROR] %s", type(exc).__name__)
+            lookup_failed()
             return None
 
     def get_active_leads_for_contact(self, contact_id: int) -> List[Dict[str, Any]]:

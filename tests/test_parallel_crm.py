@@ -1082,3 +1082,45 @@ async def test_shared_contact_requires_all_visible_leads_for_that_number(store):
     assert (await phone_snapshot(store, (SELLER, 1)))[3] == {first}
     assert (await phone_snapshot(store, (SELLER, 2)))[3] == set()
     assert (await phone_snapshot(store, None))[3] == set()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup, creation, expected", [
+    (403, None, "rejected"),
+    (429, None, "rejected"),
+    (200, None, "rejected"),  # malformed search response
+    (TimeoutError(), None, "rejected"),
+    (204, 403, "rejected"),
+    (204, 429, "rejected"),
+    (204, 503, "uncertain"),
+    (204, TimeoutError(), "uncertain"),
+])
+async def test_contact_intake_retry_boundary(store, monkeypatch, lookup, creation, expected):
+    from unittest.mock import AsyncMock, Mock
+    from src.services.core.crm.amocrm.contacts import AmoCRMContactsMixin
+    from src.services.core.crm.amocrm.leads_create import AmoCRMLeadsCreateMixin
+    from src.services.core.crm.parallel import intake
+
+    class SyntheticClient(AmoCRMContactsMixin, AmoCRMLeadsCreateMixin):
+        base_url = "https://example.invalid"
+        _load_token = Mock()
+        _get_headers = Mock(return_value={})
+
+    monkeypatch.setattr(intake.runtime, "writable", lambda: True)
+    monkeypatch.setattr(intake.runtime, "get_store", AsyncMock(return_value=store))
+    get = Mock(return_value=Mock(status_code=lookup))
+    get.return_value.json.return_value = {}
+    if isinstance(lookup, Exception):
+        get.side_effect = lookup
+    post = Mock(return_value=Mock(status_code=creation))
+    if isinstance(creation, Exception):
+        post.side_effect = creation
+    monkeypatch.setattr("requests.get", get)
+    monkeypatch.setattr("requests.post", post)
+    client = SyntheticClient()
+    for _ in range(2):
+        assert await client.create_lead(name="Synthetic", phone="+998901234567") is None
+    assert await store.sql("SELECT state FROM parallel_crm_intake") == [{"state": expected}]
+    assert post.call_count == (0 if creation is None else 1 if expected == "uncertain" else 2)
+    if creation is None:
+        assert get.call_count == 2

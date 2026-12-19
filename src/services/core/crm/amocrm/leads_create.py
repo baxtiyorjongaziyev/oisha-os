@@ -129,7 +129,11 @@ class AmoCRMLeadsCreateMixin:
 
     async def _publish_phone_lead(self, name, phone, price, pipeline_id, status_id, custom_fields):
         formatted_phone = phone
-        contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
+        from ..parallel.intake import ContactLookupUnavailable
+        try:
+            contact = await asyncio.to_thread(self.get_contact_by_phone, formatted_phone)
+        except ContactLookupUnavailable:
+            return None
 
         if not contact:
             contact_id = await asyncio.to_thread(
