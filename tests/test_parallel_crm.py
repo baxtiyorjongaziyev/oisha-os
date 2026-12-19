@@ -525,7 +525,7 @@ async def test_page_is_written_in_few_statements_not_per_row(store):
 
     store.pool.execute = counting
     assert await Sync(store, remote, clock=lambda: 1000).pull("contacts") is True
-    assert len(writes) == 5  # 250 rows in chunks of 50
+    assert writes == [3]  # one page, three bound parameters
     rows = await store.sql("SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE kind='contacts'")
     assert rows[0]["n"] == 250
 
@@ -1206,3 +1206,28 @@ async def test_other_collection_cannot_complete_notes_scan():
 
     with pytest.raises(RemoteUnavailable, match="amocrm_invalid_collection"):
         await AmoRemote(Client()).page("notes", 1, 0, 200)
+
+
+@pytest.mark.asyncio
+async def test_mirror_batch_preserves_json_types_owner_and_observation(store):
+    item = {"id": 99, "responsible_user_id": 42, "name": "Synthetic " + chr(0x1F4DE),
+            "nested": [True, False, None, {"text": "two  spaces", "value": 3.5}]}
+    await store.upsert_many("contacts", [item], 123)
+    assert await store.get("contacts", 99) == item
+    query = "SELECT owner_id, observed_at FROM parallel_crm_entities WHERE kind='contacts' AND id=99"
+    assert dict((await store.sql(query))[0]) == {"owner_id": 42, "observed_at": 123}
+    await store.upsert_many("contacts", [{"id": 99}], 456)
+    assert dict((await store.sql(query))[0]) == {"owner_id": None, "observed_at": 456}
+
+
+def test_mirror_batch_bounds_utf8_and_keeps_single_oversize_record(monkeypatch):
+    import json
+    from src.services.core.crm.parallel import store as module
+
+    items = [{"id": i, "name": chr(0x1F4DE) * n} for i, n in enumerate([8, 8, 40, 1, 1], 1)]
+    monkeypatch.setattr(module, "_BATCH_BYTES", 80)
+    batches = list(module._entity_batches(items, 250))
+    assert [len(json.loads(batch)) for batch in batches] == [1, 1, 1, 2]
+    assert [row for batch in batches for row in json.loads(batch)] == items
+    assert len(list(module._entity_batches(items, 1))) == len(items)
+    assert not list(module._entity_batches([], 250))

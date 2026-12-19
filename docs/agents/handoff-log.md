@@ -4893,3 +4893,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/remote.py, sync.py and store.py reject unexpected collections, non-integer and non-positive IDs before writing the page, and protect even the last active row on an empty full scan.
 - test_parallel_crm.py covers page rollback boundaries, untrusted empty scans and wrong collections. Two older fake sources now return a live lead for the successful inbound scenarios. WSL SKIP_LIVE 6742 passed, 12 skipped. Bandit medium/high 0.
 - 13:55 UZT Hetzner full notes scan age 85281s. Next check scheduled full scan for the two absent notes and reconcile again. No manual change to the records or scan state.
+
+### 2026-12-19 Codex | Reduce mirror write round trips
+- parallel/store.py now binds a JSON array per 250 records, split above 384 KiB UTF-8. test_parallel_crm.py checks one statement instead of five for small pages, payload and owner preservation, and oversized rows.
+- WSL SKIP_LIVE 6744 passed, 12 skipped. Bandit medium/high 0. Read-only Turso SELECT projection preserved IDs, owners and JSON in three 250-row samples from notes, leads and contacts.
+- 14:16 UZT existing scheduled notes scan page 4. Check resumed scan, final active note counts and source parity after deploy. No second pull started.
