@@ -4931,3 +4931,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 ## 2026-12-19 Codex — delegation clock correction
 - Server synthetic command exposed aware versus naive datetime comparison on create in #1593. src/services/core/delegation.py now normalizes to Tashkent wall time. tests/test_delegation.py exercises real clock with isolated DB.
 - Windows 6759 passed, 13 skipped, 15 warnings. Bandit medium/high 0, Uzbek guard clean. Local mock 7-step flow passed. Pending server recheck after deployment.
+
+### 2026-12-19 Codex | Read-only Meta receipt comparison
+- parallel/intake.py, parallel_crm.py and console HTML/JS plus parallel_receipts.js expose up to 50 oldest unresolved events for managers only. Compare by exact Meta form submission ID, show internal receipt number, first seen time, reason and distinct active mirror matches. No customer fields or external keys leave SQL. No retries or merges.
+- test_parallel_crm.py checks seller denial, unavailable review, distinct matches, deleted records and minimal output. Node tested manager output and late response after scope change. WSL SKIP_LIVE 6765 passed, 12 skipped. Bandit medium/high 0.
+- 16:48 UZT read-only source comparison found no matches for the two unresolved submissions. Verify deployed query and mirror freshness. No manual replay.
