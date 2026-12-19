@@ -5,6 +5,7 @@
   <title>Oisha CRM</title>
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
 <body>
@@ -43,6 +44,11 @@
       <p id="receipt-result" role="status"></p>
       <ol id="receipt-list"></ol>
     </details>
+    <section id="task-review" hidden aria-labelledby="task-title">
+      <h2 id="task-title">Ochiq vazifalar boʻyicha bitimlar</h2>
+      <div id="task-filters" role="group" aria-label="Vazifa muddati"></div>
+      <p id="task-coverage" role="status"></p>
+    </section>
     <div id="error" role="alert" hidden></div>
     <div id="board" class="board" aria-label="Sotuv bosqichlari"></div>
     <div class="paging"><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>

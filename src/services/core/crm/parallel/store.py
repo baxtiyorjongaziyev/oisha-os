@@ -212,8 +212,7 @@ class Store:
         field_id, enum_id = field_enum
         return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
-    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="",
-                       sales_gaps=False, active_enums=None):
+    def entity_filter(self, kind, query, field_enum, sales_gaps, active_enums):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         clause, extra = self._field_clause("payload", field_enum)
         if sales_gaps:
@@ -235,6 +234,11 @@ class Store:
             AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
             LIKE ? ESCAPE '\\'""" + clause)
         params = [kind, "%" + escaped + "%"] + extra
+        return where, params
+
+    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="",
+                       sales_gaps=False, active_enums=None):
+        where, params = self.entity_filter(kind, query, field_enum, sales_gaps, active_enums)
         # ``where`` is built only from fixed SQL fragments; every value is a bound parameter.
         total = await self.sql(
             "SELECT COUNT(*) AS n FROM parallel_crm_entities WHERE " + where,  # nosec B608

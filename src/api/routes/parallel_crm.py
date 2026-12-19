@@ -17,7 +17,7 @@ from src.api.rbac import (
     require_any_permission,
     require_permissions,
 )
-from src.services.core.crm.parallel import assignment_review, runtime
+from src.services.core.crm.parallel import assignment_review, followup as task_review, runtime
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
@@ -76,28 +76,50 @@ async def console():
 
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
-    if asset not in {"parallel_crm.css", "parallel_crm.js", "parallel_receipts.js"}:
+    if asset not in {"parallel_crm.css", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
                     media_type="text/css" if asset.endswith(".css") else "text/javascript",
                     headers=HEADERS)
 
 
+async def _manager_review(store, active):
+    review = {}
+    from src.services.core.crm.parallel.intake import meta_delivery_review, review_counts
+    delivery = await meta_delivery_review(store)
+    review["meta_delivery_24h"] = delivery["recent"] if delivery else None
+    review["meta_delivery_older"] = delivery["older"] if delivery else None
+    review["meta_delivery_oldest_at"] = delivery["oldest_at"] if delivery else None
+    review["intake_review"] = await review_counts(store)
+    review["sales_unmapped"] = None
+    try:
+        review.update(await store.lead_review_counts(active))
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("CRM assignment check failed: %s", type(exc).__name__)
+        review["assignment_gaps"] = review["sales_assignment_gaps"] = review["meta_id_overlaps"] = None
+    return review
+
+
 @router.get("/snapshot")
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
                    q: str = Query("", max_length=100), sales_gaps: bool = False,
-                   sales_access: bool = False):
+                   sales_access: bool = False, followup: task_review.Filter = "all"):
     store = await runtime.get_store()
     scope = _scope(principal)
     manager = (scope is None and has_permission(principal, Permission.LEAD_READ_ALL)
                and has_permission(principal, Permission.USERS_MANAGE_LIMITED))
-    if (sales_gaps or sales_access) and not manager:
+    if (sales_gaps or sales_access or followup != "all") and not manager:
         raise HTTPException(403, "Manager access required")
     active = await asyncio.to_thread(assignment_review.active_seller_enums) if manager else None
-    leads, total = await store.entities(
-        "leads", field_enum=scope, limit=200, offset=offset, query=q,
-        sales_gaps=sales_gaps or sales_access, active_enums=active if sales_access else None,
-    )
+    if sales_access:
+        leads, total, deadlines = await task_review.manager_page(store, active, q, followup, offset)
+    elif followup != "all":
+        raise HTTPException(400, "Assignment review required")
+    else:
+        leads, total = await store.entities(
+            "leads", field_enum=scope, limit=200, offset=offset, query=q, sales_gaps=sales_gaps,
+        )
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
     from src.services.core.crm.parallel.reports import coverage_fresh, freshness_keys
@@ -105,21 +127,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
     metadata = await store.metadata(("sync", "account", *freshness_keys(kinds)))
     sync = metadata.get("sync", {"state": "never_synced"})
     account = metadata.get("account")
-    review = {}
-    if manager:
-        from src.services.core.crm.parallel.intake import meta_delivery_review, review_counts
-        delivery = await meta_delivery_review(store)
-        review["meta_delivery_24h"] = delivery["recent"] if delivery else None
-        review["meta_delivery_older"] = delivery["older"] if delivery else None
-        review["meta_delivery_oldest_at"] = delivery["oldest_at"] if delivery else None
-        review["intake_review"] = await review_counts(store)
-        review["sales_unmapped"] = None
-        try:
-            review.update(await store.lead_review_counts(active))
-        except Exception as exc:
-            import logging
-            logging.getLogger(__name__).warning("CRM assignment check failed: %s", type(exc).__name__)
-            review["assignment_gaps"] = review["sales_assignment_gaps"] = review["meta_id_overlaps"] = None
+    review = await _manager_review(store, active) if manager else {}
+    if sales_access:
+        review["followup"] = deadlines
     return JSONResponse({
         **review,
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
