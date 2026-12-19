@@ -649,12 +649,16 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
         await store.set_meta("checked_" + kind, int(time.time()))
     await store.upsert("leads", lead(created_at=10), 100)
     await store.upsert("leads", lead(102, created_at=10, is_deleted=True), 100)
+    for parent in (101, 102):
+        await store.upsert("notes", {"id": parent + 10, "entity_id": parent,
+                                    "created_at": 15, "note_type": "call_in"}, 100)
     from unittest.mock import AsyncMock
     query = AsyncMock(wraps=store.sql)
     monkeypatch.setattr(store, "sql", query)
     snapshot = await reports.period_snapshot(10, 20)
     assert query.await_count == 2
     assert [x["id"] for x in snapshot[1]] == [101]
+    assert [x["entity_id"] for x in snapshot[5]] == [101]
     await store.set_meta("deleted_leads", {"skipped": 2})
     assert await reports.period_snapshot(10, 20) is None
     await store.set_meta("deleted_leads", {"marked": 0})
@@ -1245,3 +1249,44 @@ async def test_sync_reports_only_unfinished_scans_and_resumes(store):
     second = await sync.run()
     assert second["state"] == "ready" and "pending_scans" not in second
     assert [page for kind, page, *_ in remote.calls if kind == "notes"] == list(range(1, 22))
+
+
+async def _pull_once(store, remote, now, kind):
+    sync = Sync(store, remote, clock=lambda: now)
+    try:
+        await sync.pull(kind)
+    finally:
+        await store.release(sync.token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["contacts", "notes"])
+async def test_lead_removal_refreshes_related_collection_once_after_cooldown(store, kind):
+    remote = FakeRemote()
+    await store.set_metadata({"full_v2_" + kind: 100000, "cursor_" + kind: 100000})
+    await store.upsert("leads", lead(1), 1)
+    await store.upsert("leads", lead(2), 1)
+    remote.pages[("leads", 1)] = ([lead(2)], False)
+    await _pull_once(store, remote, 100100, "leads")
+    assert await store.meta("related_refresh_at") == 100100
+    await store.upsert(kind, {"id": 10, "entity_id": 1}, 99999)
+    remote.pages[(kind, 1)] = ([{"id": 11, "entity_id": 2, "updated_at": 95000}], False)
+    await _pull_once(store, remote, 100200, kind)
+    assert remote.calls[-1][2] == 100000
+    assert "is_deleted" not in await store.get(kind, 10)
+    await _pull_once(store, remote, 103600, kind)
+    assert remote.calls[-1][2] == 0
+    assert (await store.get(kind, 10))["is_deleted"] is True
+    assert (await store.get(kind, 11))["entity_id"] == 2
+    await _pull_once(store, remote, 107300, kind)
+    assert remote.calls[-1][2] == 103600
+
+
+@pytest.mark.asyncio
+async def test_lead_removed_during_notes_scan_requires_later_full_confirmation(store):
+    await store.set_metadata({"progress_notes": {"page": 2, "start": 0, "end": 100000},
+                              "deleted_leads": {"at": 100100, "marked": 1}})
+    remote = FakeRemote()
+    await _pull_once(store, remote, 100200, "notes")
+    await _pull_once(store, remote, 103800, "notes")
+    assert remote.calls[-1][1:3] == (1, 0)

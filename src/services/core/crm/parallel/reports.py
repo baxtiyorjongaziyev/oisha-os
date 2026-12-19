@@ -42,8 +42,13 @@ async def period_snapshot(start, end):
         if not await mirror_fresh(store, kinds):
             return None
         rows = await store.sql(
-            """SELECT kind,payload FROM parallel_crm_entities
+            """SELECT kind,payload FROM parallel_crm_entities AS e
             WHERE COALESCE(json_extract(payload,'$.is_deleted'),0)=0 AND
+            (e.kind!='notes' OR NOT EXISTS (
+                SELECT 1 FROM parallel_crm_entities AS parent
+                WHERE parent.kind='leads' AND parent.id=json_extract(e.payload,'$.entity_id')
+                  AND json_extract(parent.payload,'$.is_deleted')=1
+            )) AND
             (kind IN ('leads','tasks','users') OR
              (kind IN ('contacts','companies','notes') AND
               json_extract(payload,'$.created_at') BETWEEN ? AND ?))""", [start, end])
