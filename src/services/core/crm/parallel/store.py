@@ -133,7 +133,8 @@ class Store:
         total, missing = live[0]["n"] or 0, gone[0]["n"] or 0
         if not missing:
             return {"marked": 0}
-        if missing > max(1, int(total * max_share)):
+        # A wholly empty source is not evidence that even the last record disappeared.
+        if missing == total or missing > max(1, int(total * max_share)):
             return {"marked": 0, "skipped": missing}
         await self.sql(
             """UPDATE parallel_crm_entities SET payload=json_set(payload,'$.is_deleted',json('true'))

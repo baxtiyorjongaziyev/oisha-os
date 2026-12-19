@@ -376,9 +376,11 @@ async def test_missing_lead_does_not_starve_other_writes_or_inbound_pull(store):
     async def missing(entity_id):
         raise RemoteMissing("synthetic deleted lead")
     remote.lead = missing
+    remote.pages[("leads", 1)] = ([lead(102)], False)
     result = await Sync(store, remote, writeback=True).run()
     assert result["state"] == "ready"
     assert remote.calls
+    assert (await store.get("leads", 102))["id"] == 102
     assert (await store.operation(op["id"]))["state"] == "conflict"
     assert (await store.operation(op["id"]))["reason"] == "remote_deleted"
     assert not remote.patches
@@ -443,6 +445,7 @@ async def test_open_tasks_are_not_hidden_by_completed_history(store):
 async def test_quiet_hours_defer_writes_but_allow_inbound_sync(store):
     remote = FakeRemote()
     op = await queue(store, remote)
+    remote.pages[("leads", 1)] = ([remote.item], False)
     result = await Sync(store, remote, writeback=True, can_dispatch=lambda: False).run()
     assert result["state"] == "ready"
     assert remote.calls and not remote.patches
@@ -1161,3 +1164,45 @@ async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
     await record("leadgen:1", "duplicate", lead=102)
     await record("leadgen:2", "sent", lead=103)
     assert await meta_delivery_counts(store) == {"pending": 1}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["notes", "leads"])
+@pytest.mark.parametrize("invalid_id", [True, False, 0, -1, "1", None])
+async def test_invalid_remote_id_preserves_entire_page_and_checkpoint(store, kind, invalid_id):
+    original = lead(1) if kind == "leads" else {"id": 1, "entity_id": 101}
+    await store.upsert(kind, original, 10)
+    await store.set_meta("cursor_" + kind, 10)
+    remote = FakeRemote()
+    remote.pages = {(kind, 1): ([dict(original, id=2), dict(original, id=invalid_id)], False)}
+    with pytest.raises(ValueError, match="invalid_entity"):
+        await Sync(store, remote, clock=lambda: 100000).pull(kind)
+    assert await store.get(kind, 1) == original
+    assert await store.get(kind, 2) is None
+    assert await store.meta("cursor_" + kind) == 10
+    assert await store.meta("full_v2_" + kind) is None
+
+
+@pytest.mark.asyncio
+async def test_empty_full_scan_does_not_hide_only_note(store):
+    await store.upsert("notes", {"id": 1, "entity_id": 101}, 10)
+    result = await Sync(store, FakeRemote(), clock=lambda: 100000).run()
+    assert result["state"] == "partial"
+    assert result["untrusted_scans"] == ["notes"]
+    assert (await store.meta("deleted_notes"))["skipped"] == 1
+    assert "is_deleted" not in await store.get("notes", 1)
+
+
+@pytest.mark.asyncio
+async def test_other_collection_cannot_complete_notes_scan():
+    from types import SimpleNamespace
+    from src.services.core.crm.parallel.remote import AmoRemote, RemoteUnavailable
+
+    class Client:
+        base_url = "https://synthetic.invalid"
+
+        async def _request_with_auth(self, *args, **kwargs):
+            return SimpleNamespace(status_code=200, json=lambda: {"_embedded": {"leads": []}})
+
+    with pytest.raises(RemoteUnavailable, match="amocrm_invalid_collection"):
+        await AmoRemote(Client()).page("notes", 1, 0, 200)

@@ -87,10 +87,11 @@ class Sync:
             )
             items = []
             for item in rows:
+                # Check before model coercion: a JSON boolean must never overwrite ID 1.
+                if not isinstance(item, dict) or type(item.get("id")) is not int or item["id"] <= 0:
+                    raise ValueError("invalid_entity")
                 if kind == "leads":
                     item = RemoteLead.model_validate(item).model_dump()
-                if not isinstance(item, dict) or not isinstance(item.get("id"), int):
-                    raise ValueError("invalid_entity")
                 items.append(item)
             # Validate the whole page first, then write it in a few statements.
             await self.store.upsert_many(kind, items, int(self.clock()))
