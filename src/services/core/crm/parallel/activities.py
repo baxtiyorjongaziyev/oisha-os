@@ -1,7 +1,6 @@
 """One POST per journal entry, including when the result is ambiguous."""
-import time
-
 from .remote import safe_note
+from .schema import baseline
 
 
 async def publish(remote, lead, patch):
@@ -15,15 +14,22 @@ async def publish(remote, lead, patch):
         body = dict(patch["task"], entity_id=lead_id, entity_type="leads",
                     responsible_user_id=lead["responsible_user_id"])
     response = await remote.request("post", path, json=[body])
-    entity_id = int(response["_embedded"][kind][0]["id"])
+    receipts = response["_embedded"][kind]
+    if not isinstance(receipts, list) or len(receipts) != 1:
+        raise ValueError("Ambiguous activity receipt")
+    entity_id = receipts[0]["id"]
+    if type(entity_id) is not int or entity_id <= 0:
+        raise ValueError("Invalid activity ID")
     actual = await remote.request("get", f"{path}/{entity_id}")
-    if actual.get("id") != entity_id or actual.get("entity_id") != lead_id:
+    if (type(actual.get("id")) is not int or actual["id"] != entity_id
+            or type(actual.get("entity_id")) is not int or actual["entity_id"] != lead_id
+            or actual.get("is_deleted")):
         raise ValueError("Activity identity mismatch")
     if kind == "notes":
-        actual = safe_note(actual)
-        if actual["note_type"] != "common" or actual["params"]["text"] != patch["note"]:
+        if actual.get("note_type") != "common" or actual["params"].get("text") != patch["note"]:
             raise ValueError("Note mismatch")
-    elif any(actual.get(k) != v for k, v in body.items()):
+        actual = safe_note(actual)
+    elif any(type(actual.get(k)) is not type(v) or actual[k] != v for k, v in body.items()):
         raise ValueError("Task mismatch")
     return kind, actual
 
@@ -43,7 +49,6 @@ async def dispatch_activity(sync, operation, lead, patch):
             await sync.store.transition(key, "queued", "conflict", "task_not_allowed")
             return
         await sync.renew()
-        from .schema import baseline
         latest = await sync.remote.lead(lead["id"])
         if latest.get("is_deleted") or baseline(latest) != baseline(lead):
             await sync.store.upsert_for_operation("leads", latest, int(sync.clock()), key, "queued")
@@ -53,7 +58,15 @@ async def dispatch_activity(sync, operation, lead, patch):
         return
     try:
         kind, actual = await publish(sync.remote, lead, patch)
-        if not await sync.store.upsert_for_operation(kind, actual, int(time.time()), key, "sending"):
+        # A note or task can advance updated_at. Only recheck who owns the lead.
+        latest = await sync.remote.lead(lead["id"])
+        now = int(sync.clock())
+        if not await sync.store.upsert_for_operation("leads", latest, now, key, "sending"):
+            return
+        if latest.get("is_deleted") or baseline(latest)["seller_enum"] != baseline(lead)["seller_enum"]:
+            await sync.store.transition(key, "sending", "conflict", "readback_mismatch")
+            return
+        if not await sync.store.upsert_for_operation(kind, actual, now, key, "sending"):
             return
     except Exception:
         await sync.store.transition(key, "sending", "uncertain", "write_outcome_unknown")

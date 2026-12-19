@@ -249,18 +249,29 @@ class Store:
         )
         return [json.loads(row["payload"]) for row in rows], total[0]["n"]
 
-    async def operations(self, *, field_enum=None):
-        sql = "SELECT o.* FROM parallel_crm_outbox o"
-        params = []
-        if field_enum is not None:
-            clause, params = self._field_clause("e.payload", field_enum)
-            sql += """ JOIN parallel_crm_entities e ON e.kind='leads'
-                AND e.id=o.lead_id WHERE 1=1""" + clause
+    def _operation_scope(self, field_enum, actor):
+        # Transferring a lead does not transfer the previous seller's journal.
+        if field_enum is None:
+            return "", []
+        clause, params = self._field_clause("e.payload", field_enum)
+        condition = """ AND o.actor=? AND json_type(o.base,'$.seller_enum')='integer'
+            AND json_extract(o.base,'$.seller_enum')=?
+            AND EXISTS (SELECT 1 FROM parallel_crm_entities e
+                WHERE e.kind='leads' AND e.id=o.lead_id
+                AND NOT COALESCE(json_extract(e.payload,'$.is_deleted'),0)"""
+        return condition + clause + ")", [actor, field_enum[1], *params]
+
+    async def operations(self, *, field_enum=None, actor=None):
+        clause, params = self._operation_scope(field_enum, actor)
+        sql = "SELECT o.* FROM parallel_crm_outbox o WHERE 1=1" + clause  # nosec B608
         sql += " ORDER BY o.created_at DESC LIMIT 100"
         return [dict(row) for row in await self.sql(sql, params)]
 
-    async def operation(self, request_id):
-        rows = await self.sql("SELECT * FROM parallel_crm_outbox WHERE id=?", [request_id])
+    async def operation(self, request_id, *, field_enum=None, actor=None):
+        clause, params = self._operation_scope(field_enum, actor)
+        rows = await self.sql(
+            "SELECT o.* FROM parallel_crm_outbox o WHERE o.id=?" + clause,  # nosec B608
+            [request_id, *params])
         return dict(rows[0]) if rows else None
 
     async def tasks_for(self, lead_id):
@@ -316,11 +327,13 @@ class Store:
             [state, reason, int(time.time()), operation_id, previous],
         ))
 
-    async def discard(self, operation_id):
+    async def discard(self, operation_id, *, field_enum=None, actor=None):
+        clause, params = self._operation_scope(field_enum, actor)
         return await self.sql(
-            """UPDATE parallel_crm_outbox SET state='discarded',reason='operator_discarded',
-            changed_at=? WHERE id=? AND state IN ('queued','conflict','uncertain')
-            RETURNING id""", [int(time.time()), operation_id],
+            """UPDATE parallel_crm_outbox AS o SET state='discarded',reason='operator_discarded',
+            changed_at=? WHERE id=? AND state IN ('queued','conflict','uncertain')"""
+            + clause + " RETURNING id",  # nosec B608
+            [int(time.time()), operation_id, *params],
         )
 
     async def lease(self, token):

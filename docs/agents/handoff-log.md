@@ -4950,3 +4950,9 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 ## 2026-12-19 Codex — internal delegation automation
 - Telegram MCP gateway only permits Codex plain assignment and list/detail commands to the pinned Oisha bot with notice. Delegation verifies exact due time for explicit SINOV-7 exercises. Updated SOP, skill mirror, team automation and delegation tests.
 - Windows 6769 passed, 13 skipped, 13 warnings. Focused 19 passed. Bandit medium/high 0. Awaiting CI, deploy and employee responses.
+
+### 2026-12-19 Codex | Verify CRM activity ownership and seller journal access
+- parallel/activities.py and schema.py reject ambiguous note/task receipts and coerced IDs. Read back the lead before confirming the activity. A changed seller or deleted lead triggers review. A missing read stays uncertain without a duplicate POST.
+- parallel/store.py and routes/parallel_crm.py restrict seller journal reads and atomic discard to the original actor with the same current, nondeleted assignment. Managers keep journal visibility. Synthetic tests in test_parallel_crm.py.
+- 18:03-18:04 UZT read-only comparison against 6237 amoCRM contacts and 3255 deals. All 109 multi-contact and 11 multi-open-deal phone groups had identical membership in Oisha. Seven of the latter shared a contact. No merge or test write.
+- WSL SKIP_LIVE 6795 passed, 12 skipped, 52 subtests passed, 127 focused passed, Bandit medium/high 0. Verify deployment, monitor a natural writeback and review the two outstanding Meta submissions.
