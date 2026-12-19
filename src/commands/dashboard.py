@@ -42,6 +42,9 @@ async def cmd_status(event, **ctx):
 
 
 def _amocrm_from_ctx(msg_controller, get_surgical_integration):
+    from src.services.core.crm.parallel import runtime
+    if runtime.enabled():
+        return None
     amocrm = None
     if msg_controller and getattr(msg_controller, "crm", None):
         amocrm = getattr(msg_controller.crm, "amocrm", None)
@@ -92,7 +95,7 @@ async def cmd_stats(event, **ctx):
             f"📊 **Bugungi holat ({m.date_label})**\n"
             f"Yangi bitimlar: {m.new_leads}\n"
             f"Faol: {m.active_count} ({m.active_amount:,.0f} so'm)\n".replace(",", " ")
-            + f"Yutilgan: {m.won_count} | Daromad: {m.won_amount:,.0f} so'm\n".replace(",", " ")
+            + f"Yutilgan: {m.won_count} | Bitim qiymati: {m.won_amount:,.0f} soʻm\n".replace(",", " ")
             + f"Pipeline: {m.pipeline_value:,.0f} so'm".replace(",", " ")
         )
         await event.respond(text)

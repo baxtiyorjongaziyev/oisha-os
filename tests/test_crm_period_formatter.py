@@ -57,7 +57,7 @@ def test_empty_sections_still_render_zero(tmp_path):
     assert "Zadachasiz ochiq bitimlar: 0" in text
 
 
-def test_manager_lines(tmp_path):
+def test_shared_formatter_omits_legacy_manager_data(tmp_path):
     r = _reporter(tmp_path)
     m = _metrics(
         PeriodType.WEEKLY, date(2026, 9, 1), date(2026, 9, 7),
@@ -67,8 +67,8 @@ def test_manager_lines(tmp_path):
         ],
     )
     text = r.format_period_report(PeriodType.WEEKLY, m, None)
-    assert "Oydin" in text and "27 000 000 so'm" in text
-    assert "ochiq zadacha: 7" in text and "muddati o'tgan: 2" in text
+    assert "Oydin" not in text and "Jasur" not in text
+    assert "27 000 000" not in text and "MENEJERLAR" not in text
 
 
 def test_legacy_two_arg_format_report_still_works(tmp_path):

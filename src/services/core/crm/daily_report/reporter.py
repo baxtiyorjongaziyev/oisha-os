@@ -2,6 +2,7 @@
 CRMDailyReporter and ReportBot orchestration classes.
 """
 import asyncio
+from dataclasses import replace
 import logging
 import os
 from datetime import date, datetime, timedelta
@@ -12,9 +13,10 @@ from src.services.core.crm.daily_report.fetcher import AmoFetcherMixin
 from src.services.core.crm.daily_report.formatter import FormatMixin
 from src.services.core.crm.daily_report.models import (
     PeriodType,
-    PeriodMetrics,
     ReportResult,
     period_range,
+    report_bounds,
+    report_today,
     previous_range,
     previous_anchor,
     compute_deltas,
@@ -172,23 +174,36 @@ class ReportBot:
 
 
 class CRMPeriodReporter(CRMDailyReporter):
-    """Unified daily / weekly / monthly amoCRM reporter."""
+    """Keep current and prior events on the same verified mirror revision."""
+
+    async def _mirror_periods(self, ptype, anchor):
+        from ..parallel.reports import report_source, slice_period
+        start, end = period_range(ptype, anchor)
+        prior_start, prior_end = previous_range(ptype, anchor)
+        past = report_bounds(prior_start, prior_end)
+        present = report_bounds(start, end)
+        rows = await report_source(past[0], present[1])
+        current = self._from_snapshot(ptype, start, end, slice_period(rows, *present))
+        previous = self._from_snapshot(ptype, prior_start, prior_end, slice_period(rows, *past))
+        return current, previous
 
     async def build(self, ptype: PeriodType, anchor: "date | None" = None) -> ReportResult:
-        anchor = anchor or date.today()
+        from ..parallel import runtime
+        anchor = anchor or report_today()
         start, end = period_range(ptype, anchor)
-
-        current = await self.fetch_metrics(ptype, anchor)
-        fetch_ok = getattr(self, "_last_fetch_ok", True)
-
-        prev_start = previous_range(ptype, anchor)[0]
-        previous = self.load_snapshot(ptype, prev_start)
-        if previous is None:
-            try:
-                previous = await self.fetch_metrics(ptype, previous_anchor(ptype, anchor))
-            except Exception as exc:
-                logger.debug("[CRMPeriodReporter] previous fetch failed: %s", exc)
-                previous = None
+        if runtime.enabled():
+            current, previous = await self._mirror_periods(ptype, anchor)
+        else:
+            current = await self.fetch_metrics(ptype, anchor)
+            previous = self.load_snapshot(ptype, previous_range(ptype, anchor)[0])
+            if previous is None:
+                try:
+                    previous = await self.fetch_metrics(ptype, previous_anchor(ptype, anchor))
+                except Exception as exc:
+                    logger.debug("Previous CRM period unavailable: %s", type(exc).__name__)
+        current = replace(current, managers=[], call_managers=[])
+        if previous is not None:
+            previous = replace(previous, managers=[], call_managers=[])
 
         text = self.format_period_report(ptype, current, previous)
         self.save_snapshot(current)
@@ -201,7 +216,7 @@ class CRMPeriodReporter(CRMDailyReporter):
             previous=previous,
             deltas=compute_deltas(current, previous),
             telegram_text=text,
-            fetch_ok=fetch_ok,
+            fetch_ok=True,
         )
 
 

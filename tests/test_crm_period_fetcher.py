@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from src.services.core.crm.daily_report.models import PeriodType, PeriodMetrics
+from src.services.core.crm.daily_report.models import PeriodType
 from src.services.core.crm.daily_report.reporter import CRMDailyReporter
 
 
@@ -45,7 +45,7 @@ def test_aggregate_counts_deals_and_derived(reporter):
         leads_all=leads_all, leads_created=leads_created, leads_closed=leads_closed,
         contacts_new=[{"id": i} for i in range(7)],
         companies_new=[{"id": i} for i in range(3)],
-        calls=[{"id": i} for i in range(22)],
+        calls=[{"id": i, "note_type": "call_in" if i < 7 else "call_out"} for i in range(22)],
         tasks_all=[{"entity_id": 10, "entity_type": "leads", "is_completed": 0,
                     "complete_till": now - 100, "responsible_user_id": 2}],
         tasks_created=[{"id": i} for i in range(30)],
@@ -61,18 +61,16 @@ def test_aggregate_counts_deals_and_derived(reporter):
     assert m.win_rate == pytest.approx(66.6667, rel=1e-3)
     assert m.avg_won_deal == 7500
     assert m.new_contacts == 7 and m.new_companies == 3
-    assert m.incoming_calls == 22
+    assert m.incoming_calls == 7 and m.calls_total == 22
     assert m.tasks_created == 30 and m.tasks_completed == 25
     assert m.tasks_open == 1 and m.tasks_overdue == 1
     # lead 11, 12, 13 are open?/closed — open leads without a task: id 11 only
     # (10 has a task; 12 & 13 are won/lost so excluded)
     assert m.leads_without_task == 1
-    # managers ranked by won_amount desc
-    assert [mr.name for mr in m.managers] == ["Oydin", "Jasur"]
-    assert m.managers[1].open_tasks == 1 and m.managers[1].overdue_tasks == 1
+    assert not m.managers and not m.call_managers
 
 
-def test_managers_truncated_to_top_5(reporter):
+def test_shared_accounts_never_ranked_as_sellers(reporter):
     leads_closed = [
         {"status_id": 142, "price": p, "responsible_user_id": uid}
         for uid, p in enumerate(range(100, 800, 100), start=1)
@@ -83,19 +81,13 @@ def test_managers_truncated_to_top_5(reporter):
         contacts_new=[], companies_new=[], calls=[],
         tasks_all=[], tasks_created=[], tasks_done=[], user_names={},
     )
-    assert len(m.managers) == 5
-    assert m.managers[0].won_amount == 700
+    assert not m.managers and m.won_amount == 2800
 
 
 @pytest.mark.asyncio
-async def test_fetch_metrics_survives_total_amocrm_failure(tmp_path):
-    class _Broken:
-        base_url = "https://x.amocrm.ru"
+async def test_fetch_metrics_never_turns_total_failure_into_zero(tmp_path):
+    from src.services.core.crm.parallel.reports import ReportUnavailable
 
-        async def _fetch_amocrm_collection(self, *a, **k):
-            raise RuntimeError("amocrm down")
-
-    r = CRMDailyReporter(amocrm=_Broken(), db_path=str(tmp_path / "r.db"))
-    m = await r.fetch_metrics(PeriodType.DAILY, date(2026, 9, 7))
-    assert isinstance(m, PeriodMetrics)
-    assert m.new_leads == 0 and m.won_count == 0
+    r = CRMDailyReporter(amocrm=None, db_path=str(tmp_path / "r.db"))
+    with pytest.raises(ReportUnavailable):
+        await r.fetch_metrics(PeriodType.DAILY, date(2026, 9, 7))

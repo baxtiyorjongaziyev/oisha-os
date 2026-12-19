@@ -660,6 +660,7 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
     monkeypatch.setattr(reports.runtime, "enabled", lambda: True)
     monkeypatch.setattr(reports.runtime, "get_store", AsyncMock(return_value=store))
     await store.set_meta("sync", {"state": "ready"})
+    await store.set_meta("account", {"currency": "UZS"})
     for kind in ("leads", "contacts", "companies", "notes", "users", "tasks"):
         await store.set_meta("cursor_" + kind, int(time.time()))
         await store.set_meta("checked_" + kind, int(time.time()))
@@ -672,7 +673,7 @@ async def test_period_snapshot_excludes_deleted_and_rejects_stale(store, monkeyp
     query = AsyncMock(wraps=store.sql)
     monkeypatch.setattr(store, "sql", query)
     snapshot = await reports.period_snapshot(10, 20)
-    assert query.await_count == 2
+    assert query.await_count == 1
     assert [x["id"] for x in snapshot[1]] == [101]
     assert [x["entity_id"] for x in snapshot[5]] == [101]
     await store.set_meta("deleted_leads", {"skipped": 2})

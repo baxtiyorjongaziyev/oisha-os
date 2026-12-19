@@ -11,6 +11,7 @@ from src.settings import settings
 import src.main as m
 from src.schedulers.main_loop.helpers import _is_due
 from src.services.core.crm.daily_report.models import PeriodType, previous_anchor
+from src.services.core.crm.parallel.reports import ReportUnavailable
 
 logger = logging.getLogger("OishaScheduler")
 
@@ -26,6 +27,9 @@ def _is_job_sent(task: Any, key: str) -> bool:
 
 def _default_period_reporter():
     from src.services.core.crm.daily_report import CRMPeriodReporter
+    from src.services.core.crm.parallel import runtime
+    if runtime.enabled():
+        return CRMPeriodReporter(amocrm=None)
     from src.services.core.crm.crm_service import CRMService
     crm = CRMService()
     if not crm.amocrm:
@@ -42,10 +46,17 @@ async def _send_period_report(ptype, now, task, *, reporter_factory=None):
         if reporter is None:
             logger.warning("[SCHEDULE][%s] no amocrm; skip", ptype.value)
             return
-        if ptype is PeriodType.DAILY:
-            result = await reporter.build(ptype)
-        else:
-            result = await reporter.build(ptype, previous_anchor(ptype, now.date()))
+        try:
+            if ptype is PeriodType.DAILY:
+                result = await reporter.build(ptype)
+            else:
+                result = await reporter.build(ptype, previous_anchor(ptype, now.date()))
+            if not result.fetch_ok:
+                raise ReportUnavailable
+        except ReportUnavailable:
+            task._sent_jobs.discard(key)
+            logger.warning("Incomplete CRM report deferred")
+            return
         group = settings.CRM_SALES_REPORT_GROUP_ID
         topic = settings.CRM_SALES_REPORT_TOPIC_ID
         bot_rt = getattr(m, "bot_runtime", None) or getattr(m, "bot_client", None)
@@ -61,7 +72,8 @@ async def _send_period_report(ptype, now, task, *, reporter_factory=None):
 
 async def _send_daily_summary(now, task, *, reporter_factory=None):
     """amoBot uslubidagi kunlik hisobot, o'zbek tilida."""
-    if _is_job_sent(task, f"crm_daily_summary_{now:%Y-%m-%d}"):
+    key = f"crm_daily_summary_{now:%Y-%m-%d}"
+    if _is_job_sent(task, key):
         return
     try:
         reporter = (reporter_factory or _default_period_reporter)()
@@ -69,7 +81,12 @@ async def _send_daily_summary(now, task, *, reporter_factory=None):
             logger.warning("[SCHEDULE][SUMMARY] no amocrm; skip")
             return
         today = now.date()
-        stats = await reporter.fetch_weekly_stats(today, today)
+        try:
+            stats = await reporter.fetch_weekly_stats(today, today)
+        except ReportUnavailable:
+            task._sent_jobs.discard(key)
+            logger.warning("Incomplete CRM summary deferred")
+            return
         group = settings.CRM_SALES_REPORT_GROUP_ID
         topic = settings.CRM_SALES_REPORT_TOPIC_ID
         bot_rt = getattr(m, "bot_runtime", None) or getattr(m, "bot_client", None)
