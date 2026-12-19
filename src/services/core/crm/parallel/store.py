@@ -5,6 +5,29 @@ import json
 import time
 
 
+# Limit the JSON parameter by UTF-8 bytes as well as row count. A single
+# oversized record still gets its own statement, never a truncated payload.
+_BATCH_BYTES = 384 * 1024
+
+
+def _entity_batches(items, chunk):
+    if chunk < 1:
+        raise ValueError("invalid_chunk_size")
+    batch = []
+    size = 2
+    for item in items:
+        encoded = json.dumps(item, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        width = len(encoded.encode("utf-8"))
+        if batch and (len(batch) >= chunk or size + width + 1 > _BATCH_BYTES):
+            yield "[" + ",".join(batch) + "]"
+            batch = []
+            size = 2
+        size += width + bool(batch)
+        batch.append(encoded)
+    if batch:
+        yield "[" + ",".join(batch) + "]"
+
+
 class Store:
     def __init__(self, pool):
         self.pool = pool
@@ -94,27 +117,17 @@ class Store:
              json.dumps(item, ensure_ascii=False), now],
         )
 
-    async def upsert_many(self, kind, items, now, chunk=50):
-        """One statement and one commit per chunk instead of two round trips per row.
-
-        On Turso every execute and commit is a network round trip on the one
-        shared connection, so a 250-row page took minutes row by row.
-        """
-        latest = {item["id"]: item for item in items}  # last copy of an id wins
-        rows = list(latest.values())
-        for start in range(0, len(rows), chunk):
-            part = rows[start:start + chunk]
-            params = []
-            for item in part:
-                params += [kind, item["id"], item.get("responsible_user_id"),
-                           json.dumps(item, ensure_ascii=False), now]
-            # Only "(?,?,?,?,?)" groups are joined; every value is a bound parameter.
+    async def upsert_many(self, kind, items, now, chunk=250):
+        """Bind one JSON array per batch to avoid per-row parameter limits on Turso."""
+        latest = {item["id"]: item for item in items}
+        for batch in _entity_batches(latest.values(), chunk):
             await self.sql(
-                "INSERT INTO parallel_crm_entities (kind,id,owner_id,payload,observed_at) "
-                "VALUES " + ",".join(["(?,?,?,?,?)"] * len(part))  # nosec B608
-                + """ ON CONFLICT(kind,id) DO UPDATE SET owner_id=excluded.owner_id,
-                payload=excluded.payload,observed_at=excluded.observed_at""",
-                params,
+                """INSERT INTO parallel_crm_entities (kind,id,owner_id,payload,observed_at)
+                   SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.responsible_user_id'),
+                          value,? FROM json_each(?) WHERE 1
+                   ON CONFLICT(kind,id) DO UPDATE SET owner_id=excluded.owner_id,
+                   payload=excluded.payload,observed_at=excluded.observed_at""",
+                [kind, now, batch],
             )
 
     async def mark_missing(self, kind, seen_since, max_share=0.05):
