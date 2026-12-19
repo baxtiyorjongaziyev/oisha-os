@@ -1231,3 +1231,17 @@ def test_mirror_batch_bounds_utf8_and_keeps_single_oversize_record(monkeypatch):
     assert [row for batch in batches for row in json.loads(batch)] == items
     assert len(list(module._entity_batches(items, 1))) == len(items)
     assert not list(module._entity_batches([], 250))
+
+
+@pytest.mark.asyncio
+async def test_sync_reports_only_unfinished_scans_and_resumes(store):
+    remote = FakeRemote()
+    remote.pages = {("notes", n): ([{"id": n, "entity_id": 101}], n < 21)
+                    for n in range(1, 22)}
+    sync = Sync(store, remote, clock=lambda: 100000)
+    first = await sync.run()
+    assert first["state"] == "partial" and first["pending_scans"] == ["notes"]
+    assert (await store.meta("progress_notes"))["page"] == 21
+    second = await sync.run()
+    assert second["state"] == "ready" and "pending_scans" not in second
+    assert [page for kind, page, *_ in remote.calls if kind == "notes"] == list(range(1, 22))

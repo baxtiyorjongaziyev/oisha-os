@@ -4898,3 +4898,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/store.py now binds a JSON array per 250 records, split above 384 KiB UTF-8. test_parallel_crm.py checks one statement instead of five for small pages, payload and owner preservation, and oversized rows.
 - WSL SKIP_LIVE 6744 passed, 12 skipped. Bandit medium/high 0. Read-only Turso SELECT projection preserved IDs, owners and JSON in three 250-row samples from notes, leads and contacts.
 - 14:16 UZT existing scheduled notes scan page 4. Check resumed scan, final active note counts and source parity after deploy. No second pull started.
+
+### 2026-12-19 Codex | Resume unfinished mirror scans
+- parallel/sync.py and runtime.py track pending collections and allow an inbound continuation after 60s with one catch-up pass. Extra pulls disable outbound dispatch and preserve the scheduled deadline. No accelerated retries on failures or distrusted scans.
+- test_parallel_crm.py and test_parallel_crm_webhook.py cover 21 pages, progress clearing, worker timing and failure handling. WSL SKIP_LIVE 6752 passed, 12 skipped. Bandit medium/high 0.
+- 14:31 UZT scheduled Hetzner notes scan had completed 40 pages with 10000 observations. Verify continuation and parity on completion. No second pull started.

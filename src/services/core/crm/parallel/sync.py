@@ -176,17 +176,20 @@ class Sync:
             await self.bind()
             await self.store.recover()
             failures = await self.dispatch() if self.writeback else 0
-            completed = []
+            pending = []
             for kind in ("pipelines", "users", "leads", "contacts", "tasks",
                          "companies", "notes"):
-                completed.append(await self.pull(kind))
+                if not await self.pull(kind):
+                    pending.append(kind)
             # Incremental pages cannot establish whether unseen records were deleted.
             scans = await self.store.metadata("deleted_" + kind for kind in TOMBSTONE_KINDS)
             untrusted = [kind for kind in TOMBSTONE_KINDS
                          if scans.get("deleted_" + kind, {}).get("skipped")]
-            state = "ready" if all(completed) and not failures and not untrusted else "partial"
+            state = "ready" if not pending and not failures and not untrusted else "partial"
             result = {"state": state, "checked_at": int(self.clock()),
                       "outbox_errors": failures}
+            if pending:
+                result["pending_scans"] = pending
             if untrusted:
                 result["untrusted_scans"] = untrusted
             await self.store.set_meta("sync", result)
