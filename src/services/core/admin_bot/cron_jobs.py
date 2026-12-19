@@ -211,61 +211,43 @@ async def run_junk_audit_job(db: Any, job_id: str, api_server_module: Any) -> No
         )
 
 
-async def run_scorecard_job(db: Any, job_id: str, api_server_module: Any) -> None:
-    logger.info("📊 [SCHEDULER] Menejer Scorecard boshlandi...")
-    try:
-        from src.services.core.sales_analytics import SalesAnalytics
-        from telegram import Bot
-        import src.config as config
+async def _sales_job(db, job_id, api, name, method):
+    from src.services.core.sales_analytics import SalesAnalytics
+    from src.services.core.sales_analytics.snapshot import SalesUnavailable
+    from telegram import Bot
+    import src.config as config
 
-        bot_token = getattr(config, "BOT_TOKEN", None)
-        group_id = getattr(config, "CRM_GROUP_ID", None)
-        thread_id = getattr(config, "TOPIC_REPORTS_ID", None)
-        if bot_token and group_id:
-            tg_bot = Bot(token=bot_token)
-            analytics = SalesAnalytics(bot=tg_bot)
-            await analytics.send_scorecard(group_id, thread_id)
-        await db.set_state(job_id, "done")
-        api_server_module.add_activity(
-            "📊 Scorecard",
-            "Menejer KPI hisoboti yuborildi.",
-            "success",
-        )
-    except Exception as e:
-        logger.error(f"[SCORECARD ERROR] {e}")
-        api_server_module.add_activity(
-            "⚠️ Scorecard Error", str(e), "error"
-        )
+    token = getattr(config, "BOT_TOKEN", None)
+    group = getattr(config, "CRM_GROUP_ID", None)
+    topic = getattr(config, "TOPIC_REPORTS_ID", None)
+    state = "unconfigured"
+    if token and group:
+        try:
+            analytics = SalesAnalytics(bot=Bot(token=token))
+            state = await getattr(analytics, method)(group, topic)
+        except SalesUnavailable:
+            state = "unavailable"
+        except Exception as exc:
+            logger.warning("Sales delivery unconfirmed: %s", type(exc).__name__)
+            state = "unconfirmed"
+    await db.set_state(job_id, state)
+    outcomes = {
+        "done": ("Telegram xabarni qabul qildi.", "success"),
+        "no_alert": ("Ogohlantirish talab qilinmadi.", "info"),
+        "unconfigured": ("Hisobot yuborish sozlanmagan.", "info"),
+        "unavailable": ("CRM maʼlumotlari tasdiqlanmadi. Hisobot yuborilmadi.", "error"),
+        "unconfirmed": ("Hisobot yetkazilgani tasdiqlanmadi.", "error"),
+    }
+    api.add_activity(name, *outcomes[state])
+
+
+async def run_scorecard_job(db: Any, job_id: str, api_server_module: Any) -> None:
+    await _sales_job(db, job_id, api_server_module, "Kunlik sotuv", "send_scorecard")
 
 
 async def run_stagnation_job(db: Any, job_id: str, api_server_module: Any) -> None:
-    logger.info("[SCHEDULER] Sales Conversion Push boshlandi...")
-    try:
-        from src.services.core.proactive_worker import check_amocrm_stagnation
-        import src.config as config
-
-        await check_amocrm_stagnation()
-        from src.services.core.sales_analytics import SalesAnalytics
-        from telegram import Bot
-
-        bot_token = getattr(config, "BOT_TOKEN", None)
-        group_id = getattr(config, "CRM_GROUP_ID", None)
-        thread_id = getattr(config, "TOPIC_REPORTS_ID", None)
-        if bot_token and group_id:
-            tg_bot = Bot(token=bot_token)
-            analytics = SalesAnalytics(bot=tg_bot)
-            await analytics.send_stagnation_alert(group_id, thread_id)
-        await db.set_state(job_id, "done")
-        api_server_module.add_activity(
-            "🚀 Sales Conversion Push",
-            "Harakatsiz lidlar bo'yicha conversion push yuborildi.",
-            "success",
-        )
-    except Exception as e:
-        logger.error(f"[STAGNATION ERROR] {e}")
-        api_server_module.add_activity(
-            "⚠️ Stagnation Error", str(e), "error"
-        )
+    # The proactive worker has its own schedule, independent of the aggregate report.
+    await _sales_job(db, job_id, api_server_module, "Bitimlar yangilanishi", "send_stagnation_alert")
 
 
 async def run_juma_job(admin_bot: Any, db: Any, job_id: str, api_server_module: Any) -> None:
@@ -287,27 +269,4 @@ async def run_juma_job(admin_bot: Any, db: Any, job_id: str, api_server_module: 
 
 
 async def run_funnel_job(db: Any, job_id: str, api_server_module: Any) -> None:
-    logger.info("📊 [SCHEDULER] Pipeline Funnel boshlandi...")
-    try:
-        from src.services.core.sales_analytics import SalesAnalytics
-        from telegram import Bot
-        import src.config as config
-
-        bot_token = getattr(config, "BOT_TOKEN", None)
-        group_id = getattr(config, "CRM_GROUP_ID", None)
-        thread_id = getattr(config, "TOPIC_REPORTS_ID", None)
-        if bot_token and group_id:
-            tg_bot = Bot(token=bot_token)
-            analytics = SalesAnalytics(bot=tg_bot)
-            await analytics.send_funnel_report(group_id, thread_id)
-        await db.set_state(job_id, "done")
-        api_server_module.add_activity(
-            "📊 Pipeline Funnel",
-            "Haftalik conversiya tahlili yuborildi.",
-            "success",
-        )
-    except Exception as e:
-        logger.error(f"[FUNNEL ERROR] {e}")
-        api_server_module.add_activity(
-            "⚠️ Funnel Error", str(e), "error"
-        )
+    await _sales_job(db, job_id, api_server_module, "Sotuv voronkasi", "send_funnel_report")

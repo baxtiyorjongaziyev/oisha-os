@@ -10,13 +10,17 @@ from ..seller_field import SELLER_FIELD_ID, lead_seller_enum
 
 
 def active_seller_enums():
+    return sorted(active_seller_names() or {}) or None
+
+
+def active_seller_names():
     """Only consider unique mappings for active sellers. Never expose staff IDs."""
     from src.api.rbac import Principal, Role
     from ..seller_field import seller_enum
     from ..team_roster import get_active_staff
 
     try:
-        verified = set()
+        verified = {}
         for member in get_active_staff():
             if member.role != "seller" or not member.tg_user_id:
                 continue
@@ -25,8 +29,8 @@ def active_seller_enums():
             except HTTPException:
                 continue
             if type(enum) is int and enum > 0:
-                verified.add(enum)
-        return sorted(verified) or None
+                verified[enum] = getattr(member, "name", None)
+        return verified or None
     except Exception as exc:
         logging.getLogger(__name__).warning("Seller roster unavailable: %s", type(exc).__name__)
         return None
