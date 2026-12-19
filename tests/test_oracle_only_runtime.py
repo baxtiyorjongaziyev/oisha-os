@@ -77,4 +77,3 @@ def test_no_hardcoded_telegram_bot_token_in_recovery_scripts():
         source = script.read_text(encoding="utf-8")
         assert "8343217526:" not in source
         assert not re.search(r"(?<!\d)\d{7,12}:[\w-]{30,}", source)
-
