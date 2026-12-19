@@ -14,13 +14,17 @@ def active_seller_enums():
 
 
 def active_seller_names():
+    return {k: v[0] for k, v in active_sellers().items()} or None
+
+
+def active_sellers():
     """Only consider unique mappings for active sellers. Never expose staff IDs."""
     from src.api.rbac import Principal, Role
     from ..seller_field import seller_enum
     from ..team_roster import get_active_staff
 
     try:
-        verified = {}
+        verified, ambiguous = {}, set()
         for member in get_active_staff():
             if member.role != "seller" or not member.tg_user_id:
                 continue
@@ -29,11 +33,13 @@ def active_seller_names():
             except HTTPException:
                 continue
             if type(enum) is int and enum > 0:
-                verified[enum] = getattr(member, "name", None)
-        return verified or None
+                if enum in verified:
+                    ambiguous.add(enum)
+                verified[enum] = (getattr(member, "name", None), getattr(member, "slug", None))
+        return {k: v for k, v in verified.items() if k not in ambiguous}
     except Exception as exc:
         logging.getLogger(__name__).warning("Seller roster unavailable: %s", type(exc).__name__)
-        return None
+        return {}
 
 
 def assignment_status(lead, active_enums):

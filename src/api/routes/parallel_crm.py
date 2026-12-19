@@ -13,6 +13,7 @@ from src.api.routes.simple_crm import NewLead, create_lead, normalize_lead_phone
 from src.api.rbac import (
     Permission,
     Principal,
+    Role,
     has_permission,
     require_any_permission,
     require_permissions,
@@ -135,6 +136,7 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "mode": "parallel", "enabled": runtime.enabled(), "writeback": runtime.writable(),
         "can_write": has_permission(principal, Permission.LEAD_WRITE),
         "can_manage": has_permission(principal, Permission.USERS_MANAGE_LIMITED),
+        "can_view_sales_plan": manager and _sales_owner(principal),
         "sync": sync, "account": account,
         "source_url": (account or {}).get("source_url"),
         "leads_checked_at": metadata.get("checked_leads"),
@@ -151,6 +153,22 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                        for op in await store.operations(field_enum=scope, actor=principal.subject)],
         "seller_view": scope is not None,
     }, headers=HEADERS)
+
+
+def _sales_owner(principal):
+    return principal.role is Role.OWNER and principal.auth_type in ("session", "trusted_proxy")
+
+
+@router.get("/sales-plan")
+async def sales_plan(principal: Principal = read_access):
+    if not _sales_owner(principal) or _scope(principal) is not None:
+        raise HTTPException(403, "Owner session required", headers=HEADERS)
+    from src.services.core.crm.sales_rnp import owner_overview
+    from src.time_utils import get_local_now
+    try:
+        return JSONResponse(await owner_overview(get_local_now()), headers=HEADERS)
+    except Exception as exc:
+        raise HTTPException(503, "Sales plan unavailable", headers=HEADERS) from exc
 
 
 @router.get("/sales-report")
