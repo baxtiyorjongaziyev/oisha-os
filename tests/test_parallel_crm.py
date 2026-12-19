@@ -305,6 +305,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     client = TestClient(app)
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
+    assert client.get(path+"/meta-receipts").status_code == 403
     assert "meta_delivery_older" not in snap
     assert "meta_delivery_oldest_at" not in snap
     assert "meta_delivery_24h" not in snap
@@ -332,6 +333,7 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert client.get(path+"/leads/101").status_code == 404
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
+    assert client.get(path+"/meta-receipts").status_code == 503
     assert snap["meta_delivery_older"] is None
     assert snap["meta_delivery_oldest_at"] is None
     assert snap["meta_delivery_24h"] is None  # no Hunter table in this fixture
@@ -1172,6 +1174,19 @@ async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
         "recent": {"no_channel": 1, "failed": 1, "pending": 1},
         "older": {"failed": 1}, "oldest_at": now - 90000,
     }
+    from src.services.core.crm.parallel.intake import meta_receipts
+    from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
+    fields = [{"field_id": FIELD_META_LEAD_ID, "values": [{"value": "1"}, {"value": 1}]}]
+    for key in (101, 102, 103):
+        await store.upsert("leads", lead(key, custom_fields_values=fields, is_deleted=key == 103), now)
+    comparison = await meta_receipts(store)
+    assert comparison["fresh"] is False and not comparison["more"]
+    assert len(comparison["items"]) == 4
+    assert comparison["items"][0]["first_seen"] == now - 90000
+    assert comparison["items"][1] == {
+        "receipt": 1, "first_seen": now, "reason": "no_channel", "deals": 2,
+    }
+    assert comparison["items"][2]["deals"] == 0
     await record("leadgen:1", "duplicate", lead=102)
     await record("leadgen:2", "sent", lead=103)
     await record("leadgen:4", "pending")

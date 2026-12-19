@@ -149,3 +149,38 @@ async def meta_delivery_review(store):
     except Exception as exc:
         logging.getLogger(__name__).warning("Meta delivery review failed: %s", type(exc).__name__)
         return None
+
+
+async def meta_receipts(store):
+    """Match exact Meta IDs for review only. No customer fields or external keys leave SQL."""
+    from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
+    from .reports import mirror_fresh
+
+    rows = await store.sql(
+        """WITH unresolved AS (
+             SELECT external_id,MIN(id) receipt,MAX(id) last_id,MIN(created_at) first_seen
+             FROM hunter_candidates
+             WHERE source='meta_lead_ads' AND external_id GLOB 'leadgen:?*'
+             GROUP BY external_id
+             HAVING MAX(CASE WHEN state IN ('sent','duplicate') AND lead_id>0
+                             THEN 1 ELSE 0 END)=0
+             ORDER BY first_seen,receipt LIMIT 51
+           ), matches AS (
+             SELECT u.receipt,COUNT(DISTINCT m.id) AS deals
+             FROM parallel_crm_entities m, json_each(m.payload,'$.custom_fields_values') f,
+                  json_each(f.value,'$.values') v
+             JOIN unresolved u ON u.external_id='leadgen:'||trim(CAST(json_extract(v.value,'$.value') AS TEXT))
+             WHERE m.kind='leads' AND NOT COALESCE(json_extract(m.payload,'$.is_deleted'),0)
+               AND json_extract(f.value,'$.field_id')=?
+               AND json_type(v.value,'$.value') IN ('text','integer')
+             GROUP BY u.receipt
+           )
+           SELECT u.receipt,u.first_seen,COALESCE(matches.deals,0) AS deals,
+                  CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
+                       WHEN h.state='failed' THEN 'failed' ELSE 'pending' END AS reason
+           FROM unresolved u JOIN hunter_candidates h ON h.id=u.last_id
+           LEFT JOIN matches ON matches.receipt=u.receipt
+           ORDER BY u.first_seen,u.receipt""", [FIELD_META_LEAD_ID],
+    )
+    return {"items": [dict(r) for r in rows[:50]], "more": len(rows) > 50,
+            "fresh": await mirror_fresh(store, ("leads",))}

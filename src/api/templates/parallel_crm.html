@@ -4,6 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Oisha CRM</title>
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
+  <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
 <body>
@@ -35,6 +36,13 @@
     </details>
     <button type="button" id="sales-gaps" hidden aria-pressed="false">Sotuvchisi belgilanmagan sotuv bitimlari</button>
     <div id="intake-review" class="warn" role="status" hidden></div>
+    <details id="meta-receipts" hidden>
+      <summary>Tasdiqlanmagan Meta arizalarini solishtirish</summary>
+      <p>Tekshiruv faqat Meta ariza raqami orqali amalga oshiriladi. Bitimlar oʻzgarmaydi.</p>
+      <button id="check-receipts" type="button">Bitimlar bilan solishtirish</button>
+      <p id="receipt-result" role="status"></p>
+      <ol id="receipt-list"></ol>
+    </details>
     <div id="error" role="alert" hidden></div>
     <div id="board" class="board" aria-label="Sotuv bosqichlari"></div>
     <div class="paging"><button id="prev" disabled>Oldingi</button><span id="page"></span><button id="next" disabled>Keyingi</button></div>

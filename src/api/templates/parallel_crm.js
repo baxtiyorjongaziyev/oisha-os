@@ -82,6 +82,7 @@ async function load(review=requestedGaps) {
     $("seller").disabled=$("pipeline").disabled=gapsOnly;
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
+    resetReceiptReview(next);
     showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps,
       next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
