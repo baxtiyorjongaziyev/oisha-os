@@ -170,6 +170,15 @@ class HunterWriter:
 
     async def submit(self, candidate: Candidate) -> WriteResult:
         await self.init()
+        if candidate.source == "meta_lead_ads" and candidate.external_id:
+            from .meta_replay import prior_failure
+
+            prior = await prior_failure(self, candidate)
+            if prior:
+                return prior
+        return await self._submit(candidate)
+
+    async def _submit(self, candidate: Candidate) -> WriteResult:
         keys = identity_keys(candidate)
         if not keys:
             return WriteResult(False, FAILED, error="no_phone_or_external_id")
@@ -388,7 +397,7 @@ class HunterWriter:
                 stats["failed"] += 1
                 continue
             await self._set_state(row["id"], "retried")
-            result = await self.submit(Candidate(
+            result = await self._submit(Candidate(
                 source=row["source"], kind=row["kind"], name=row["name"],
                 phone=row["phone"], external_id=row["external_id"], note=row["note"] or "",
                 custom_fields=json.loads(row["custom_fields"]) if row["custom_fields"] else None,
