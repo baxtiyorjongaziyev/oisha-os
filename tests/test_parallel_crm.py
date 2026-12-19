@@ -1319,3 +1319,59 @@ async def test_lead_removed_during_notes_scan_requires_later_full_confirmation(s
     await _pull_once(store, remote, 100200, "notes")
     await _pull_once(store, remote, 103800, "notes")
     assert remote.calls[-1][1:3] == (1, 0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing", [False, True])
+async def test_delayed_lead_response_preserves_operator_discard(store, missing):
+    from src.services.core.crm.parallel.remote import RemoteMissing
+
+    remote = FakeRemote()
+    op = await queue(store, remote)
+    original = remote.patch
+
+    async def delayed(lead_id, patch):
+        await original(lead_id, patch)
+        await store.recover()
+        await store.discard(op["id"])
+        await store.upsert("leads", lead(name="Synthetic newer"), 200)
+        if missing:
+            raise RemoteMissing("synthetic delayed response")
+
+    remote.patch = delayed
+    sync = Sync(store, remote, writeback=True, can_dispatch=lambda: True)
+    await sync.dispatch()
+    assert (await store.operation(op["id"]))["state"] == "discarded"
+    assert (await store.get("leads", 101))["name"] == "Synthetic newer"
+    assert len(remote.patches) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("discarded", [False, True])
+async def test_note_readback_missing_is_not_a_deleted_lead(store, discarded):
+    from src.services.core.crm.parallel.remote import RemoteMissing
+
+    remote = FakeRemote()
+    op = await queue(store, remote, {"note": "Synthetic note"})
+    requests = []
+
+    async def request(method, path, **kwargs):
+        requests.append(method)
+        if method == "post":
+            return {"_embedded": {"notes": [{"id": 99}]}}
+        if discarded:
+            await store.recover()
+            await store.discard(op["id"])
+            return {"id": 99, "entity_id": 101, "note_type": "common",
+                    "params": {"text": "Synthetic note"}}
+        raise RemoteMissing("synthetic missing note")
+
+    remote.request = request
+    sync = Sync(store, remote, writeback=True, can_dispatch=lambda: True)
+    await sync.dispatch()
+    result = await store.operation(op["id"])
+    assert result["state"] == ("discarded" if discarded else "uncertain")
+    assert result["reason"] != "remote_deleted"
+    assert await store.get("notes", 99) is None
+    await sync.dispatch()
+    assert requests == ["post", "get"]

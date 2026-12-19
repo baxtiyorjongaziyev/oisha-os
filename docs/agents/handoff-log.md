@@ -4941,3 +4941,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - hunter.py, hunter_retry.py and meta_replay.py check the Oisha phone index before an automatic Meta write or retry, including when a prior key is known. Multiple contacts or open deals hold the event for review. A lookup exception defers the write. Manager-only aggregate and receipt templates display the reason without exposing another seller's data.
 - parallel/intake.py and test_hunter_writer.py cover ambiguity, retry, resolution and lookup failure. Corrected a fixture using deals instead of leads. WSL SKIP_LIVE 6769 passed, 12 skipped, Bandit medium/high 0. Node manager and stale response checks passed.
 - 17:12 UZT Hetzner 109 shared phone groups across contacts, 10 across open deals, 7 sharing one contact. Report coverage fresh, outbox empty, two Meta issues still unresolved. Verify deployment without a live test write.
+
+### 2026-12-19 Codex | Preserve writeback decisions after late replies
+- parallel/store.py, sync.py and activities.py now condition mirror updates and operation transitions on the expected outbox state. A missing note or task readback cannot label the lead deleted. Only a missing initial lead read can signal remote deletion.
+- test_parallel_crm.py simulates operator discard after recovery, delayed responses, note readback 404 and no duplicate POST. WSL SKIP_LIVE 6773 passed, 12 skipped, focused 107 passed. Bandit medium/high 0.
+- 17:27 UZT server sync ready and outbox empty. Verify deployment and next natural writeback. No synthetic production data.

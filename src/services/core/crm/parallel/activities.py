@@ -46,15 +46,16 @@ async def dispatch_activity(sync, operation, lead, patch):
         from .schema import baseline
         latest = await sync.remote.lead(lead["id"])
         if latest.get("is_deleted") or baseline(latest) != baseline(lead):
-            await sync.store.upsert("leads", latest, int(sync.clock()))
+            await sync.store.upsert_for_operation("leads", latest, int(sync.clock()), key, "queued")
             await sync.store.transition(key, "queued", "conflict", "remote_changed")
             return
     if not await sync.store.transition(key, "queued", "sending"):
         return
     try:
         kind, actual = await publish(sync.remote, lead, patch)
-        await sync.store.upsert(kind, actual, int(time.time()))
+        if not await sync.store.upsert_for_operation(kind, actual, int(time.time()), key, "sending"):
+            return
     except Exception:
-        await sync.store.state(key, "uncertain", "write_outcome_unknown")
+        await sync.store.transition(key, "sending", "uncertain", "write_outcome_unknown")
         raise
-    await sync.store.state(key, "applied", "verified_by_readback")
+    await sync.store.transition(key, "sending", "applied", "verified_by_readback")
