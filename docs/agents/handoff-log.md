@@ -4865,3 +4865,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 04:04-04:08 Tashkent journal. All 99 denied lead GETs matched the 99 pending revenue attribution lead IDs in order. This identifies the burst, not the original cause of 403.
 - leads_query.py exposes a batch read with explicit denial status. attribution_sync.py spaces failed reads too and stops the pass on 429, unresolved 401 or two consecutive 403 responses. Pending rows remain for the next scheduled pass. Interactive get_lead behavior unchanged.
 - tests/test_crm_blocked_batch.py synthetic 99 denials stop at two requests with no writes or notifications. WSL 6704 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify deployed request count and mirror state.
+
+### 2026-12-19 Codex Meta replay during outage
+- Hetzner 00a5b000 12:27 Tashkent. API account read HTTP 403, readyz 200. After the 03:36 lead cursor, 14 Meta candidate rows corresponded to two external IDs. One had no contact channel. One had pending attempts and a matching phone in an uncertain intake with no remote ID. No live replay or deletion.
+- hunter.py and meta_replay.py reuse the latest failure for identical pending Meta deliveries or unchanged no-channel failures. Scheduled retries and corrected inputs remain eligible. Tests in test_hunter_writer.py. Existing historical rows are untouched.
+- WSL 6707 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify production read-back and resolve API access before reconciling delayed submissions.

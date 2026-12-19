@@ -456,3 +456,35 @@ def test_find_active_lead_by_phone_filters_pipeline():
     assert obj.find_active_lead_by_phone("+998901234567")["id"] == 1
     assert obj.find_active_lead_by_phone("+998901234567", SALES_PIPELINE_ID)["id"] == 2
     assert obj.find_active_lead_by_phone("+998901234567", 12345) is None
+
+
+@pytest.mark.asyncio
+async def test_meta_replay_waits_for_pending_worker(setup, monkeypatch):
+    amo, pool, writer = setup
+    monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:101", custom_fields=[{"field_id": 123}])
+    amo.fail = True
+    initial = await writer.submit(candidate)
+    assert initial.state == hunter.PENDING
+    assert await writer.submit(candidate) == initial
+    assert len(amo.ensured) == 1
+    assert len(await pool.execute("SELECT id FROM hunter_candidates")) == 1
+    await pool.execute("UPDATE hunter_candidates SET changed_at=0")
+    amo.fail = False
+    assert (await writer.retry_pending())["sent"] == 1
+    assert len(amo.ensured) == 2
+
+
+@pytest.mark.asyncio
+async def test_meta_no_channel_replay_accepts_correction_and_distinct_id(setup):
+    from dataclasses import replace
+
+    amo, pool, writer = setup
+    bad = Candidate(source="meta_lead_ads", name="Synthetic", external_id="leadgen:102")
+    assert (await writer.submit(bad)).state == hunter.FAILED
+    assert (await writer.submit(bad)).state == hunter.FAILED
+    assert (await writer.submit(replace(bad, external_id="leadgen:103"))).state == hunter.FAILED
+    assert len(await pool.execute("SELECT id FROM hunter_candidates")) == 2
+    assert (await writer.submit(replace(bad, phone="901234567"))).ok
+    assert len(amo.ensured) == 1
