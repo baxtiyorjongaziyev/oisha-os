@@ -95,7 +95,7 @@ class AmoRemote:
             params["with"] = "contacts"
         data = await self.request("get", paths[kind], params=params)
         embedded = data.get("_embedded")
-        if not isinstance(embedded, dict):
+        if not isinstance(embedded, dict) or (embedded and kind not in embedded):
             raise RemoteUnavailable("amocrm_invalid_collection")
         rows = embedded.get(kind, [])
         if not isinstance(rows, list):

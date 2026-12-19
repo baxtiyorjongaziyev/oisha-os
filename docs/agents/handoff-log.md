@@ -4888,3 +4888,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/intake.py, parallel_crm.py, parallel_crm.js and test_parallel_crm.py show managers distinct unconfirmed Meta events active in the last 24h. No phone, event IDs or customer details returned. Seller snapshot omits counts.
 - WSL SKIP_LIVE 6728 passed, 12 skipped. Bandit medium/high 0. Node syntax and banner visibility checks passed.
 - Meta Graph readback found one invalid single-digit phone, no other valid phone for that event. Hetzner 13:40-13:44 UZT full mirror scan matched six collections, notes had two extras. Next verify notes independently and read back deployed counts. No manual replay.
+
+### 2026-12-19 Codex | Mirror page integrity
+- parallel/remote.py, sync.py and store.py reject unexpected collections, non-integer and non-positive IDs before writing the page, and protect even the last active row on an empty full scan.
+- test_parallel_crm.py covers page rollback boundaries, untrusted empty scans and wrong collections. Two older fake sources now return a live lead for the successful inbound scenarios. WSL SKIP_LIVE 6742 passed, 12 skipped. Bandit medium/high 0.
+- 13:55 UZT Hetzner full notes scan age 85281s. Next check scheduled full scan for the two absent notes and reconcile again. No manual change to the records or scan state.
