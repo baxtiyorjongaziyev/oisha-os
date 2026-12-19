@@ -14,7 +14,12 @@ function el(tag, text, cls) { const node = document.createElement(tag); if(text 
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ") : "Hali tekshirilmagan";}
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
   Number(lead.price).toLocaleString("uz-UZ") + (data?.account?.currency ? " "+data.account.currency : " (valyuta noma’lum)");}
-function ownerName(id) {return data.users.find(u=>u.id===id)?.name || "Mas’ul #"+id;}
+function sellerLabel(lead) {
+  if(lead.assignment_status==="absent")return "Sotuvchi belgilanmagan";
+  if(lead.assignment_status==="invalid")return "Sotuvchi maydonini tekshiring";
+  const name=lead.seller?"Sotuvchi: "+lead.seller:"Sotuvchi nomi yoʻq";
+  return lead.assignment_status==="unmapped"?name+" · Faol akkauntga mosligi tasdiqlanmadi":name;
+}
 function activeOp(id) {return data.operations.find(o=>o.lead_id===id && ["queued","sending","uncertain","conflict"].includes(o.state));}
 async function request(path, options={}) {
   const response = await fetch(API+path, {cache:"no-store",credentials:"same-origin",...options,
@@ -30,7 +35,7 @@ function options(node, items, placeholder) {
   node.replaceChildren(new Option(placeholder,""),...items.map(i=>new Option(i.name,String(i.id))));
   node.value=previous;
 }
-function showIntakeReview(counts, gaps, overlaps, salesGaps, meta, older, oldest) {
+function showIntakeReview(counts, gaps, overlaps, salesGaps, meta, older, oldest, unmapped) {
   const banner=$("intake-review");
   const parts=[];
   if(counts===null)parts.push("Yangi mijozlar qabulini tekshirib boʻlmadi.");
@@ -57,6 +62,8 @@ function showIntakeReview(counts, gaps, overlaps, salesGaps, meta, older, oldest
     parts.push("Barcha yoʻnalishlarda sotuvchisi aniq belgilanmagan ochiq bitimlar soni "+gaps+".");
     if(Number.isInteger(salesGaps))parts.push("Shundan sotuv boʻlimida "+salesGaps+" ta.");
   }
+  if(unmapped===null)parts.push("Sotuvchilarni faol akkauntlar bilan solishtirib boʻlmadi.");
+  if(unmapped>0)parts.push("Sotuvdagi yana "+unmapped+" ta ochiq bitimda sotuvchi koʻrsatilgan, ammo faol akkauntga mosligi tasdiqlanmadi.");
   banner.hidden=parts.length===0;
   banner.textContent=parts.join(" ");
 }
@@ -72,20 +79,20 @@ async function load(review=requestedGaps) {
   const version=++boardVersion;
   boardLoading=true;
   try {
-    const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&q="+encodeURIComponent($("search").value));
+    const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&sales_access="+(review===true)+"&q="+encodeURIComponent($("search").value));
     if(version!==boardVersion)return;
     if(gapsOnly!==(review===true))$("board").scrollLeft=0;
     gapsOnly=review===true;
     const toggle=$("sales-gaps");
-    toggle.hidden=!gapsOnly && !(next.sales_assignment_gaps>0);
+    toggle.hidden=!gapsOnly && !(next.sales_assignment_gaps>0 || next.sales_unmapped>0);
     toggle.setAttribute("aria-pressed",String(gapsOnly));
-    toggle.textContent=gapsOnly?"Barcha bitimlarga qaytish":"Sotuvchisi belgilanmagan sotuv bitimlari";
+    toggle.textContent=gapsOnly?"Barcha bitimlarga qaytish":"Sotuvchi biriktirilishini tekshirish";
     $("seller").disabled=$("pipeline").disabled=gapsOnly;
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
     resetReceiptReview(next);
     showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps,
-      next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at);
+      next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at, next.sales_unmapped);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
     const sellers=[...new Set([...data.leads.map(l=>l.seller),$("seller").value].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     options($("seller"),sellers.map(n=>({id:n,name:n})),"Barcha sotuvchilar");
@@ -156,7 +163,7 @@ function renderBoard() {
     for(const lead of items){
       const card=el("button",undefined,"lead-card");card.type="button";
       card.append(el("strong",lead.name),el("span",money(lead),"amount"));
-      const meta=el("div",undefined,"card-meta");meta.append(el("span",lead.seller?"Sotuvchi: "+lead.seller:ownerName(lead.responsible_user_id)),el("span","#"+lead.id));card.append(meta);
+      const meta=el("div",undefined,"card-meta");meta.append(el("span",sellerLabel(lead)),el("span","#"+lead.id));card.append(meta);
       const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
       card.addEventListener("click",()=>openLead(lead.id));col.append(card);
     }

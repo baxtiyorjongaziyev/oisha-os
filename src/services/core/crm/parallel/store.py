@@ -184,44 +184,27 @@ class Store:
 
     # A lead belongs to a seller through its "Sotuvchi" select field: the
     # stored amoCRM payload holds the field's enum_id, so this filters in SQL.
-    _SINGLE_ENUM = """(SELECT CASE WHEN COUNT(*)=1
-            AND MAX(json_type(v.value,'$.enum_id'))='integer'
-            AND MAX(json_extract(v.value,'$.enum_id'))>0
-            THEN MAX(json_extract(v.value,'$.enum_id')) END
-            FROM json_each({col},'$.custom_fields_values') f,
-            json_each(f.value,'$.values') v
-            WHERE json_extract(f.value,'$.field_id')=?)"""
+    # Match seller_field.lead_seller_enum. Never parse a JSON-looking string as a field.
+    _SINGLE_ENUM = """CASE WHEN json_type({col},'$.custom_fields_values')='array' THEN (
+        SELECT CASE WHEN COUNT(*)=1 THEN MAX(
+            CASE WHEN f.type='object' THEN CASE
+                WHEN json_type(f.value,'$.field_id')='integer'
+                 AND json_type(f.value,'$.values')='array'
+                 AND json_array_length(f.value,'$.values')=1
+                 AND json_type(f.value,'$.values[0].enum_id')='integer'
+                 AND typeof(json_extract(f.value,'$.values[0].enum_id'))='integer'
+                 AND json_extract(f.value,'$.values[0].enum_id')>0
+                THEN json_extract(f.value,'$.values[0].enum_id')
+            END END) END
+        FROM json_each({col},'$.custom_fields_values') f
+        WHERE CASE WHEN f.type!='object' THEN 1
+            WHEN json_type(f.value,'$.field_id') IS NOT 'integer' THEN 1
+            ELSE json_extract(f.value,'$.field_id')=? END
+    ) END"""
 
-    async def lead_review_counts(self):
-        """Manager aggregates only. Do not return form identifiers or lead links."""
-        from ..amocrm_pipeline_config import SALES_PIPELINE_ID
-        from src.services.core.instagram.leadgen_custom_fields import FIELD_META_LEAD_ID
-        from ..seller_field import SELLER_FIELD_ID
-
-        condition = self._SINGLE_ENUM.format(col="l.payload") + " IS NULL"
-        # Fixed SQL predicate shared with board access. Field ID is bound.
-        rows = await self.sql(
-            """SELECT COUNT(*) AS assignment_gaps,
-                 COUNT(CASE WHEN json_extract(l.payload,'$.pipeline_id')=? THEN 1 END)
-                    AS sales_assignment_gaps,
-                 (SELECT COUNT(*) FROM (
-                    SELECT 1 FROM parallel_crm_entities m,
-                        json_each(m.payload,'$.custom_fields_values') f,
-                        json_each(f.value,'$.values') v
-                    WHERE m.kind='leads' AND NOT COALESCE(json_extract(m.payload,'$.is_deleted'),0)
-                      AND json_extract(f.value,'$.field_id')=?
-                      AND json_type(v.value,'$.value') IN ('text','integer')
-                      AND trim(CAST(json_extract(v.value,'$.value') AS TEXT)) <> ''
-                    GROUP BY trim(CAST(json_extract(v.value,'$.value') AS TEXT))
-                    HAVING COUNT(DISTINCT m.id)>1
-                 )) AS meta_id_overlaps
-               FROM parallel_crm_entities l
-               WHERE l.kind='leads' AND NOT COALESCE(json_extract(l.payload,'$.is_deleted'),0)
-               AND json_extract(l.payload,'$.status_id') NOT IN (142,143)
-               AND """ + condition,  # nosec B608
-            [SALES_PIPELINE_ID, FIELD_META_LEAD_ID, SELLER_FIELD_ID],
-        )
-        return {key: rows[0][key] for key in ("assignment_gaps", "sales_assignment_gaps", "meta_id_overlaps")}
+    async def lead_review_counts(self, active_enums=None):
+        from .assignment_review import review_counts
+        return await review_counts(self, active_enums)
 
     def _field_clause(self, col, field_enum):
         if field_enum is None:
@@ -229,7 +212,8 @@ class Store:
         field_id, enum_id = field_enum
         return " AND " + self._SINGLE_ENUM.format(col=col) + "=?", [field_id, enum_id]
 
-    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="", sales_gaps=False):
+    async def entities(self, kind, *, field_enum=None, limit=200, offset=0, query="",
+                       sales_gaps=False, active_enums=None):
         escaped = query.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         clause, extra = self._field_clause("payload", field_enum)
         if sales_gaps:
@@ -237,10 +221,16 @@ class Store:
             from ..seller_field import SELLER_FIELD_ID
             if kind != "leads" or field_enum is not None:
                 raise ValueError("invalid_review_scope")
-            clause = (" AND json_extract(payload,'$.pipeline_id')=?"
-                      " AND json_extract(payload,'$.status_id') NOT IN (142,143) AND "
-                      + self._SINGLE_ENUM.format(col="payload") + " IS NULL")
+            predicate = self._SINGLE_ENUM.format(col="payload")
             extra = [SALES_PIPELINE_ID, SELLER_FIELD_ID]
+            if active_enums is None:
+                predicate += " IS NULL"
+            else:
+                template = "COALESCE({seller},0) NOT IN (SELECT value FROM json_each(?))"
+                predicate = template.format(seller=predicate)
+                extra.append(json.dumps(active_enums))
+            clause = (" AND json_extract(payload,'$.pipeline_id')=?"
+                      " AND json_extract(payload,'$.status_id') NOT IN (142,143) AND " + predicate)
         where = ("""kind=? AND COALESCE(json_extract(payload,'$.is_deleted'),0)=0
             AND COALESCE(LOWER(json_extract(payload,'$.name')),'')
             LIKE ? ESCAPE '\\'""" + clause)
