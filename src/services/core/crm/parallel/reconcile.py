@@ -1,14 +1,9 @@
-"""amoCRM va Oisha nusxasi (parallel_crm_entities) orasidagi farq hisoboti.
+"""amoCRM va Oisha nusxasidagi yozuvlarni oʻzgartirmasdan solishtiradi.
 
-Faqat oʻqiydi: amoCRMʼga ham, nusxaga ham hech narsa yozmaydi. Har bir tur
-uchun amoCRMʼdagi barcha ID va ``updated_at`` qiymatlari nusxa bilan
-solishtiriladi:
-
-- ``missing`` — amoCRMʼda bor, nusxada yoʻq;
-- ``stale`` — nusxadagi yozuv amoCRMʼdagidan eski;
-- ``extra`` — nusxada bor, amoCRMʼda yoʻq (oʻchirilgan yoki koʻchirilgan).
-
-Hammasi 0 boʻlsa va amoCRM toʻliq oʻqilgan boʻlsa — nusxa ishonchli.
+Vaqt belgisi teng yoki mavjud boʻlmagan yozuvlarda mazmun ham tekshiriladi.
+Texnik _links manzillari solishtirilmaydi. Mijozga bogʻlanishlar saqlanadi.
+stale jami ichida same_timestamp va untimed_difference alohida sanaladi.
+Nusxa yangiroq boʻlsa, solishtirishni takrorlash kerak.
 """
 from __future__ import annotations
 
@@ -41,21 +36,35 @@ class IncompleteScan(RuntimeError):
 
 def _stamp(item: dict) -> int:
     value = item.get("updated_at")
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+    return value if type(value) is int and value > 0 else 0
 
 
-def _digest(item: dict) -> str:
-    raw = json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+def _content(value):
+    """Exclude pagination-dependent HAL links, including those on embedded records."""
+    if isinstance(value, dict):
+        return {k: _content(v) for k, v in value.items() if k != "_links"}
+    if isinstance(value, list):
+        return [_content(v) for v in value]
+    return value
+
+
+def _digest(item: dict, kind: str) -> str:
+    body = _content(item)
+    if kind == "leads":
+        # Sync.pull persists the two optional RemoteLead defaults on every lead.
+        body.setdefault("price", None)
+        body.setdefault("is_deleted", False)
+    raw = json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def _entry(item: Any) -> tuple[int, int, str]:
+def _entry(item: Any, kind: str) -> tuple[int, int, str]:
     if not isinstance(item, dict):
         raise IncompleteScan("invalid_row")
     entity_id = item.get("id")
-    if not isinstance(entity_id, int) or isinstance(entity_id, bool) or entity_id <= 0:
+    if type(entity_id) is not int or entity_id <= 0:
         raise IncompleteScan("invalid_id")
-    return entity_id, _stamp(item), _digest(item)
+    return entity_id, _stamp(item), _digest(item, kind)
 
 
 TRANSIENT_ERRORS = {"amocrm_http_500", "amocrm_http_502", "amocrm_http_503", "amocrm_http_504",
@@ -100,7 +109,9 @@ async def remote_index(remote, kind: str, *, max_pages: int = 400,
         if not isinstance(rows, list):
             raise IncompleteScan("invalid_collection")
         for item in rows:
-            entity_id, stamp, digest = _entry(item)
+            entity_id, stamp, digest = _entry(item, kind)
+            if entity_id in index:
+                raise IncompleteScan("duplicate_page_id")
             index[entity_id] = (stamp, digest)
         if not more:
             return index, True
@@ -117,31 +128,44 @@ async def mirror_index(store, kind: str) -> dict[int, tuple[int, str]]:
     index = {}
     for row in rows:
         item = json.loads(row["payload"])
-        index[row["id"]] = (_stamp(item), _digest(item))
+        entity_id, stamp, digest = _entry(item, kind)
+        if entity_id != row["id"] or entity_id in index:
+            raise IncompleteScan("mirror_identity_mismatch")
+        index[entity_id] = (stamp, digest)
     return index
 
 
 def _is_stale(source: tuple[int, str], mirror: tuple[int, str]) -> bool:
     if mirror[0] < source[0]:
         return True
-    # updated_at yoʻq turlarda (xodim, voronka) yoki teng boʻlsa ham
-    # vaqt belgisiz yozuvni mazmuni boʻyicha tekshiramiz.
-    return source[0] == 0 and mirror[1] != source[1]
+    return (source[0] == 0 or source[0] == mirror[0]) and mirror[1] != source[1]
 
 
 def compare(source: dict, mirror: dict, *, cursor: int | None = None) -> dict[str, Any]:
     missing = sorted(set(source) - set(mirror))
     extra = sorted(set(mirror) - set(source))
-    stale = sorted(i for i in set(source) & set(mirror) if _is_stale(source[i], mirror[i]))
+    common = set(source) & set(mirror)
+    stale = sorted(i for i in common if _is_stale(source[i], mirror[i]))
+    newer = sorted(i for i in common if 0 < source[i][0] < mirror[i][0])
     result = {
         "source": len(source), "mirror": len(mirror),
         "missing": len(missing), "stale": len(stale), "extra": len(extra),
         "missing_ids": missing[:SAMPLE], "stale_ids": stale[:SAMPLE],
         "extra_ids": extra[:SAMPLE],
+        "same_timestamp": sum(0 < source[i][0] == mirror[i][0] for i in stale),
+        "untimed_difference": sum(0 in (source[i][0], mirror[i][0]) for i in stale),
+        "mirror_newer": len(newer), "mirror_newer_ids": newer[:SAMPLE],
     }
     if cursor is not None and stale:
         result["stale_after_cursor"] = sum(source[i][0] > cursor for i in stale)
     return result
+
+
+def stale_breakdown(row):
+    """The old total includes content-only differences. Never count them twice."""
+    same = row.get("same_timestamp", 0)
+    untimed = row.get("untimed_difference", 0)
+    return row["stale"] - same - untimed, same, untimed
 
 
 def validate_kinds(kinds) -> list[str]:
@@ -176,9 +200,14 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
             source, complete = await remote_index(remote, kind, max_pages=max_pages,
                                                   clock=clock)
         except Exception as exc:
-            result["kinds"][kind] = {"error": error_code(exc), "complete": False}
+            stage = "invalid_source" if isinstance(exc, IncompleteScan) else "remote"
+            result["kinds"][kind] = {"error": error_code(exc), "stage": stage, "complete": False}
             continue
-        mirror = await mirror_index(store, kind)
+        try:
+            mirror = await mirror_index(store, kind)
+        except Exception as exc:
+            result["kinds"][kind] = {"error": error_code(exc), "stage": "mirror", "complete": False}
+            continue
         cursor = None
         if complete and kind in ("leads", "contacts"):
             checkpoint = await store.meta("cursor_" + kind)
@@ -198,7 +227,7 @@ async def reconcile(store, remote, *, kinds=KINDS, max_pages: int = 400,
         row["complete"] = complete
         result["kinds"][kind] = row
     result["ok"] = all(
-        r.get("complete") and not (r.get("missing") or r.get("stale") or r.get("extra"))
+        r.get("complete") and not (r.get("missing") or r.get("stale") or r.get("extra") or r.get("mirror_newer"))
         for r in result["kinds"].values()
     )
     sync = await store.meta("sync")
@@ -217,26 +246,38 @@ def format_uz(report: dict[str, Any]) -> str:
     for kind, row in report["kinds"].items():
         label = LABELS.get(kind, kind)
         if "error" in row:
-            lines.append(f"• {label}: amoCRMʼdan oʻqib boʻlmadi ({row['error']})")
+            target = "Oisha nusxasini" if row.get("stage") == "mirror" else "amoCRM maʼlumotini"
+            lines.append(f"• {label} boʻyicha {target} toʻliq oʻqib boʻlmadi ({row['error']})")
             continue
         if row.get("empty_source"):
-            lines.append(f"• {label}: amoCRMʼdan oʻqib boʻlmadi (boʻsh javob), Oisha {row['mirror']}")
+            lines.append(f"• {label} boʻyicha amoCRMʼdan oʻqib boʻlmadi (boʻsh javob). Oisha nusxasida {row['mirror']} ta.")
             continue
-        text = (f"• {label}: amoCRM {row['source']}, Oisha {row['mirror']}; "
-                f"yoʻq {row['missing']}, eski {row['stale']}, ortiqcha {row['extra']}")
+        if not row["complete"]:
+            lines.append(f"• {label} boʻyicha amoCRM toʻliq oʻqilmadi. Farqni aniqlab boʻlmadi.")
+            continue
+        older, same, untimed = stale_breakdown(row)
+        text = (f"• {label}: amoCRM {row['source']}, Oisha {row['mirror']}, "
+                f"yoʻq {row['missing']}, eski {older}, ortiqcha {row['extra']}")
+        if same:
+            text += f", vaqti teng, mazmuni farqli {same}"
+        if untimed:
+            text += f", vaqti tasdiqlanmagan, mazmuni farqli {untimed}"
+        if row.get("mirror_newer"):
+            text += f", Oishada yangiroq {row['mirror_newer']} (qayta tekshiring)"
         if "stale_after_cursor" in row:
             text += f", shundan sinxronlash boshlanganidan keyin yangilangan {row['stale_after_cursor']}"
         if row.get("outside_replay"):
             text += f", qayta tekshirish davridan oldin yangilangan {row['outside_replay']}"
         if row.get("unknown_time"):
             text += f", vaqti nomaʼlum {row['unknown_time']}"
-        if not row["complete"]:
-            text += " (amoCRM toʻliq oʻqilmadi)"
         lines.append(text)
     sync = report.get("last_sync") or {}
     if sync.get("checked_at"):
         lines.append(f"Oxirgi sinxron: {time.strftime('%Y-%m-%d %H:%M', time.gmtime(sync['checked_at'] + 5 * 3600))} (Toshkent), holat: {sync.get('state')}")
     else:
         lines.append("Nusxa hali bir marta ham sinxron qilinmagan.")
+    if any(not row.get("complete") for row in report["kinds"].values()):
+        lines.append("Solishtirish qisman yakunlandi.")
+        return "\n".join(lines)
     lines.append("Natija: farq yoʻq ✅" if report["ok"] else "Natija: farq bor ❗")
     return "\n".join(lines)
