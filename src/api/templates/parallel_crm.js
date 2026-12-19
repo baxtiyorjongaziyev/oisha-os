@@ -9,7 +9,7 @@ const reasons = {seller_changed:"Bitim sotuvchisi oʻzgargan. Kartani qayta teks
   remote_changed:"amoCRM’da bitim o‘zgargan",readback_mismatch:"Qayta tekshiruvda farq bor",
   remote_deleted:"amoCRM’da o‘chirilgan",ambiguous_write_review_required:"Natijani tekshirib, qayta tahrirlang",
   write_outcome_unknown:"Aloqa uzilgan, qayta tekshiriladi",interrupted_write:"Yuborish vaqtida tizim to‘xtagan",
-      unavailable:"Sinxronlash tugamadi. Bitimlar oxirgi marta tekshirilgan vaqt "+time(data.leads_checked_at)};
+  quiet_hours_deferred:"07:00 dan keyin yuboriladi",remote_read_unavailable:"amoCRM bilan aloqa kutilmoqda"};
 function el(tag, text, cls) { const node = document.createElement(tag); if(text !== undefined)node.textContent=text; if(cls)node.className=cls;return node; }
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ") : "Hali tekshirilmagan";}
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
@@ -97,7 +97,7 @@ async function load(review=requestedGaps) {
         ? "Toʻliq tekshiruvda koʻp yozuv topilmadi. Ular saqlandi. Nusxada ortiqcha yozuvlar boʻlishi mumkin."
         : "Ma’lumotlar qismlab olinmoqda. Hozir yuklangan bitimlar ko‘rsatilgan.",
       never_synced:"Hali ma’lumot olinmagan. Sinxronlashni sozlash kerak.",
-      unavailable:"amoCRM bilan aloqa uzilgan. Oxirgi yuklangan nusxa ko‘rsatilgan: "+time(data.leads_checked_at)};
+      unavailable:"Sinxronlash tugamadi. Bitimlar oxirgi marta tekshirilgan vaqt "+time(data.leads_checked_at)};
     $("notice").textContent=!data.enabled ? "Sinxronlash hali yoqilmagan. Ma’lumotlar joriy deb hisoblanmaydi." :
       (messages[status] || "Sinxronlash tekshirilmoqda.");
     if(!data.writeback)$("notice").textContent+=" Hozir ko‘rish rejimi.";
