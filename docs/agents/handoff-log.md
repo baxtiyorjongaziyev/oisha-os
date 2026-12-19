@@ -4922,3 +4922,7 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 ## 2026-12-19 Codex — JonBranding internal delegation
 - docs/jonbranding-vazifa-reglamenti.md, mirrored jonbranding-delegation skill, src/handlers/delegation.py, src/services/core/delegation.py, dispatcher/builder.py and tests/test_delegation.py. Private commands, role and state checks, SQLite audit, reminders and review. No CRM writes.
 - Windows SKIP_LIVE suite 6756 passed, 13 skipped, 15 warnings. Final focused run 13 passed including mocked Telegram delivery. Bandit medium/high 0, Uzbek guard clean. Pending CI, deploy and live verification. No staff test messages sent.
+
+## 2026-12-19 Codex — delegation clock correction
+- Server synthetic command exposed aware versus naive datetime comparison on create in #1593. src/services/core/delegation.py now normalizes to Tashkent wall time. tests/test_delegation.py exercises real clock with isolated DB.
+- Windows 6759 passed, 13 skipped, 15 warnings. Bandit medium/high 0, Uzbek guard clean. Local mock 7-step flow passed. Pending server recheck after deployment.

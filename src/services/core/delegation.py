@@ -27,7 +27,7 @@ GUIDE = {
 
 
 def now():
-    return datetime.now(timezone(timedelta(hours=5))).replace(second=0, microsecond=0)
+    return datetime.now(timezone(timedelta(hours=5))).replace(tzinfo=None, second=0, microsecond=0)
 
 
 def deadline(value, when):
