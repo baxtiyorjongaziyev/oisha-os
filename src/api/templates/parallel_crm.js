@@ -41,8 +41,9 @@ function showIntakeReview(counts, gaps, overlaps, salesGaps, meta, older, oldest
   if(parts.length && counts)parts.push("Qayta yuborishdan avval amoCRMʼni tekshiring.");
   if(meta===null)parts.push("Meta arizalari holatini tekshirib boʻlmadi.");
   for(const [group,label] of [[meta,"Oxirgi 24 soatda tekshirilgan"],[older,"24 soatdan beri yangilanmagan"]]){
-    if(!group?.no_channel && !group?.failed && !group?.pending)continue;
+    if(!group?.ambiguous && !group?.no_channel && !group?.failed && !group?.pending)continue;
     const reasons=[];
+    if(group.ambiguous)reasons.push(group.ambiguous+" tasida telefon bir nechta kontakt yoki bitimga tegishli");
     if(group.no_channel)reasons.push(group.no_channel+" tasida yaroqli aloqa maʼlumoti yoʻq");
     if(group.failed)reasons.push(group.failed+" tasini CRMga yozib boʻlmadi");
     if(group.pending)reasons.push(group.pending+" tasi tasdiq kutmoqda");

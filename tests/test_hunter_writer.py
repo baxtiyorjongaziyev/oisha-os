@@ -582,3 +582,62 @@ async def test_exhausted_meta_delivery_waits_for_exact_intake_review(setup, monk
     amo.fail = False
     assert (await writer.submit(candidate)).ok
     assert len(amo.ensured) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multiple", ["contacts", "deals"])
+async def test_meta_shared_phone_waits_for_review_before_known_lead_or_retry(setup, monkeypatch, multiple):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import runtime
+    from src.services.core.crm.parallel.store import Store
+    from src.services.core.crm.parallel.intake import meta_receipts
+
+    amo, pool, writer = setup
+    store = Store(pool)
+    await store.init()
+    monkeypatch.setattr(runtime, "enabled", lambda: True)
+    monkeypatch.setattr(runtime, "get_store", AsyncMock(return_value=store))
+    monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:110")
+    contact = {"id": 1, "custom_fields_values": [
+        {"field_code": "PHONE", "values": [{"value": "+998901234567"}]}]}
+    await store.upsert("contacts", contact, 1)
+    if multiple == "deals":
+        amo.fail = True
+        await writer.submit(candidate)
+        await pool.execute("UPDATE hunter_candidates SET changed_at=0")
+        for key in (1, 2):
+            await store.upsert("leads", {"id": key, "status_id": 10,
+                                       "_embedded": {"contacts": [{"id": 1}]}}, 2)
+        amo.fail = False
+        assert (await writer.retry_pending())["sent"] == 0
+    else:
+        await writer.init()
+        await writer._bind(hunter.identity_keys(candidate), 501)
+        await store.upsert("contacts", dict(contact, id=2), 2)
+    result = await writer.submit(candidate)
+    assert result.state == "review" and result.lead_id is None
+    assert result.error == "ambiguous_phone"
+    assert await writer.submit(candidate) == result
+    assert states(pool).count("review") == 1
+    assert (await meta_receipts(store))["items"][0]["reason"] == "ambiguous"
+    assert not amo.notes and len(amo.ensured) == int(multiple == "deals")
+    await store.upsert("leads" if multiple == "deals" else "contacts", {"id": 2, "is_deleted": True}, 3)
+    assert (await writer.submit(candidate)).ok
+
+
+@pytest.mark.asyncio
+async def test_meta_overlap_lookup_failure_defers_write(setup, monkeypatch):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import runtime
+
+    amo, pool, writer = setup
+    monkeypatch.setattr(runtime, "enabled", lambda: True)
+    monkeypatch.setattr(runtime, "get_store", AsyncMock(side_effect=TimeoutError))
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:111")
+    result = await writer.submit(candidate)
+    assert result.state == hunter.PENDING and result.error == "phone_check_failed"
+    assert await writer.submit(candidate) == result
+    assert states(pool) == [hunter.PENDING] and not amo.ensured and not amo.notes

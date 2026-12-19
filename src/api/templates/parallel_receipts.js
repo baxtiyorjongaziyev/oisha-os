@@ -20,7 +20,7 @@ document.getElementById("check-receipts").onclick = async () => {
   try {
     const review = await request("/meta-receipts");
     if (version !== receiptVersion) return;
-    const reasons = {no_channel:"Aloqa maʼlumoti yaroqsiz", failed:"CRMga yozilmadi", pending:"Tasdiq kutilmoqda"};
+    const reasons = {ambiguous:"Telefon bir nechta kontakt yoki bitimda. Mijozni aniqlang", no_channel:"Aloqa maʼlumoti yaroqsiz", failed:"CRMga yozilmadi", pending:"Tasdiq kutilmoqda"};
     result.textContent = !review.fresh ? "Nusxa eskirgan yoki tekshiruv tugamagan. Natijalar dastlabki." :
       review.more ? "Eng eski 50 ta ariza koʻrsatilgan." :
       review.items.length ? "Qayta yuborishdan oldin asl arizani tekshiring." : "Tasdiqlanmagan ariza qolmadi.";
