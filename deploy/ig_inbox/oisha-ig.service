@@ -1,0 +1,20 @@
+[Unit]
+Description=Instagram signed webhook inbox
+After=network.target
+
+[Service]
+User=deploy
+WorkingDirectory=/home/deploy/oisha-os
+Environment=PYTHONPATH=/home/deploy/oisha-os
+EnvironmentFile=/home/deploy/oisha-os/.env
+StateDirectory=oisha-ig
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/home/deploy/oisha-os/venv/bin/python -m uvicorn receiver:app --app-dir /opt/oisha-ig --host 127.0.0.1 --port 18945 --no-access-log
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
