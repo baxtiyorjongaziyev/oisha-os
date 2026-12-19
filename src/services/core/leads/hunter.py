@@ -193,25 +193,15 @@ class HunterWriter:
             await log(FAILED, error="no_contact_channel")
             return WriteResult(False, FAILED, error="no_contact_channel")
 
+        from .meta_replay import existing_target
+
         known = await self._known_lead(keys)
-        if known is not None:
-            lead = await self.amocrm.get_lead(known)
-            if lead is None and not is_dm:
-                await log(PENDING, known, "lead_check_failed")
-                return WriteResult(False, PENDING, known, "lead_check_failed")
-            if lead and lead.get("status_id") not in _CLOSED_STATUSES:
-                return await self._append(candidate, keys, known, log)
-            # Yopilgan bitim: yangi murojaat yangi bitim boʻladi (DMʼda uni amoCRM ochadi).
-        if (known is None or is_dm) and phone and hasattr(self.amocrm, "find_active_lead_by_phone"):
-            # Hunter'dan oldin ochilgan aktiv bitim (masalan Muzokarada) — "Yangi"ga qaytarilmaydi.
-            if candidate.source in _SALES_ONLY_SOURCES:
-                active = await asyncio.to_thread(
-                    self.amocrm.find_active_lead_by_phone, phone, SALES_PIPELINE_ID
-                )
-            else:
-                active = await asyncio.to_thread(self.amocrm.find_active_lead_by_phone, phone)
-            if active and active.get("id"):
-                return await self._append(candidate, keys, int(active["id"]), log)
+        target, error = await existing_target(self, candidate, phone, known, is_dm)
+        if error:
+            await log(PENDING, known, error)
+            return WriteResult(False, PENDING, known, error)
+        if target:
+            return await self._append(candidate, keys, target, log)
 
         if is_dm:
             await log(SKIPPED)
@@ -332,6 +322,8 @@ class HunterWriter:
             note += f"\nUsername: @{username}"
         if candidate.note:
             note += f"\n{candidate.note}"
+        from ..crm.amocrm.phone_lookup import PhoneLookupError
+
         try:
             if phone:
                 extra = (
@@ -360,6 +352,8 @@ class HunterWriter:
                 )
             else:
                 return None, "no_contact_channel"
+        except PhoneLookupError:
+            raise
         except Exception as exc:  # amoCRM klienti tarmoq xatosini ko'tarishi mumkin
             logger.warning("[HUNTER] amoCRM yozuv xatosi: %s", exc)
             return None, type(exc).__name__
