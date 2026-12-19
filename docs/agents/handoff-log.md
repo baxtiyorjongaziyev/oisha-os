@@ -4878,3 +4878,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 
 ### 2026-12-19 Codex skipped-test audit
 Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 percent coverage, final async contract variant separately passed 8 on Linux. Updated telethon_guard Windows locking, unsupported host refusal, recovery script scan, team report SQLite context and removed unsupported KPI. Existing live probes run in temporary Hetzner workspace with synthetic agent database and mocked business writes. Telegram get_chat, proactive, memory, Groq (transient 429), OpenRouter, Cloudflare and fallback passed their assertions. Four Gemini calls blocked by HTTP 429 quota after model update, Cerebras HTTP 402. Initial offline SDK harness attempted external calls with synthetic credentials on httpx2, fixed by blocking IP sockets and intercepting both transports. No billing settings changed. Temporary server test workspace removed.
+
+### 2026-12-19 Codex | Stop contact writes after failed search
+- amocrm/contacts.py, leads_create.py, parallel/intake.py and test_parallel_crm.py distinguish failed pre-write search and rejected contact POST from ambiguous POST. The former can retry, the latter stays protected against replay.
+- WSL SKIP_LIVE 6727 passed, 12 skipped. Bandit medium/high 0. Eight focused cases passed.
+- 13:20 UZT Hetzner readback identified one exact contact creation failure at 11:26, no matching remote contact via full or short query, one other Meta event without phone. A newer event was sent and mirrored. Next verify deployed guard and reconcile the older events without triggering external notifications.
