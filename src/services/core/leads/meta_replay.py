@@ -2,11 +2,12 @@
 import json
 import time
 
-from .hunter import FAILED, PENDING, WriteResult, normalize_phone
+from .hunter import DUPLICATE, FAILED, PENDING, SENT, WriteResult, normalize_phone
 
 
-async def prior_failure(writer, candidate):
-    if candidate.username or not candidate.external_id.startswith("leadgen:"):
+async def prior_result(writer, candidate):
+    if (candidate.username or candidate.require_sender_match
+            or not candidate.external_id.startswith("leadgen:") or not candidate.external_id[8:].strip()):
         return None
     rows = await writer._sql(
         """SELECT state,error,lead_id,kind,name,phone,note,custom_fields
@@ -17,7 +18,8 @@ async def prior_failure(writer, candidate):
     if not rows:
         return None
     row = rows[0]
-    if row["state"] != PENDING and not (
+    confirmed = row["state"] in (SENT, DUPLICATE) and (row["lead_id"] or 0) > 0
+    if not confirmed and row["state"] != PENDING and not (
         row["state"] == FAILED and row["error"] == "no_contact_channel"
     ):
         return None
@@ -27,6 +29,9 @@ async def prior_failure(writer, candidate):
             or row["note"] != candidate.note
             or json.loads(row["custom_fields"] or "null") != (candidate.custom_fields or None)):
         return None
+    if confirmed:
+        # The scheduler may have succeeded before the delivery checkpoint was saved.
+        return WriteResult(True, row["state"], row["lead_id"], replayed=True)
     return WriteResult(False, row["state"], row["lead_id"], row["error"])
 
 

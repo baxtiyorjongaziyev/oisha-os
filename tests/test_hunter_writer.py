@@ -474,6 +474,9 @@ async def test_meta_replay_waits_for_pending_worker(setup, monkeypatch):
     amo.fail = False
     assert (await writer.retry_pending())["sent"] == 1
     assert len(amo.ensured) == 2
+    replay = await writer.submit(candidate)
+    assert replay.ok and replay.replayed and replay.state == hunter.SENT
+    assert replay.lead_id and not amo.notes and len(amo.ensured) == 2
 
 
 @pytest.mark.asyncio
@@ -527,3 +530,22 @@ async def test_meta_claim_rechecks_event_and_keeps_separate_ids(setup, monkeypat
     assert not await claim_retry(writer, 3, "retried")
     assert (await writer.retry_pending())["retried"] == 0
     assert await pool.execute("SELECT attempts FROM hunter_candidates WHERE id=4") == [{"attempts": 2}]
+
+
+@pytest.mark.asyncio
+async def test_meta_success_replay_does_not_repeat_notes_or_hide_corrections(setup):
+    from dataclasses import replace
+
+    amo, pool, writer = setup
+    first = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                      external_id="leadgen:107", note="Synthetic first")
+    created = await writer.submit(first)
+    second = replace(first, external_id="leadgen:108")
+    linked = await writer.submit(second)
+    assert linked.state == hunter.DUPLICATE and not linked.replayed
+    replay = await writer.submit(second)
+    assert replay.replayed and replay.lead_id == created.lead_id
+    assert replay.state == hunter.DUPLICATE and len(amo.notes) == 1
+    corrected = await writer.submit(replace(second, note="Synthetic correction"))
+    assert corrected.ok and not corrected.replayed and len(amo.notes) == 2
+    assert len(await pool.execute("SELECT id FROM hunter_candidates")) == 3
