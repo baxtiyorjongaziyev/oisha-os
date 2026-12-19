@@ -4,10 +4,11 @@ AmoCRM period metrics aggregation logic.
 from __future__ import annotations
 
 import time
+
+from ..parallel.reports import ReportUnavailable
 from typing import Any, Dict, List
 
 from src.services.core.crm.daily_report.models import (
-    ManagerRow,
     PeriodMetrics,
 )
 
@@ -47,74 +48,54 @@ def aggregate_period_metrics(
     m.new_leads = len(leads_created)
     m.new_contacts = len(contacts_new)
     m.new_companies = len(companies_new)
-    m.incoming_calls = len(calls)
+    m.incoming_calls = sum(c.get("note_type") == "call_in" for c in calls)
     m.tasks_created = len(tasks_created)
     m.tasks_completed = len(tasks_done)
     m.calls_total = len(calls)
     m.calls_answered = sum(1 for c in calls if call_answered(c))
 
-    open_lead_ids = set()
-    for l in leads_all:
-        sid = l.get("status_id")
-        price = l.get("price") or 0
-        if sid in (won_s, lost_s):
-            continue
-        m.active_count += 1
-        m.active_amount += price
-        open_lead_ids.add(l.get("id"))
-        if (now - (l.get("updated_at") or 0)) > 3 * 86400:
-            m.stagnated_count += 1
-    m.pipeline_value = m.active_amount
-
-    mgr = {}
-    for l in leads_closed:
-        sid = l.get("status_id")
-        price = l.get("price") or 0
-        uid = l.get("responsible_user_id")
-        if sid == won_s:
-            m.won_count += 1
-            m.won_amount += price
-            if uid:
-                row = mgr.setdefault(uid, ManagerRow(user_id=uid, name=user_names.get(uid, f"Manager #{uid}")))
-                row.won_count += 1
-                row.won_amount += price
-        elif sid == lost_s:
-            m.lost_count += 1
-            m.lost_amount += price
-
-    for c in calls:
-        uid = c.get("created_by") or c.get("responsible_user_id")
-        if not uid:
-            continue
-        row = mgr.setdefault(uid, ManagerRow(user_id=uid, name=user_names.get(uid, f"Manager #{uid}")))
-        row.calls_count += 1
-        if call_answered(c):
-            row.calls_answered += 1
-
-    leads_with_task = {
-        t.get("entity_id")
-        for t in tasks_all
-        if t.get("entity_type") == "leads" and not t.get("is_completed")
-    }
-    for t in tasks_all:
-        if t.get("is_completed"):
-            continue
-        m.tasks_open += 1
-        till = t.get("complete_till") or 0
-        overdue = bool(till) and till < now
-        if overdue:
-            m.tasks_overdue += 1
-        uid = t.get("responsible_user_id")
-        if uid:
-            row = mgr.setdefault(uid, ManagerRow(user_id=uid, name=user_names.get(uid, f"Manager #{uid}")))
-            row.open_tasks += 1
-            if overdue:
-                row.overdue_tasks += 1
-
-    m.leads_without_task = len(open_lead_ids - leads_with_task)
-    m.managers = sorted(mgr.values(), key=lambda r: r.won_amount, reverse=True)[:5]
-    m.call_managers = sorted(
-        [r for r in mgr.values() if r.calls_count], key=lambda r: r.calls_count, reverse=True
-    )
+    _deals(m, leads_all, leads_closed, won_s, lost_s, now)
+    _tasks(m, leads_all, tasks_all, won_s, lost_s, now)
+    # Do not derive a seller or caller from the shared account on a public report.
     m.recompute_derived()
     return m
+
+
+def _amount(lead):
+    price = lead.get("price")
+    if type(price) is not int or price < 0:
+        raise ReportUnavailable
+    return price
+
+
+def _deals(metrics, leads, closed, won, lost, now):
+    for lead in leads:
+        if lead.get("status_id") in (won, lost):
+            continue
+        metrics.active_count += 1
+        metrics.active_amount += _amount(lead)
+        updated = lead.get("updated_at")
+        if updated and now - updated >= 3 * 86400:
+            metrics.stagnated_count += 1
+    metrics.pipeline_value = metrics.active_amount
+    for lead in closed:
+        if lead.get("status_id") == won:
+            metrics.won_count += 1
+            metrics.won_amount += _amount(lead)
+        elif lead.get("status_id") == lost:
+            metrics.lost_count += 1
+            metrics.lost_amount += _amount(lead)
+
+
+def _tasks(metrics, leads, tasks, won, lost, now):
+    without = {lead["id"] for lead in leads if lead.get("status_id") not in (won, lost)}
+    for task in tasks:
+        if task.get("is_completed"):
+            continue
+        metrics.tasks_open += 1
+        till = task.get("complete_till")
+        if till and till < now:
+            metrics.tasks_overdue += 1
+        if task.get("entity_type") == "leads":
+            without.discard(task.get("entity_id"))
+    metrics.leads_without_task = len(without)

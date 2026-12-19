@@ -11,11 +11,15 @@ from src.services.core.crm.daily_report.models import (
     CRMStats,
     CRMWeeklyStats,
     PeriodType,
-    PeriodMetrics,
-    compute_deltas,
     _delta,
-    _fmt_duration,
 )
+
+from ..parallel import runtime
+
+
+def _report_name():
+    return "Oisha CRM" if runtime.enabled() else "AmoCRM"
+
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +50,7 @@ class FormatMixin:
     ) -> str:
         """Reportagram formatida hisobot matni."""
         lines = [
-            f"AmoCRM Kunlik Hisobot | 📅 {stats.date_label}",
+            f"{_report_name()} Kunlik Hisobot | 📅 {stats.date_label}",
             DIVIDER,
             f"Tushgan Leadlar: {stats.total_leads}"
             + (f"  {_delta(stats.total_leads, prev.total_leads)}" if prev else ""),
@@ -65,12 +69,6 @@ class FormatMixin:
                 + (f"  {_delta(stats.incoming_calls, prev.incoming_calls)}" if prev else "")
             )
 
-        if stats.avg_response_sec > 0:
-            lines.append(f"Bog'lanish tezligi: {_fmt_duration(stats.avg_response_sec)}")
-
-        if stats.top_manager:
-            lines.append(f"Top Sotuvchi: {stats.top_manager} ({stats.top_manager_count})")
-
         lines.append(f"Ochiq bitimlar qiymati: {stats.budget_text(stats.pipeline_value)}")
 
         lines.append("")
@@ -84,7 +82,7 @@ class FormatMixin:
         links = self._weekly_report_links(stats.period_start, stats.period_end)
 
         lines = [
-            f"AmoCRM Haftalik Hisobot | {start} - {end}",
+            f"{_report_name()} Haftalik Hisobot | {start} - {end}",
             DIVIDER,
             f"Aktiv bitimlar davr oxirida: {stats.active_leads:,}".replace(",", " "),
             f"Aktiv bitimlar summasi: {self._fmt_money(stats.active_amount)} so'm",
@@ -98,6 +96,10 @@ class FormatMixin:
             "",
             self._weekly_summary_line(stats),
             "",
+        ]
+        if runtime.enabled():
+            return "\n".join(lines + ["Oisha CRM · Bitim qiymati tushumdan farq qilishi mumkin."])
+        lines += [
             "Havolalar:",
             f"[Aktiv bitimlar]({links['active']})",
             f"[Yangi bitimlar]({links['new_leads']})",
@@ -115,6 +117,8 @@ class FormatMixin:
         links = self._weekly_report_links(stats.period_start, stats.period_end)
 
         def row(label, value, link):
+            if not link:
+                return f"{label}: {value}"
             return f'{label}: <a href="{link}">{value}</a>'
 
         def num(n):
@@ -163,12 +167,10 @@ class FormatMixin:
     def format_period_report(self, ptype, current, previous):
         m = current
         lines = [
-            f"📊 AmoCRM {self._period_heading(ptype)} | {self._period_label(ptype, m.period_start, m.period_end)}",
+            f"📊 {_report_name()} {self._period_heading(ptype)} | {self._period_label(ptype, m.period_start, m.period_end)}",
             DIVIDER,
         ]
         lines += self._period_metric_lines(current, previous)
-        lines += self._period_manager_lines(m)
-        lines += self._period_call_lines(m)
         lines += self._period_footer_lines(ptype, m)
         return "\n".join(lines)
 
@@ -204,37 +206,11 @@ class FormatMixin:
             f"  Ochiq: {m.tasks_open}",
             f"  🔴 Muddati o'tgan: {m.tasks_overdue}",
             f"  🚨 Zadachasiz ochiq bitimlar: {m.leads_without_task}",
-            "",
-            "🏆 MENEJERLAR (yutilgan bo'yicha)",
         ]
 
-    def _period_manager_lines(self, m):
-        lines = []
-        medals = ["🥇", "🥈", "🥉"]
-        if not m.managers:
-            lines.append("  Ma'lumot yo'q")
-        for i, mr in enumerate(m.managers):
-            badge = medals[i] if i < 3 else f"  {i + 1}."
-            lines.append(
-                f"  {badge} {mr.name} — {mr.won_count} ta / {self._fmt_money(mr.won_amount)} so'm"
-            )
-            if mr.open_tasks or mr.overdue_tasks:
-                lines.append(
-                    f"     └ ochiq zadacha: {mr.open_tasks} | muddati o'tgan: {mr.overdue_tasks}"
-                )
-        return lines
-
-    def _period_call_lines(self, m):
-        lines = []
-        call_rows = getattr(m, "call_managers", None) or []
-        if call_rows:
-            lines.append("")
-            lines.append("📞 QO'NG'IROQLAR (menejerlar bo'yicha)")
-            for mr in call_rows:
-                lines.append(f"  {mr.name} — {mr.calls_count} ta (javob: {mr.calls_answered})")
-        return lines
-
     def _period_footer_lines(self, ptype, m):
+        if runtime.enabled():
+            return ["", DIVIDER, "Bitim qiymati tushumdan farq qilishi mumkin.", "Manba — Oisha CRM"]
         links = self._period_links(ptype, m.period_start, m.period_end)
         return [
             "",
@@ -273,6 +249,8 @@ class FormatMixin:
         return f"{int(round(value)):,}".replace(",", " ")
 
     def _weekly_report_links(self, period_start: date, period_end: date) -> Dict[str, str]:
+        if runtime.enabled():
+            return dict.fromkeys(("active", "new_leads", "won", "lost", "companies", "contacts"), "")
         base_url = getattr(self._crm, "base_url", "") if self._crm else ""
         if not base_url:
             subdomain = os.getenv("AMOCRM_SUBDOMAIN", "").strip()
