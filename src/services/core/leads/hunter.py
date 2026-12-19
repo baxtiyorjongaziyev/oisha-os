@@ -73,6 +73,7 @@ _SCHEMA = [
         day TEXT NOT NULL,
         created_at INTEGER NOT NULL,
         changed_at INTEGER NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS hunter_event ON hunter_candidates(source, external_id, id)",
     "CREATE INDEX IF NOT EXISTS hunter_candidates_day ON hunter_candidates(day, kind, state)",
     """CREATE TABLE IF NOT EXISTS hunter_keys (
         key TEXT PRIMARY KEY,
@@ -178,7 +179,7 @@ class HunterWriter:
                 return prior
         return await self._submit(candidate)
 
-    async def _submit(self, candidate: Candidate) -> WriteResult:
+    async def _submit(self, candidate: Candidate, attempts: int = 1) -> WriteResult:
         keys = identity_keys(candidate)
         if not keys:
             return WriteResult(False, FAILED, error="no_phone_or_external_id")
@@ -187,7 +188,7 @@ class HunterWriter:
         username = normalize_username(candidate.username)
         day = get_local_now().date().isoformat()
         log = lambda state, lead_id=None, error=None: self._log(  # noqa: E731
-            candidate, keys[0], name, phone, state, lead_id, error, day
+            candidate, keys[0], name, phone, state, lead_id, error, day, attempts
         )
 
         is_dm = candidate.source == TELEGRAM_DM
@@ -367,16 +368,16 @@ class HunterWriter:
             return None, type(exc).__name__
         return (int(lead_id), None) if lead_id else (None, "amocrm_rejected")
 
-    async def _log(self, c, key, name, phone, state, lead_id, error, day) -> None:
+    async def _log(self, c, key, name, phone, state, lead_id, error, day, attempts=1) -> None:
         now = int(time.time())
         await self._sql(
             """INSERT INTO hunter_candidates
             (dedup_key, source, kind, name, phone, external_id, custom_fields, note,
              state, lead_id, attempts, error, day, created_at, changed_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)""",
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             [key, c.source, c.kind, name, phone, c.external_id,
              json.dumps(c.custom_fields, ensure_ascii=False) if c.custom_fields else None,
-             c.note, state, lead_id, error, day, now, now],
+             c.note, state, lead_id, attempts, error, day, now, now],
         )
 
     async def retry_pending(self, limit: int = 20) -> Dict[str, int]:
@@ -385,32 +386,25 @@ class HunterWriter:
         stats = {"retried": 0, "sent": 0, "failed": 0}
         if is_quiet_hours():
             return stats
-        rows = await self._sql(
-            """SELECT * FROM hunter_candidates WHERE state=? AND changed_at < ?
-            ORDER BY id LIMIT ?""",
-            [PENDING, int(time.time()) - _RETRY_AFTER_SECONDS, limit],
-        )
+        from .meta_replay import claim_retry, pending_rows
+
+        rows = await pending_rows(self, int(time.time()) - _RETRY_AFTER_SECONDS, limit)
         for row in rows:
             attempts = int(row["attempts"])
-            if attempts >= MAX_ATTEMPTS:
-                await self._set_state(row["id"], FAILED)
+            exhausted = attempts >= MAX_ATTEMPTS
+            if not await claim_retry(self, row["id"], FAILED if exhausted else "retried"):
+                continue
+            if exhausted:
                 stats["failed"] += 1
                 continue
-            await self._set_state(row["id"], "retried")
             result = await self._submit(Candidate(
                 source=row["source"], kind=row["kind"], name=row["name"],
                 phone=row["phone"], external_id=row["external_id"], note=row["note"] or "",
                 custom_fields=json.loads(row["custom_fields"]) if row["custom_fields"] else None,
-            ))
+            ), attempts=attempts + 1)
             stats["retried"] += 1
             if result.ok:
                 stats["sent"] += 1
-            else:
-                await self._sql(
-                    """UPDATE hunter_candidates SET attempts=?
-                    WHERE id=(SELECT MAX(id) FROM hunter_candidates WHERE dedup_key=?)""",
-                    [attempts + 1, row["dedup_key"]],
-                )
         return stats
 
     async def unnotified_failures(self, limit: int = 20) -> List[Dict[str, Any]]:
@@ -424,9 +418,3 @@ class HunterWriter:
     async def mark_notified(self, row_ids: List[int]) -> None:
         for row_id in row_ids:
             await self._sql("UPDATE hunter_candidates SET notified=1 WHERE id=?", [row_id])
-
-    async def _set_state(self, row_id: int, state: str) -> None:
-        await self._sql(
-            "UPDATE hunter_candidates SET state=?, changed_at=? WHERE id=?",
-            [state, int(time.time()), row_id],
-        )

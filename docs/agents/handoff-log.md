@@ -4870,3 +4870,8 @@ Native Windows 3.12 on b2f3ed91 plus this patch: SKIP_LIVE=1 py -3.12 -m pytest 
 - Hetzner 00a5b000 12:27 Tashkent. API account read HTTP 403, readyz 200. After the 03:36 lead cursor, 14 Meta candidate rows corresponded to two external IDs. One had no contact channel. One had pending attempts and a matching phone in an uncertain intake with no remote ID. No live replay or deletion.
 - hunter.py and meta_replay.py reuse the latest failure for identical pending Meta deliveries or unchanged no-channel failures. Scheduled retries and corrected inputs remain eligible. Tests in test_hunter_writer.py. Existing historical rows are untouched.
 - WSL 6707 passed, 14 skipped, Bandit medium/high 0 and Uzbek clean. Next verify production read-back and resolve API access before reconciling delayed submissions.
+
+### 2026-12-19 Codex | Meta retry selection
+- hunter.py, meta_replay.py and test_hunter_writer.py now claim only the current pending Meta leadgen event, recheck at claim time, and record attempts directly on the new row. Older rows remain untouched. No manual replay.
+- WSL SKIP_LIVE 6709 passed, 14 skipped. After documenting two constant SQL predicates, Bandit medium/high 0 and hunter tests 50 passed.
+- Hetzner 12:56 UZT sync ready and cursors advancing. Phone overlap 109 contacts groups, 10 open deal groups, 7 with a common contact. One uncertain intake had no matching phone in the mirror. Verify deployment and reconcile unresolved Meta submissions without blind resends.
