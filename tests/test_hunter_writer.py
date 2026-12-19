@@ -549,3 +549,36 @@ async def test_meta_success_replay_does_not_repeat_notes_or_hide_corrections(set
     corrected = await writer.submit(replace(second, note="Synthetic correction"))
     assert corrected.ok and not corrected.replayed and len(amo.notes) == 2
     assert len(await pool.execute("SELECT id FROM hunter_candidates")) == 3
+
+
+@pytest.mark.asyncio
+async def test_exhausted_meta_delivery_waits_for_exact_intake_review(setup, monkeypatch):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import intake
+    from src.services.core.crm.parallel.store import Store
+
+    amo, pool, writer = setup
+    store = Store(pool)
+    await store.init()
+    monkeypatch.setattr(intake.runtime, "writable", lambda: True)
+    monkeypatch.setattr(intake.runtime, "get_store", AsyncMock(return_value=store))
+    monkeypatch.setattr(intake.runtime, "wake", lambda: None)
+    monkeypatch.setattr(hunter, "is_quiet_hours", lambda: False)
+    candidate = Candidate(source="meta_lead_ads", name="Synthetic", phone="901234567",
+                          external_id="leadgen:109", custom_fields=[{"field_id": 1}])
+    payload = dict(name=candidate.name, phone="+998901234567", price=0,
+                   pipeline_id=SALES_PIPELINE_ID, status_id=SALES_NEW_STATUS_ID,
+                   custom_fields=candidate.custom_fields)
+    await intake.accept(None, payload, AsyncMock(return_value=None))
+    amo.fail = True
+    await writer.submit(candidate)
+    await pool.execute("UPDATE hunter_candidates SET changed_at=0, attempts=?", [hunter.MAX_ATTEMPTS])
+    assert (await writer.retry_pending())["failed"] == 1
+    assert (await writer.submit(candidate)).state == hunter.FAILED
+    assert states(pool) == [hunter.FAILED] and len(amo.ensured) == 1
+    assert not await intake.unresolved(dict(payload, name="Different"))
+    assert not await intake.unresolved(dict(payload, custom_fields=None))
+    await pool.execute("UPDATE parallel_crm_intake SET state='rejected'")
+    amo.fail = False
+    assert (await writer.submit(candidate)).ok
+    assert len(amo.ensured) == 2

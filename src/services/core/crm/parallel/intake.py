@@ -32,9 +32,26 @@ def rejected(status):
         outcome["rejected"] = True
 
 
-async def reserve(store, payload):
+def _identify(payload):
     raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
-    fingerprint = hashlib.sha256(raw.encode()).hexdigest()
+    return hashlib.sha256(raw.encode()).hexdigest(), raw
+
+
+async def unresolved(payload):
+    """Read the exact publish reservation without claiming it or issuing a remote request."""
+    if not runtime.writable():
+        return False
+    store = await runtime.get_store()
+    fingerprint, _ = _identify(payload)
+    rows = await store.sql(
+        """SELECT 1 FROM parallel_crm_intake WHERE fingerprint=?
+           AND state='uncertain' AND remote_id IS NULL""", [fingerprint],
+    )
+    return bool(rows)
+
+
+async def reserve(store, payload):
+    fingerprint, raw = _identify(payload)
     now = int(time.time())
     rows = await store.sql(
         """INSERT INTO parallel_crm_intake(fingerprint,payload,state,created_at)
