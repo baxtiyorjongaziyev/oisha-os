@@ -172,13 +172,9 @@ class HunterWriter:
 
     async def submit(self, candidate: Candidate) -> WriteResult:
         await self.init()
-        if candidate.source == "meta_lead_ads" and candidate.external_id:
-            from .meta_replay import prior_result
+        from .meta_replay import submit_checked
 
-            prior = await prior_result(self, candidate)
-            if prior:
-                return prior
-        return await self._submit(candidate)
+        return await submit_checked(self, candidate)
 
     async def _submit(self, candidate: Candidate, attempts: int = 1) -> WriteResult:
         keys = identity_keys(candidate)
@@ -387,26 +383,9 @@ class HunterWriter:
         stats = {"retried": 0, "sent": 0, "failed": 0}
         if is_quiet_hours():
             return stats
-        from .meta_replay import claim_retry, pending_rows
+        from .hunter_retry import retry_rows
 
-        rows = await pending_rows(self, int(time.time()) - _RETRY_AFTER_SECONDS, limit)
-        for row in rows:
-            attempts = int(row["attempts"])
-            exhausted = attempts >= MAX_ATTEMPTS
-            if not await claim_retry(self, row["id"], FAILED if exhausted else "retried"):
-                continue
-            if exhausted:
-                stats["failed"] += 1
-                continue
-            result = await self._submit(Candidate(
-                source=row["source"], kind=row["kind"], name=row["name"],
-                phone=row["phone"], external_id=row["external_id"], note=row["note"] or "",
-                custom_fields=json.loads(row["custom_fields"]) if row["custom_fields"] else None,
-            ), attempts=attempts + 1)
-            stats["retried"] += 1
-            if result.ok:
-                stats["sent"] += 1
-        return stats
+        return await retry_rows(self, limit, stats)
 
     async def unnotified_failures(self, limit: int = 20) -> List[Dict[str, Any]]:
         await self.init()

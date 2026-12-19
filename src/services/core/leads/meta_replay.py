@@ -8,6 +8,46 @@ from .hunter import (
 )
 
 
+async def _phone_check(phone):
+    from ..crm.parallel import runtime
+    from ..crm.parallel.duplicates import digits, phone_index
+
+    if not runtime.enabled():
+        return None
+    try:
+        contacts, deals = await phone_index(await runtime.get_store(), None)
+        key = digits(phone)
+        if len(contacts.get(key, ())) > 1 or len(deals.get(key, ())) > 1:
+            return "ambiguous_phone"
+    except Exception:
+        return "phone_check_failed"
+    return None
+
+
+async def submit_checked(writer, candidate, attempts=1):
+    if candidate.source == "meta_lead_ads" and candidate.external_id:
+        if attempts == 1:
+            prior = await prior_result(writer, candidate)
+            if prior and prior.state != "review":
+                return prior
+        else:
+            prior = None
+        phone = normalize_phone(candidate.phone)
+        reason = await _phone_check(phone) if phone else None
+        if reason:
+            if prior:
+                return prior
+            from src.time_utils import get_local_now
+            from .hunter import identity_keys
+
+            state = "review" if reason == "ambiguous_phone" else PENDING
+            await writer._log(candidate, identity_keys(candidate)[0],
+                              (candidate.name or "").strip() or "Nomsiz", phone, state,
+                              None, reason, get_local_now().date().isoformat(), attempts)
+            return WriteResult(False, state, error=reason)
+    return await writer._submit(candidate, attempts=attempts)
+
+
 async def prior_result(writer, candidate):
     if (candidate.username or candidate.require_sender_match
             or not candidate.external_id.startswith("leadgen:") or not candidate.external_id[8:].strip()):
@@ -25,7 +65,7 @@ async def prior_result(writer, candidate):
     exhausted = (row["state"] == FAILED and row["error"] == "amocrm_rejected"
                  and row["attempts"] >= MAX_ATTEMPTS and row["phone"])
     no_channel = row["state"] == FAILED and row["error"] == "no_contact_channel"
-    if not (confirmed or exhausted or no_channel or row["state"] == PENDING):
+    if not (confirmed or exhausted or no_channel or row["state"] in (PENDING, "review")):
         return None
     # A corrected submission must remain eligible even after a previous failure.
     if (row["kind"] != candidate.kind or row["phone"] != normalize_phone(candidate.phone)

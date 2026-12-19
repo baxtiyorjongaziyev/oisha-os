@@ -135,6 +135,7 @@ async def meta_delivery_review(store):
             SELECT CASE WHEN r.last_seen>=? THEN 'recent' ELSE 'older' END AS period,
                    MIN(r.first_seen) AS oldest,
                    CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
+                        WHEN h.error='ambiguous_phone' THEN 'ambiguous'
                         WHEN h.state='failed' THEN 'failed'
                         ELSE 'pending' END AS category, COUNT(*) AS total
             FROM unresolved r JOIN hunter_candidates h ON h.id=r.last_id
@@ -177,6 +178,7 @@ async def meta_receipts(store):
            )
            SELECT u.receipt,u.first_seen,COALESCE(matches.deals,0) AS deals,
                   CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
+                       WHEN h.error='ambiguous_phone' THEN 'ambiguous'
                        WHEN h.state='failed' THEN 'failed' ELSE 'pending' END AS reason
            FROM unresolved u JOIN hunter_candidates h ON h.id=u.last_id
            LEFT JOIN matches ON matches.receipt=u.receipt
