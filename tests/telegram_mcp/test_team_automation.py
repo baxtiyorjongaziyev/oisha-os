@@ -117,6 +117,20 @@ class TeamGatewayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self):
         self.tempdir.cleanup()
 
+    async def test_internal_assignment_scope(self):
+        args = {"chat_id": 8343217526, "message": "/vazifa test | 2030-01-01 12:00 | Test | PDF"}
+        await self.gw.call_tool("send_message", args, requester="codex")
+        self.assertEqual(self.notifier.notices, [("send_message", True)])
+        for patch, who, forced in [
+            ({}, "codex", True), ({}, "chatgpt", False), ({"chat_id": CLIENT}, "codex", False),
+            ({"message": "/v 1 qabul test"}, "codex", False),
+            ({"message": "/vazifa\n/start"}, "codex", False),
+            ({"parse_mode": "html"}, "codex", False),
+        ]:
+            result = await self.gw.call_tool("send_message", args | patch, requester=who, force_approval=forced)
+            self.assertEqual(result["status"], "pending_approval")
+        self.assertEqual(len(self.up.calls), 1)
+
     async def test_team_message_runs_with_notice(self):
         result = await self.gw.call_tool("send_message", {"chat_id": SALES, "message": "Salom jamoa"})
         self.assertEqual(result, {"ok": True})

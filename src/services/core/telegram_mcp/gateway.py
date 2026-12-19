@@ -42,6 +42,24 @@ def require_allowed_agent_id(
     return normalized
 
 
+def internal_assignment(name, payload, requester):
+    """Owner-authorized Codex delegation commands to the pinned Oisha bot only."""
+    if requester != "codex" or name != "send_message":
+        return False
+    if str(payload.get("chat_id")) != "8343217526":
+        return False
+    if any(v is not None for k, v in payload.items() if k not in {"chat_id", "message"}):
+        return False
+    text = payload.get("message")
+    if not isinstance(text, str) or len(text) > 408:
+        return False
+    return bool(re.fullmatch(
+        r"/(?:nazorat(?: [1-9][0-9]*)?|v [1-9][0-9]*|vazifa(?: [a-zA-Z0-9_-]+ *"
+        r"\| *[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} *\|[^|\r\n]+\|[^|\r\n]+)?)",
+        text,
+    ))
+
+
 class GatewayService:
     def __init__(
         self,
@@ -109,6 +127,8 @@ class GatewayService:
             raise ValueError(f"Unknown Telegram MCP tool: {name}")
         payload = dict(arguments or {})
         decision = classify_call(name, getattr(tool, "annotations", None), payload)
+        if not force_approval and internal_assignment(name, payload, requester):
+            return await self._run_and_notify(name, payload, requester)
         if not force_approval and decision.automatic and decision.notify_owner:
             return await self._run_and_notify(name, payload, requester)
         if not force_approval and decision.automatic:

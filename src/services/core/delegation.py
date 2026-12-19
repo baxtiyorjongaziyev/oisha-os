@@ -93,6 +93,20 @@ def card(db, row, stamp):
             f"Mezon — {row['criteria']}\nToshkent — {row['due']}\n{history}{hint}")
 
 
+def check_training(db, row, action, note, stamp, request):
+    """Only the explicit training exercise has an objective automatic check."""
+    if action != "topshirdim" or not row["goal"].startswith("SINOV-7 "):
+        return
+    if row["criteria"] != "Kartadagi muddatni YYYY-MM-DD HH:MM shaklida yozing":
+        return
+    if note != row["due"]:
+        raise ValueError("Muddat mos kelmadi. /v ID topshirdim YYYY-MM-DD HH:MM")
+    db.execute("UPDATE jobs SET state='yopildi' WHERE id=?", (row["id"],))
+    db.execute("INSERT INTO history VALUES(?,?,?,?,?,?)", (
+        row["id"], 0, stamp, "avto-qabul", "Oisha muddat mosligini tekshirdi", "auto:" + request,
+    ))
+
+
 def process(actor, request, *, new=None, job=0, action="", note="", page=0):
     when = now()
     stamp = when.strftime(FMT)
@@ -126,5 +140,6 @@ def process(actor, request, *, new=None, job=0, action="", note="", page=0):
                        (state, due, stamp, job))
         if action:
             db.execute("INSERT INTO history VALUES(?,?,?,?,?,?)", (job, actor, stamp, action, note, request))
+            check_training(db, row, action, note, stamp, request)
         peer = row["worker"] if actor == row["boss"] else row["boss"]
         return peer if action else None, card(db, db.execute(query, (job, actor)).fetchone(), stamp)

@@ -32,6 +32,19 @@ def run(tmp_path, monkeypatch):
     return invoke
 
 
+def test_training_requires_worker_and_correct_deadline(run):
+    run(1, "2 | 2030-01-07 14:00 | SINOV-7 Test | Kartadagi muddatni YYYY-MM-DD HH:MM shaklida yozing", "vazifa")
+    for step in ["ol", "tushundim sana va vaqt", "roziman", "boshladim karta ochildi"]:
+        run(2, "2 " + step)
+    with pytest.raises(ValueError):
+        run(2, "2 topshirdim 2030-01-07 14:01")
+    with pytest.raises(ValueError):
+        run(3, "2 topshirdim 2030-01-07 14:00")
+    assert "ishda" in run(1, "2")[1]
+    peer, card = run(2, "2 topshirdim 2030-01-07 14:00")
+    assert peer == 1 and "avto-qabul" in card and "yopildi" in card
+
+
 def test_review(run):
     for step in ["ol", "tushundim PDF maket", "roziman", "tosiq fayl kerak",
                  "boshladim fayl keldi"]:

@@ -4946,3 +4946,7 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - parallel/store.py, sync.py and activities.py now condition mirror updates and operation transitions on the expected outbox state. A missing note or task readback cannot label the lead deleted. Only a missing initial lead read can signal remote deletion.
 - test_parallel_crm.py simulates operator discard after recovery, delayed responses, note readback 404 and no duplicate POST. WSL SKIP_LIVE 6773 passed, 12 skipped, focused 107 passed. Bandit medium/high 0.
 - 17:27 UZT server sync ready and outbox empty. Verify deployment and next natural writeback. No synthetic production data.
+
+## 2026-12-19 Codex — internal delegation automation
+- Telegram MCP gateway only permits Codex plain assignment and list/detail commands to the pinned Oisha bot with notice. Delegation verifies exact due time for explicit SINOV-7 exercises. Updated SOP, skill mirror, team automation and delegation tests.
+- Windows 6769 passed, 13 skipped, 13 warnings. Focused 19 passed. Bandit medium/high 0. Awaiting CI, deploy and employee responses.
