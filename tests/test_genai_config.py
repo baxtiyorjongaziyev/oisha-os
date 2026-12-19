@@ -17,7 +17,7 @@ def test_gemini_chat_config_live():
 
     client = genai.Client(api_key=api_key)
     chat = client.chats.create(
-        model="gemini-2.0-flash",
+        model=os.getenv("LIVE_TEST_GEMINI_MODEL") or os.getenv("FREE_AI_GEMINI_MODEL") or "gemini-3.8-flash",
         config={"system_instruction": "You are a helpful assistant."},
     )
     response = chat.send_message("Hello, who are you?")

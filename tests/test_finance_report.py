@@ -1,22 +1,21 @@
-import os
-
+"""Exercise the actual team query against a temporary SQLite database."""
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.getenv("RUN_LIVE_TESTS") != "1",
-    reason="Live finance report reads real CRM/Airtable data; set RUN_LIVE_TESTS=1 to run intentionally.",
-)
-
-
-async def test_finance_report_live():
+@pytest.mark.asyncio
+async def test_finance_report(tmp_path):
     from src.database import Database
-    from src.services.core.crm.crm_service import CRMService
     from src.services.core.enterprise_reporter import EnterpriseReporter
-    from src.services.core.airtable_sync import AirtableSync
 
-    reporter = EnterpriseReporter(Database(), CRMService(), AirtableSync())
-    report = await reporter.get_team_efficiency_report()
-
-    assert isinstance(report, str)
-    assert report.strip()
+    db = Database(str(tmp_path / "team.db"))
+    try:
+        await db.users.init_table()
+        await db.upsert_user(101, "Synthetic <A>", role="designer")
+        await db.upsert_user(102, "Synthetic B")
+        report = await EnterpriseReporter(db=db).get_team_efficiency_report()
+        assert "Synthetic &lt;A&gt;" in report and "designer" in report
+        assert "Synthetic B" not in report
+        assert "100% KPI" not in report
+        assert "KPI hisoblanmagan" in report
+    finally:
+        await db.close()

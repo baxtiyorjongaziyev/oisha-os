@@ -163,3 +163,25 @@ def assert_private_file():
         assert sid == user and mask == win32file.FILE_ALL_ACCESS
 
     return check
+
+
+@pytest.fixture
+async def isolated_agent_db(tmp_path, monkeypatch, _force_local_sqlite):
+    """Allow the model call, but keep synthetic conversations out of integrations."""
+    from unittest.mock import AsyncMock, MagicMock
+    from src.controllers import message_controller as mc
+    from src.database import Database
+
+    monkeypatch.chdir(tmp_path)
+    crm = MagicMock()
+    crm.get_user_context = AsyncMock(return_value="Synthetic customer")
+    monkeypatch.setattr(mc, "CRMService", lambda: crm)
+    monkeypatch.setattr(mc, "GoogleService", MagicMock())
+    monkeypatch.setattr(mc.AgentToolExecutor, "execute", AsyncMock(return_value="Test only"))
+    db = Database(str(tmp_path / "agent.db"))
+    try:
+        await db.init_db()
+        assert db.get_backend_name() == "sqlite"
+        yield db
+    finally:
+        await db.close()

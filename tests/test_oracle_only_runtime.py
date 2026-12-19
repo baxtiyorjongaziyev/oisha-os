@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import pytest
+import re
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -70,12 +70,11 @@ def test_oracle_deploy_delegates_bot_ingress_to_cloud_head():
     assert "TELEGRAM_ADMIN_AIOGRAM_DISPATCHER_ENABLED=true" in text
 
 
-def test_no_hardcoded_telegram_bot_token_in_reanimate_script():
-    # Skript tarixdan olib tashlangan. Fayl yo'q bo'lsa unda token ham
-    # bo'lishi mumkin emas, ya'ni kafolat bajarilgan. skip qilamiz (fail
-    # emas), shunda skript qaytarilsa tekshiruv o'zi qayta ishlaydi.
-    script = ROOT / "scripts" / "reanimate_bot.py"
-    if not script.exists():
-        pytest.skip("scripts/reanimate_bot.py repo'da yo'q — tekshirish shart emas")
+def test_no_hardcoded_telegram_bot_token_in_recovery_scripts():
+    scripts = ROOT / "scripts"
+    targets = [scripts / "prod" / "userbot_qayta_ulash.py", *scripts.glob("reanimate_bot.py")]
+    for script in targets:
+        source = script.read_text(encoding="utf-8")
+        assert "8343217526:" not in source
+        assert not re.search(r"(?<!\d)\d{7,12}:[\w-]{30,}", source)
 
-    assert "8343217526:" not in script.read_text(encoding="utf-8")

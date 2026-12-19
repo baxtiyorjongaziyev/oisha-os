@@ -18,7 +18,7 @@ async def test_ai_summary_live():
 
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
-        model="gemini-2.0-flash",
+        model=os.getenv("LIVE_TEST_GEMINI_MODEL") or os.getenv("FREE_AI_GEMINI_MODEL") or "gemini-3.8-flash",
         contents="Bu sinov xabari. Iltimos, ushbu xabarni 1 ta so'z bilan xulosalang: 'Salom, ishlar yaxshimi?'",
         config=types.GenerateContentConfig(system_instruction="Siz aqlli yordamchisiz."),
     )
