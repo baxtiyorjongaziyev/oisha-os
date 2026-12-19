@@ -9,7 +9,7 @@ function resetSalesReport(next){
     clearSales();
   }else if(salesPanel.open && next.leads_fresh && salesCoverage &&
            (next.leads_covered_until>salesCoverage || salesDay(Date.now()/1000)!==salesDay(salesAsOf))){
-    loadSalesReport();
+    loadSalesReport().catch(clearSales);
   }else if(salesPanel.open && !next.leads_fresh){
     clearSales();
     $("sales-stamp").textContent="Sinxronlash tekshirilmoqda. Keyinroq hisobotni yangilang.";

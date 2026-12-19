@@ -15,7 +15,7 @@ function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ"
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
   Number(lead.price).toLocaleString("uz-UZ") + (data?.account?.currency ? " "+data.account.currency : " (valyuta noma’lum)");}
 function resetConsole(){
-  boardVersion++;detailVersion++;salesVersion++;receiptVersion++;intakeRevision++;clearTimeout(searchTimer);
+  boardVersion++;detailVersion++;clearSales();receiptVersion++;intakeRevision++;clearTimeout(searchTimer);
   data=selected=pendingEdit=null;
   document.body.replaceChildren();
   location.replace(API+"/console");
