@@ -4922,3 +4922,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 ## 2026-12-19 Codex — JonBranding internal delegation
 - docs/jonbranding-vazifa-reglamenti.md, mirrored jonbranding-delegation skill, src/handlers/delegation.py, src/services/core/delegation.py, dispatcher/builder.py and tests/test_delegation.py. Private commands, role and state checks, SQLite audit, reminders and review. No CRM writes.
 - Windows SKIP_LIVE suite 6756 passed, 13 skipped, 15 warnings. Final focused run 13 passed including mocked Telegram delivery. Bandit medium/high 0, Uzbek guard clean. Pending CI, deploy and live verification. No staff test messages sent.
+
+### 2026-12-19 Codex | Unconfirmed Meta backlog
+- parallel/intake.py, parallel_crm.py and parallel_crm.js keep older unconfirmed events visible to managers after 24 hours, show oldest recorded time and preserve recent counts. Seller snapshots omit both aggregates and timestamps.
+- test_parallel_crm.py covers old failures, later retries, successful deliveries and scope. WSL SKIP_LIVE 6764 passed, 12 skipped, unrelated aiosqlite warnings in business reply tests. Bandit medium/high 0. Node syntax and banner reset checks passed.
+- At 16:28 UZT two unconfirmed event IDs in Hetzner. Verify manager aggregate after deploy and whether the capped event remains blocked. No customer messages or manual replay.

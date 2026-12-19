@@ -120,30 +120,32 @@ async def review_counts(store):
         return None
 
 
-async def meta_delivery_counts(store):
-    """Count distinct Meta events with recent activity and no confirmed Hunter delivery."""
+async def meta_delivery_review(store):
+    """Keep unresolved events visible after 24 hours without exposing form or customer data."""
     try:
         rows = await store.sql(
-            """WITH recent AS (
-                SELECT external_id, MAX(id) AS last_id
+            """WITH unresolved AS (
+                SELECT MAX(id) AS last_id, MIN(created_at) AS first_seen, MAX(changed_at) AS last_seen
                 FROM hunter_candidates
                 WHERE source='meta_lead_ads' AND external_id GLOB 'leadgen:?*'
-                  AND changed_at>=?
                 GROUP BY external_id
+                HAVING MAX(CASE WHEN state IN ('sent','duplicate') AND lead_id>0
+                                THEN 1 ELSE 0 END)=0
             )
-            SELECT CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
+            SELECT CASE WHEN r.last_seen>=? THEN 'recent' ELSE 'older' END AS period,
+                   MIN(r.first_seen) AS oldest,
+                   CASE WHEN h.error='no_contact_channel' THEN 'no_channel'
                         WHEN h.state='failed' THEN 'failed'
                         ELSE 'pending' END AS category, COUNT(*) AS total
-            FROM recent r JOIN hunter_candidates h ON h.id=r.last_id
-            WHERE NOT EXISTS (
-                SELECT 1 FROM hunter_candidates done
-                WHERE done.source='meta_lead_ads' AND done.external_id=r.external_id
-                  AND done.state IN ('sent','duplicate') AND done.lead_id>0
-            )
-            GROUP BY category""",
+            FROM unresolved r JOIN hunter_candidates h ON h.id=r.last_id
+            GROUP BY period, category""",
             [int(time.time()) - 86400],
         )
-        return {row["category"]: row["total"] for row in rows}
+        review = {"recent": {}, "older": {}}
+        for row in rows:
+            review[row["period"]][row["category"]] = row["total"]
+        review["oldest_at"] = min((row["oldest"] for row in rows), default=None)
+        return review
     except Exception as exc:
         logging.getLogger(__name__).warning("Meta delivery review failed: %s", type(exc).__name__)
         return None
