@@ -260,35 +260,29 @@ def assert_owner_host(
 
 @contextlib.contextmanager
 def single_flight(name: str, lock_dir: str = _LOCK_DIR) -> Iterator[None]:
-    """Bitta hostda bir vaqtning o'zida bitta one-off userbot skripti ishlasin.
-
-    ``fcntl`` yo'q platformalarda (Windows dev) lock o'tkazib yuboriladi.
-    """
-    try:
-        import fcntl
-    except ImportError:  # pragma: no cover - Windows
-        logger.warning("[GUARD] fcntl yo'q — single-flight lock o'tkazib yuborildi")
-        yield
-        return
-
+    """Only one holder per lock name. Closing the descriptor releases the lock."""
     os.makedirs(lock_dir, exist_ok=True)
     path = os.path.join(lock_dir, f"{name}.lock")
-    handle = open(path, "w", encoding="utf-8")  # noqa: SIM115 - lock umri context bilan
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             raise SessionConflictError(
-                f"Boshqa userbot skripti allaqachon ishlayapti ({path}). "
-                "Ikkita Telethon client bir kalit bilan ulanmasligi uchun to'xtatildi."
+                f"Another userbot script holds the lock ({path})."
             ) from exc
-        handle.write(str(os.getpid()))
-        handle.flush()
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
         yield
     finally:
-        with contextlib.suppress(OSError):
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-        handle.close()
+        os.close(fd)
 
 
 def is_auth_key_duplicated(exc: BaseException) -> bool:

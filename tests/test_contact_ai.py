@@ -19,7 +19,7 @@ def test_ai_response_live(tmp_path):
 
     client = genai.Client(api_key=gemini_key)
     chat = client.chats.create(
-        model="gemini-2.0-flash",
+        model=os.getenv("LIVE_TEST_GEMINI_MODEL") or os.getenv("FREE_AI_GEMINI_MODEL") or "gemini-3.8-flash",
         config=types.GenerateContentConfig(system_instruction=get_persona(is_team_member=True)),
     )
     response = chat.send_message(

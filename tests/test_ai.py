@@ -35,7 +35,7 @@ def test_gemini_generate_content_live():
 
     client = genai.Client(api_key=api_key)
     response = client.models.generate_content(
-        model="gemini-2.0-flash",
+        model=os.getenv("LIVE_TEST_GEMINI_MODEL") or os.getenv("FREE_AI_GEMINI_MODEL") or "gemini-3.8-flash",
         contents="Salom, 2-3 sozda javob bering.",
     )
     assert response.text
@@ -139,8 +139,6 @@ def _get_openrouter_key():
 
 
 def test_openrouter_live():
-    if os.getenv("SKIP_LIVE") == "1":
-        pytest.skip("Live provider tests disabled by SKIP_LIVE=1")
     pytest.importorskip("openai")
     api_key = _get_openrouter_key()
     if not api_key:

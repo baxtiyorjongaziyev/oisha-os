@@ -9,15 +9,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-async def test_proactive_behavior_live():
-    from src.database import Database
+async def test_proactive_behavior_live(isolated_agent_db, monkeypatch):
     from src.controllers.message_controller import MessageController
 
     gemini_key = os.getenv("GEMINI_API_KEY")
     assert gemini_key, "GEMINI_API_KEY is required for live proactive agent test"
 
-    db = Database()
-    await db.init_db()
+    db = isolated_agent_db
     controller = MessageController({"gemini": gemini_key}, db=db)
 
     class MockBotApp:
@@ -31,7 +29,7 @@ async def test_proactive_behavior_live():
     response = await controller.get_response(
         999999,
         "Test Client",
-        "Salom! Menga yangi fast-food brendi uchun logotip va nom kerak. Telefonim: +998901234567",
+        "Salom! Menga yangi fast-food brendi uchun logotip va nom kerak. Telefonim: +998000000000",
     )
 
     assert response

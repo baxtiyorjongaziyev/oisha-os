@@ -66,11 +66,17 @@ def test_is_prod_host_requires_marker_and_hostname(tmp_path):
     assert not guard.is_prod_host(str(marker), hostname="laptop")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="fcntl faqat POSIX")
 def test_second_instance_on_prod_host_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(guard, "is_prod_host", lambda *a, **k: True)
+    if sys.platform == "win32":
+        # Even a spoofed production host must fail closed without POSIX locks.
+        with pytest.raises(guard.UserbotHostGuardError, match="fcntl"):
+            guard.check_client(_FakeClient(PROD))
+        assert guard._lock_fd is None
+        return
+
     import fcntl
 
-    monkeypatch.setattr(guard, "is_prod_host", lambda *a, **k: True)
     lock = str(tmp_path / "userbot.lock")
     other = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # "birinchi jarayon"

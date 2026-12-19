@@ -9,27 +9,23 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-async def test_memory_live():
-    from google import genai
-    from src.database import Database
+async def test_memory_live(isolated_agent_db, monkeypatch):
     import src.userbot as userbot
 
     api_key = os.getenv("GEMINI_API_KEY")
     assert api_key, "GEMINI_API_KEY is required for live memory test"
 
-    db = Database("bot_database.db")
-    await db.init_db()
+    db = isolated_agent_db
     test_user_id = 999111222
     await db.upsert_user(
         test_user_id,
         "Test User",
-        phone="+998901234567",
+        phone="+998000000000",
         service_type="Logotip vizitka",
         deadline="1 hafta",
     )
 
-    userbot.ai_client = genai.Client(api_key=api_key)
-    userbot.db = db
+    monkeypatch.setattr(userbot, "db", db)
     response = await userbot.get_reply(test_user_id, "Test User", message_text="Meni ismim va raqamim nima edi?")
 
     assert response

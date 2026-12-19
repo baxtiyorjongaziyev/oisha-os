@@ -4,6 +4,7 @@ Daily and team sales efficiency reporting mixin for Enterprise Reporter.
 from __future__ import annotations
 
 import logging
+from html import escape
 from typing import List
 from src.time_utils import get_local_now
 
@@ -61,13 +62,15 @@ class EfficiencyMixin:
     async def _build_team_metrics(self) -> List[str]:
         lines = ["👥 <b>JAMOA SAMARADORLIGI (KPI):</b>"]
         try:
-            async with await self.db.get_connection() as conn:
+            async with self.db.get_conn() as conn:
                 async with conn.execute("SELECT first_name, role FROM users WHERE role IS NOT NULL") as cursor:
                     team = await cursor.fetchall()
             for name, role in team:
-                lines.append(f"• <b>{name}</b> ({role}): ✅ 100% KPI")
+                lines.append(f"• <b>{escape(str(name or role))}</b> ({escape(str(role))})")
+            lines.append("KPI hisoblanmagan.")
         except Exception as e:
-            logger.warning(f"Error fetching team KPI: {e}")
+            logger.warning("Team report unavailable: %s", type(e).__name__)
+            lines.append("Jamoa maʼlumotlari olinmadi.")
         return lines
 
     async def get_team_efficiency_report(self) -> str:
