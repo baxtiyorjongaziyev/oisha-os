@@ -305,6 +305,8 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     client = TestClient(app)
     path = "/api/crm/parallel"
     snap = client.get(path+"/snapshot").json()
+    assert "meta_delivery_older" not in snap
+    assert "meta_delivery_oldest_at" not in snap
     assert "meta_delivery_24h" not in snap
     assert "intake_review" not in snap
     assert "assignment_gaps" not in snap
@@ -330,6 +332,8 @@ def test_api_authorization_idempotency_and_csrf(store, monkeypatch):
     assert client.get(path+"/leads/101").status_code == 404
     current[0] = Principal("owner", Role.OWNER, "test")
     snap = client.get(path+"/snapshot").json()
+    assert snap["meta_delivery_older"] is None
+    assert snap["meta_delivery_oldest_at"] is None
     assert snap["meta_delivery_24h"] is None  # no Hunter table in this fixture
     assert snap["intake_review"] == {}
     assert snap["assignment_gaps"] == 0
@@ -1138,7 +1142,7 @@ async def test_contact_intake_retry_boundary(store, monkeypatch, lookup, creatio
 @pytest.mark.asyncio
 async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
     import time
-    from src.services.core.crm.parallel.intake import meta_delivery_counts
+    from src.services.core.crm.parallel.intake import meta_delivery_review
     from src.services.core.leads.hunter import _SCHEMA
 
     for statement in _SCHEMA:
@@ -1154,7 +1158,7 @@ async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
             [source, event, state, error, lead, now-age, now-age],
         )
 
-    assert await meta_delivery_counts(store) == {}
+    assert await meta_delivery_review(store) == {"recent": {}, "older": {}, "oldest_at": None}
     await record("leadgen:1", "pending")
     await record("leadgen:1", "failed", "no_contact_channel")
     await record("leadgen:2", "failed", "amocrm_rejected")
@@ -1164,10 +1168,20 @@ async def test_meta_delivery_review_counts_events_not_retries_or_phones(store):
     await record("leadgen:", "failed")
     await record("leadgen:6", "sent", age=90000, lead=101)
     await record("leadgen:6", "pending")
-    assert await meta_delivery_counts(store) == {"no_channel": 1, "failed": 1, "pending": 1}
+    assert await meta_delivery_review(store) == {
+        "recent": {"no_channel": 1, "failed": 1, "pending": 1},
+        "older": {"failed": 1}, "oldest_at": now - 90000,
+    }
     await record("leadgen:1", "duplicate", lead=102)
     await record("leadgen:2", "sent", lead=103)
-    assert await meta_delivery_counts(store) == {"pending": 1}
+    await record("leadgen:4", "pending")
+    assert await meta_delivery_review(store) == {
+        "recent": {"pending": 2}, "older": {}, "oldest_at": now - 90000,
+    }
+    await record("leadgen:4", "sent", lead=104)
+    assert await meta_delivery_review(store) == {
+        "recent": {"pending": 1}, "older": {}, "oldest_at": now,
+    }
 
 
 @pytest.mark.asyncio
