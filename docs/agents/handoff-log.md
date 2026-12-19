@@ -4908,3 +4908,8 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - hunter.py, meta_replay.py and leadgen_router.py reuse an identical confirmed Meta event after a missing delivery checkpoint. Avoid duplicate notes, status resets and repeat claim buttons. Distinct submissions and corrections remain eligible.
 - test_hunter_writer.py and test_leadgen_created_at_and_campaigns.py cover post-retry success, linked deals and corrections. WSL SKIP_LIVE 6754 passed, 12 skipped. Bandit medium/high 0.
 - At 14:49 UZT the scheduled notes scan finished, marked two missing rows without deleting history, caught up and returned ready. One HTTP 503 readiness response recovered to 200. Verify live parity and deployment. No customer replay.
+
+### 2026-12-19 Codex | Refresh related records after lead disappearance
+- 15:03 UZT read-only comparison found two note pairs with identical creation stamps, types and sanitized params but different IDs and parents. Both previous parents were marked deleted. No customer identity inferred.
+- parallel/remote.py expands note overlap to four hours. sync.py persists a refresh request for notes and contacts after confirmed lead removals, observing the existing one-hour cooldown. reports.py excludes notes from explicitly deleted leads. No manual deletion or merge.
+- test_parallel_crm.py and test_parallel_crm_notes.py cover delayed timestamps, scan boundaries, cooldown and reporting. Corrected the test lease lifecycle. WSL SKIP_LIVE 6757 passed, 12 skipped. Bandit medium/high 0. Verify scheduled scans and compare after deployment.

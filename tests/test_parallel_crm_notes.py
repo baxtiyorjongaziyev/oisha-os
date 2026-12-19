@@ -56,9 +56,9 @@ async def test_remote_reads_lead_notes_collection_with_checkpoint():
                     "_links": {}}
             return SimpleNamespace(status_code=200, json=lambda: data)
 
-    rows, more = await AmoRemote(Client()).page("notes", 1, 500, 900)
+    rows, more = await AmoRemote(Client()).page("notes", 1, 20000, 20900)
     assert seen["url"].endswith("/api/v4/leads/notes")
-    assert seen["params"]["filter[updated_at][from]"] == 380
+    assert seen["params"]["filter[updated_at][from]"] == 5600
     assert "link" not in rows[0]["params"] and more is False
 
 

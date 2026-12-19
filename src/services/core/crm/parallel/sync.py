@@ -46,14 +46,23 @@ class Sync:
         })
 
     async def _scan_progress(self, kind):
-        meta = await self.store.metadata(("progress_" + kind, FULL_KEY + kind, "cursor_" + kind))
+        keys = ["progress_" + kind, FULL_KEY + kind, "cursor_" + kind]
+        if kind in ("notes", "contacts"):
+            keys.extend(("deleted_leads", "related_refresh_at", "deleted_" + kind))
+        meta = await self.store.metadata(keys)
         progress = meta.get("progress_" + kind)
         if progress is not None:
             return progress
         last_full = meta.get(FULL_KEY + kind, 0)
         now = int(self.clock())
         elapsed = now - last_full
-        if kind not in self.delete_hints or elapsed < 3600:
+        # After a lead disappears, related records may move with their old
+        # timestamps. Only a full read can establish which IDs are now absent.
+        deleted = meta.get("deleted_leads", {})
+        changed = deleted.get("at", 0) if deleted.get("marked") else 0
+        refresh = max(changed, meta.get("related_refresh_at", 0))
+        scanned = meta.get("deleted_" + kind, {}).get("started_at", last_full)
+        if (kind not in self.delete_hints and refresh <= scanned) or elapsed < 3600:
             cursor = meta.get("cursor_" + kind, 0)
             return {"page": 1, "start": 0 if elapsed >= 86400 else cursor, "end": now}
 
@@ -73,7 +82,10 @@ class Sync:
         if progress["start"] == 0:
             if kind in TOMBSTONE_KINDS:
                 result = await self.store.mark_missing(kind, progress["end"])
-                updates["deleted_" + kind] = {**result, "at": int(self.clock())}
+                at = int(self.clock())
+                updates["deleted_" + kind] = {**result, "at": at, "started_at": progress["end"]}
+                if kind == "leads" and result.get("marked"):
+                    updates["related_refresh_at"] = at
             updates[FULL_KEY + kind] = int(self.clock())
         updates["checked_" + kind] = int(self.clock())
         await self.store.set_metadata(updates)
