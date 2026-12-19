@@ -1,6 +1,7 @@
 """Authenticated Oisha CRM console, mirror reads and explicit operator edits."""
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,7 +17,7 @@ from src.api.rbac import (
     require_any_permission,
     require_permissions,
 )
-from src.services.core.crm.parallel import runtime
+from src.services.core.crm.parallel import assignment_review, runtime
 from src.services.core.crm.parallel.fields import lead_fields, seller_name
 from src.services.core.crm.parallel.schema import EditRequest, baseline, revision
 from src.services.core.crm.seller_field import SELLER_FIELD_ID
@@ -84,15 +85,19 @@ async def asset(asset: str):
 
 @router.get("/snapshot")
 async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge=0),
-                   q: str = Query("", max_length=100), sales_gaps: bool = False):
+                   q: str = Query("", max_length=100), sales_gaps: bool = False,
+                   sales_access: bool = False):
     store = await runtime.get_store()
     scope = _scope(principal)
     manager = (scope is None and has_permission(principal, Permission.LEAD_READ_ALL)
                and has_permission(principal, Permission.USERS_MANAGE_LIMITED))
-    if sales_gaps and not manager:
+    if (sales_gaps or sales_access) and not manager:
         raise HTTPException(403, "Manager access required")
-    leads, total = await store.entities("leads", field_enum=scope, limit=200, sales_gaps=sales_gaps,
-                                        offset=offset, query=q)
+    active = await asyncio.to_thread(assignment_review.active_seller_enums) if manager else None
+    leads, total = await store.entities(
+        "leads", field_enum=scope, limit=200, offset=offset, query=q,
+        sales_gaps=sales_gaps or sales_access, active_enums=active if sales_access else None,
+    )
     pipelines, _ = await store.entities("pipelines", limit=1000)
     users, _ = await store.entities("users", limit=1000)
     from src.services.core.crm.parallel.reports import coverage_fresh, freshness_keys
@@ -108,8 +113,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         review["meta_delivery_older"] = delivery["older"] if delivery else None
         review["meta_delivery_oldest_at"] = delivery["oldest_at"] if delivery else None
         review["intake_review"] = await review_counts(store)
+        review["sales_unmapped"] = None
         try:
-            review.update(await store.lead_review_counts())
+            review.update(await store.lead_review_counts(active))
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning("CRM assignment check failed: %s", type(exc).__name__)
@@ -124,7 +130,9 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
         "leads_checked_at": metadata.get("checked_leads"),
         "leads_covered_until": metadata.get("cursor_leads"),
         "leads_fresh": coverage_fresh(metadata, kinds),
-        "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead)}
+        "leads": [{**lead, "revision": revision(lead), "seller": seller_name(lead),
+                   **({"assignment_status": assignment_review.assignment_status(lead, active)}
+                      if manager else {})}
                   for lead in leads],
         "loaded_total": total, "offset": offset, "limit": 200,
         "pipelines": pipelines, "users": [{"id": u["id"], "name": u.get("name")}

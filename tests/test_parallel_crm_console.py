@@ -17,7 +17,7 @@ const nodes = new Map([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element
 const document = {getElementById:id=>nodes.get(id), createElement:element};
 let poll, requests = 0, state = "unavailable";
 const context = vm.createContext({
-    document, Option:function(){}, setInterval:fn=>{poll=fn},
+    document, clearTimeout, Option:function(){}, setInterval:fn=>{poll=fn},
     fetch: async path => {
         assert.ok(path.startsWith("/api/crm/parallel/snapshot?"));
         requests++;
@@ -25,7 +25,9 @@ const context = vm.createContext({
         return {ok:true, json:async()=>({
             enabled:true, writeback:true, leads_fresh:true, leads_checked_at:now,
             sync:{state,checked_at:now}, pipelines:[], operations:[], users:[],
-            leads:[{id:1, name:"Synthetic", status_id:2, pipeline_id:3, seller:"Synthetic"}],
+            sales_assignment_gaps:0, sales_unmapped:1,
+            leads:[{id:1, name:"Synthetic", status_id:2, pipeline_id:3, seller:"Synthetic",
+                    assignment_status:path.includes("sales_access=true")?"unmapped":"absent"}],
             loaded_total:1, limit:200
         })};
     }
@@ -37,6 +39,9 @@ setImmediate(()=>{
     assert.equal(requests,1);
     assert.equal(nodes.get("error").textContent,"");
     assert.equal(nodes.get("board").children[0].children[1].className,"lead-card");
+    assert.equal(nodes.get("sales-gaps").hidden,false);
+    const label=()=>nodes.get("board").children[0].children[1].children[2].children[0].textContent;
+    assert.equal(label(),"Sotuvchi belgilanmagan");
     assert.equal(nodes.get("notice").className,"warn");
     assert.match(nodes.get("notice").textContent,/Sinxronlash tugamadi/);
     assert.equal(vm.runInContext("typeof reasons.quiet_hours_deferred",context),"string");
@@ -47,6 +52,13 @@ setImmediate(()=>{
         assert.equal(requests,2);
         assert.equal(nodes.get("error").textContent,"");
         assert.equal(nodes.get("notice").className,"");
+        nodes.get("sales-gaps").onclick();
+        setImmediate(()=>{
+            assert.equal(requests,3);
+            assert.equal(nodes.get("error").textContent,"");
+            assert.match(label(),/Faol akkauntga mosligi tasdiqlanmadi/);
+            assert.equal(nodes.get("seller").disabled,true);
+        });
     });
 });
 """

@@ -83,7 +83,14 @@ def lead_fields(lead: dict) -> dict[str, list[dict[str, Any]]]:
 
 def seller_name(lead: dict) -> str | None:
     """The "Sotuvchi" field's value, or None when it is empty."""
-    for field in lead.get("custom_fields_values") or []:
-        if isinstance(field, dict) and field.get("field_id") == SELLER_FIELD_ID:
-            return _values(field)
-    return None
+    fields = lead.get("custom_fields_values")
+    if not isinstance(fields, list):
+        return None
+    matches = [field for field in fields
+               if isinstance(field, dict) and field.get("field_id") == SELLER_FIELD_ID]
+    if len(matches) != 1:
+        return None
+    values = matches[0].get("values")
+    if not isinstance(values, list) or len(values) != 1:
+        return None
+    return _values(matches[0])
