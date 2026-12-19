@@ -47,7 +47,8 @@ async def test_stale_mirror_alerts_once_then_recovers_once(store):
     assert await watch.check(store, clock=lambda: 5000, sender=sender, quiet=awake) == "alerted"
     assert await watch.check(store, clock=lambda: 6000, sender=sender, quiet=awake) == "ok"
     assert len(sender.sent) == 1
-    assert "yangilanmayapti" in sender.sent[0] and "amoCRM javob bermayapti" in sender.sent[0]
+    assert "yangilanmayapti" in sender.sent[0] and "Sinxronlash tugamadi" in sender.sent[0]
+    assert "amoCRM javob bermayapti" not in sender.sent[0]
 
     await store.set_meta("sync", {"state": "ready", "checked_at": 7000})
     assert await watch.check(store, clock=lambda: 7000, sender=sender, quiet=awake) == "recovered"

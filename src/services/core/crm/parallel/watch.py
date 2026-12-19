@@ -54,7 +54,7 @@ def _alert_text(last_alive: int | None, sync: dict, link: str | None) -> str:
     else:
         lines.append("Nusxa hali bir marta ham yangilanmagan.")
     if sync.get("state") == "unavailable":
-        lines.append("Sabab: amoCRM javob bermayapti.")
+        lines.append("Sinxronlash tugamadi.")
     lines.append("amoCRM asosiy tizim, sotuvchilar ishini davom ettiraveradi.")
     if link:
         lines.append(f'<a href="{html.escape(link)}">amoCRM ni ochish</a>')

@@ -216,3 +216,73 @@ async def test_worker_resumes_read_only_then_catches_up_once(mirror_on, monkeypa
     assert calls == [False, True, True]
     assert waits[:2] == [60, 60]
     assert 890 < waits[2] <= 900
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error,stage,failures,extra", [
+    ("database_connection", "leads", 0, True),
+    ("database_pool", "bind", 0, True),
+    ("network_timeout", "notes", 0, True),
+    ("amocrm_http_503", "contacts", 0, True),
+    ("amocrm_http_401", "bind", 0, False),
+    ("amocrm_http_403", "bind", 0, False),
+    ("amocrm_http_429", "tasks", 0, False),
+    ("amocrm_invalid_collection", "notes", 0, False),
+    ("runtime_error", "leads", 0, False),
+    ("database_pool", "outbox", 0, False),
+    ("amocrm_http_503", "notes", 1, False),
+])
+async def test_one_inbound_attempt_for_transient_failure_only(mirror_on, monkeypatch, error, stage, failures, extra):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import watch
+    waits = []
+    run = AsyncMock(return_value={"state": "unavailable", "error": error,
+                                  "stage": stage, "outbox_errors": failures})
+
+    async def wait(awaitable, timeout):
+        awaitable.close()
+        waits.append(timeout)
+        if len(waits) == 2 or timeout > 60:
+            raise asyncio.CancelledError
+        raise TimeoutError
+
+    monkeypatch.setattr(runtime, "get_store", AsyncMock(return_value=None))
+    monkeypatch.setattr(runtime, "run_once", run)
+    monkeypatch.setattr(watch, "check", AsyncMock())
+    monkeypatch.setattr(asyncio, "wait_for", wait)
+    with pytest.raises(asyncio.CancelledError):
+        await runtime.worker(interval=900)
+    assert [call.kwargs.get("pull_only", False) for call in run.await_args_list] == (
+        [False, True] if extra else [False])
+    assert waits[:-1] == ([60] if extra else [])
+    assert 890 < waits[-1] <= 900
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interval", [60, 900])
+async def test_recovery_yields_to_normal_tick_or_new_event(mirror_on, monkeypatch, interval):
+    from unittest.mock import AsyncMock
+    from src.services.core.crm.parallel import watch
+    waits = []
+    run = AsyncMock(side_effect=[
+        {"state": "unavailable", "stage": "bind", "error": "network_connection", "outbox_errors": 0},
+        {"state": "ready"},
+    ])
+
+    async def wait(awaitable, timeout):
+        awaitable.close()
+        waits.append(timeout)
+        if len(waits) == 2:
+            raise asyncio.CancelledError
+        if interval == 60:
+            raise TimeoutError
+        runtime.wake()
+
+    monkeypatch.setattr(runtime, "get_store", AsyncMock(return_value=None))
+    monkeypatch.setattr(runtime, "run_once", run)
+    monkeypatch.setattr(watch, "check", AsyncMock())
+    monkeypatch.setattr(asyncio, "wait_for", wait)
+    with pytest.raises(asyncio.CancelledError):
+        await runtime.worker(interval=interval, delay=0)
+    assert 59 < waits[0] <= 60
+    assert all(not call.kwargs.get("pull_only") for call in run.await_args_list)

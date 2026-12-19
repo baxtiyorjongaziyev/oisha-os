@@ -9,13 +9,46 @@ from uuid import uuid4
 from src.time_utils import is_quiet_hours
 
 from .schema import RemoteLead, baseline, matches
-from .remote import RemoteMissing
+from .remote import RemoteMissing, RemoteUnavailable
+from .reconcile import KINDS, SAFE_REMOTE_ERRORS, TRANSIENT_ERRORS, error_code
 
 # v2: before Dec 16, 2026 full scans of tasks/notes came back empty (204),
 # so every kind is fully re-read once after this change.
 FULL_KEY = "full_v2_"
 # Kinds whose deletions are detected by a complete full scan.
 TOMBSTONE_KINDS = ("leads", "contacts", "companies", "tasks", "notes")
+
+
+class SyncLeaseLost(RuntimeError):
+    """Another worker owns the mirror. Do not replace its status."""
+
+
+def _failure_code(exc):
+    # The CRM snapshot is visible to sellers. Never include raw exception text.
+    if isinstance(exc, RemoteUnavailable):
+        code = error_code(exc)
+        return code if code in SAFE_REMOTE_ERRORS else "remote_error"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, ValueError):
+        return "invalid_data"
+    if isinstance(exc, RuntimeError):
+        message = str(exc).lower()
+        if message.startswith(("database_pool_failed:", "database_pool_commit_failed:")):
+            return "database_pool"
+        if any(marker in message for marker in ("hrana: connection closed",
+                                                "hrana: stream not found", "hrana: stream was idle")):
+            return "database_connection"
+        return "runtime_error"
+    return "sync_error"
+
+
+def retryable_pull(result):
+    if not result or result.get("state") != "unavailable" or result.get("outbox_errors") != 0:
+        return False
+    if result.get("stage") not in ("bind", *KINDS):
+        return False
+    return result.get("error") in TRANSIENT_ERRORS | {"database_pool", "database_connection", "timeout"}
 
 
 class Sync:
@@ -29,21 +62,25 @@ class Sync:
 
     async def renew(self):
         if not await self.store.lease(self.token):
-            raise RuntimeError("sync_lease_lost")
+            raise SyncLeaseLost("sync_lease_lost")
+
+    async def _checkpoint(self, updates):
+        if not await self.store.set_metadata(updates, lease_token=self.token):
+            raise SyncLeaseLost("sync_lease_lost")
 
     async def bind(self):
         account = await self.remote.account()
         account_id = account.get("id")
-        if not isinstance(account_id, int) or account_id <= 0:
+        if type(account_id) is not int or account_id <= 0:
             raise ValueError("invalid_account")
         previous = await self.store.meta("account")
         if previous and previous["id"] != account_id:
             raise ValueError("account_changed")
-        await self.store.set_meta("account", {
+        await self._checkpoint({"account": {
             "id": account_id, "currency": account.get("currency"),
             "source_url": ("https://" + account["subdomain"] + ".amocrm.ru")
             if re.fullmatch(r"[a-z0-9-]+", str(account.get("subdomain", ""))) else None,
-        })
+        }})
 
     async def _scan_progress(self, kind):
         keys = ["progress_" + kind, FULL_KEY + kind, "cursor_" + kind]
@@ -71,7 +108,7 @@ class Sync:
         self.delete_hints.discard(kind)
         progress = {"page": 1, "start": 0, "end": now}
         try:
-            await self.store.set_meta("progress_" + kind, progress)
+            await self._checkpoint({"progress_" + kind: progress})
         except Exception:
             self.delete_hints.add(kind)
             raise
@@ -81,19 +118,21 @@ class Sync:
         updates = {"cursor_" + kind: progress["end"], "progress_" + kind: None}
         if progress["start"] == 0:
             if kind in TOMBSTONE_KINDS:
-                result = await self.store.mark_missing(kind, progress["end"])
+                result = await self.store.mark_missing(kind, progress["end"], lease_token=self.token)
                 at = int(self.clock())
                 updates["deleted_" + kind] = {**result, "at": at, "started_at": progress["end"]}
                 if kind == "leads" and result.get("marked"):
                     updates["related_refresh_at"] = at
             updates[FULL_KEY + kind] = int(self.clock())
         updates["checked_" + kind] = int(self.clock())
-        await self.store.set_metadata(updates)
+        await self._checkpoint(updates)
 
     async def pull(self, kind, max_pages=20):
+        await self.renew()
         progress = await self._scan_progress(kind)
-        for _ in range(max_pages):
-            await self.renew()
+        for index in range(max_pages):
+            if index:
+                await self.renew()
             rows, more = await self.remote.page(
                 kind, progress["page"], progress["start"], progress["end"],
             )
@@ -106,14 +145,14 @@ class Sync:
                     item = RemoteLead.model_validate(item).model_dump()
                 items.append(item)
             # Validate the whole page first, then write it in a few statements.
-            await self.store.upsert_many(kind, items, int(self.clock()))
+            await self.store.upsert_many(kind, items, int(self.clock()), lease_token=self.token)
             if not more:
                 await self._finish_scan(kind, progress)
                 return True
             if not rows:
                 raise ValueError("empty_page_with_next")
             progress["page"] += 1
-            await self.store.set_meta("progress_" + kind, progress)
+            await self._checkpoint({"progress_" + kind: progress})
         return False
 
     async def dispatch_one(self, operation):
@@ -178,6 +217,8 @@ class Sync:
                 continue
             try:
                 await self.dispatch_one(operation)
+            except SyncLeaseLost:
+                raise
             except Exception:
                 failures += 1
                 # Rotate failed pre-write reads without pretending delivery.
@@ -188,15 +229,19 @@ class Sync:
     async def run(self):
         if not await self.store.lease(self.token):
             return {"state": "busy"}
+        stage, failures = "bind", 0
         try:
             await self.bind()
-            await self.store.recover()
-            failures = await self.dispatch() if self.writeback else 0
+            if self.writeback:
+                stage = "outbox"
+                await self.store.recover()
+                failures = await self.dispatch()
             pending = []
-            for kind in ("pipelines", "users", "leads", "contacts", "tasks",
-                         "companies", "notes"):
+            for kind in KINDS:
+                stage = kind
                 if not await self.pull(kind):
                     pending.append(kind)
+            stage = "finalize"
             # Incremental pages cannot establish whether unseen records were deleted.
             scans = await self.store.metadata("deleted_" + kind for kind in TOMBSTONE_KINDS)
             untrusted = [kind for kind in TOMBSTONE_KINDS
@@ -208,12 +253,15 @@ class Sync:
                 result["pending_scans"] = pending
             if untrusted:
                 result["untrusted_scans"] = untrusted
-            await self.store.set_meta("sync", result)
+            await self._checkpoint({"sync": result})
             return result
+        except SyncLeaseLost:
+            return {"state": "busy"}
         except Exception as exc:
-            result = {"state": "unavailable", "error": type(exc).__name__,
-                      "checked_at": int(self.clock())}
-            await self.store.set_meta("sync", result)
-            return result
+            result = {"state": "unavailable", "error": _failure_code(exc), "stage": stage,
+                      "outbox_errors": failures, "checked_at": int(self.clock())}
+            published = await self.store.set_metadata(
+                {"sync": result, "last_sync_failure": result}, lease_token=self.token)
+            return result if published else {"state": "busy"}
         finally:
             await self.store.release(self.token)

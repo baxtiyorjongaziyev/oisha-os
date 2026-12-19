@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from .remote import AmoRemote
 from .store import Store
-from .sync import TOMBSTONE_KINDS, Sync
+from .sync import TOMBSTONE_KINDS, Sync, retryable_pull
 
 _delete_hints: set[str] = set()
 
@@ -144,7 +144,10 @@ async def worker(interval=None, delay=None):
         if not pull_only:
             deadline = time.monotonic() + (interval or interval_seconds())
         remaining = max(0, deadline - time.monotonic())
-        resume = _resume_scan(result, was_paging) and remaining > 60
+        # One inbound recovery after a regular attempt. Never repeat the outbox
+        # or extend the original deadline when the extra attempt also fails.
+        retry = not pull_only and retryable_pull(result)
+        resume = remaining > 60 and (retry or _resume_scan(result, was_paging))
         was_paging = bool(result and result.get("pending_scans"))
         try:
             await asyncio.wait_for(_wake.wait(), timeout=60 if resume else remaining)

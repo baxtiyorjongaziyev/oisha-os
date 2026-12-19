@@ -58,16 +58,16 @@ def _entry(item: Any) -> tuple[int, int, str]:
     return entity_id, _stamp(item), _digest(item)
 
 
-_TRANSIENT = {"amocrm_http_500", "amocrm_http_502", "amocrm_http_503", "amocrm_http_504",
+TRANSIENT_ERRORS = {"amocrm_http_500", "amocrm_http_502", "amocrm_http_503", "amocrm_http_504",
               "network_timeout", "network_connection"}
-_SAFE_ERRORS = _TRANSIENT | {"amocrm_http_401", "amocrm_http_403", "amocrm_http_429",
+SAFE_REMOTE_ERRORS = TRANSIENT_ERRORS | {"amocrm_http_401", "amocrm_http_403", "amocrm_http_429",
                              "amocrm_invalid_collection", "amocrm_invalid_response"}
 
 
 def error_code(exc: Exception) -> str:
     """Keep response bodies, credentials and request URLs out of diagnostics."""
     if isinstance(exc, RemoteUnavailable):
-        if str(exc) in _SAFE_ERRORS:
+        if str(exc) in SAFE_REMOTE_ERRORS:
             return str(exc)
         if str(exc) == "amocrm_request_failed":
             cause = exc.__cause__
@@ -92,7 +92,7 @@ async def remote_index(remote, kind: str, *, max_pages: int = 400,
             rows, more = await remote.page(kind, page, 0, end)
         except RemoteUnavailable as exc:
             # One extra GET per collection, keeping the original scan boundary.
-            if retried or error_code(exc) not in _TRANSIENT:
+            if retried or error_code(exc) not in TRANSIENT_ERRORS:
                 raise
             retried = True
             await asyncio.sleep(1)
