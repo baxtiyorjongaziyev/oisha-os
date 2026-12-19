@@ -14,11 +14,11 @@ function el(tag, text, cls) { const node = document.createElement(tag); if(text 
 function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ") : "Hali tekshirilmagan";}
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
   Number(lead.price).toLocaleString("uz-UZ") + (data?.account?.currency ? " "+data.account.currency : " (valyuta noma’lum)");}
-function sellerLabel(lead) {
-  if(lead.assignment_status==="absent")return "Sotuvchi belgilanmagan";
-  if(lead.assignment_status==="invalid")return "Sotuvchi maydonini tekshiring";
-  const name=lead.seller?"Sotuvchi: "+lead.seller:"Sotuvchi nomi yoʻq";
-  return lead.assignment_status==="unmapped"?name+" · Faol akkauntga mosligi tasdiqlanmadi":name;
+function resetConsole(){
+  boardVersion++;detailVersion++;receiptVersion++;intakeRevision++;clearTimeout(searchTimer);
+  data=selected=pendingEdit=null;
+  document.body.replaceChildren();
+  location.replace(API+"/console");
 }
 function activeOp(id) {return data.operations.find(o=>o.lead_id===id && ["queued","sending","uncertain","conflict"].includes(o.state));}
 async function request(path, options={}) {
@@ -26,7 +26,7 @@ async function request(path, options={}) {
     headers:{"Content-Type":"application/json","X-Oisha-CRM":"1",...options.headers}});
   if(path==="/phone-check" && response.status>=500)return {matched:null};
   const body = await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(typeof body.detail==="string" ? body.detail : "So‘rov bajarilmadi ("+response.status+")");
+  if(!response.ok)throw Object.assign(new Error(typeof body.detail==="string" ? body.detail : "So‘rov bajarilmadi ("+response.status+")"),{status:response.status});
   return body;
 }
 function error(message) { $("error").hidden=!message; $("error").textContent=message || ""; }
@@ -79,8 +79,9 @@ async function load(review=requestedGaps) {
   const version=++boardVersion;
   boardLoading=true;
   try {
-    const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&sales_access="+(review===true)+"&q="+encodeURIComponent($("search").value));
+    const next=await request("/snapshot?offset="+offset+"&sales_gaps="+(review===true)+"&sales_access="+(review===true)+followupQuery(review)+"&q="+encodeURIComponent($("search").value));
     if(version!==boardVersion)return;
+    if(data && (data.can_manage!==next.can_manage || data.seller_view!==next.seller_view))return resetConsole();
     if(gapsOnly!==(review===true))$("board").scrollLeft=0;
     gapsOnly=review===true;
     const toggle=$("sales-gaps");
@@ -90,6 +91,7 @@ async function load(review=requestedGaps) {
     $("seller").disabled=$("pipeline").disabled=gapsOnly;
     $("add-lead").hidden = !(next.writeback && next.can_write);
     data=next;
+    showFollowup(next,gapsOnly);
     resetReceiptReview(next);
     showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps,
       next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at, next.sales_unmapped);
@@ -125,8 +127,14 @@ async function load(review=requestedGaps) {
     renderBoard();renderOperations();error("");
   } catch(e) {
     if(version!==boardVersion)return;
+    if(data && [401,403].includes(e.status))return resetConsole();
     requestedGaps=gapsOnly;
     showIntakeReview(undefined);
+    if(gapsOnly && data){
+      data.followup=null;
+      showFollowup(data,true);
+      renderBoard();
+    }
     error(e.message+" Oxirgi muvaffaqiyatli ko‘rinish saqlanib turibdi.");
     $("notice").textContent="CRM bilan aloqa uzildi. Ko‘rsatilgan ma’lumot joriyligi tasdiqlanmagan.";
     $("notice").className="warn";
@@ -155,6 +163,7 @@ function renderBoard() {
     return;
   }
   if(!stages.length){board.append(el("p",data.enabled?"Hali bitim yoki voronka yuklanmagan.":"Sinxronlash yoqilgach bitimlar shu yerda ko‘rinadi.","empty"));return;}
+  if(gapsOnly && data.followup)sortFollowupStages(stages,leads);
   for(const stage of stages){
     const items=leads.filter(l=>l.pipeline_id===stage.pipeline_id&&l.status_id===stage.id);
     if(gapsOnly && !items.length)continue;
@@ -164,6 +173,7 @@ function renderBoard() {
       const card=el("button",undefined,"lead-card");card.type="button";
       card.append(el("strong",lead.name),el("span",money(lead),"amount"));
       const meta=el("div",undefined,"card-meta");meta.append(el("span",sellerLabel(lead)),el("span","#"+lead.id));card.append(meta);
+      addFollowup(card,lead);
       const op=activeOp(lead.id);if(op)card.append(el("span",labels[op.state],"pending"));
       card.addEventListener("click",()=>openLead(lead.id));col.append(card);
     }

@@ -103,3 +103,15 @@ dialog{padding:20px}
 #overlap-review summary{cursor:pointer;font-weight:600;padding:8px 0}
 #overlap-groups p{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #overlap-review button{min-height:40px}
+
+#task-review{margin:16px 0;padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+#task-review h2{font-size:15px;margin:0 0 12px}
+#task-coverage{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0 0}
+#task-filters:not([hidden]){display:flex;gap:8px;flex-wrap:wrap}
+#task-filters button{font-size:13px;padding:8px 12px;min-height:40px}
+#task-filters button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.task-deadline{display:block;margin-top:12px;padding:7px 9px;line-height:1.5;border-radius:5px;background:#edf1fa;color:#34476e;font-size:12px}
+.task-day{background:#fff0ef;color:#942a20}
+.task-late,.task-none{background:#fff5df;color:#774501}
+.task-planned{background:#e8f7f0;color:#126246}
+@media(max-width:620px){#task-filters button{flex:1 1 130px;min-height:44px}#task-review{padding:12px}}
