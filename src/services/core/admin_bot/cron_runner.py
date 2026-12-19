@@ -127,7 +127,7 @@ class AdminCronRunnerMixin:
                 if current_time == "18:30":
                     job_id = f"scorecard_{today}"
                     state = await self.db.get_state(job_id)
-                    if state not in ("done", "running"):
+                    if state is None and await self.db.claim_job_run("admin_scorecard", today):
                         await self.db.set_state(job_id, "running")
                         await run_scorecard_job(self.db, job_id, api_server_module)
 
@@ -135,7 +135,7 @@ class AdminCronRunnerMixin:
                 if current_time == "12:00":
                     job_id = f"stagnation_{today}"
                     state = await self.db.get_state(job_id)
-                    if state not in ("done", "running"):
+                    if state is None and await self.db.claim_job_run("admin_stagnation", today):
                         await self.db.set_state(job_id, "running")
                         await run_stagnation_job(self.db, job_id, api_server_module)
 
@@ -154,7 +154,7 @@ class AdminCronRunnerMixin:
                 if now.weekday() == 0 and current_time == "09:30":
                     job_id = f"funnel_{today}"
                     state = await self.db.get_state(job_id)
-                    if state not in ("done", "running"):
+                    if state is None and await self.db.claim_job_run("admin_funnel", today):
                         await self.db.set_state(job_id, "running")
                         await run_funnel_job(self.db, job_id, api_server_module)
 

@@ -30,6 +30,7 @@ async def send_group_message_with_fallback(
     parse_mode: Optional[str] = None,
     disable_web_page_preview: bool = False,
     allow_userbot_fallback: bool = True,
+    access_errors_only: bool = False,
 ) -> Any:
     """Send through Bot API first, then through the already-connected userbot."""
     try:
@@ -42,6 +43,10 @@ async def send_group_message_with_fallback(
         )
     except Exception as bot_exc:
         if not allow_userbot_fallback or app_ctx.userbot_group_fallback is None:
+            raise
+        if access_errors_only and type(bot_exc).__name__ != "Forbidden" and str(bot_exc).lower() not in {
+            "chat not found", "bot is not a member of the group chat", "not enough rights to send text messages to the chat",
+        }:
             raise
         logger.warning(
             "[TELEGRAM TOOL] Bot group send failed; using userbot fallback: %s",

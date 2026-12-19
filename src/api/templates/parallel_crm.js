@@ -15,7 +15,7 @@ function time(value) {return value ? new Date(value*1000).toLocaleString("uz-UZ"
 function money(lead) {return lead.price === null || lead.price === undefined ? "Summa kiritilmagan" :
   Number(lead.price).toLocaleString("uz-UZ") + (data?.account?.currency ? " "+data.account.currency : " (valyuta noma’lum)");}
 function resetConsole(){
-  boardVersion++;detailVersion++;receiptVersion++;intakeRevision++;clearTimeout(searchTimer);
+  boardVersion++;detailVersion++;salesVersion++;receiptVersion++;intakeRevision++;clearTimeout(searchTimer);
   data=selected=pendingEdit=null;
   document.body.replaceChildren();
   location.replace(API+"/console");
@@ -93,6 +93,7 @@ async function load(review=requestedGaps) {
     data=next;
     showFollowup(next,gapsOnly);
     resetReceiptReview(next);
+    resetSalesReport(next);
     showIntakeReview(next.intake_review, next.assignment_gaps, next.meta_id_overlaps, next.sales_assignment_gaps,
       next.meta_delivery_24h, next.meta_delivery_older, next.meta_delivery_oldest_at, next.sales_unmapped);
     options($("pipeline"),data.pipelines,"Barcha voronkalar");
@@ -129,6 +130,7 @@ async function load(review=requestedGaps) {
     if(version!==boardVersion)return;
     if(data && [401,403].includes(e.status))return resetConsole();
     requestedGaps=gapsOnly;
+    resetSalesReport({});
     showIntakeReview(undefined);
     if(gapsOnly && data){
       data.followup=null;
@@ -334,7 +336,6 @@ $("check-overlaps").onclick=async()=>{
   }catch(e){$("overlap-result").textContent=e.message;}
   finally{button.disabled=false;}
 };
-
 let intakeRevision=0;
 function resetCheck(){
   intakeRevision++;
@@ -342,7 +343,6 @@ function resetCheck(){
 }
 $("intake-form").oninput=resetCheck;
 $("intake").onclose=resetCheck;
-
 function showMatches(check,body,revision){
   const status=$("intake-status");
   status.textContent=check.matched===null

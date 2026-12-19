@@ -76,7 +76,7 @@ async def console():
 
 @router.get("/assets/{asset}", dependencies=[read_access])
 async def asset(asset: str):
-    if asset not in {"parallel_crm.css", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js"}:
+    if asset not in {"parallel_crm.css", "parallel_crm.js", "parallel_receipts.js", "parallel_followup.js", "parallel_sales.js"}:
         raise HTTPException(404)
     return Response((templates / asset).read_text(encoding="utf-8"),
                     media_type="text/css" if asset.endswith(".css") else "text/javascript",
@@ -151,6 +151,19 @@ async def snapshot(principal: Principal = read_access, offset: int = Query(0, ge
                        for op in await store.operations(field_enum=scope, actor=principal.subject)],
         "seller_view": scope is not None,
     }, headers=HEADERS)
+
+
+@router.get("/sales-report")
+async def sales_report(principal: Principal = read_access):
+    if (_scope(principal) is not None or not has_permission(principal, Permission.LEAD_READ_ALL)
+            or not has_permission(principal, Permission.USERS_MANAGE_LIMITED)):
+        raise HTTPException(403, "Manager access required")
+    from src.services.core.sales_analytics.snapshot import SalesUnavailable, sales_snapshot
+    try:
+        result = await sales_snapshot(manager=True)
+    except SalesUnavailable as exc:
+        raise HTTPException(503, "Sales report unavailable", headers=HEADERS) from exc
+    return JSONResponse(result, headers=HEADERS)
 
 
 @router.get("/meta-receipts")

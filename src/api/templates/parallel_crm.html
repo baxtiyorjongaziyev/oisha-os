@@ -6,6 +6,7 @@
   <link rel="stylesheet" href="/api/crm/parallel/assets/parallel_crm.css">
   <script src="/api/crm/parallel/assets/parallel_receipts.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_followup.js" defer></script>
+  <script src="/api/crm/parallel/assets/parallel_sales.js" defer></script>
   <script src="/api/crm/parallel/assets/parallel_crm.js" defer></script>
 </head>
 <body>
@@ -28,6 +29,13 @@
       <label>Sotuvchi<select id="seller"><option value="">Barcha sotuvchilar</option></select></label>
       <span id="count"></span>
     </section>
+    <details id="sales-report" hidden>
+      <summary>Sotuv hisoboti</summary>
+      <p>Butun sotuv voronkasi boʻyicha. Qidiruv va doskadagi filtrlar hisobga olinmaydi.</p>
+      <button id="sales-refresh" type="button">Hisobotni yangilash</button>
+      <p id="sales-stamp" role="status"></p>
+      <div id="sales-body"></div>
+    </details>
     <details id="overlap-review">
       <summary>Bir raqamga bogʻlangan bitimlar</summary>
       <p>Bir xil raqam turli mijozlarga tegishli boʻlishi mumkin. Kartalarni solishtiring.</p>
