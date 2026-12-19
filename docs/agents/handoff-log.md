@@ -4913,3 +4913,7 @@ Windows 72 focused passes, Linux preflight 6717 passed 12 live skips 64.07 perce
 - 15:03 UZT read-only comparison found two note pairs with identical creation stamps, types and sanitized params but different IDs and parents. Both previous parents were marked deleted. No customer identity inferred.
 - parallel/remote.py expands note overlap to four hours. sync.py persists a refresh request for notes and contacts after confirmed lead removals, observing the existing one-hour cooldown. reports.py excludes notes from explicitly deleted leads. No manual deletion or merge.
 - test_parallel_crm.py and test_parallel_crm_notes.py cover delayed timestamps, scan boundaries, cooldown and reporting. Corrected the test lease lifecycle. WSL SKIP_LIVE 6757 passed, 12 skipped. Bandit medium/high 0. Verify scheduled scans and compare after deployment.
+
+## 2026-12-19 Codex — JonBranding internal delegation
+- docs/jonbranding-vazifa-reglamenti.md, mirrored jonbranding-delegation skill, src/handlers/delegation.py, src/services/core/delegation.py, dispatcher/builder.py and tests/test_delegation.py. Private commands, role and state checks, SQLite audit, reminders and review. No CRM writes.
+- Windows SKIP_LIVE suite 6756 passed, 13 skipped, 15 warnings. Final focused run 13 passed including mocked Telegram delivery. Bandit medium/high 0, Uzbek guard clean. Pending CI, deploy and live verification. No staff test messages sent.

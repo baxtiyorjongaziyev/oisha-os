@@ -57,6 +57,9 @@ def build_admin_aiogram_dispatcher(
     from aiogram import Dispatcher, F
 
     dp = Dispatcher()
+    from src.handlers.delegation import register as register_delegation
+
+    register_delegation(dp, lambda uid: uid == owner_id or is_admin(uid))
 
     @dp.message(F.text.regexp(r"(?i)^/gdrive_connect$"))
     async def _connect_gdrive(message: Any) -> None:
